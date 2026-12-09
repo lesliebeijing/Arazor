@@ -82,8 +82,16 @@ $P --check        # 原生二进制里的响应式核心自检
 $P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，13 项断言
 ```
 
-端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言，
-并把窗口截图写到 `artifacts/arazor-mainview.png`。`ArazorHeadlessCheck=true` 是可选的发布属性：只有带上它，
+端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
+截图默认**不落盘**，每次跑测试不会改动仓库里的文件；只有设置了环境变量 `ARAZOR_SCREENSHOTS` 才重新生成
+`artifacts/` 下的 PNG（也就是本页上面那张图）：
+
+```bash
+ARAZOR_SCREENSHOTS=1 dotnet test tests/Arazor.Tests          # macOS / Linux
+$env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShell
+```
+
+`ArazorHeadlessCheck=true` 是可选的发布属性：只有带上它，
 示例才多出 `--check-ui`（多一个 `Avalonia.Headless` 包引用），用来验证原生二进制里的界面；平时发布不需要。
 
 ### NativeAOT

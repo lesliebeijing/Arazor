@@ -60,18 +60,22 @@ public sealed class ComponentTests
         Settle(window);
     }
 
-    private static string SaveScreenshot(Window window, string name)
+    // Screenshots stay off the disk unless ARAZOR_SCREENSHOTS is set (1 / true): every test run would otherwise rewrite the PNGs the README shows.
+    private static readonly bool SaveScreenshots = Environment.GetEnvironmentVariable("ARAZOR_SCREENSHOTS") is { Length: > 0 } value
+        && value != "0" && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
+
+    private static void SaveScreenshot(Window window, string name)
     {
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (!SaveScreenshots) return;
+
         var directory = AppContext.BaseDirectory;
         while (directory != null && !File.Exists(Path.Combine(directory, "Arazor.slnx")) && !File.Exists(Path.Combine(directory, "Arazor.sln")))
             directory = Path.GetDirectoryName(directory);
         var artifacts = Path.Combine(directory ?? AppContext.BaseDirectory, "artifacts");
         Directory.CreateDirectory(artifacts);
-        var path = Path.Combine(artifacts, name + ".png");
-        var frame = window.CaptureRenderedFrame();
-        Assert.NotNull(frame);
-        frame.Save(path, PngBitmapEncoderOptions.Default);
-        return path;
+        frame.Save(Path.Combine(artifacts, name + ".png"), PngBitmapEncoderOptions.Default);
     }
 
     [AvaloniaFact]
