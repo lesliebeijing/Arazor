@@ -1,0 +1,13 @@
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Packaged builds (pack/*.sh, pack/*.cmd)
+dist/
+*.nupkg
+
+# macOS
+.DS_Store

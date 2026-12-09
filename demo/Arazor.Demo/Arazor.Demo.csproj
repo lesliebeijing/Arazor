@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arazor.Demo</RootNamespace>
+    <AssemblyName>Arazor.Demo</AssemblyName>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledAnimationsByDefault>true</AvaloniaUseCompiledAnimationsByDefault>
+    <!-- NativeAOT friendly settings -->
+    <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+    <TrimMode>partial</TrimMode>
+    <!-- Write generator output to obj/ for inspection -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- Opt-in: publishing with ArazorHeadlessCheck=true adds a "check ui" mode that exercises the compiled
+       .arazor components without opening a window (used to verify the NativeAOT binary end to end). -->
+  <PropertyGroup>
+    <DefineConstants Condition="'$(ArazorHeadlessCheck)' == 'true'">$(DefineConstants);ARAZOR_HEADLESS_CHECK</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" Condition="'$(ArazorHeadlessCheck)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arazor.Runtime\Arazor.Runtime.csproj" />
+    <!-- The generator runs inside the C# compiler; it is not a runtime dependency. -->
+    <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arazor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Every .arazor file is compiled by the generator into a partial class. -->
+    <AdditionalFiles Include="**/*.arazor" />
+    <!-- Addressed from markup as Source="/Assets/logo.png": an Avalonia resource of this assembly. -->
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+
+</Project>

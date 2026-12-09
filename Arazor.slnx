@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="demo/Arazor.Demo/Arazor.Demo.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Arazor.Generator/Arazor.Generator.csproj" />
+    <Project Path="src/Arazor.Runtime/Arazor.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arazor.Tests/Arazor.Tests.csproj" />
+  </Folder>
+</Solution>

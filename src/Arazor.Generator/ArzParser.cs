@@ -1,0 +1,833 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace Arazor.Generator;
+
+internal readonly struct ArzPart
+{
+    public readonly bool IsExpr;
+    public readonly string Text;
+    public readonly int Offset;
+
+    public ArzPart(bool isExpr, string text, int offset)
+    {
+        IsExpr = isExpr;
+        Text = text;
+        Offset = offset;
+    }
+}
+
+/// <summary>Recursive-descent parser for .arazor files (Razor syntax, C# code flavour).</summary>
+internal sealed class ArzParser
+{
+    private static readonly HashSet<string> BlazorOnlyDirectives = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "page", "inject", "layout", "inherits", "implements", "rendermode", "attribute", "typeparam",
+        "functions", "section", "model", "preservewhitespace", "addTagHelper", "removeTagHelper",
+    };
+
+    private readonly string _s;
+    private readonly int _n;
+    private int _i;
+    private readonly List<ArzDiagnostic> _diagnostics = new List<ArzDiagnostic>();
+
+    private ArzParser(string source)
+    {
+        _s = source;
+        _n = source.Length;
+    }
+
+    public static (ArzDocument Document, List<ArzDiagnostic> Diagnostics) Parse(string source, string path)
+    {
+        var parser = new ArzParser(source);
+        ArzDocument document;
+        try
+        {
+            document = parser.ParseDocument();
+        }
+        catch (ArzParseException ex)
+        {
+            parser._diagnostics.Add(new ArzDiagnostic("ARZ0001", ex.Message, ex.Offset));
+            document = new ArzDocument();
+        }
+        return (document, parser._diagnostics);
+    }
+
+    // --- low-level helpers ---
+
+    private char Cur => _i < _n ? _s[_i] : '\0';
+
+    private char Peek(int k) => _i + k < _n ? _s[_i + k] : '\0';
+
+    private bool At(string text) => _i + text.Length <= _n && string.CompareOrdinal(_s, _i, text, 0, text.Length) == 0;
+
+    private bool MatchKeywordAt(string word, int index)
+    {
+        if (index < 0 || index + word.Length > _n) return false;
+        if (string.CompareOrdinal(_s, index, word, 0, word.Length) != 0) return false;
+        var after = index + word.Length;
+        return after >= _n || !ArzLex.IsIdentPart(_s[after]);
+    }
+
+    private bool AtKeyword(string word) => Cur == '@' && MatchKeywordAt(word, _i + 1);
+
+    private bool AtWord(string word)
+    {
+        if (!MatchKeywordAt(word, _i)) return false;
+        if (_i == 0) return true;
+        var before = _s[_i - 1];
+        return char.IsWhiteSpace(before) || before == ';' || before == '{' || before == '>';
+    }
+
+    private void SkipWs()
+    {
+        while (_i < _n && char.IsWhiteSpace(_s[_i])) _i++;
+    }
+
+    private void SkipWsAndComments()
+    {
+        while (true)
+        {
+            SkipWs();
+            if (At("@*")) { SkipRazorComment(); continue; }
+            if (At("<!--")) { SkipHtmlComment(); continue; }
+            break;
+        }
+    }
+
+    private ArzParseException Fail(string message, int? offset = null) => new ArzParseException(message, offset ?? _i);
+
+    // --- document ---
+
+    private ArzDocument ParseDocument()
+    {
+        var document = new ArzDocument();
+        var nodes = new List<ArzNode>();
+        var codeStart = -1;
+        var codeEnd = -1;
+
+        while (_i < _n)
+        {
+            if (At("@*")) { SkipRazorComment(); continue; }
+            if (At("<!--")) { SkipHtmlComment(); continue; }
+
+            if (AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
+            {
+                var isUsing = AtKeyword("using");
+                var isAccessibility = AtKeyword("accessibility");
+                var text = ReadDirectiveText();
+                if (isAccessibility)
+                {
+                    if (text != "public" && text != "internal")
+                        _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@accessibility 只能是 public 或 internal", _i));
+                    else document.Accessibility = text;
+                }
+                else if (string.IsNullOrWhiteSpace(text))
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0001", "@using / @namespace 后面缺少内容", _i));
+                else if (isUsing) document.Usings.Add(text);
+                else document.Namespace = text;
+                continue;
+            }
+
+            if (AtKeyword("code"))
+            {
+                if (codeStart >= 0)
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @code 块", _i));
+                    SkipCodeBlock();
+                    continue;
+                }
+                var span = ReadCodeBlock();
+                codeStart = span.start;
+                codeEnd = span.end;
+                continue;
+            }
+
+            if (Cur == '@' && _i + 1 < _n && ArzLex.IsIdentStart(_s[_i + 1]))
+            {
+                foreach (var directive in BlazorOnlyDirectives)
+                {
+                    if (MatchKeywordAt(directive, _i + 1))
+                        throw Fail($"Blazor 指令 @{directive} 在 Arazor 中不支持（这里没有 RenderTree / 依赖注入容器）", _i);
+                }
+            }
+
+            var node = ParseNode(false, null);
+            if (node != null) nodes.Add(node);
+            else if (_i < _n && Cur == '@' && MatchKeywordAt("else", _i + 1))
+                throw Fail("@else 没有匹配的 @if", _i);
+            else if (_i < _n && Cur == '<' && At("</"))
+                throw Fail("出现多余的闭合标签", _i);
+        }
+
+        if (codeStart >= 0)
+        {
+            document.Code = _s.Substring(codeStart, codeEnd - codeStart);
+            document.CodeOffset = codeStart;
+        }
+
+        var normalized = Normalize(nodes);
+        var elements = normalized.OfType<ArzElement>().ToList();
+        if (normalized.Count != 1 || elements.Count != 1)
+        {
+            var offset = normalized.Count > 0 ? normalized[0].Offset : 0;
+            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）", offset));
+        }
+        document.Root = elements.Count > 0 ? elements[0] : null;
+        return document;
+    }
+
+    private string ReadDirectiveText()
+    {
+        var start = _i;
+        _i++; // '@'
+        while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++; // using / namespace
+        SkipWs();
+        var textStart = _i;
+        while (_i < _n && _s[_i] != ';' && _s[_i] != '\n') _i++;
+        var text = _s.Substring(textStart, _i - textStart).Trim();
+        if (_i < _n && _s[_i] == ';') _i++;
+        if (text.Length == 0) throw Fail("指令后面缺少内容", start);
+        return text;
+    }
+
+    private (int start, int end) ReadCodeBlock()
+    {
+        var start = _i;
+        _i += 5;
+        SkipWs();
+        if (Cur != '{') throw Fail("@code 后面必须是 '{'", start);
+        var end = CsLex.SkipBalanced(_s, _i, '{', '}');
+        if (end < 0) throw Fail("@code 块没有闭合的 '}'", start);
+        var contentStart = _i + 1;
+        _i = end;
+        return (contentStart, end - 1);
+    }
+
+    private void SkipCodeBlock()
+    {
+        _i += 5;
+        SkipWs();
+        if (Cur == '{')
+        {
+            var end = CsLex.SkipBalanced(_s, _i, '{', '}');
+            _i = end < 0 ? _n : end;
+        }
+    }
+
+    private void SkipRazorComment()
+    {
+        var start = _i;
+        _i += 2;
+        while (_i < _n && !At("*@")) _i++;
+        if (_i >= _n) throw Fail("Razor 注释 @* ... *@ 没有闭合", start);
+        _i += 2;
+    }
+
+    private void SkipHtmlComment()
+    {
+        var start = _i;
+        _i += 4;
+        while (_i < _n && !At("-->")) _i++;
+        if (_i >= _n) throw Fail("HTML 注释没有闭合", start);
+        _i += 3;
+    }
+
+    // --- nodes ---
+
+    private List<ArzNode> ParseChildren(Func<bool> stop)
+    {
+        var nodes = new List<ArzNode>();
+        while (_i < _n)
+        {
+            if (At("@*")) { SkipRazorComment(); continue; }
+            if (At("<!--")) { SkipHtmlComment(); continue; }
+            if (At("</")) break;
+            if (stop()) break;
+            if (AtKeyword("else")) break;
+
+            if (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
+                throw Fail("@code / @using / @namespace / @accessibility 只能出现在文件顶层", _i);
+
+            var node = ParseNode(true, stop);
+            if (node == null)
+            {
+                if (stop()) break;
+                throw Fail("无法解析的内容", _i);
+            }
+            nodes.Add(node);
+        }
+        return Normalize(nodes);
+    }
+
+    private ArzNode? ParseNode(bool inBlock, Func<bool>? stop)
+    {
+        var c = Cur;
+
+        if (c == '@')
+        {
+            var next = Peek(1);
+            if (next == '@')
+            {
+                var escape = _i;
+                _i += 2;
+                return new ArzText { Value = "@", Offset = escape };
+            }
+            if (AtKeyword("if")) return ParseIf();
+            if (AtKeyword("foreach")) return ParseForeach();
+            if (AtKeyword("switch")) return ParseSwitch();
+            if (AtKeyword("for"))
+                throw Fail("@for (经典 for 循环) 暂不支持，请使用 @foreach（例如 @foreach (var i in Enumerable.Range(0, n))）", _i);
+            if (ArzLex.IsTransitionAt(_s, _i))
+            {
+                var start = _i;
+                var end = ArzLex.ScanAtExpression(_s, _i);
+                if (end < 0) throw Fail("表达式没有闭合", start);
+                var code = next == '('
+                    ? _s.Substring(start + 2, end - start - 3).Trim()
+                    : _s.Substring(start + 1, end - start - 1);
+                if (code.Length == 0) throw Fail("@() 中是空表达式", start);
+                _i = end;
+                return new ArzExpression { Code = code, Offset = start };
+            }
+        }
+
+        if (c == '<')
+        {
+            var next = Peek(1);
+            if (ArzLex.IsIdentStart(next)) return ParseElement();
+            if (next == '/') return null;
+        }
+
+        return ParseText(stop);
+    }
+
+    private ArzNode? ParseText(Func<bool>? stop)
+    {
+        var start = _i;
+        var builder = new StringBuilder();
+        while (_i < _n)
+        {
+            if (stop != null && stop()) break;
+            var c = Cur;
+            if (c == '<')
+            {
+                var next = Peek(1);
+                if (ArzLex.IsIdentStart(next) || next == '/' || next == '!') break;
+            }
+            if (c == '@')
+            {
+                if (At("@@"))
+                {
+                    builder.Append('@');
+                    _i += 2;
+                    continue;
+                }
+                if (At("@*") || AtKeyword("else") || AtKeyword("case") || AtKeyword("default") || AtKeyword("break") || ArzLex.IsTransitionAt(_s, _i)) break;
+            }
+            builder.Append(c);
+            _i++;
+        }
+        if (_i == start) return null;
+        return new ArzText { Value = ArzLex.DecodeEntities(builder.ToString()), Offset = start };
+    }
+
+    private string ReadParenthesized()
+    {
+        SkipWs();
+        if (Cur != '(') throw Fail("此处需要 '(条件)'");
+        var end = CsLex.SkipBalanced(_s, _i, '(', ')');
+        if (end < 0) throw Fail("括号没有闭合", _i);
+        var text = _s.Substring(_i + 1, end - _i - 2).Trim();
+        if (text.Length == 0) throw Fail("() 中是空表达式", _i);
+        _i = end;
+        return text;
+    }
+
+    private List<ArzNode> ReadBlock()
+    {
+        SkipWs();
+        if (Cur != '{') throw Fail("此处需要 '{' 开始模板块");
+        _i++;
+        var children = ParseChildren(() => Cur == '}');
+        if (Cur != '}') throw Fail("模板块没有闭合的 '}'");
+        _i++;
+        return children;
+    }
+
+    // --- control flow ---
+
+    private ArzIf ParseIf()
+    {
+        var start = _i;
+        _i += 3;
+        var branches = new List<ArzBranch>
+        {
+            new ArzBranch { Condition = ReadParenthesized(), Children = ReadBlock(), Offset = start },
+        };
+
+        while (true)
+        {
+            var save = _i;
+            SkipWsAndComments();
+            var keywordIndex = Cur == '@' ? _i + 1 : _i;
+            if (!MatchKeywordAt("else", keywordIndex))
+            {
+                _i = save;
+                break;
+            }
+            var branchStart = _i;
+            _i = keywordIndex + 4;
+            SkipWs();
+            if (MatchKeywordAt("if", _i))
+            {
+                _i += 2;
+                branches.Add(new ArzBranch { Condition = ReadParenthesized(), Children = ReadBlock(), Offset = branchStart });
+                continue;
+            }
+            branches.Add(new ArzBranch { Condition = null, Children = ReadBlock(), Offset = branchStart });
+            break;
+        }
+
+        return new ArzIf { Branches = branches, Offset = start };
+    }
+
+    private ArzForeach ParseForeach()
+    {
+        var start = _i;
+        _i += 8;
+        var header = ReadParenthesized();
+        var split = SplitForeachHeader(header, start);
+        var children = ReadBlock();
+
+        string? key = null;
+        foreach (var child in children)
+        {
+            if (child is not ArzElement element) continue;
+            for (var i = element.Attributes.Count - 1; i >= 0; i--)
+            {
+                if (element.Attributes[i] is ArzDirectiveAttribute { Kind: "key" } keyAttribute)
+                {
+                    key = keyAttribute.Value;
+                    element.Attributes.RemoveAt(i);
+                }
+            }
+        }
+
+        return new ArzForeach { ItemName = split.item, ItemsCode = split.items, KeyCode = key, Children = children, Offset = start };
+    }
+
+    private (string item, string items) SplitForeachHeader(string header, int offset)
+    {
+        var depth = 0;
+        var inIndex = -1;
+        for (var i = 0; i < header.Length; i++)
+        {
+            var c = header[i];
+            if (c == '(' || c == '[' || c == '{') depth++;
+            else if (c == ')' || c == ']' || c == '}') depth--;
+            else if (CsLex.SkipLiteral(header, i) is var end && end > i) { i = end - 1; }
+            else if (depth == 0 && c == 'i' && i + 2 < header.Length && header[i + 1] == 'n'
+                     && (i == 0 || char.IsWhiteSpace(header[i - 1]))
+                     && !ArzLex.IsIdentPart(header[i + 2]))
+            {
+                inIndex = i;
+                break;
+            }
+        }
+        if (inIndex < 0)
+            throw Fail($"@foreach 头部格式不对：'({header})'，应为 '@foreach (var item in items)'", offset);
+
+        var declaration = header.Substring(0, inIndex).Trim();
+        var items = header.Substring(inIndex + 2).Trim();
+        if (items.Length == 0) throw Fail("@foreach 的集合表达式为空", offset);
+
+        var parts = declaration.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+        var itemName = parts.Length > 0 ? parts[parts.Length - 1] : string.Empty;
+        if (itemName.Length == 0 || !ArzLex.IsIdentStart(itemName[0]))
+            throw Fail($"@foreach 的循环变量必须是简单标识符：'({header})'", offset);
+        return (itemName, items);
+    }
+
+    private ArzIf ParseSwitch()
+    {
+        var start = _i;
+        _i += 7;
+        var subject = ReadParenthesized();
+        SkipWs();
+        if (Cur != '{') throw Fail("@switch (...) 后面需要 '{'", start);
+        _i++;
+
+        var branches = new List<ArzBranch>();
+        var tests = new List<string>();
+        var isDefault = false;
+        var branchOffset = _i;
+        bool Stop() => AtWord("case") || AtWord("default") || AtWord("break") || Cur == '}';
+
+        while (true)
+        {
+            SkipWsAndComments();
+            if (_i >= _n) throw Fail("@switch 块没有闭合的 '}'", start);
+            if (Cur == '}')
+            {
+                _i++;
+                break;
+            }
+            if (AtWord("break"))
+            {
+                _i += 5;
+                SkipWs();
+                if (Cur == ';') _i++;
+                continue;
+            }
+            if (AtWord("case"))
+            {
+                _i += 4;
+                tests.Add(ReadCaseTest());
+                continue;
+            }
+            if (AtWord("default"))
+            {
+                _i += 7;
+                SkipWs();
+                if (Cur != ':') throw Fail("'default' 后面需要 ':'", _i);
+                _i++;
+                isDefault = true;
+                continue;
+            }
+
+            var children = ParseChildren(Stop);
+            var condition = isDefault
+                ? null
+                : string.Join(" || ", tests.Select(t => "(" + subject + ") == (" + t + ")"));
+            if (tests.Count == 0 && !isDefault)
+                throw Fail("@switch 内必须是 'case 常量:' 或 'default:'", _i);
+            branches.Add(new ArzBranch { Condition = condition, Children = children, Offset = branchOffset });
+            tests.Clear();
+            isDefault = false;
+            branchOffset = _i;
+        }
+
+        return new ArzIf { Branches = branches, Offset = start };
+    }
+
+    private string ReadCaseTest()
+    {
+        SkipWs();
+        var start = _i;
+        var depth = 0;
+        while (_i < _n)
+        {
+            var c = Cur;
+            if (c == '(' || c == '[' || c == '{') depth++;
+            else if (c == ')' || c == ']' || c == '}') depth--;
+            else if (CsLex.SkipLiteral(_s, _i) is var end && end > _i) { _i = end; continue; }
+            else if (c == ':' && depth == 0)
+            {
+                var text = _s.Substring(start, _i - start).Trim();
+                if (text.Length == 0) throw Fail("'case' 后面需要常量表达式", start);
+                _i++;
+                return text;
+            }
+            _i++;
+        }
+        throw Fail("'case' 表达式后面缺少 ':'", start);
+    }
+
+    // --- elements ---
+
+    private ArzElement ParseElement()
+    {
+        var start = _i;
+        _i++;
+        var nameStart = _i;
+        while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++;
+        var tag = _s.Substring(nameStart, _i - nameStart);
+        if (tag.Length == 0) throw Fail("标签名为空", start);
+
+        var selfClosing = ParseAttributes(tag, start, out var attributes);
+        var children = new List<ArzNode>();
+
+        if (!selfClosing)
+        {
+            children = ParseChildren(() => At("</"));
+            if (!At("</")) throw Fail($"标签 <{tag}> 没有闭合", start);
+            _i += 2;
+            var closeStart = _i;
+            while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++;
+            var closeTag = _s.Substring(closeStart, _i - closeStart);
+            SkipWs();
+            if (Cur != '>') throw Fail($"闭合标签 </{closeTag}> 后面缺少 '>'", closeStart);
+            _i++;
+            if (!string.Equals(closeTag, tag, StringComparison.Ordinal))
+                _diagnostics.Add(new ArzDiagnostic("ARZ0003", $"闭合标签不匹配：期望 </{tag}>，实际是 </{closeTag}>", closeStart));
+        }
+
+        return new ArzElement { Tag = tag, Attributes = attributes, Children = children, Offset = start };
+    }
+
+    private bool ParseAttributes(string tag, int elementStart, out List<ArzAttribute> attributes)
+    {
+        attributes = new List<ArzAttribute>();
+        string? bindEvent = null;
+        var selfClosing = false;
+
+        while (true)
+        {
+            SkipWs();
+            if (_i >= _n) throw Fail($"<{tag}> 的属性区域没有结束（缺少 '>'）", elementStart);
+            if (At("/>"))
+            {
+                _i += 2;
+                selfClosing = true;
+                break;
+            }
+            if (Cur == '>')
+            {
+                _i++;
+                break;
+            }
+
+            var attrStart = _i;
+            var nameStart = _i;
+            while (_i < _n && !char.IsWhiteSpace(Cur) && Cur != '=' && Cur != '>' && !(Cur == '/' && Peek(1) == '>')) _i++;
+            var name = _s.Substring(nameStart, _i - nameStart);
+            if (name.Length == 0) throw Fail("无法识别的属性", attrStart);
+
+            SkipWs();
+            string? value = null;
+            if (Cur == '=')
+            {
+                _i++;
+                SkipWs();
+                var quote = Cur;
+                if (quote == '"' || quote == '\'')
+                {
+                    _i++;
+                    value = ScanAttributeValue(quote, attrStart);
+                }
+                else
+                {
+                    var valueStart = _i;
+                    while (_i < _n && !char.IsWhiteSpace(Cur) && Cur != '>' && !(Cur == '/' && Peek(1) == '>')) _i++;
+                    value = _s.Substring(valueStart, _i - valueStart);
+                }
+            }
+
+            if (name == "@bind:event")
+            {
+                bindEvent = value;
+                continue;
+            }
+
+            var attribute = Classify(name, value, attrStart);
+            if (attribute != null) attributes.Add(attribute);
+        }
+
+        if (bindEvent != null)
+        {
+            var bind = attributes.OfType<ArzBindAttribute>().FirstOrDefault();
+            if (bind == null)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:event 必须和 @bind-属性 写在同一个元素上", elementStart));
+            else bind.EventOverride = bindEvent;
+        }
+
+        return selfClosing;
+    }
+
+    private string ScanAttributeValue(char quote, int attrStart)
+    {
+        var start = _i;
+        while (_i < _n)
+        {
+            if (Cur == quote)
+            {
+                var text = _s.Substring(start, _i - start);
+                _i++;
+                return text;
+            }
+            if (Cur == '@')
+            {
+                if (At("@@"))
+                {
+                    _i += 2;
+                    continue;
+                }
+                if (ArzLex.IsTransitionAt(_s, _i))
+                {
+                    var end = ArzLex.ScanAtExpression(_s, _i);
+                    if (end < 0) throw Fail("属性值里的表达式没有闭合", attrStart);
+                    _i = end;
+                    continue;
+                }
+            }
+            _i++;
+        }
+        throw Fail("属性值缺少结束引号", attrStart);
+    }
+
+    private ArzAttribute? Classify(string name, string? value, int offset)
+    {
+        var required = value?.Trim() ?? string.Empty;
+
+        if (name.StartsWith("@", StringComparison.Ordinal))
+        {
+            var body = name.Substring(1);
+
+            if (body.StartsWith("on", StringComparison.Ordinal) && body.Length > 2)
+            {
+                if (required.Length == 0) throw Fail($"事件属性 {name} 需要一个处理程序表达式", offset);
+                var eventName = body.Substring(2);
+                return new ArzEventAttribute
+                {
+                    Name = name,
+                    Event = char.ToUpperInvariant(eventName[0]) + eventName.Substring(1),
+                    Handler = StripAt(required),
+                    Offset = offset,
+                };
+            }
+
+            if (body == "bind")
+                return new ArzBindAttribute { Name = name, Property = null, Target = StripAt(required), Offset = offset };
+
+            if (body.StartsWith("bind-", StringComparison.Ordinal))
+            {
+                var property = body.Substring(5);
+                if (property.Length == 0 || !ArzLex.IsIdentStart(property[0]))
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", $"@bind- 后面需要属性名，例如 @bind-Text=\"Draft\"", offset));
+                    return null;
+                }
+                return new ArzBindAttribute { Name = name, Property = property, Target = StripAt(required), Offset = offset };
+            }
+
+            if (body == "key" || body == "ref" || body == "slot" || body == "content")
+            {
+                if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
+                return new ArzDirectiveAttribute { Name = name, Kind = body, Value = StripAt(required), Offset = offset };
+            }
+
+            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content）", offset);
+        }
+
+        if (value == null)
+            return new ArzLiteralAttribute { Name = name, Value = "true", Offset = offset };
+
+        var parts = SplitValue(value, offset);
+        var expressionCount = 0;
+        foreach (var part in parts) if (part.IsExpr) expressionCount++;
+        if (expressionCount == 0)
+        {
+            var text = new StringBuilder();
+            foreach (var part in parts) text.Append(part.Text);
+            return new ArzLiteralAttribute { Name = name, Value = text.ToString(), Offset = offset };
+        }
+        if (parts.Count == 1)
+            return new ArzBoundAttribute { Name = name, Code = parts[0].Text, Offset = offset };
+        return new ArzBoundAttribute { Name = name, Code = ArzCode.Concat(parts), Offset = offset };
+    }
+
+    private static string StripAt(string value)
+    {
+        var text = value.Trim();
+        if (text.StartsWith("@(", StringComparison.Ordinal) && text.EndsWith(")", StringComparison.Ordinal))
+            return text.Substring(2, text.Length - 3).Trim();
+        if (text.StartsWith("@", StringComparison.Ordinal)) return text.Substring(1).Trim();
+        return text;
+    }
+
+    private static List<ArzPart> SplitValue(string raw, int baseOffset)
+    {
+        var parts = new List<ArzPart>();
+        var builder = new StringBuilder();
+        var builderStart = 0;
+
+        void Flush(int end)
+        {
+            if (builder.Length == 0) return;
+            parts.Add(new ArzPart(false, ArzLex.DecodeEntities(builder.ToString()), baseOffset + builderStart));
+            builder.Clear();
+        }
+
+        var i = 0;
+        while (i < raw.Length)
+        {
+            var c = raw[i];
+            if (c == '@')
+            {
+                if (i + 1 < raw.Length && raw[i + 1] == '@')
+                {
+                    builder.Append('@');
+                    i += 2;
+                    continue;
+                }
+                if (ArzLex.IsTransitionAt(raw, i))
+                {
+                    var end = ArzLex.ScanAtExpression(raw, i);
+                    if (end > i)
+                    {
+                        Flush(i);
+                        var code = raw[i + 1] == '('
+                            ? raw.Substring(i + 2, end - i - 3).Trim()
+                            : raw.Substring(i + 1, end - i - 1);
+                        parts.Add(new ArzPart(true, code, baseOffset + i));
+                        i = end;
+                        builderStart = i;
+                        continue;
+                    }
+                }
+            }
+            if (builder.Length == 0) builderStart = i;
+            builder.Append(c);
+            i++;
+        }
+        Flush(raw.Length);
+        return parts;
+    }
+
+    // --- whitespace ---
+
+    private static bool IsStructural(ArzNode node) => node is ArzElement || node is ArzIf || node is ArzForeach;
+
+    private static List<ArzNode> Normalize(List<ArzNode> nodes)
+    {
+        // Merge runs of text (e.g. "@@" escapes, or text split around skipped comments) before whitespace handling.
+        var merged = new List<ArzNode>();
+        foreach (var node in nodes)
+        {
+            if (node is ArzText text && merged.Count > 0 && merged[merged.Count - 1] is ArzText previousText) previousText.Value += text.Value;
+            else merged.Add(node);
+        }
+        nodes = merged;
+
+        var result = new List<ArzNode>();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            if (node is ArzText text)
+            {
+                var value = text.Value;
+                var whitespaceOnly = value.Trim().Length == 0;
+                if (whitespaceOnly)
+                {
+                    var previous = i > 0 ? nodes[i - 1] : null;
+                    var next = i + 1 < nodes.Count ? nodes[i + 1] : null;
+                    if (previous == null || next == null || (IsStructural(previous) && IsStructural(next))) continue;
+                    value = " ";
+                }
+                else
+                {
+                    value = System.Text.RegularExpressions.Regex.Replace(value, @"\s*\n\s*", " ");
+                    if (i == 0) value = value.TrimStart();
+                    if (i == nodes.Count - 1) value = value.TrimEnd();
+                }
+                if (value.Length == 0) continue;
+                text.Value = value;
+            }
+            result.Add(node);
+        }
+        return result;
+    }
+}

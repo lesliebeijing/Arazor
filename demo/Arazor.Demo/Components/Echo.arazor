@@ -1,0 +1,25 @@
+<StackPanel Orientation="Horizontal" Spacing="8">
+    <TextBox Width="220" PlaceholderText="输入后按回车发送" VerticalAlignment="Center"
+             @bind-Text="_text" @onKeyDown="Enter" />
+    <Button Content="发送" Padding="16,6" VerticalAlignment="Center" IsEnabled="@(_text.Trim().Length > 0)" @onclick="Send" />
+</StackPanel>
+
+@code {
+    [State] private string _text = "";
+
+    /// <summary>Component callback: the parent subscribes with <c>@onSend="..."</c>.</summary>
+    [Param] public Action<string>? OnSend { get; set; }
+
+    private void Enter(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Return) Send();
+    }
+
+    private void Send()
+    {
+        var text = _text.Trim();
+        if (text.Length == 0) return;
+        OnSend?.Invoke(text);
+        _text = "";
+    }
+}

@@ -1,0 +1,292 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Arazor.Demo.Components;
+using Arazor.Runtime;
+#if ARAZOR_HEADLESS_CHECK
+using System.Collections.Generic;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
+using Avalonia.Skia;
+#endif
+
+namespace Arazor.Demo;
+
+public static class Program
+{
+    internal static readonly System.Diagnostics.Stopwatch SinceProcessEntry = System.Diagnostics.Stopwatch.StartNew();
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var check = Array.IndexOf(args, "--check") >= 0;
+        var checkUi = Array.IndexOf(args, "--check-ui") >= 0;
+        // The checks print to the console they were started from. On Windows a windowed executable has none
+        // of its own there, so the output would be lost without this.
+        if (check || checkUi) UseParentConsole();
+
+        // `Arazor.Demo --check` exercises the reactive core without opening a window.
+        // Used to smoke-test the NativeAOT binary from a terminal / CI.
+        if (check) return SelfCheck();
+        // Never fall through to a visible window for a check that this build cannot run.
+        if (checkUi)
+        {
+#if ARAZOR_HEADLESS_CHECK
+            return HeadlessUiCheck.Run();
+#else
+            Console.Error.WriteLine("--check-ui needs a build published with -p:ArazorHeadlessCheck=true");
+            return 2;
+#endif
+        }
+
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachConsole(uint processId);
+
+    /// <summary>ATTACH_PARENT_PROCESS: the console of the process that started this one; none is created when there is none.</summary>
+    private const uint AttachParentProcess = 0xFFFFFFFF;
+
+    /// <summary>Borrows the console the process was started from (Windows) and makes it read UTF-8.</summary>
+    private static void UseParentConsole()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows() && AttachConsole(AttachParentProcess))
+            {
+                // Two sides have to agree on UTF-8: the console's output code page and the writer.
+                // Then bind the writers to the handles of the console that was just attached.
+                Console.OutputEncoding = Encoding.UTF8;
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), Encoding.UTF8) { AutoFlush = true });
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), Encoding.UTF8) { AutoFlush = true });
+            }
+            else
+            {
+                // No parent console (double-click start): nothing is printed anywhere.
+                Console.OutputEncoding = Encoding.UTF8;
+            }
+        }
+        catch
+        {
+            // Nothing to print to; the exit code still carries the result.
+        }
+    }
+
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+
+    /// <summary>Exercises the reactive core without opening a window (smoke-test for the NativeAOT binary: "Arazor.Demo --check").</summary>
+    private static int SelfCheck()
+    {
+        var count = new Signal<int>(0);
+        var doubled = new Computed<int>(() => count.Value * 2);
+        var observed = 0;
+        using (var scope = new ReactiveScope())
+        {
+            scope.Effect(() => observed = doubled.Value); // runs once now
+            count.Value = 21;                             // …and again when a signal it read changed
+        }
+        // The scope is disposed: the effect is gone, the computed still works on demand.
+        count.Value = 50;
+        var afterDispose = observed;
+
+        var list = new ReactiveList<int> { 1, 2, 3 };
+        var sum = new Computed<int>(() => list.Sum());
+        list.Add(4);
+
+        Console.WriteLine("Arazor self-check");
+        Console.WriteLine($"  runtime:       {RuntimeInformation.FrameworkDescription}");
+        Console.WriteLine($"  process arch:  {RuntimeInformation.ProcessArchitecture}");
+        Console.WriteLine($"  dynamic code:  {RuntimeFeature.IsDynamicCodeSupported} (false = AOT)");
+        Console.WriteLine($"  effect ran:    {observed}");
+        Console.WriteLine($"  after dispose: {afterDispose} (unchanged = effect released)");
+        Console.WriteLine($"  computed:      {doubled.Peek()}, list sum: {sum.Peek()}");
+        var ok = observed == 42 && afterDispose == 42 && doubled.Peek() == 100 && sum.Peek() == 10;
+        Console.WriteLine(ok ? "  result:        OK" : "  result:        FAILED");
+        return ok ? 0 : 1;
+    }
+}
+
+#if ARAZOR_HEADLESS_CHECK
+/// <summary>
+/// Drives the compiled .arazor components through the real Avalonia layout / Skia pipeline without a visible window:
+/// the proof that generated code, the runtime and the bindings work inside the NativeAOT binary. "Arazor.Demo --check-ui".
+/// </summary>
+internal static class HeadlessUiCheck
+{
+    private static IEnumerable<ILogical> Descendants(ILogical root)
+    {
+        foreach (var child in root.LogicalChildren)
+        {
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
+    private static T Find<T>(Control root, Func<T, bool>? predicate = null) where T : Control
+        => Descendants(root).OfType<T>().First(control => predicate == null || predicate(control));
+
+    private static int _failures;
+
+    private static void Expect(string name, bool ok, string detail)
+    {
+        if (!ok) _failures++;
+        Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}{(ok ? "" : " — " + detail)}");
+    }
+
+    public static int Run()
+    {
+        Console.WriteLine("Arazor UI check (headless, real Skia)");
+        AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseSkia()
+            .SetupWithoutStarting();
+
+        var sinceEntry = Program.SinceProcessEntry.ElapsedMilliseconds; // before the UI is built: runtime + Avalonia + theme
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var view = new MainView();
+        var window = new Window { Width = 620, Height = 1760, Content = view };
+        window.Show();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+        var toFirstFrame = watch.ElapsedMilliseconds;
+        Console.WriteLine($"  controls in tree: {Descendants(view).Count()}");
+        Console.WriteLine($"  build + layout + first frame: {toFirstFrame} ms (process entry to here: {Program.SinceProcessEntry.ElapsedMilliseconds} ms; Avalonia + theme init before build: {sinceEntry} ms)");
+
+        static void Click(Window target, Control control)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+            var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), target)
+                         ?? throw new InvalidOperationException("control is not laid out");
+            target.MouseDown(center, MouseButton.Left, RawInputModifiers.None);
+            target.MouseUp(center, MouseButton.Left, RawInputModifiers.None);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        }
+
+        static void Type(Window target, TextBox box, string text)
+        {
+            box.Focus();
+            target.KeyTextInput(text);
+            target.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            target.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        }
+
+        // 1. Counter: [State] / [Derived] / @if — six real clicks on "+1"
+        var counter = Find<Counter>(view);
+        var plus = Find<Button>(counter, button => Equals(button.Content, "+1"));
+        for (var i = 0; i < 6; i++) Click(window, plus);
+        Expect("counter clicks → Count == 6", counter.Count == 6, $"Count = {counter.Count}");
+        Expect("@if branch switched", Descendants(counter).OfType<TextBlock>().Any(text => text.Text == "数值大于 5！"),
+            "the Count > 5 branch is not rendered");
+
+        // 2. TodoApp: typing + Enter + keyed rows
+        var todo = Find<TodoApp>(view);
+        Type(window, Find<TextBox>(todo), "在原生二进制里跑通");
+        Expect("todo add via Enter → 4 items", todo.Items.Count == 4, $"Items = {todo.Items.Count}");
+        Expect("todo summary updated", Descendants(todo).OfType<TextBlock>().Any(text => text.Text == "剩余 2 项 / 共 4 项"), "summary text not found");
+
+        // 3. VolumePanel: typed literals, attached properties, Slider two-way binding, [Effect]
+        var volume = Find<VolumePanel>(view);
+        var slider = Find<Slider>(volume);
+        var volumeText = Find<TextBlock>(volume, text => text.FontWeight == FontWeight.SemiBold);
+        Expect("literal Grid.Row / ColumnDefinitions", Grid.GetRow(slider) == 1 && Find<Grid>(volume).ColumnDefinitions.Count == 2, "attached values wrong");
+        Expect("Slider → state (ValueChanged)", slider.Value == 40 && (slider.Value = 60) == 60 && volume.Volume == 60, $"Volume = {volume.Volume}");
+        Expect("state → TextBlock", volumeText.Text == "音量 60%", volumeText.Text ?? "<null>");
+        Expect("[Effect] re-ran for every change", volume.EffectRuns == 2, $"EffectRuns = {volume.EffectRuns}");
+
+        // 4. Echo → parent callback
+        Type(window, Find<TextBox>(Find<Echo>(view)), "来自子组件");
+        Expect("component callback @onSend", view.Messages.SequenceEqual(new[] { "来自子组件" }), string.Join("|", view.Messages));
+
+        // 5. Visuals: a resource image, a geometry literal and style classes — what XAML needs type converters for
+        var visuals = Find<Visuals>(view);
+        var logo = Find<Image>(visuals);
+        var pill = Find<Border>(visuals, border => border.Classes.Contains("pill"));
+        Expect("Image Source=\"/Assets/logo.png\" → embedded resource decoded", (logo.Source as Bitmap)?.PixelSize == new PixelSize(96, 96), $"Source = {logo.Source}");
+        Expect("PathIcon Data=\"M …\" → geometry", Find<PathIcon>(visuals).Data != null, "Data is null");
+        Expect("Classes=\"pill @expr\" + styles written in C#", pill.Classes.Contains("bright") &&
+            pill.CornerRadius == new CornerRadius(999) && pill.Background is ISolidColorBrush { Color: var color } && color == Color.Parse("#4338CA"),
+            $"classes = {string.Join(" ", pill.Classes)}, background = {pill.Background}");
+        Click(window, Find<Avalonia.Controls.Primitives.ToggleButton>(visuals));
+        Expect("bound Classes follow the state", pill.Classes.Contains("dim") && pill.Opacity == 0.5 && !pill.Classes.Contains("bright"),
+            $"classes = {string.Join(" ", pill.Classes)}, opacity = {pill.Opacity}");
+
+        var frame = window.CaptureRenderedFrame();
+        var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");
+        frame?.Save(screenshot, PngBitmapEncoderOptions.Default);
+        Console.WriteLine($"  screenshot: {screenshot} ({frame?.PixelSize.Width}x{frame?.PixelSize.Height})");
+        window.Close();
+        Console.WriteLine($"  result: {(_failures == 0 ? "OK" : "FAILED")}");
+        return _failures == 0 ? 0 : 1;
+    }
+}
+#endif
+
+/// <summary>Code-only application setup: Fluent theme + dark variant, no XAML anywhere.</summary>
+public sealed class App : Application
+{
+    public override void Initialize()
+    {
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (Styles.Count == 0) Styles.Add(new FluentTheme());
+        // Styles are plain C#; a control written in .arazor joins them through Classes="…".
+        Styles.Add(new Style(border => border.OfType<Border>().Class("pill"))
+        {
+            Setters =
+            {
+                new Setter(Border.CornerRadiusProperty, new CornerRadius(999)),
+                new Setter(Border.BorderThicknessProperty, new Thickness(1)),
+            },
+        });
+        Styles.Add(new Style(border => border.OfType<Border>().Class("pill").Class("bright"))
+        {
+            Setters =
+            {
+                new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.Parse("#4338CA"))),
+                new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.Parse("#818CF8"))),
+            },
+        });
+        Styles.Add(new Style(border => border.OfType<Border>().Class("dim"))
+        {
+            Setters = { new Setter(Border.OpacityProperty, 0.5) },
+        });
+        RequestedThemeVariant = ThemeVariant.Dark;
+
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.MainWindow = new MainWindow();
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+}
+
+public sealed class MainWindow : Window
+{
+    public MainWindow()
+    {
+        Title = "Arazor Playground";
+        Width = 600;
+        Height = 680;
+        MinWidth = 440;
+        MinHeight = 480;
+        Background = new SolidColorBrush(Color.Parse("#0F172A"));
+        Content = new MainView();
+    }
+}

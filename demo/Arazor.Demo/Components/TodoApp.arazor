@@ -1,0 +1,45 @@
+@using Arazor.Demo.Models
+
+<StackPanel Spacing="12" Margin="16">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox Width="270"
+                 PlaceholderText="新增待办事项，按回车添加…"
+                 @bind-Text="_draft"
+                 @onKeyDown="(_, e) => { if (e.Key == Key.Return) Add(); }" />
+        <Button Content="添加" Padding="16,6" @onclick="Add" IsEnabled="@(_draft.Trim().Length > 0)" />
+    </StackPanel>
+
+    <TextBlock Text="@($"剩余 {Remaining} 项 / 共 {Items.Count} 项")" Foreground="#94A3B8" />
+
+    @if (Items.Count == 0) {
+        <TextBlock Text="暂无任务" Foreground="#64748B" />
+    } else {
+        <StackPanel Spacing="6">
+            @foreach (var item in Items) {
+                <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
+            }
+        </StackPanel>
+    }
+</StackPanel>
+
+@code {
+    // The declared name is the reactive value: read/write it like a normal field.
+    [State] internal string _draft = "";
+
+    public ReactiveList<TodoItem> Items { get; } = new()
+    {
+        new(1, "完成 Jazor / Arazor 统一语法规范", true),
+        new(2, "跑通 Arazor 源生成器 + Signal 运行时", true),
+        new(3, "实测 Avalonia NativeAOT 原生发布", false),
+    };
+
+    [Derived] public int Remaining => Items.Count(x => !x.Done);
+
+    private void Add()
+    {
+        var text = _draft.Trim();
+        if (text.Length == 0) return;
+        Items.Add(new TodoItem(Items.Count == 0 ? 1 : Items.Max(x => x.Id) + 1, text, false));
+        _draft = "";
+    }
+}

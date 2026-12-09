@@ -1,0 +1,23 @@
+<Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="@($"音量 {Volume:0}%{(Muted ? "（已静音）" : "")}")"
+               FontWeight="SemiBold" Foreground="#F8FAFC" />
+
+    <Slider Grid.Row="1" Grid.Column="0" Minimum="0" Maximum="100" TickFrequency="10"
+            IsSnapToTickEnabled="True" VerticalAlignment="Center" @bind-Value="Volume" />
+    <ToggleButton Grid.Row="1" Grid.Column="1" Content="静音" Margin="12,0,0,0" Background="DodgerBlue" @bind-IsChecked="Muted" />
+</Grid>
+
+@code {
+    [State] public double Volume { get; set; } = 40;
+    [State] public bool Muted { get; set; }
+
+    /// <summary>How many times the [Effect] below ran (1 on mount, then once per change of Volume / Muted).</summary>
+    public int EffectRuns { get; private set; }
+
+    // Scope-owned effect: re-runs whenever Volume or Muted changes.
+    [Effect] private void TrackChanges()
+    {
+        EffectRuns++; // reading Volume / Muted below is what makes this effect depend on them
+        _ = (Volume, Muted);
+    }
+}

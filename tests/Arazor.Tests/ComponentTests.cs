@@ -1,0 +1,353 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Transformation;
+using Avalonia.Styling;
+using Arazor.Runtime;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.LogicalTree;
+using Arazor.Demo.Components;
+using Xunit;
+
+namespace Arazor.Tests;
+
+/// <summary>End-to-end: real compiled .arazor components, real Skia rendering, real input events.</summary>
+public sealed class ComponentTests
+{
+    private static IEnumerable<ILogical> Descendants(ILogical root)
+    {
+        foreach (var child in root.LogicalChildren)
+        {
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
+    private static T Find<T>(Control root, Func<T, bool>? predicate = null) where T : Control
+        => Descendants(root).OfType<T>().First(control => predicate == null || predicate(control));
+
+    private static T[] FindAll<T>(Control root) where T : Control => Descendants(root).OfType<T>().ToArray();
+
+    private static Window Show(Control content, double width = 560, double height = 560)
+    {
+        var window = new Window { Width = width, Height = height, Content = content };
+        window.Show();
+        Settle(window);
+        return window;
+    }
+
+    private static void Settle(Window window) => AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+
+    private static void Click(Window window, Control control)
+    {
+        Settle(window);
+        var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        Assert.True(center.HasValue, "the control must be laid out and visible before it can be clicked");
+        window.MouseDown(center.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(center.Value, MouseButton.Left, RawInputModifiers.None);
+        Settle(window);
+    }
+
+    private static void Type(Window window, TextBox textBox, string text)
+    {
+        textBox.Focus();
+        window.KeyTextInput(text);
+        Settle(window);
+    }
+
+    private static string SaveScreenshot(Window window, string name)
+    {
+        var directory = AppContext.BaseDirectory;
+        while (directory != null && !File.Exists(Path.Combine(directory, "Arazor.slnx")) && !File.Exists(Path.Combine(directory, "Arazor.sln")))
+            directory = Path.GetDirectoryName(directory);
+        var artifacts = Path.Combine(directory ?? AppContext.BaseDirectory, "artifacts");
+        Directory.CreateDirectory(artifacts);
+        var path = Path.Combine(artifacts, name + ".png");
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        frame.Save(path, PngBitmapEncoderOptions.Default);
+        return path;
+    }
+
+    [AvaloniaFact]
+    public void TodoApp_add_toggle_and_remove_keep_row_controls_alive()
+    {
+        var app = new TodoApp();
+        var window = Show(app);
+
+        var textBox = Find<TextBox>(app);
+        var addButton = Find<Button>(app, button => Equals(button.Content, "添加"));
+        var summary = Find<TextBlock>(app, text => text.Text != null && text.Text.Contains("剩余"));
+
+        Assert.Equal(3, app.Items.Count);
+        Assert.Equal("剩余 1 项 / 共 3 项", summary.Text);
+        Assert.False(addButton.IsEnabled);
+
+        Type(window, textBox, "买牛奶");
+        Assert.Equal("买牛奶", app._draft);
+        Assert.True(addButton.IsEnabled);
+
+        var rowsBefore = FindAll<CheckBox>(app);
+        Assert.Equal(3, rowsBefore.Length);
+
+        // Enter inside the TextBox -> @onKeyDown -> Add()
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+
+        Assert.Equal(4, app.Items.Count);
+        Assert.Equal("买牛奶", app.Items[3].Title);
+        Assert.Equal(string.Empty, app._draft);
+        Assert.Equal(string.Empty, textBox.Text);
+        Assert.Equal("剩余 2 项 / 共 4 项", summary.Text);
+
+        var rows = FindAll<CheckBox>(app);
+        Assert.Equal(4, rows.Length);
+        // keyed reconciliation: existing rows are the very same control instances
+        for (var i = 0; i < 3; i++) Assert.Same(rowsBefore[i], rows[i]);
+
+        // real mouse click on the new row's CheckBox -> @bind-IsChecked -> item.Done
+        Click(window, rows[3]);
+        Assert.True(app.Items[3].Done);
+        Assert.Equal("剩余 1 项 / 共 4 项", summary.Text);
+
+        // a row follows property changes of its item object: same controls, updated in place
+        var edited = app.Items[3];
+        edited.Title = "买牛奶（脱脂）";
+        Settle(window);
+        Assert.Same(rows[3], FindAll<CheckBox>(app)[3]);
+        Assert.Equal("买牛奶（脱脂）", rows[3].Content);
+
+        app.Items.RemoveAt(0);
+        Settle(window);
+        var afterRemove = FindAll<CheckBox>(app);
+        Assert.Equal(3, afterRemove.Length);
+        Assert.Same(rows[1], afterRemove[0]);
+
+        // moving an item in a single change re-orders rows in place: the same control instances at new positions
+        app.Items.Move(2, 0);
+        Settle(window);
+        var reordered = FindAll<CheckBox>(app);
+        Assert.Equal(3, reordered.Length);
+        Assert.Same(afterRemove[2], reordered[0]);
+        Assert.Same(afterRemove[0], reordered[1]);
+        Assert.Same(afterRemove[1], reordered[2]);
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Counter_state_derived_if_and_switch()
+    {
+        var counter = new Counter { Title = "测试计数器" };
+        var window = Show(counter);
+
+        var minus = Find<Button>(counter, button => Equals(button.Content, "-1"));
+        var plus = Find<Button>(counter, button => Equals(button.Content, "+1"));
+        var reset = Find<Button>(counter, button => Equals(button.Content, "重置"));
+        var number = Find<TextBlock>(counter, text => text.FontSize == 36);
+        var doubled = Find<TextBlock>(counter, text => text.Text != null && text.Text.StartsWith("×2"));
+
+        Assert.Equal("测试计数器", Find<TextBlock>(counter, text => text.Text == "测试计数器").Text);
+        Assert.Equal("0", number.Text);
+        Assert.Equal("×2 = 0", doubled.Text);
+        Assert.False(reset.IsEnabled);
+        Assert.Contains(FindAll<TextBlock>(counter), text => text.Text == "初始归零状态");
+
+        Click(window, plus);
+        Assert.Equal(1, counter.Count);
+        Assert.Equal("1", number.Text);
+        Assert.Equal("×2 = 2", doubled.Text);
+        Assert.True(reset.IsEnabled);
+
+        for (var i = 0; i < 5; i++) Click(window, plus);
+        Assert.Equal(6, counter.Count);
+        Assert.Contains(FindAll<TextBlock>(counter), text => text.Text == "数值大于 5！");
+        Assert.Contains(FindAll<TextBlock>(counter), text => text.Text == "Level: High (Count > 5)");
+
+        for (var i = 0; i < 7; i++) Click(window, minus);
+        Assert.Equal(-1, counter.Count);
+        Assert.Contains(FindAll<TextBlock>(counter), text => text.Text == "当前为负数 (-1)");
+
+        Click(window, reset);
+        Assert.Equal(0, counter.Count);
+        Assert.Equal("0", number.Text);
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void VolumePanel_typed_literals_slider_binding_and_effect()
+    {
+        var panel = new VolumePanel();
+        var window = Show(panel, 560, 240);
+
+        var grid = Find<Grid>(panel);
+        var text = Find<TextBlock>(panel, block => block.FontWeight == FontWeight.SemiBold);
+        var slider = Find<Slider>(panel);
+        var mute = Find<ToggleButton>(panel);
+
+        // literals were converted at compile time against the real property types
+        Assert.Equal(2, grid.ColumnDefinitions.Count);
+        Assert.Equal(GridUnitType.Star, grid.ColumnDefinitions[0].Width.GridUnitType);
+        Assert.Equal(GridLength.Auto, grid.ColumnDefinitions[1].Width);
+        Assert.Equal(2, grid.RowDefinitions.Count);
+        Assert.Same(Brushes.DodgerBlue, mute.Background);
+        Assert.Equal(1, Grid.GetRow(slider));
+
+        Assert.Equal(40, panel.Volume);
+        Assert.Equal(40, slider.Value);
+        Assert.Equal("音量 40%", text.Text);
+        Assert.Equal(1, panel.EffectRuns); // the [Effect] method ran once on mount
+
+        // control → state: through Slider.ValueChanged (a CLR event)
+        slider.Value = 60;
+        Settle(window);
+        Assert.Equal(60, panel.Volume);
+        Assert.Equal("音量 60%", text.Text);
+        Assert.Equal(2, panel.EffectRuns);
+
+        // state → control
+        panel.Volume = 0;
+        Settle(window);
+        Assert.Equal(0, slider.Value);
+        Assert.Equal("音量 0%", text.Text);
+
+        Click(window, mute);
+        Assert.True(panel.Muted);
+        Assert.Equal("音量 0%（已静音）", text.Text);
+        Assert.Equal(4, panel.EffectRuns); // re-ran for Volume = 0 and for Muted
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Echo_reports_back_to_the_parent_through_a_component_callback()
+    {
+        var view = new MainView();
+        var window = Show(view, 620, 1760);
+
+        var echo = Find<Echo>(view);
+        var textBox = Find<TextBox>(echo);
+        var send = Find<Button>(echo, button => Equals(button.Content, "发送"));
+        Assert.False(send.IsEnabled);
+        Assert.Empty(view.Messages);
+        Assert.Contains(FindAll<TextBlock>(view), block => block.Text == "（还没有消息）");
+
+        Type(window, textBox, "你好 Arazor");
+        Assert.True(send.IsEnabled);
+
+        // Enter inside the child's TextBox → child calls OnSend → parent's @onSend handler
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle(window);
+
+        Assert.Equal(new[] { "你好 Arazor" }, view.Messages);
+        Assert.Equal(string.Empty, textBox.Text);
+        Assert.Contains(FindAll<TextBlock>(view), block => block.Text == "• 你好 Arazor");
+        Assert.Contains(FindAll<TextBlock>(view), block => block.Text == "共 1 条");
+
+        Type(window, textBox, "第二条");
+        Click(window, send);
+        Assert.Equal(new[] { "你好 Arazor", "第二条" }, view.Messages);
+        Assert.False(send.IsEnabled);
+
+        SaveScreenshot(window, "arazor-mainview");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ListBox_accepts_literal_items_and_two_way_binds_its_selection()
+    {
+        var view = new MainView();
+        var window = Show(view, 560, 1700);
+
+        var listBox = Find<ListBox>(view);
+        Assert.Equal(3, listBox.Items.Count); // literal children were added to Items
+        Assert.Equal("深色", ((ListBoxItem)listBox.Items[2]!).Content);
+        Assert.Equal(2, listBox.SelectedIndex); // state → control (initial value)
+
+        listBox.SelectedIndex = 0; // control → state
+        Settle(window);
+        Assert.Equal(0, view.ThemeIndex);
+
+        view.ThemeIndex = 1; // state → control
+        Settle(window);
+        Assert.Equal(1, listBox.SelectedIndex);
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MainView_named_slot_is_reactive_and_renders_to_a_screenshot()
+    {
+        var view = new MainView();
+        var window = Show(view, 620, 1100);
+
+        bool HasHeader() => FindAll<TextBlock>(view).Any(text => text.Text != null && text.Text.StartsWith("3. 具名插槽"));
+        Assert.True(HasHeader());
+
+        // CheckBox derives from ToggleButton: pick the header switch, not a todo row.
+        var toggle = Find<ToggleButton>(view, candidate => candidate is not CheckBox && Equals(candidate.Content, "显示 / 隐藏 Header 插槽"));
+        Click(window, toggle);
+        Assert.False(view.ShowHeader);
+        Settle(window);
+        Assert.False(HasHeader());
+
+        Click(window, toggle);
+        Assert.True(view.ShowHeader);
+        Settle(window);
+        Assert.True(HasHeader());
+
+        SaveScreenshot(window, "arazor-named-slot");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Visuals_resource_image_geometry_literal_and_a_style_class()
+    {
+        var visuals = new Visuals();
+        var window = new Window { Width = 560, Height = 200, Content = visuals };
+        // Styles are C#; the selector reaches a control built from markup through Classes="…".
+        window.Styles.Add(new Style(border => border.OfType<Border>().Class("pill"))
+        {
+            Setters = { new Setter(Border.BorderThicknessProperty, new Thickness(3)), new Setter(Border.BorderBrushProperty, Brushes.Orange) },
+        });
+        window.Styles.Add(new Style(border => border.OfType<Border>().Class("dim"))
+        {
+            Setters = { new Setter(Border.OpacityProperty, 0.5) },
+        });
+        window.Show();
+        Settle(window);
+
+        Assert.Equal(new[] { "pill", "bright" }, Find<Border>(visuals, border => border.Classes.Contains("pill")).Classes);
+
+        // Source="/Assets/logo.png": an Avalonia resource of the component's assembly
+        var logo = Find<Image>(visuals);
+        Assert.Same(logo, visuals.Logo); // @ref
+        Assert.Equal(new PixelSize(96, 96), Assert.IsType<Bitmap>(logo.Source).PixelSize);
+        Assert.Equal("logo.png → 96×96", visuals.LogoStatus); // the [Effect] method saw the decoded image
+        Assert.True(logo.Bounds.Width > 0 && logo.Bounds.Height > 0); // laid out and rendered
+        Assert.Same(logo.Source, ArazorRuntime.LoadImage("/Assets/logo.png", typeof(Visuals).Assembly)); // decoded once, shared
+
+        Assert.NotNull(Find<PathIcon>(visuals).Data);
+        Assert.Equal(TransformOperations.Parse("rotate(-8deg)").Value, Assert.IsType<TransformOperations>(Find<Avalonia.Controls.Shapes.Ellipse>(visuals).RenderTransform).Value);
+
+        // Classes="pill @(Bright ? "bright" : "dim")": the .pill style matched, and the names follow the state
+        var pill = Find<Border>(visuals, border => border.Classes.Contains("pill"));
+        Assert.Equal(new[] { "pill", "bright" }, pill.Classes);
+        Assert.Equal(new Thickness(3), pill.BorderThickness);
+        Assert.Same(Brushes.Orange, pill.BorderBrush);
+        Click(window, Find<ToggleButton>(visuals));
+        Assert.Equal(new[] { "pill", "dim" }, pill.Classes);
+        Assert.Equal(0.5, pill.Opacity);
+        Assert.Equal(new Thickness(3), pill.BorderThickness); // the static class is still there
+
+        window.Close();
+    }
+}

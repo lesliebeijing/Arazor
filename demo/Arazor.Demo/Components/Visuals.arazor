@@ -1,0 +1,32 @@
+@using Avalonia.Controls.Shapes
+@using Avalonia.Media.Imaging
+
+@* What XAML reads through type converters is decided here at compile time: an assembly resource for the image,
+   a geometry literal for the icon, a transform literal. Classes has no setter: names are appended, and a bound
+   Classes="… @expr" replaces them on every change, which is how a control joins styles written in C#. *@
+<StackPanel Orientation="Horizontal" Spacing="16">
+    <Image @ref="Logo" Source="/Assets/logo.png" Width="64" Height="64" />
+    <StackPanel Spacing="8" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="M 2 8 L 6 12 L 14 3" Width="16" Height="16" Foreground="#22C55E" />
+            <TextBlock Text="Image / PathIcon / Classes / RenderTransform" FontWeight="Bold" Foreground="#F8FAFC" />
+        </StackPanel>
+        <Border Classes="pill @(Bright ? "bright" : "dim")" Padding="12,4" HorizontalAlignment="Left">
+            <TextBlock Text="@LogoStatus" Foreground="#E2E8F0" />
+        </Border>
+        <ToggleButton Content="高亮" @bind-IsChecked="Bright" HorizontalAlignment="Left" />
+        <Ellipse Width="72" Height="10" Fill="#A855F7" HorizontalAlignment="Left" Margin="0,0,0,8"
+                 RenderTransform="rotate(-8deg)" RenderTransformOrigin="50%,50%" />
+    </StackPanel>
+</StackPanel>
+
+@code {
+    public Image? Logo { get; set; }
+
+    [State] public bool Bright { get; set; } = true;
+
+    [State] public string LogoStatus { get; set; } = "";
+
+    [Effect] private void DescribeLogo()
+        => LogoStatus = Logo?.Source is Bitmap bitmap ? $"logo.png → {bitmap.PixelSize.Width}×{bitmap.PixelSize.Height}" : "图片未加载";
+}

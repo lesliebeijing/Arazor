@@ -1,0 +1,101 @@
+<ScrollViewer>
+    <StackPanel MaxWidth="640" Margin="24" Spacing="16" HorizontalAlignment="Center">
+        <StackPanel Spacing="2">
+            <TextBlock Text="Arazor Playground" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC" />
+            <TextBlock Text="Razor 语法 + C# NativeAOT + 细粒度 Signals → Avalonia 原生控件（零反射）"
+                       Foreground="#94A3B8" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Counter Title="1. 计数器：[State] / [Derived] / @@if / @@switch" />
+
+        <Card>
+            <TextBlock Text="2. TodoList：@@foreach + @@key + @@bind" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
+            <TodoApp />
+        </Card>
+
+        <Card Header="@HeaderFactory">
+            <StackPanel Spacing="4">
+                <TextBlock Text="@($"Header 插槽：{Level}（Card 内部用 @@if 判断 Header != null）")"
+                           Foreground="#CBD5E1" TextWrapping="Wrap" />
+                <ToggleButton Content="显示 / 隐藏 Header 插槽" @bind-IsChecked="ShowHeader" />
+            </StackPanel>
+        </Card>
+
+        <Card Header="@VolumeHeader">
+            <VolumePanel />
+        </Card>
+
+        <Card>
+            <TextBlock Text="5. 组件回调：Echo 通过 @@OnSend 把输入交回父组件" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
+            <StackPanel Spacing="6">
+                <Echo @onSend="Receive" />
+                <TextBlock Text="@(Messages.Count == 0 ? "（还没有消息）" : $"共 {Messages.Count} 条")" Foreground="#64748B" />
+                @foreach (var message in Messages) {
+                    <TextBlock Text="@($"• {message}")" Foreground="#6EE7B7" />
+                }
+            </StackPanel>
+        </Card>
+
+        <Card Header="@ItemsHeader">
+            @* ItemsControl derivatives take their items as literal children. *@
+            <ListBox Height="96" @bind-SelectedIndex="ThemeIndex">
+                <ListBoxItem Content="跟随系统" />
+                <ListBoxItem Content="浅色" />
+                <ListBoxItem Content="深色" />
+            </ListBox>
+        </Card>
+
+        <Card Header="@VisualsHeader">
+            <Visuals />
+        </Card>
+    </StackPanel>
+</ScrollViewer>
+
+@code {
+    [State] public bool ShowHeader { get; set; } = true;
+
+    [Derived] public string Level => ShowHeader ? "on" : "off";
+
+    [Derived] public Func<Control>? HeaderFactory => ShowHeader ? CreateHeader : null;
+
+    [Derived] public Func<Control>? VolumeHeader => CreateVolumeHeader;
+
+    [Derived] public Func<Control>? ItemsHeader => CreateItemsHeader;
+
+    [Derived] public Func<Control>? VisualsHeader => CreateVisualsHeader;
+
+    [State] public int ThemeIndex { get; set; } = 2;
+
+    /// <summary>Messages echoed back by the Echo component through its OnSend callback.</summary>
+    public ReactiveList<string> Messages { get; } = new();
+
+    private void Receive(string text) => Messages.Add(text);
+
+    private Control CreateHeader() => new TextBlock
+    {
+        Text = "3. 具名插槽：这个标题来自父组件的 @slot=\"Header\"",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private Control CreateVolumeHeader() => new TextBlock
+    {
+        Text = "4. 类型化字面量 + Grid 附加属性 + Slider 双向绑定 + [Effect]",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private Control CreateItemsHeader() => new TextBlock
+    {
+        Text = "6. ItemsControl 直接放子项 + @bind-SelectedIndex",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private Control CreateVisualsHeader() => new TextBlock
+    {
+        Text = "7. 图片 / 矢量图标 / Classes / 变换：XAML 靠类型转换器的字面量",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+}

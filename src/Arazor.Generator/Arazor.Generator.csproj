@@ -1,0 +1,29 @@
+<!--
+  TreatAsLocalProperty: apps reference this project as an analyzer (ProjectReference + OutputItemType="Analyzer").
+  Global properties such as "dotnet publish -p:PublishAot=true -r osx-arm64" flow into referenced projects; for a
+  netstandard2.0 generator that fails the build (NETSDK1207) or builds it for a RID it does not need.
+-->
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;PublishTrimmed;PublishReadyToRun;SelfContained;RuntimeIdentifier">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Arazor.Generator</RootNamespace>
+    <AssemblyName>Arazor.Generator</AssemblyName>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnforceExtendedAnalyzerRules>false</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <Description>Arazor source generator: compiles .arazor (Razor syntax + C#) into native Avalonia control code.</Description>
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

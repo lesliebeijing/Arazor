@@ -1,0 +1,767 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Arazor.Generator;
+
+/// <summary>Where the children of an element go.</summary>
+internal enum ArzKind
+{
+    /// <summary>A panel: children are added to <c>Panel.Children</c>.</summary>
+    Children,
+
+    /// <summary>A list content property (<c>ItemsControl.Items</c> and the like).</summary>
+    Items,
+
+    /// <summary>A single <c>object</c>-typed content property: raw text is allowed.</summary>
+    Content,
+
+    /// <summary>A single <c>Control</c>-typed content property: text is wrapped in a TextBlock.</summary>
+    Child,
+
+    /// <summary>Text content is assigned to the <c>Text</c> property (TextBlock, Run).</summary>
+    Text,
+
+    /// <summary>An Arazor component: attributes are its properties, children are slot factories.</summary>
+    Component,
+
+    /// <summary>No child content supported.</summary>
+    Leaf,
+}
+
+/// <summary>
+/// The class shell of one .arazor file (members only, no <c>Build()</c> body). It is added to a copy of the
+/// user compilation so that Arazor components and their parameters are resolvable in the same generator pass.
+/// </summary>
+internal sealed class ArzDeclaration
+{
+    public ArzDeclaration(ArzFile file, string className, string source, int position)
+    {
+        File = file;
+        ClassName = className;
+        Source = source;
+        Position = position;
+    }
+
+    public ArzFile File { get; }
+    public string ClassName { get; }
+    public string Source { get; }
+
+    /// <summary>Offset just inside the class body: template names are resolved as if written here (namespace + usings in scope).</summary>
+    public int Position { get; }
+}
+
+/// <summary>A resolved tag.</summary>
+internal sealed class ArzTag
+{
+    public string Name = "";
+
+    /// <summary>The control / component type, or null when it could not be resolved.</summary>
+    public INamedTypeSymbol? Type;
+
+    /// <summary>"new global::Avalonia.Controls.Button()" (or "new Button()" when unresolved).</summary>
+    public string NewExpression = "";
+
+    public ArzKind Kind = ArzKind.Component;
+
+    /// <summary>Property that stores the child content (for Items / Content / Child).</summary>
+    public string? ContentProperty;
+
+    /// <summary>True when the content property is declared on a Decorator / ContentControl derivative (cast-based adapters).</summary>
+    public bool ContentIsDecorator;
+    public bool ContentIsContentControl;
+}
+
+/// <summary>A resolved settable property (plain or attached).</summary>
+internal sealed class ArzMember
+{
+    public string Name = "";
+
+    /// <summary>Declared property type.</summary>
+    public ITypeSymbol Type = null!;
+
+    public bool IsAttached;
+
+    /// <summary>Fully qualified owner type, for attached properties.</summary>
+    public string Owner = "";
+
+    /// <summary>Fully qualified static <c>XxxProperty</c> field backing the property, when accessible.</summary>
+    public string? PropertyKey;
+
+    /// <summary>The read-only <c>Classes</c> collection: names are appended instead of assigned.</summary>
+    public bool IsClasses;
+}
+
+/// <summary>
+/// Type information for one generator run, backed by the Roslyn semantic model.
+/// A source generator cannot add its output to the compilation it receives, so the class shells of all
+/// .arazor files are added to a *copy* of that compilation. The copy is used for lookups only.
+/// </summary>
+internal sealed class ArzBinder
+{
+    private static readonly SymbolDisplayFormat Fq = SymbolDisplayFormat.FullyQualifiedFormat;
+    private static readonly Regex Number = new Regex(@"^[+-]?\d+(\.\d+)?$", RegexOptions.Compiled);
+    private static readonly Regex Identifier = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
+    private static readonly Regex TypeName = new Regex(@"^[A-Za-z_][A-Za-z0-9_.]*$", RegexOptions.Compiled);
+    // The grammar of TransformOperations.Parse, so that a wrong literal fails at compile time instead of throwing
+    // while the component is built: "rotate(90deg) translate(8px, 0px) scale(1.5) skew(5deg) matrix(1,0,0,1,8,0)".
+    // matrix is stricter than the rest: no space after a comma.
+    private const string TNumber = @"[+-]?(?:\d+\.?\d*|\.\d+)";
+    private const string TAngle = TNumber + @"(?:deg|rad|grad|turn)";
+    private const string TLength = TNumber + @"px";
+    private const string TOperation =
+        @"(?:rotate\(\s*" + TAngle + @"\s*\)" +
+        @"|translate\(\s*" + TLength + @"\s*(?:,\s*" + TLength + @"\s*)?\)" +
+        @"|scale\(\s*" + TNumber + @"\s*(?:,\s*" + TNumber + @"\s*)?\)" +
+        @"|skew\(\s*" + TAngle + @"\s*(?:,\s*" + TAngle + @"\s*)?\)" +
+        @"|translate[XY]\(\s*" + TLength + @"\s*\)" +
+        @"|scale[XY]\(\s*" + TNumber + @"\s*\)" +
+        @"|skew[XY]\(\s*" + TAngle + @"\s*\)" +
+        @"|matrix\(" + TNumber + @"(?:," + TNumber + @"){5}\))";
+    private static readonly Regex Transform = new Regex(@"^\s*(?:none|" + TOperation + @"(?:\s+" + TOperation + @")*)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // An image source literal: an assembly resource, an avares:// URL or an image file.
+    private static readonly Regex ImagePath = new Regex(@"^(?:/[\w.\-/ ]+|avares://[\w\-.]+/[\w.\-/ ]+|[\w.\-:/ ]+\.(?:png|jpe?g|gif|webp|bmp|ico))$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly CSharpParseOptions ExpressionOptions = new CSharpParseOptions(LanguageVersion.Latest);
+
+    private readonly Compilation _compilation;
+    private readonly INamedTypeSymbol _componentBase;
+    private readonly INamedTypeSymbol _control;
+    private readonly INamedTypeSymbol _panel;
+    private readonly INamedTypeSymbol _decorator;
+    private readonly INamedTypeSymbol _contentControl;
+    private readonly INamedTypeSymbol _contentAttribute;
+    private readonly INamedTypeSymbol _iList;
+    private readonly INamedTypeSymbol? _brush;
+    private readonly INamedTypeSymbol? _brushes;
+    private readonly INamedTypeSymbol? _color;
+    private readonly INamedTypeSymbol? _colors;
+    private readonly string _solidColorBrush;
+    private readonly string _gridUnitType;
+    private readonly INamedTypeSymbol? _transform;
+    private readonly INamedTypeSymbol? _image;
+    private readonly INamedTypeSymbol? _classes;
+    private readonly string _transformOperations;
+    private readonly Dictionary<ArzFile, (SemanticModel Model, int Position)> _scopes = new();
+    private readonly Dictionary<ArzFile, ArzDeclaration> _declarations = new();
+    private readonly Dictionary<ArzFile, Dictionary<string, ArzTag>> _tags = new();
+    // Symbol keys need Roslyn's own comparer (symbols are not compared by reference).
+    private readonly Dictionary<INamedTypeSymbol, Dictionary<string, IPropertySymbol?>> _properties = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<INamedTypeSymbol, (string Name, IPropertySymbol Property)?> _content = new(SymbolEqualityComparer.Default);
+
+    private ArzBinder(Compilation merged, IEnumerable<(ArzDeclaration Declaration, SyntaxTree Tree)> declarations)
+    {
+        _compilation = merged;
+        _componentBase = Required(merged, "Arazor.Runtime.ArazorComponent");
+        _control = Required(merged, "Avalonia.Controls.Control");
+        _panel = Required(merged, "Avalonia.Controls.Panel");
+        _decorator = Required(merged, "Avalonia.Controls.Decorator");
+        _contentControl = Required(merged, "Avalonia.Controls.ContentControl");
+        _contentAttribute = Required(merged, "Avalonia.Metadata.ContentAttribute");
+        _iList = merged.GetTypeByMetadataName("System.Collections.IList") ?? throw new InvalidOperationException("Missing type System.Collections.IList");
+        _brush = merged.GetTypeByMetadataName("Avalonia.Media.IBrush");
+        _brushes = merged.GetTypeByMetadataName("Avalonia.Media.Brushes");
+        _color = merged.GetTypeByMetadataName("Avalonia.Media.Color");
+        _colors = merged.GetTypeByMetadataName("Avalonia.Media.Colors");
+        _solidColorBrush = merged.GetTypeByMetadataName("Avalonia.Media.SolidColorBrush")?.ToDisplayString(Fq) ?? "global::Avalonia.Media.SolidColorBrush";
+        _gridUnitType = merged.GetTypeByMetadataName("Avalonia.Controls.GridUnitType")?.ToDisplayString(Fq) ?? "global::Avalonia.Controls.GridUnitType";
+        _transform = merged.GetTypeByMetadataName("Avalonia.Media.ITransform");
+        _image = merged.GetTypeByMetadataName("Avalonia.Media.IImage");
+        _classes = merged.GetTypeByMetadataName("Avalonia.Controls.Classes");
+        _transformOperations = merged.GetTypeByMetadataName("Avalonia.Media.Transformation.TransformOperations")?.ToDisplayString(Fq)
+                              ?? "global::Avalonia.Media.Transformation.TransformOperations";
+
+        foreach (var (declaration, tree) in declarations)
+        {
+            _scopes[declaration.File] = (merged.GetSemanticModel(tree), declaration.Position);
+            _declarations[declaration.File] = declaration;
+        }
+    }
+
+    private static INamedTypeSymbol Required(Compilation compilation, string metadataName)
+        => compilation.GetTypeByMetadataName(metadataName) ?? throw new InvalidOperationException("Missing type " + metadataName);
+
+    /// <summary>Returns null when Arazor / Avalonia are not referenced (the emitter then falls back to its name tables).</summary>
+    public static ArzBinder? Create(Compilation compilation, IReadOnlyList<ArzDeclaration> declarations)
+    {
+        if (compilation.GetTypeByMetadataName("Arazor.Runtime.ArazorComponent") == null) return null;
+        if (compilation.GetTypeByMetadataName("Avalonia.Controls.Control") == null) return null;
+
+        try
+        {
+            var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
+                          ?? CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+            var trees = new List<(ArzDeclaration, SyntaxTree)>();
+            foreach (var declaration in declarations)
+            {
+                var tree = CSharpSyntaxTree.ParseText(declaration.Source, options, declaration.File.Path + ".declarations.g.cs");
+                if (tree.TryGetRoot(out _)) trees.Add((declaration, tree));
+            }
+
+            var merged = trees.Count == 0 ? compilation : compilation.AddSyntaxTrees(trees.Select(pair => pair.Item2));
+            return new ArzBinder(merged, trees);
+        }
+        catch
+        {
+            // A broken declaration tree must never take the build down: fall back to name tables.
+            return null;
+        }
+    }
+
+    // --- tags ---
+
+    public ArzTag ResolveTag(ArzFile file, string tag)
+    {
+        if (!_tags.TryGetValue(file, out var perFile)) _tags[file] = perFile = new Dictionary<string, ArzTag>(StringComparer.Ordinal);
+        if (perFile.TryGetValue(tag, out var cached)) return cached;
+
+        var result = new ArzTag { Name = tag, Kind = ArzKind.Component, NewExpression = "new " + tag + "()" };
+        var type = LookupType(file, tag);
+        if (type != null && IsCompletelyResolved(type))
+        {
+            result.Type = type;
+            result.NewExpression = "new " + type.ToDisplayString(Fq) + "()";
+            result.Kind = KindOf(type, result);
+        }
+        perFile[tag] = result;
+        return result;
+    }
+
+    /// <summary>
+    /// False when the type's own base types or interfaces could not be resolved (a reference is missing): its kind,
+    /// enum-ness and content property are then unknown, and reporting errors about it would be wrong.
+    /// </summary>
+    private static bool IsCompletelyResolved(INamedTypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Error) return false;
+        for (var t = type.BaseType; t != null; t = t.BaseType)
+        {
+            if (t.TypeKind == TypeKind.Error) return false;
+        }
+        foreach (var interfaceType in type.AllInterfaces)
+        {
+            if (interfaceType.TypeKind == TypeKind.Error) return false;
+        }
+        return true;
+    }
+
+    private ArzKind KindOf(INamedTypeSymbol type, ArzTag tag)
+    {
+        for (var t = (INamedTypeSymbol?)type; t != null; t = t.BaseType)
+        {
+            if (Same(t, _componentBase)) return ArzKind.Component;
+        }
+
+        var content = FindContentProperty(type);
+        if (content == null) return ArzKind.Leaf;
+        var (propertyName, property) = content.Value;
+        var contentType = WithoutNull(property.Type);
+        tag.ContentProperty = propertyName;
+        var decoratorContent = FindContentProperty(_decorator);
+        var contentControlContent = FindContentProperty(_contentControl);
+        tag.ContentIsDecorator = decoratorContent != null && decoratorContent.Value.Name == propertyName && DerivesFrom(type, _decorator);
+        tag.ContentIsContentControl = contentControlContent != null && contentControlContent.Value.Name == propertyName && DerivesFrom(type, _contentControl);
+
+        if (IsList(contentType, out var element))
+        {
+            var holdsControls = element != null && (IsImplicit(element, _control) || element.SpecialType == SpecialType.System_Object);
+            if (!holdsControls)
+            {
+                // Inline collections: plain text goes to the Text property when there is one (TextBlock).
+                var text = FindProperty(type, "Text");
+                return text != null && WithoutNull(text.Type).SpecialType == SpecialType.System_String ? ArzKind.Text : ArzKind.Leaf;
+            }
+            return propertyName == "Children" && DerivesFrom(type, _panel) ? ArzKind.Children : ArzKind.Items;
+        }
+        if (IsImplicit(contentType, _control)) return ArzKind.Child;
+        if (contentType.SpecialType == SpecialType.System_Object) return ArzKind.Content;
+        if (contentType.SpecialType == SpecialType.System_String) return ArzKind.Text;
+        return ArzKind.Leaf;
+    }
+
+    /// <summary>The property carrying Avalonia's <c>[Content]</c>, nearest declaration first.</summary>
+    private (string Name, IPropertySymbol Property)? FindContentProperty(INamedTypeSymbol type)
+    {
+        if (_content.TryGetValue(type, out var cached)) return cached;
+        (string, IPropertySymbol)? result = null;
+        for (var t = (INamedTypeSymbol?)type; t != null && result == null; t = t.BaseType)
+        {
+            foreach (var property in t.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (property.IsStatic) continue;
+                if (property.GetAttributes().Any(attribute => Same(attribute.AttributeClass, _contentAttribute)))
+                {
+                    result = (property.Name, property);
+                    break;
+                }
+            }
+        }
+        _content[type] = result;
+        return result;
+    }
+
+    private static bool Same(ITypeSymbol? type, INamedTypeSymbol expected)
+        => type != null && SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, expected);
+
+    private static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
+    {
+        for (var t = (INamedTypeSymbol?)type; t != null; t = t.BaseType)
+        {
+            if (Same(t, baseType)) return true;
+        }
+        return false;
+    }
+
+    private bool IsImplicit(ITypeSymbol from, ITypeSymbol to)
+    {
+        var conversion = _compilation.ClassifyCommonConversion(from, to);
+        return conversion.Exists && conversion.IsImplicit;
+    }
+
+    /// <summary>
+    /// True for non-generic <c>IList</c> implementations; <paramref name="element"/> is the item type from <c>IList&lt;T&gt;</c>.
+    /// The whole interface list is scanned: ItemCollection lists IList before IList&lt;object?&gt;, Controls the other way round.
+    /// </summary>
+    private bool IsList(ITypeSymbol type, out ITypeSymbol? element)
+    {
+        var all = new List<ITypeSymbol> { type };
+        all.AddRange(type.AllInterfaces);
+        element = null;
+        for (var rank = 0; element == null && rank < ElementSources.Length; rank++)
+        {
+            foreach (var candidate in all)
+            {
+                element ??= ListElement(candidate, rank);
+            }
+        }
+        return all.Any(candidate => Same(candidate, _iList));
+    }
+
+    /// <summary>Generic collection interfaces that reveal the element type, most specific first.</summary>
+    private static readonly string[] ElementSources = { "IList`1", "IReadOnlyList`1", "ICollection`1", "IReadOnlyCollection`1", "IEnumerable`1" };
+
+    /// <summary>
+    /// The element type of a generic collection interface. ItemCollection (ItemsControl.Items) only implements
+    /// IReadOnlyList&lt;object?&gt; besides the non-generic IList, so IList&lt;T&gt; alone is not enough.
+    /// </summary>
+    private static ITypeSymbol? ListElement(ITypeSymbol type, int rank)
+        => type is INamedTypeSymbol { TypeKind: TypeKind.Interface, TypeArguments.Length: 1 } generic &&
+           generic.OriginalDefinition.MetadataName == ElementSources[rank] &&
+           generic.OriginalDefinition.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic"
+            ? generic.TypeArguments[0]
+            : null;
+
+    // --- members ---
+
+    /// <summary>Resolves a settable property ("FontWeight") or attached property ("Grid.Row").</summary>
+    public ArzMember? ResolveProperty(ArzFile file, ArzTag tag, string name, out string? error)
+    {
+        error = null;
+        var dot = name.IndexOf('.');
+        if (dot > 0)
+        {
+            var shortName = name.Substring(dot + 1);
+            var owner = LookupType(file, name.Substring(0, dot));
+            if (owner != null)
+            {
+                IMethodSymbol? setter = null;
+                for (var t = (INamedTypeSymbol?)owner; t != null && setter == null; t = t.BaseType)
+                {
+                    setter = t.GetMembers("Set" + shortName).OfType<IMethodSymbol>().FirstOrDefault(method =>
+                        method.IsStatic && method.Parameters.Length == 2 && IsAccessible(method.DeclaredAccessibility));
+                }
+                if (setter != null)
+                {
+                    return new ArzMember
+                    {
+                        Name = shortName,
+                        Type = setter.Parameters[1].Type,
+                        IsAttached = true,
+                        Owner = owner.ToDisplayString(Fq),
+                        PropertyKey = PropertyKeyOf(owner, shortName),
+                    };
+                }
+                error = "类型 '" + owner.ToDisplayString() + "' 上没有附加属性 '" + shortName + "'（缺少 static Set" + shortName + " 方法）";
+                return null;
+            }
+        }
+
+        if (tag.Type == null) return null;
+        var property = FindProperty(tag.Type, name);
+        if (property == null)
+        {
+            error = "类型 '" + tag.Type.Name + "' 上没有属性 '" + name + "'";
+            return null;
+        }
+        // Classes has no setter: XAML appends to it, and so does Arazor (one Classes.Add per name).
+        if (property.SetMethod == null && _classes != null && Same(WithoutNull(property.Type), _classes))
+            return new ArzMember { Name = name, Type = property.Type, IsClasses = true };
+        var set = property.SetMethod;
+        if (set == null) error = "属性 '" + name + "' 是只读的";
+        else if (set.IsInitOnly) error = "属性 '" + name + "' 只能在初始化时设置";
+        else if (!IsAccessible(set.DeclaredAccessibility)) error = "属性 '" + name + "' 的 setter 不可访问";
+        if (error != null) return null;
+        return new ArzMember { Name = name, Type = property.Type, PropertyKey = PropertyKeyOf(property) };
+    }
+
+    /// <summary>True for string-typed members: dynamic values get <c>ToText(...)</c> so numbers and enums render.</summary>
+    public static bool IsText(ArzMember member) => WithoutNull(member.Type).SpecialType == SpecialType.System_String;
+
+    public static bool IsNullableBoolean(ArzMember member)
+        => member.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+           && nullable.TypeArguments[0].SpecialType == SpecialType.System_Boolean;
+
+    /// <summary>Public CLR event with that name, declared on the type or one of its bases.</summary>
+    public IEventSymbol? ResolveEvent(ArzTag tag, string name)
+    {
+        for (var t = (INamedTypeSymbol?)tag.Type; t != null; t = t.BaseType)
+        {
+            var found = t.GetMembers(name).OfType<IEventSymbol>().FirstOrDefault(e => !e.IsStatic && IsAccessible(e.DeclaredAccessibility));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>True when the member is a delegate-typed property with an invocation list of <paramref name="parameters"/> parameters.</summary>
+    public static bool IsDelegateWith(ArzMember member, int parameters)
+        => member.Type is INamedTypeSymbol { TypeKind: TypeKind.Delegate } type && type.DelegateInvokeMethod?.Parameters.Length == parameters;
+
+    private string? PropertyKeyOf(IPropertySymbol property) => PropertyKeyOf(property.ContainingType, property.Name);
+
+    private string? PropertyKeyOf(INamedTypeSymbol owner, string name)
+    {
+        for (var t = (INamedTypeSymbol?)owner; t != null; t = t.BaseType)
+        {
+            var field = t.GetMembers(name + "Property").OfType<IFieldSymbol>()
+                .FirstOrDefault(f => f.IsStatic && IsAccessible(f.DeclaredAccessibility) && f.Type.Name.Contains("Property"));
+            if (field != null) return Qualified(field);
+        }
+        return null;
+    }
+
+    private IPropertySymbol? FindProperty(INamedTypeSymbol type, string name)
+    {
+        if (!_properties.TryGetValue(type, out var perType)) _properties[type] = perType = new Dictionary<string, IPropertySymbol?>(StringComparer.Ordinal);
+        if (perType.TryGetValue(name, out var cached)) return cached;
+        IPropertySymbol? result = null;
+        for (var t = (INamedTypeSymbol?)type; t != null && result == null; t = t.BaseType)
+            result = t.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault(p => !p.IsStatic && p.GetMethod != null);
+        perType[name] = result;
+        return result;
+    }
+
+    // --- name lookup ---
+
+    private (SemanticModel Model, int Position) Scope(ArzFile file)
+    {
+        if (_scopes.TryGetValue(file, out var scope)) return scope;
+        throw new InvalidOperationException("No declaration was built for " + file.Path);
+    }
+
+    /// <summary>
+    /// Binds a tag name the way the emitted <c>new X()</c> does. A component is a Control, whose members include
+    /// <c>ContextMenu</c> and <c>Cursor</c>: binding the bare name as an expression would find those properties.
+    /// </summary>
+    private INamedTypeSymbol? LookupType(ArzFile file, string name)
+    {
+        if (!TypeName.IsMatch(name)) return null;
+        var creation = ParseExpression("new " + name + "()");
+        if (creation == null) return null;
+        var scope = Scope(file);
+        var info = scope.Model.GetSpeculativeSymbolInfo(scope.Position, creation, SpeculativeBindingOption.BindAsExpression);
+        // The selected constructor; when the type cannot be instantiated, the candidates still name it.
+        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        var type = symbol switch
+        {
+            IMethodSymbol constructor => constructor.ContainingType,
+            INamedTypeSymbol candidate => candidate,
+            _ => null,
+        };
+        return type != null && type.TypeKind != TypeKind.Error ? type : null;
+    }
+
+    /// <summary>Binds <paramref name="text"/> as a C# expression in the template context; returns it when it implicitly converts to the target type.</summary>
+    public string? TryExpression(ArzFile file, string text, ITypeSymbol targetType)
+    {
+        var expression = ParseExpression(text);
+        if (expression == null) return null;
+        var scope = Scope(file);
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        if (info.Type == null || info.Type.TypeKind == TypeKind.Error) return null;
+        return IsImplicit(info.Type, targetType) ? text : null;
+    }
+
+    private static ExpressionSyntax? ParseExpression(string text)
+    {
+        if (text.Length == 0) return null;
+        try
+        {
+            var expression = SyntaxFactory.ParseExpression(text, options: ExpressionOptions);
+            return expression.ContainsDiagnostics ? null : expression;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Qualified access to a member: a member symbol's own display string is only its name ("Red").</summary>
+    private static string Qualified(ISymbol member) => member.ContainingType.ToDisplayString(Fq) + "." + member.Name;
+
+    private static bool IsAccessible(Accessibility accessibility)
+        => accessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal;
+
+    private static ITypeSymbol WithoutNull(ITypeSymbol type)
+        => type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
+
+    // --- literal conversion ---
+
+    /// <summary>
+    /// Converts an XAML-style attribute literal into a C# expression for the property's real type.
+    /// Returns null (with <paramref name="error"/>) when the text is not valid for that type.
+    /// </summary>
+    public string? ConvertLiteral(ArzFile file, ArzMember member, string raw, out string? error)
+    {
+        error = null;
+        var text = raw.Trim();
+        var type = WithoutNull(member.Type);
+        var display = type.ToDisplayString(Fq);
+
+        if (type.TypeKind == TypeKind.Enum) return ConvertEnum(file, type, text, out error);
+
+        if (type.SpecialType == SpecialType.System_Boolean)
+        {
+            if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)) return "true";
+            if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase)) return "false";
+            error = "需要 true / false（动态值请写成 @(...) 表达式）";
+            return null;
+        }
+
+        if (IsNumberType(type.SpecialType)) return ConvertNumber(file, member.Type, type.SpecialType, text, out error);
+
+        // Text is text: it is never treated as a C# expression.
+        if (type.SpecialType == SpecialType.System_String || type.SpecialType == SpecialType.System_Object) return ArzCode.Str(text);
+
+        // A qualified name ("Brushes.Red", "FontFamily.Default") is always an expression; "1.5" is not one.
+        if (text.IndexOf('.') >= 0 && !Number.IsMatch(text))
+        {
+            var qualified = TryExpression(file, text, member.Type);
+            if (qualified != null) return qualified;
+        }
+
+        switch (type.ToDisplayString())
+        {
+            case "Avalonia.Thickness":
+                return ConvertNumbers(text, new[] { 1, 2, 4 }, "new " + display + "({0})", "'16'、'16,8' 或 '左,上,右,下'", out error);
+            case "Avalonia.CornerRadius":
+                return ConvertNumbers(text, new[] { 1, 2, 4 }, "new " + display + "({0})", "'8'、'8,4' 或 '左上,右上,右下,左下'", out error);
+            case "Avalonia.Point":
+                return ConvertNumbers(text, new[] { 2 }, "new " + display + "({0})", "'x,y'", out error);
+            case "Avalonia.Size":
+                return ConvertNumbers(text, new[] { 2 }, "new " + display + "({0})", "'宽,高'", out error);
+            case "Avalonia.Rect":
+                return ConvertNumbers(text, new[] { 4 }, "new " + display + "({0})", "'x,y,宽,高'", out error);
+            case "Avalonia.Controls.GridLength":
+                return ConvertGridLength(text, display, out error);
+            case "System.TimeSpan":
+                return "global::System.TimeSpan.Parse(" + ArzCode.Str(text) + ", global::System.Globalization.CultureInfo.InvariantCulture)";
+            case "System.Globalization.CultureInfo":
+                return "new global::System.Globalization.CultureInfo(" + ArzCode.Str(text) + ")";
+        }
+
+        if (_brush != null && (Same(type, _brush) || IsImplicit(type, _brush))) return ConvertBrush(file, member.Type, text, out error);
+        if (_color != null && Same(type, _color)) return ConvertColor(text, out error);
+
+        // An interface has no Parse of its own: the literal forms of these two are read the way XAML's converters do.
+        if (_transform != null && Same(type, _transform) && Transform.IsMatch(text))
+            return _transformOperations + ".Parse(" + ArzCode.Str(text) + ")";
+        if (_image != null && Same(type, _image) && ImagePath.IsMatch(text) && _declarations.TryGetValue(file, out var owner))
+            return "global::Arazor.Runtime.ArazorRuntime.LoadImage(" + ArzCode.Str(text) + ", typeof(" + owner.ClassName + ").Assembly)";
+
+        // A bare word for a type with a one-argument constructor taking an enum: Cursor(StandardCursorType.Hand).
+        var constructor = (type as INamedTypeSymbol)?.Constructors.FirstOrDefault(c =>
+            c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1 && c.Parameters[0].Type.TypeKind == TypeKind.Enum);
+        if (constructor != null && Identifier.IsMatch(text))
+        {
+            var enumMember = EnumMember(constructor.Parameters[0].Type, text);
+            if (enumMember != null) return "new " + display + "(" + constructor.Parameters[0].Type.ToDisplayString(Fq) + "." + enumMember.Name + ")";
+        }
+
+        // A public constructor taking a single string: the text is that argument (Grid.ColumnDefinitions("*,Auto"), FontFamily("Inter")).
+        var stringConstructor = (type as INamedTypeSymbol)?.Constructors.FirstOrDefault(c =>
+            c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1 && c.Parameters[0].Type.SpecialType == SpecialType.System_String);
+        if (stringConstructor != null) return "new " + display + "(" + ArzCode.Str(text) + ")";
+
+        // An Avalonia type that reads its own XAML literal form: Geometry, BoxShadows, KeyGesture, RelativePoint…
+        var parser = (type as INamedTypeSymbol)?.GetMembers("Parse").OfType<IMethodSymbol>().FirstOrDefault(method =>
+            method.IsStatic && method.DeclaredAccessibility == Accessibility.Public && method.Parameters.Length == 1 &&
+            method.Parameters[0].Type.SpecialType == SpecialType.System_String && IsImplicit(method.ReturnType, type));
+        if (parser != null && constructor == null && text.Length > 0 && type.ContainingNamespace?.ToDisplayString().StartsWith("Avalonia", StringComparison.Ordinal) == true)
+            return display + ".Parse(" + ArzCode.Str(text) + ")";
+
+        var expression = TryExpression(file, text, member.Type);
+        if (expression != null) return expression;
+        if (_transform != null && Same(type, _transform))
+            error = "RenderTransform 需要 rotate(90deg) / translate(8px, 0px) / scale(1.5) / skew(5deg) / matrix(…)，用空格分隔；动态值写成 @(...) 表达式";
+        else error = "无法把 '" + text + "' 转换为 " + type.Name + "：请写成 C# 表达式（@(...) 或 类型.成员）";
+        return null;
+    }
+
+    private static bool IsNumberType(SpecialType type)
+        => type is SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_Int32
+            or SpecialType.System_Int64 or SpecialType.System_UInt16 or SpecialType.System_UInt32 or SpecialType.System_UInt64
+            or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
+    private string? ConvertEnum(ArzFile file, ITypeSymbol type, string text, out string? error)
+    {
+        error = null;
+        var display = type.ToDisplayString(Fq);
+        var result = new List<string>();
+        foreach (var part in text.Split(',').Select(part => part.Trim()))
+        {
+            var member = EnumMember(type, part);
+            if (member != null)
+            {
+                result.Add(display + "." + member.Name);
+                continue;
+            }
+            var expression = TryExpression(file, part, type); // "FontWeight.Bold", "Dock.Left"
+            if (expression != null)
+            {
+                result.Add("(" + expression + ")");
+                continue;
+            }
+            error = "枚举 " + type.Name + " 没有成员 '" + part + "'（可用：" +
+                    string.Join(", ", type.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue).Select(field => field.Name)) + "）";
+            return null;
+        }
+        return string.Join(" | ", result);
+    }
+
+    private static IFieldSymbol? EnumMember(ITypeSymbol type, string name)
+        => type.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(field => field.HasConstantValue && string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private string? ConvertNumber(ArzFile file, ITypeSymbol targetType, SpecialType type, string text, out string? error)
+    {
+        error = null;
+        var floating = type is SpecialType.System_Single or SpecialType.System_Double;
+        if (floating && string.Equals(text, "Auto", StringComparison.OrdinalIgnoreCase)) return "double.NaN";
+        if (floating && string.Equals(text, "NaN", StringComparison.OrdinalIgnoreCase)) return "double.NaN";
+        if (floating && text == "Infinity") return "double.PositiveInfinity";
+        if (floating && text == "-Infinity") return "double.NegativeInfinity";
+        if (!Number.IsMatch(text))
+        {
+            var expression = TryExpression(file, text, targetType);
+            if (expression != null) return expression;
+            error = "需要数字" + (floating ? "（Auto 表示自动大小）" : string.Empty) + "，动态值请写成 @(...) 表达式";
+            return null;
+        }
+        var value = double.Parse(text, CultureInfo.InvariantCulture);
+        switch (type)
+        {
+            case SpecialType.System_Single: return Format(value) + "f";
+            case SpecialType.System_Double: return Format(value);
+            case SpecialType.System_Decimal: return text + "m";
+        }
+        if (!long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+        {
+            error = "需要整数";
+            return null;
+        }
+        return text;
+    }
+
+    private string? ConvertGridLength(string text, string display, out string? error)
+    {
+        error = null;
+        if (string.Equals(text, "Auto", StringComparison.OrdinalIgnoreCase)) return display + ".Auto";
+        if (text == "*") return display + ".Star";
+        if (text.EndsWith("*", StringComparison.Ordinal) && Number.IsMatch(text.Substring(0, text.Length - 1)))
+            return "new " + display + "(" + Format(double.Parse(text.Substring(0, text.Length - 1), CultureInfo.InvariantCulture)) + ", " + _gridUnitType + ".Star)";
+        if (Number.IsMatch(text)) return "new " + display + "(" + Format(double.Parse(text, CultureInfo.InvariantCulture)) + ")";
+        error = "GridLength 需要 'Auto'、'*'、'2*' 或像素数";
+        return null;
+    }
+
+    private string? ConvertNumbers(string text, int[] allowed, string pattern, string hint, out string? error)
+    {
+        error = null;
+        var parts = text.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (!allowed.Contains(parts.Length))
+        {
+            error = "需要 " + hint + " 形式的数字";
+            return null;
+        }
+        var numbers = new string[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!Number.IsMatch(parts[i]))
+            {
+                error = "'" + parts[i] + "' 不是数字";
+                return null;
+            }
+            numbers[i] = Format(double.Parse(parts[i], CultureInfo.InvariantCulture));
+        }
+        return string.Format(CultureInfo.InvariantCulture, pattern, string.Join(", ", numbers));
+    }
+
+    private string? ConvertBrush(ArzFile file, ITypeSymbol targetType, string text, out string? error)
+    {
+        if (_brushes != null && Identifier.IsMatch(text))
+        {
+            var named = _brushes.GetMembers(text).OfType<IPropertySymbol>().FirstOrDefault(property => property.IsStatic);
+            if (named != null)
+            {
+                error = null;
+                return Qualified(named); // cached by Avalonia, no allocation
+            }
+        }
+        var color = ConvertColor(text, out _);
+        if (color != null)
+        {
+            error = null;
+            return "new " + _solidColorBrush + "(" + color + ")";
+        }
+        var expression = TryExpression(file, text, targetType);
+        if (expression != null)
+        {
+            error = null;
+            return expression;
+        }
+        error = "未知的画刷 '" + text + "'：请使用 #RRGGBB / #AARRGGBB、颜色名或 C# 表达式";
+        return null;
+    }
+
+    private string? ConvertColor(string text, out string? error)
+    {
+        error = null;
+        if (text.Length > 0 && text[0] == '#')
+        {
+            var hex = text.Substring(1);
+            if (hex.Length == 3) hex = string.Concat(hex.SelectMany(c => new[] { c, c }).ToArray());
+            if (hex.Length == 6) hex = "FF" + hex;
+            if (hex.Length != 8 || !uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var argb))
+            {
+                error = "颜色应为 #RRGGBB 或 #AARRGGBB";
+                return null;
+            }
+            if (_color == null) return null;
+            return _color.ToDisplayString(Fq) + ".FromArgb(" + Byte(argb >> 24) + ", " + Byte(argb >> 16) + ", " + Byte(argb >> 8) + ", " + Byte(argb) + ")";
+        }
+        if (_colors != null && Identifier.IsMatch(text))
+        {
+            var named = _colors.GetMembers(text).OfType<IPropertySymbol>().FirstOrDefault(property => property.IsStatic);
+            if (named != null) return _colors.ToDisplayString(Fq) + "." + named.Name;
+        }
+        error = "未知的颜色 '" + text + "'";
+        return null;
+    }
+
+    private static string Byte(uint value) => "0x" + (value & 0xFF).ToString("X2", CultureInfo.InvariantCulture);
+
+    private static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,395 @@
+# Arazor — 用 Razor 语法写原生桌面 UI（C# · NativeAOT · Avalonia）
+
+> 同一套 Razor 语法 + Signals 响应式模型：Web 端是 **Jazor**（`.jazor` / JS），桌面端是 **Arazor**（`.arazor` / C#）。
+> 两个项目各自独立成库：Web 端 Jazor 在 <https://github.com/lesliebeijing/Jazor>，本仓库是桌面端 Arazor。
+
+![Arazor Playground](artifacts/arazor-mainview.png)
+
+一个 `.arazor` 文件由 Roslyn 源生成器**在编译期**直接变成 Avalonia 控件代码。
+没有 XAML、没有 RenderTree、没有包装层、没有反射——生成的就是 `new StackPanel()`、属性赋值和少量 effect：
+
+```csharp
+// 由 <Button Content="添加" Padding="16,6" @onclick="Add" /> 生成（节选）
+var __c8 = new global::Avalonia.Controls.Button();
+__c8.Content = "添加";
+__c8.Padding = new global::Avalonia.Thickness(16, 6);
+__c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.Invoke(__arzSender, __arzArgs, Add);
+```
+
+属性按**真实类型**在编译期转换：枚举成员被限定（`FontWeight.Bold`）、`Width="Auto"` 变成 `double.NaN`、
+`Grid.Row="1"` 变成 `Grid.SetRow(c, 1)`、`Foreground="#94A3B8"` 变成 `Color.FromArgb(0xFF, 0x94, 0xA3, 0xB8)`。
+写错了会得到指向 `.arazor` 具体行列的诊断，例如 `ARZ0007: 枚举 FontWeight 没有成员 'Boldd'（可用：Thin, ExtraLight, …）`。
+
+---
+
+## 一个完整的组件
+
+```razor
+@using Arazor.Demo.Models
+
+<StackPanel Spacing="12" Margin="16">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox Width="270" PlaceholderText="新增待办事项，按回车添加…"
+                 @bind-Text="_draft"
+                 @onKeyDown="(_, e) => { if (e.Key == Key.Return) Add(); }" />
+        <Button Content="添加" Padding="16,6" @onclick="Add" IsEnabled="@(_draft.Trim().Length > 0)" />
+    </StackPanel>
+
+    <TextBlock Text="@($"剩余 {Remaining} 项 / 共 {Items.Count} 项")" Foreground="#94A3B8" />
+
+    @if (Items.Count == 0) {
+        <TextBlock Text="暂无任务" />
+    } else {
+        <StackPanel Spacing="6">
+            @foreach (var item in Items) {
+                <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
+            }
+        </StackPanel>
+    }
+</StackPanel>
+
+@code {
+    // 声明的名字就是响应式的值：像普通字段一样读写。
+    [State] internal string _draft = "";
+
+    public ReactiveList<TodoItem> Items { get; } = new() { new(1, "…", false) };
+
+    [Derived] public int Remaining => Items.Count(x => !x.Done);
+
+    private void Add()
+    {
+        var text = _draft.Trim();
+        if (text.Length == 0) return;
+        Items.Add(new TodoItem(Items.Max(x => x.Id) + 1, text, false));
+        _draft = "";
+    }
+}
+```
+
+## 快速开始
+
+需要 **.NET 10 SDK**（本机验证环境：macOS arm64，SDK 10.0.203，Avalonia 12.2.1）。
+
+```bash
+cd arazor
+
+dotnet run --project demo/Arazor.Demo            # 运行示例窗口
+dotnet test  tests/Arazor.Tests                  # 32 个测试：11 个响应式核心 + 14 个生成器 + 7 个端到端
+
+dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
+P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
+$P --check        # 原生二进制里的响应式核心自检
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，13 项断言
+```
+
+端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言，
+并把窗口截图写到 `artifacts/arazor-mainview.png`。`ArazorHeadlessCheck=true` 是可选的发布属性：只有带上它，
+示例才多出 `--check-ui`（多一个 `Avalonia.Headless` 包引用），用来验证原生二进制里的界面；平时发布不需要。
+
+### NativeAOT
+
+| macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
+|---|---|
+| AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
+| 原生可执行文件（Mach-O arm64） | 16.90 MB |
+| Skia / HarfBuzz / AvaloniaNative 原生库 | 19.3 MB（14.5 + 2.8 + 2.0） |
+| `--check`（响应式核心） | OK，`dynamic code: False` |
+| `--check-ui`（整个界面 + 交互，无窗口） | 13 / 13 断言通过（含从程序集资源解码图片） |
+| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 325 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 779 ms |
+| 进程启动 → 仅响应式核心自检 `--check` | 原生约 7 ms，JIT 约 27 ms |
+| 发布产物 | 36.2 MB / 5 个文件，自包含；框架依赖的 JIT 版是 30.5 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
+
+运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
+同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
+
+计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
+只验证了 macOS arm64；Windows / Linux 的原生发布未测。
+
+### 打包
+
+```bash
+pack/osx-arm64-aot.sh       # 在 macOS 上运行 → dist/Arazor.Demo-osx-arm64-aot.zip（原生，Apple Silicon）
+pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-jit.zip（Windows 自包含，JIT，不是原生）
+pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
+```
+
+NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK 直接报 `Cross-OS native compilation is not supported`），
+所以 Windows 的原生包必须在 Windows 上生成：把工程目录拷过去（去掉 `bin`、`obj`、`dist`），运行 `pack\win-x64-aot.cmd`。那里需要 .NET 10 SDK 和 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载
+（提供 `link.exe` 和 Windows SDK）；脚本在发布后会自动运行 `--check` 和 `--check-ui`，两者都通过才打出 zip。
+
+上面的脚本都带 `ArazorHeadlessCheck=true`，所以两个平台的包验证方式相同（包内有 `README.txt`）；
+去掉这个属性就是不含检查模式的普通发布。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
+会把输出写到启动它的那个控制台窗口里。
+
+### 接入自己的项目
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+  <ProjectReference Include="path/to/Arazor.Runtime/Arazor.Runtime.csproj" />
+  <!-- 生成器在编译器进程里运行，不是运行时依赖 -->
+  <ProjectReference Include="path/to/Arazor.Generator/Arazor.Generator.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+</ItemGroup>
+
+<ItemGroup>
+  <AdditionalFiles Include="**/*.arazor" />
+  <!-- 标记里写 Source="/Assets/logo.png" 的图片：作为 Avalonia 资源嵌入程序集 -->
+  <AvaloniaResource Include="Assets/**" />
+</ItemGroup>
+```
+
+应用启动是纯 C#（`AppBuilder.Configure<App>().UsePlatformDetect()…`），主题用 `Styles.Add(new FluentTheme())`，全程不写 XAML。
+---
+
+## 语法
+
+### 文件结构
+
+```razor
+@using Arazor.Demo.Models          @* 可选：只影响本文件的 C# *@
+@namespace Arazor.Demo.Features    @* 可选：默认是 RootNamespace + 文件夹 *@
+@accessibility internal            @* 可选：生成类的可见性，默认 public *@
+
+<StackPanel> …模板… </StackPanel>  @* 必须是单个根元素 *@
+
+@code {
+    // 普通的 C# 类成员
+}
+```
+
+- `@@` 转义字面量 `@`；`@* … *@` 是 Razor 注释；HTML 实体（`&quot;` `&amp;` …）会被解码。
+- 模板里的 C# 出错时，编译器错误会通过 `#line` 指回 `.arazor` 的原始行列。
+- Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
+
+### 响应式状态（写在 `@code` 里）
+
+| 写法 | 含义 |
+|---|---|
+| `[State] private int _count = 0;`<br>`[State] public string Title { get; set; } = "";` | 响应式状态。字段或自动属性都行，**名字和可访问性保持不变**，读写它就像普通成员；实现在幕后是一个隐藏的 `Signal<T>`。 |
+| `[Param] public int Step { get; set; } = 1;` | 组件参数：由父组件的标记赋值，两端都是响应式的。 |
+| `[Derived] public int Doubled => Count * 2;` | 派生值：惰性求值并缓存，只有它读过的信号真的变了才重算；归组件作用域所有，组件释放时停止订阅。 |
+| `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。 |
+
+在 effect / `[Derived]` / `[Effect]` 方法里**读**状态会登记依赖，**写**状态只会重跑真正受影响的那几个。
+普通属性（如 `ReactiveList<TodoItem> Items`）不登记依赖，除非它自己是响应式的（`ReactiveList`、`ReactiveObject`）。
+
+### 属性
+
+| 写法 | 行为 |
+|---|---|
+| `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
+| `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
+| `@onclick="Add"`<br>`@onclick="(sender, e) => …"`<br>`@onclick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。 |
+| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked` …）。 |
+| `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
+| `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
+| `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
+
+字面量按属性类型转换：
+
+| 属性类型 | 可写的字面量 | 生成的代码 |
+|---|---|---|
+| 枚举 | `Horizontal`、`center`（不区分大小写）、`Left, Top`（标志组合） | `global::Avalonia.Layout.Orientation.Horizontal` |
+| `bool` | `true` / `True` / `false` | `true` |
+| 数值 | `15`、`0.5`；浮点还接受 `Auto`、`NaN`、`Infinity` | `15`、`double.NaN` |
+| `string` / `object` | 任何文本（永远按文本处理：`Content="-1"` 就是字符串） | `"-1"` |
+| `Thickness` `CornerRadius` `Point` `Size` `Rect` | `16`、`16,6`、`0,0,0,1` | `new global::Avalonia.Thickness(16, 6)` |
+| 画刷 | `Red`、`DodgerBlue`、`#RRGGBB`、`#AARRGGBB` | `global::Avalonia.Media.Brushes.Red` / `new SolidColorBrush(Color.FromArgb(…))` |
+| `GridLength` | `Auto`、`*`、`2*`、`100` | `global::Avalonia.Controls.GridLength.Auto` |
+| `Cursor` | `Hand` | `new Cursor(StandardCursorType.Hand)` |
+| `RenderTransform` | `rotate(90deg)`、`translate(8px, 0px)`、`scale(1.5)`、`skew(5deg)`、`matrix(1,0,0,1,8,0)`，空格分隔可组合 | `global::Avalonia.Media.Transformation.TransformOperations.Parse(…)` |
+| `Source`（`Image`） | `/Assets/logo.png`（程序集里的 `AvaloniaResource`）、`avares://程序集/路径`、图片文件路径 | `ArazorRuntime.LoadImage(…)`，解码结果在进程内共享 |
+| Avalonia 自带 `Parse(string)` 的类型 | `M 0 0 L 10 10`（`Geometry`）、`0 2 4 0 #40000000`（`BoxShadows`）、`Ctrl+S`（`KeyGesture`）、`50%,50%`（`RelativePoint`）、`underline`（`TextDecorations`） | `T.Parse("…")` |
+| 有 `string` 构造函数的类型 | `*,Auto` | `new global::Avalonia.Controls.ColumnDefinitions("*,Auto")` |
+| 其它 | C# 表达式：`Brushes.Red`、`FontFamily.Default` | 原样 |
+
+`RenderTransform` 的语法在编译期按 Avalonia 的解析规则校验（`translate(8, 0)` 这种漏写单位的会直接报 `ARZ0007`）；
+其余 `Parse` 类字面量要到组件构建时才解析，写错会在运行时抛异常，组件显示占位文本并把异常交给 `Rx.OnError`。
+
+### 直接用 Avalonia 的控件
+
+标签名就是类型名，属性、附加属性、事件按真实类型一一对应，只有绑定的写法换成了 Arazor 的：
+
+```razor
+@using Avalonia.Controls.Shapes          @* 默认范围之外的命名空间自己导入 *@
+
+<Grid RowDefinitions="Auto,*">
+    <ListBox ItemsSource="@Names" ScrollViewer.VerticalScrollBarVisibility="Auto" @onDoubleTapped="Open" />
+    <Ellipse Grid.Row="1" Width="12" Height="12" Fill="HotPink" RenderTransform="rotate(45deg)" />
+</Grid>
+```
+
+- **控件**：`Avalonia.Controls` 程序集里的 136 个具体控件，131 个可无参构造的都能直接写成标签——有一个测试把它们逐个写成标签，
+  再把生成代码整个编译一遍；其余 5 个是 `AdornerLayer`、`OverlayLayer`、`PopupRoot` 这类框架内部的图层 / 弹层宿主。
+  自己写的控件类（继承 `Control`）和第三方控件按同样的规则解析。
+- **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
+  `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
+- **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
+  `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（目前只支持纯文本）。
+
+XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换成 Arazor 的写法：
+
+| XAML | Arazor |
+|---|---|
+| `Attribute="字面量"` | 同名属性、同样的字面量，编译期按真实类型转换 |
+| `Attribute="{Binding Path}"` | `Attribute="@表达式"`，编译成一个 effect（没有绑定路径和 `DataContext`） |
+| `Attribute="{StaticResource X}"`、`{DynamicResource X}` | `Attribute="@字段或属性"`；资源字典用 C# 取 |
+| `<Button.Content><StackPanel /></Button.Content>` | 直接写子元素，内容属性不用写出来（属性元素语法不支持） |
+| `<Grid.ColumnDefinitions><ColumnDefinition …/></Grid.ColumnDefinitions>` | `ColumnDefinitions="*,Auto"`；其它非内容的复杂属性用 `@(...)` 表达式构造 |
+| `<Style Selector="button.primary"><Setter …/></Style>` | C#：`Styles.Add(new Style(...))`，控件用 `Classes="primary"` 加入 |
+| `ItemsSource` + `ItemTemplate`（`DataTemplate`） | `@foreach (var item in Items) { … }` |
+| `Command="{Binding Save}"` | `@onclick="Save"` |
+| `{x:Null}`、`{OnPlatform …}`、`IValueConverter` | C# 表达式：`@((IBrush?)null)`、`@(OperatingSystem.IsMacOS() ? a : b)` |
+| `x:Name` | `@ref="field"` |
+| `Effect="blur(8)"`、`Transitions`、`Flyout`、`ContextMenu`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象 |
+
+已端到端验证过（真实 Skia 渲染 + 交互）的有：`StackPanel` `Grid` `Border` `TextBlock` `TextBox` `Button` `CheckBox` `ToggleButton` `Slider`
+`ScrollViewer` `ListBox` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
+
+### 控制流
+
+```razor
+@if (Count < 0) {
+    <TextBlock Text="负数" />
+} else if (Count == 0) {
+    <TextBlock Text="零" />
+} else {
+    <TextBlock Text="正数" />
+}
+
+@foreach (var item in Items) {
+    <CheckBox @key="item.Id" Content="@item.Title" />
+}
+
+@switch (Level) {
+    case "low":
+        <TextBlock Text="低" />
+        break;
+    default:
+        <TextBlock Text="高" />
+        break;
+}
+```
+
+- `@if`：只重建真正切换的那一个分支，分支内的控件和 effect 随分支一起创建和释放。
+- `@foreach`：**键控协调**。集合变化时按 `@key` 复用已有的行（控件实例不变），就地新增 / 删除 / 重排；
+  行内用到循环变量的绑定会跟随该行的数据对象更新（对象需实现 `INotifyPropertyChanged`，或继承 `ReactiveObject`）。
+  移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
+- 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
+
+### 组件、插槽、回调
+
+大写开头的未知标签就是 Arazor 组件（同项目或引用程序集里的 `.arazor`，或任何继承 `ArazorComponent` 的类）。
+
+```razor
+<Card Header="@HeaderFactory">                      @* 属性 → 组件的 [Param] *@
+    <TextBlock Text="标题" @slot="Header" />        @* 具名插槽 → 属性 Header *@
+    <TodoApp />                                     @* 没写 @slot 的内容 → 属性 ChildContent *@
+</Card>
+
+<Echo @onSend="Receive" />                         @* 回调 → 属性 OnSend（或 Send），须是委托类型 *@
+```
+
+子组件一侧：
+
+```csharp
+[Param] public Func<Control>? Header { get; set; }        // 具名插槽
+public Func<Control>? ChildContent { get; set; }          // 默认插槽
+[Param] public Action<string>? OnSend { get; set; }       // 回调
+```
+
+插槽内容编译成「控件工厂」：由父组件的子作用域拥有，父组件的状态变化时在子组件内部原地更新。
+回调的处理程序同样可以是方法组、Lambda 或语句（语句形式要求委托无参数）。
+
+### 诊断
+
+| 编号 | 含义 |
+|---|---|
+| ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
+| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容…） |
+| ARZ0003 | 模板结构错误（根必须是单个元素、闭合标签不匹配） |
+| ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上 |
+| ARZ0005 | 找不到标签对应的类型 |
+| ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
+| ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等） |
+| ARZ0008 | `@bind` 的问题（没有默认属性、没有变更通知…） |
+| ARZ0009 | 该控件不能包含子内容 |
+| ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
+
+---
+
+## 架构
+
+```
+.arazor 文件
+   │  ① 解析（逐文件缓存；C# 词法感知，字符串 / 插值 / Lambda 里的 {} 不会被误判）
+   ▼
+语法树  ──② 类外壳（只有成员，没有 Build 体）──▶ 加入用户编译产物的「副本」
+   │                                                  │
+   │  ③ 语义绑定：标签 → 类型，属性 → 真实属性符号，字面量 → 按类型转换     │
+   ▼                                                  ▼
+生成的 partial class ◀── ④ 发射（#line 映射回 .arazor）──────────────────┘
+   • [State]/[Param]/[Derived] 成员变换
+   • protected override Control Build()：一次性构建控件树
+```
+
+源生成器拿不到「包含自己生成代码」的编译产物，所以把所有 `.arazor` 的类外壳加进一份**编译产物副本**里做查找——
+这样组件的 `[Param]` 和 Avalonia 控件的属性就能在同一趟里按真实类型解析。副本只用于查找，不会进入用户的编译。
+
+### 运行时（约 1500 行，无反射）
+
+| 概念 | 作用 |
+|---|---|
+| `Signal<T>` | 可写值。读它时如果正处于 effect / 派生值中，就登记依赖。 |
+| `Computed<T>` | 惰性、带缓存的派生值（`[Derived]` 的底座），只在依赖真的变了才重算，从不发布中间值。 |
+| `Effect` | 依赖变化时重跑的副作用；同一轮调度里合并成一次。 |
+| `Rx.Batch` / `Rx.Untracked` | 合并多次修改 / 读而不登记依赖。 |
+| `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。 |
+| `ReactiveList<T>` / `ReactiveObject` | 读会被跟踪的集合与对象；集合变化和条目属性变化都会通知。 |
+| `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
+| `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。 |
+
+没有虚拟 DOM，也没有 diff：每个绑定就是一个直接写控件属性的 effect，信号变化时精确地重跑受影响的那几个。
+
+### 与 Jazor 的对应
+
+| 概念 | Jazor（Web / JS） | Arazor（桌面 / C#） |
+|---|---|---|
+| 状态 | `$state(0)` | `[State] int _count = 0;` |
+| 派生 | `$derived(() => …)` | `[Derived] int X => …;` |
+| 组件入参 | `$props()` | `[Param]` 属性 |
+| 副作用 | `$effect(() => …)` | `[Effect] void M() { … }` |
+| 条件 / 分支 / 循环 | `@if` `@switch` `@for` + `@key` | `@if` `@switch` `@foreach` + `@key` |
+| 双向绑定 | `@bind` `@bind:event` | `@bind-Prop` `@bind:event` |
+| 插槽 | `@slot="name"` / `@children` | `@slot="name"` / `ChildContent` |
+| 渲染目标 | DOM | Avalonia 控件 |
+
+---
+
+## 已知限制
+
+这些是当前 MVP 的真实边界，不是没写进文档的功能：
+
+- **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、级联参数、路由、依赖注入。`.arazor` 生成的是 Avalonia 控件类。
+- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
+- **文本类控件只支持纯文本**：`<TextBlock>` 里不能放 `<Bold>` / `<Run>` 等内联元素。
+- **`ItemsControl` 没有 `DataTemplate` / `ItemTemplate`**：子项可以直接写字面量，`ItemsSource="@…"` 适合字符串等自带显示的项；对象列表用 `@foreach`。
+- **没有样式块，也没有标记扩展**：`.arazor` 里不能写 `<Style>`、`{Binding}`、`{StaticResource}`、`{OnPlatform}`。
+  样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
+- **图片只认字面量**：`Source="/Assets/logo.png"` 可以直接写；动态图片要写成 `Source="@ArazorRuntime.LoadImage(path, typeof(组件).Assembly)"`。
+- **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
+- **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
+- **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）；大型项目的 IDE 流畅度尚未验证。
+- **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
+- **平台**：只在 macOS arm64 上跑过（JIT + NativeAOT）；Windows / Linux 未验证，但依赖的 Avalonia 与 NativeAOT 本身都支持。
+
+## 路线图
+
+1. 打包成 NuGet（`Arazor` + `Arazor.Generator`，消费方用 `Analyzer` 引用而不是 `ProjectReference`）。
+2. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
+3. `TextBlock` 内联元素（`<Bold>` `<Run>`）、`ItemsControl` 的 `@template`。
+4. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
+5. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
+6. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
+7. Linux / Windows 的 NativeAOT 验证，以及 Skia 直绘后端的可行性评估。

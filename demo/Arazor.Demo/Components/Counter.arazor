@@ -1,0 +1,50 @@
+<Border Background="#1E293B" CornerRadius="12" BorderBrush="#334155" BorderThickness="1" Padding="16">
+    <StackPanel Spacing="10">
+        <TextBlock Text="@Title" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="@Count.ToString()" FontSize="36" FontWeight="Bold" Foreground="#38BDF8" />
+            <TextBlock Text="@($"×2 = {Doubled}")" VerticalAlignment="Center" Foreground="#94A3B8" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="-1" @onclick="Decrement" />
+            <Button Content="+1" @onclick="Increment" Padding="16,6" />
+            <Button Content="重置" @onclick="Reset" IsEnabled="@(Count != 0)" />
+        </StackPanel>
+
+        @if (Count < 0) {
+            <TextBlock Text="@($"当前为负数 ({Count})")" Foreground="#FCA5A5" />
+        } else if (Count == 0) {
+            <TextBlock Text="初始归零状态" Foreground="#CBD5E1" />
+        } else if (Count <= 5) {
+            <TextBlock Text="@($"正常范围 (1~5)：{Count}")" Foreground="#6EE7B7" />
+        } else {
+            <TextBlock Text="数值大于 5！" Foreground="#FECACA" />
+        }
+
+        @* A Border takes a single child: the switch below becomes one dynamic block inside it. *@
+        <Border BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+            @switch (Level) {
+                case "low":
+                    <TextBlock Text="Level: Low (Count ≤ 5)" Foreground="#6EE7B7" />
+                    break;
+                default:
+                    <TextBlock Text="Level: High (Count > 5)" Foreground="#FCA5A5" />
+                    break;
+            }
+        </Border>
+    </StackPanel>
+</Border>
+
+@code {
+    [Param] public string Title { get; set; } = "计数器";
+    [State] public int Count { get; set; }
+
+    [Derived] public int Doubled => Count * 2;
+    [Derived] public string Level => Count <= 5 ? "low" : "high";
+
+    private void Increment() => Count++;
+    private void Decrement() => Count--;
+    private void Reset() => Count = 0;
+}

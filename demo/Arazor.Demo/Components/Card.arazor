@@ -1,0 +1,16 @@
+<Border Background="#1E293B" CornerRadius="12" BorderBrush="#334155" BorderThickness="1">
+    <StackPanel>
+        @if (Header != null) {
+            <Border Padding="14,10" BorderBrush="#334155" BorderThickness="0,0,0,1" Child="@Header()" />
+        }
+        <Border Padding="16" Child="@ChildContent()" />
+    </StackPanel>
+</Border>
+
+@code {
+    /// <summary>Named slot. Being a [Param] it is reactive: set it to null to remove the header.</summary>
+    [Param] public Func<Control>? Header { get; set; }
+
+    /// <summary>Default slot (everything written between <Card> ... </Card> without @slot).</summary>
+    public Func<Control>? ChildContent { get; set; }
+}

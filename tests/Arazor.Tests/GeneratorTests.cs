@@ -1,0 +1,517 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Arazor.Generator;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using Xunit;
+
+namespace Arazor.Tests;
+
+/// <summary>Runs the generator directly: emitted code shape, type-driven literal conversion and diagnostics.</summary>
+public sealed class GeneratorTests
+{
+    private sealed class InMemoryAdditionalText(string path, string text) : AdditionalText
+    {
+        public override string Path { get; } = path;
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text, Encoding.UTF8);
+    }
+
+    private static readonly CSharpParseOptions ParseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+    private static MetadataReference[]? _references;
+
+    /// <summary>
+    /// What a real build sees: the shared framework the host runs on (facades included, otherwise the base types of
+    /// Avalonia types cannot be resolved and an enum is not even recognised as one) plus the real Avalonia / Arazor.Runtime assemblies.
+    /// </summary>
+    private static MetadataReference[] References()
+    {
+        if (_references != null) return _references;
+        var list = new List<MetadataReference>();
+        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"))
+        {
+            var name = Path.GetFileName(file);
+            if (name.StartsWith("System", StringComparison.OrdinalIgnoreCase) || name is "netstandard.dll" or "mscorlib.dll" or "WindowsBase.dll")
+                list.Add(MetadataReference.CreateFromFile(file));
+        }
+        foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
+        {
+            var name = Path.GetFileName(file);
+            if (name == "Arazor.Runtime.dll" || name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("SkiaSharp", StringComparison.OrdinalIgnoreCase) || name.StartsWith("HarfBuzzSharp", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(MetadataReference.CreateFromFile(file));
+            }
+        }
+        return _references = list.ToArray();
+    }
+
+    private static (string Generated, Diagnostic[] Diagnostics) Run(bool withReferences, params (string Path, string Source)[] files)
+    {
+        var (_, result) = RunDriver(withReferences ? References() : Array.Empty<MetadataReference>(), files);
+        return (string.Concat(result.Results[0].GeneratedSources.Select(sourceTree => sourceTree.SourceText.ToString())), result.Diagnostics.ToArray());
+    }
+
+    private static (CSharpCompilation Compilation, GeneratorDriverRunResult Result) RunDriver(MetadataReference[] references, params (string Path, string Source)[] files)
+    {
+        var generator = new ArazorGenerator();
+        var compilation = CSharpCompilation.Create("ArazorGeneratorTest",
+            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", ParseOptions) },
+            references);
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { generator.AsSourceGenerator() },
+            additionalTexts: files.Select(file => new InMemoryAdditionalText(file.Path, file.Source)).ToArray(),
+            parseOptions: ParseOptions);
+        return (compilation, driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult());
+    }
+
+    private static Diagnostic[] Errors((string Generated, Diagnostic[] Diagnostics) run)
+        => run.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+
+    /// <summary>Generated identifiers are numbered across prefixes, so statements are matched by shape rather than by id.</summary>
+    private static void AssertCode(string pattern, string generated)
+        => Assert.True(Regex.IsMatch(generated, pattern), "Expected /" + pattern + "/ in generated code:" + Environment.NewLine + generated);
+
+    private const string TodoSample = """
+        @using Arazor.Demo.Models
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="剩余 @Remaining" />
+            @if (Items.Count == 0) {
+                <TextBlock Text="空" />
+            } else {
+                @foreach (var item in Items) {
+                    <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
+                }
+            }
+            <Button Content="添加" @onclick="Add" />
+        </StackPanel>
+
+        @code {
+            [State] private string _draft = "";
+            [Param] public int Step { get; set; } = 1;
+            [Derived] public int Remaining => Items.Count;
+            public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Items { get; } = new();
+            private void Add() { }
+        }
+        """;
+
+    [Fact]
+    public void Emits_native_control_code_with_signal_backed_state()
+    {
+        var run = Run(true, ("/src/Widgets/TodoApp.arazor", TodoSample));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        Assert.Contains("namespace Arazor.Components", generated);
+        Assert.Contains("public partial class TodoApp : global::Arazor.Runtime.ArazorComponent", generated);
+
+        // [State] keeps the declared name; the signal is hidden behind a prefix.
+        Assert.Contains("private readonly global::Arazor.Runtime.Signal<string> __sig__draft = new(\"\");", generated);
+        Assert.Contains("private string _draft { get => __sig__draft.Value; set => __sig__draft.Value = value; }", generated);
+        // [Param] auto-property → signal-backed, same name
+        Assert.Contains("public int Step { get => __sig_Step.Value; set => __sig_Step.Value = value; }", generated);
+        // [Derived] → cached Computed, created lazily so the body may touch instance state
+        Assert.Contains("private global::Arazor.Runtime.Computed<int>? __d_Remaining;", generated);
+        // …and owned by the component scope, so it is released with the component
+        Assert.Contains("public int Remaining => (__d_Remaining ??= this.Scope.Own(new global::Arazor.Runtime.Computed<int>(() => (Items.Count)))).Value;", generated);
+
+        // Native Avalonia controls, no wrapper layer
+        AssertCode(@"var __c0 = new global::Avalonia\.Controls\.StackPanel\(\);", generated);
+        AssertCode(@"__c0\.Spacing = 4;", generated);
+        AssertCode(@"new global::Arazor\.Runtime\.IfSlot\(", generated);
+        AssertCode(@"global::Arazor\.Runtime\.Slots\.ForEach\(", generated);
+        AssertCode(@"item => \(item\.Id\)", generated);
+        // object-typed content: a literal is text
+        AssertCode(@"__c\d+\.Content = ""添加"";", generated);
+        // string-typed property: dynamic values are coerced to text
+        AssertCode(@"__c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(""剩余 "" \+ \(Remaining\)\);", generated);
+        // event + two-way binding through the CLR IsCheckedChanged event
+        AssertCode(@"\.Click \+= \(__arzSender, __arzArgs\) => global::Arazor\.Runtime\.ArazorHandlers\.Invoke\(__arzSender, __arzArgs, Add\);", generated);
+        AssertCode(@"\.IsCheckedChanged \+= \(__arzSender, __arzArgs\) => \{ item\.Done = __c\d+\.IsChecked == true; \};", generated);
+        // #line maps generated code back to the .arazor file
+        Assert.Contains("#line 4 \"/src/Widgets/TodoApp.arazor\"", generated);
+    }
+
+    [Fact]
+    public void Converts_literals_by_the_real_property_type()
+    {
+        const string source = """
+            <Button Content="-1" FontSize="15" FontWeight="Bold" IsEnabled="True" Margin="16,6"
+                    Background="Red" Foreground="#80112233" Width="Auto" HorizontalAlignment="center"
+                    Cursor="Hand" Opacity="0.5" ClipToBounds="false" Tag="42" />
+
+            @code { }
+            """;
+
+        var run = Run(true, ("/src/Literals.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        AssertCode(@"\.Content = ""-1"";", generated);                                                       // object: text stays text
+        AssertCode(@"\.FontSize = 15;", generated);                                                         // double
+        AssertCode(@"\.FontWeight = global::Avalonia\.Media\.FontWeight\.Bold;", generated);                 // enum, bare member
+        AssertCode(@"\.IsEnabled = true;", generated);                                                      // bool, XAML casing
+        AssertCode(@"\.Margin = new global::Avalonia\.Thickness\(16, 6\);", generated);                      // struct, compile-time
+        AssertCode(@"\.Background = global::Avalonia\.Media\.Brushes\.Red;", generated);                     // named brush (cached by Avalonia)
+        AssertCode(@"\.Foreground = new global::Avalonia\.Media\.SolidColorBrush\(global::Avalonia\.Media\.Color\.FromArgb\(0x80, 0x11, 0x22, 0x33\)\);", generated);
+        AssertCode(@"\.Width = double\.NaN;", generated);                                                   // Auto
+        AssertCode(@"\.HorizontalAlignment = global::Avalonia\.Layout\.HorizontalAlignment\.Center;", generated); // case-insensitive
+        AssertCode(@"\.Cursor = new global::Avalonia\.Input\.Cursor\(global::Avalonia\.Input\.StandardCursorType\.Hand\);", generated);
+        AssertCode(@"\.Opacity = 0\.5;", generated);
+        AssertCode(@"\.ClipToBounds = false;", generated);
+        AssertCode(@"\.Tag = ""42"";", generated);                                                          // object: "42" is text, not a number
+    }
+
+    [Fact]
+    public void Converts_literals_the_way_XAML_type_converters_do()
+    {
+        const string source = """
+            @using Avalonia.Controls.Shapes
+
+            <StackPanel>
+                <Button Classes="primary large" HotKey="Ctrl+S" />
+                <Border Classes="card @Tone" />
+                <PathIcon Data="M 0 0 L 10 10" />
+                <Path Data="M 0,0 L 4,4 0,4Z" Stroke="Red" />
+                <Border BoxShadow="0 2 4 0 #40000000" RenderTransform="rotate(90deg)" RenderTransformOrigin="50%,50%" />
+                <Image Source="/Assets/logo.png" />
+            </StackPanel>
+
+            @code { public string Tone { get; set; } = ""; }
+            """;
+
+        var run = Run(true, ("/src/Visuals.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // Classes is read-only: literal names are appended, a bound value replaces them
+        AssertCode(@"\.Classes\.Add\(""primary""\); __c\d+\.Classes\.Add\(""large""\);", generated);
+        AssertCode(@"__s\d\.Effect\(\(\) => \{ global::Arazor\.Runtime\.ArazorRuntime\.SetClasses\(__c\d+, ""card "" \+ \(Tone\)\); \}\);", generated);
+        // Avalonia types that read their own literal form through a public Parse(string)
+        AssertCode(@"\.HotKey = global::Avalonia\.Input\.KeyGesture\.Parse\(""Ctrl\+S""\);", generated);
+        AssertCode(@"\.Data = global::Avalonia\.Media\.Geometry\.Parse\(""M 0 0 L 10 10""\);", generated);
+        AssertCode(@"\.BoxShadow = global::Avalonia\.Media\.BoxShadows\.Parse\(""0 2 4 0 #40000000""\);", generated);
+        AssertCode(@"\.RenderTransformOrigin = global::Avalonia\.RelativePoint\.Parse\(""50%,50%""\);", generated);
+        // an interface has no Parse of its own: XAML's transform converter reads the same syntax
+        AssertCode(@"\.RenderTransform = global::Avalonia\.Media\.Transformation\.TransformOperations\.Parse\(""rotate\(90deg\)""\);", generated);
+        // an image path: a resource of the component's assembly, loaded by the runtime helper
+        AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.LoadImage\(""/Assets/logo\.png"", typeof\(Visuals\)\.Assembly\);", generated);
+
+        // a typo is still a compile-time error at the .arazor line
+        var typo = Assert.Single(Errors(Run(true, ("/src/T.arazor", "<Border RenderTransform=\"spin(90deg)\" />"))));
+        Assert.Equal("ARZ0007", typo.Id);
+    }
+
+    [Fact]
+    public void Implicit_expressions_may_start_with_a_global_qualifier()
+    {
+        const string source = """
+            <StackPanel>
+                <Image Source="@global::Arazor.Runtime.ArazorRuntime.LoadImage(Path, typeof(Host).Assembly)" />
+                <TextBlock Text="@global::System.DateTime.Now.Year" />
+            </StackPanel>
+
+            @code { public string Path { get; set; } = ""; }
+            """;
+
+        var run = Run(true, ("/src/Host.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // the qualifier is part of the expression: nothing is left over as literal text
+        AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.LoadImage\(Path, typeof\(Host\)\.Assembly\);", generated);
+        AssertCode(@"ToText\(global::System\.DateTime\.Now\.Year\)", generated);
+    }
+
+    [Fact]
+    public void Transform_literals_follow_the_syntax_Avalonia_parses()
+    {
+        (string Form, bool Valid)[] forms =
+        [
+            ("rotate(45deg)", true), ("rotate(-8deg)", true), ("rotate(0.25turn)", true), ("rotate(1rad)", true), ("rotate(45grad)", true),
+            ("rotate( 45deg )", true), ("ROTATE(10DEG)", true), ("rotate(45)", false), ("rotate(50%)", false),
+            ("rotate(10deg) translate(4px, 2px)", true),
+            ("rotate(10deg) translate(4px, 2px) scale(2) skew(1deg) matrix(1,0,0,1,8,0)", true),
+            ("rotate(10deg),translate(4px,2px)", false),
+            ("translate(8px, 0px)", true), ("translate(8px)", true), ("translateX(8px)", true), ("translateY(8px)", true),
+            ("translate(10%, 5%)", false), ("translate(8, 0)", false),
+            ("scale(1.5)", true), ("scale(1.5, 2)", true), ("scaleX(2)", true), ("scale(150%)", false),
+            ("skew(10deg, 5deg)", true), ("skewX(10deg)", true), ("skewY(5deg)", true), ("skew(10, 5)", false),
+            ("matrix(1,2,3,4,5,6)", true), ("matrix(1, 2, 3, 4, 5, 6)", false), ("matrix(1, 0, 0, 1, 8px, 0px)", false), ("matrix(1,2,3,4,5)", false),
+            ("none", true), ("identity", false), ("spin(90deg)", false),
+        ];
+
+        // the expectation of every entry is Avalonia's own verdict
+        foreach (var (form, valid) in forms)
+        {
+            var parsed = true;
+            try { Avalonia.Media.Transformation.TransformOperations.Parse(form); }
+            catch (Exception) { parsed = false; }
+            Assert.True(parsed == valid, $"Avalonia {(parsed ? "accepts" : "rejects")} '{form}'");
+        }
+
+        // …and the generator reports exactly the rejected ones at compile time, each on its own line
+        var source = "<StackPanel>\n" + string.Concat(forms.Select(form => "    <Border RenderTransform=\"" + form.Form + "\" />\n")) + "</StackPanel>\n";
+        var rejected = Errors(Run(true, ("/src/Transforms.arazor", source)))
+            .Where(diagnostic => diagnostic.Id == "ARZ0007")
+            .Select(diagnostic => diagnostic.Location.GetLineSpan().StartLinePosition.Line - 1) // 0-based, minus the <StackPanel> line
+            .ToArray();
+        Assert.Equal(forms.Select((form, index) => form.Valid ? -1 : index).Where(index => index >= 0), rejected);
+    }
+
+    [Fact]
+    public void Binds_attached_properties_and_falls_back_to_property_changed()
+    {
+        const string source = """
+            <Grid>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="@Count" />
+                <Slider Grid.Row="2" Minimum="0" Maximum="10" @bind-Value="Level" />
+                <SplitView Grid.Row="3" @bind-IsPaneOpen="Open" />
+            </Grid>
+
+            @code {
+                [State] public int Count { get; set; }
+                [State] public double Level { get; set; }
+                [State] public bool Open { get; set; }
+            }
+            """;
+
+        var run = Run(true, ("/src/Attached.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        AssertCode(@"global::Avalonia\.Controls\.Grid\.SetRow\(__c\d+, 1\);", generated);
+        AssertCode(@"global::Avalonia\.Controls\.Grid\.SetColumn\(__c\d+, 0\);", generated);
+        AssertCode(@"\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(Count\);", generated);
+        // Slider has a CLR ValueChanged event
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = Level; \}\);", generated);
+        AssertCode(@"\.ValueChanged \+= \(__arzSender, __arzArgs\) => \{ Level = __c\d+\.Value; \};", generated);
+        // SplitView.IsPaneOpen has no CLR event: observe the styled property instead
+        AssertCode(@"\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.SplitView\.IsPaneOpenProperty\) \{ Open = __c\d+\.IsPaneOpen; \} \};", generated);
+    }
+
+    [Fact]
+    public void Items_controls_accept_literal_children()
+    {
+        const string source = """
+            <TabControl>
+                <TabItem Header="a" />
+                <TabItem Header="b" />
+            </TabControl>
+
+            @code { }
+            """;
+
+        var run = Run(true, ("/src/Items.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        AssertCode(@"var __c0 = new global::Avalonia\.Controls\.TabControl\(\);", generated);
+        AssertCode(@"ChildList\.OfItems\(\(global::System\.Collections\.IList\)__c0\.Items\)", generated);
+        AssertCode(@"\(\(global::System\.Collections\.IList\)__c\d+\.Items\)\.Add\(__c\d+\);", generated);
+
+        // other content kinds keep their meaning: text goes to a TextBox's Text, an Image has no child content
+        AssertCode(@"__c0\.Text = ""hi"";", Run(true, ("/src/T.arazor", "<TextBox>hi</TextBox>")).Generated);
+        Assert.Contains(Errors(Run(true, ("/src/I.arazor", "<Image><Button /></Image>"))),
+            diagnostic => diagnostic.Id == "ARZ0009");
+    }
+
+    [Fact]
+    public void Tag_names_that_are_also_inherited_members_still_resolve_as_types()
+    {
+        // A component is a Control, which has members named ContextMenu and Cursor: binding the tag name as an
+        // expression would find those properties instead of the types.
+        var control = Run(true, ("/src/Menu.arazor", "<StackPanel>\n    <ContextMenu />\n</StackPanel>\n\n@code { }\n"));
+        Assert.Empty(Errors(control));
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.ContextMenu\(\);", control.Generated);
+
+        var component = Run(true,
+            ("/src/Cursor.arazor", "<TextBlock Text=\"x\" />\n\n@code { }"),
+            ("/src/Host.arazor", "<StackPanel>\n    <Cursor />\n</StackPanel>\n\n@code { }"));
+        Assert.Empty(Errors(component));
+        AssertCode(@"var __c\d+ = new global::Arazor\.Components\.Cursor\(\);", component.Generated);
+    }
+
+    [Fact]
+    public void Every_concrete_Avalonia_control_can_be_written_as_a_tag()
+    {
+        Type[] exported;
+        try { exported = typeof(Avalonia.Controls.Button).Assembly.GetExportedTypes(); }
+        catch (System.Reflection.ReflectionTypeLoadException e) { exported = e.Types.OfType<Type>().ToArray(); }
+
+        // Every public, non-abstract control of the Avalonia.Controls assembly that can be constructed with "new T()".
+        var controls = exported
+            .Where(type => !type.IsAbstract && !type.IsGenericTypeDefinition && typeof(Avalonia.Controls.Control).IsAssignableFrom(type)
+                           && type.Namespace!.StartsWith("Avalonia", StringComparison.Ordinal) && type.GetConstructor(Type.EmptyTypes) != null)
+            .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
+        Assert.True(controls.Length > 100, "Expected the whole control set of Avalonia, found " + controls.Length);
+
+        // XAML imports the default namespaces implicitly; here every namespace that owns a control is imported.
+        var source = new StringBuilder();
+        foreach (var ns in controls.Select(type => type.Namespace!).Distinct()) source.Append("@using ").Append(ns).Append('\n');
+        source.Append("\n<StackPanel>\n");
+        foreach (var type in controls) source.Append("    <").Append(type.Name).Append(" />\n");
+        source.Append("</StackPanel>\n\n@code { }\n");
+
+        var (compilation, result) = RunDriver(References(), ("/src/All.arazor", source.ToString()));
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+
+        // The emitted code is ordinary C#: compile it against the same references (as a library, so no entry point is needed).
+        var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
+        var errors = compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray();
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Component_callbacks_slots_and_effect_methods()
+    {
+        const string card = """
+            <ContentControl Content="@ChildContent()" />
+
+            @code {
+                [Param] public bool Open { get; set; } = true;
+                [Param] public Action? OnClose { get; set; }
+                [Param] public Action<string>? OnRename { get; set; }
+                public Func<Control>? ChildContent { get; set; }
+                public Func<Control>? Header { get; set; }
+            }
+            """;
+        const string host = """
+            @accessibility internal
+
+            <StackPanel>
+                <Card Open="False">
+                    <TextBlock Text="标题" @slot="Header" />
+                    <Button Content="ok" />
+                </Card>
+                <Card @onClose="_done = true" @onRename="(reason) => Last = reason" />
+            </StackPanel>
+
+            @code {
+                [State] internal bool _done = false;
+                public string? Last { get; set; }
+                [Effect] private void Log() { System.Console.WriteLine(_done); }
+            }
+            """;
+
+        var run = Run(true, ("/src/Card.arazor", card), ("/src/CardHost.arazor", host));
+        var split = run.Generated.IndexOf("/// <summary>Generated from CardHost.arazor", StringComparison.Ordinal);
+        var cardCode = run.Generated.Substring(0, split);
+        var hostCode = run.Generated.Substring(split);
+
+        Assert.Empty(Errors(run));
+        AssertCode(@"internal partial class CardHost : global::Arazor\.Runtime\.ArazorComponent", hostCode);
+        // Card is resolved through its class shell: attributes become typed property assignments
+        AssertCode(@"__c\d+\.Open = false;", hostCode);
+        AssertCode(@"__c\d+\.Header = \(\) =>", hostCode);
+        AssertCode(@"__c\d+\.ChildContent = \(\) =>", hostCode);
+        // callbacks: statement form, then a typed lambda
+        AssertCode(@"__c\d+\.OnClose = \(\) => \{ _done = true; \};", hostCode);
+        AssertCode(@"__c\d+\.OnRename = \(reason\) => Last = reason;", hostCode);
+        // [Effect] method → scope-owned effect; a state field keeps its name and accessibility
+        AssertCode(@"__s0\.Effect\(Log\);", hostCode);
+        AssertCode(@"internal bool _done \{ get => __sig__done\.Value; set => __sig__done\.Value = value; \}", hostCode);
+        // object-typed content takes a Control as is: no wrapper, no conversion
+        AssertCode(@"__c0\.Content = ChildContent\(\);", cardCode);
+
+        // a statement handler cannot satisfy a callback that takes parameters
+        var error = Assert.Single(Errors(Run(true, ("/src/Card.arazor", card), ("/src/Host2.arazor", "<Card @onRename=\"Last = Reason\" />"))));
+        Assert.Equal("ARZ0006", error.Id);
+        Assert.Contains("带参数", error.GetMessage().ToString());
+
+        // neither "Delete" nor "OnDelete" exists on Card
+        Assert.Contains(Errors(Run(true, ("/src/Card.arazor", card), ("/src/Host3.arazor", "<Card @onDelete=\"_done = false\" />"))),
+            diagnostic => diagnostic.Id == "ARZ0006" && diagnostic.GetMessage().ToString().Contains("OnDelete"));
+    }
+
+    [Fact]
+    public void Reports_type_errors_at_the_arazor_location()
+    {
+        const string source = """
+            <StackPanel>
+                <Buttonx Content="a" />
+                <Button FobtWeight="Bold" />
+                <Button FontWeight="Boldd" />
+                <TextBox Text="x"><Button /></TextBox>
+                <Button @onKlick="Go" />
+                <Button Width="wide" />
+            </StackPanel>
+
+            @code { private void Go() { } }
+            """;
+
+        var errors = Errors(Run(true, ("/src/Bad.arazor", source)));
+        var lines = errors.Select(diagnostic => (diagnostic.Id, Line: diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1,
+            Message: diagnostic.GetMessage().ToString(), Path: diagnostic.Location.GetLineSpan().Path)).ToArray();
+
+        Assert.Contains(lines, error => error.Id == "ARZ0005" && error.Line == 2 && error.Message.Contains("Buttonx"));
+        Assert.Contains(lines, error => error.Id == "ARZ0006" && error.Line == 3 && error.Message.Contains("FobtWeight"));
+        Assert.Contains(lines, error => error.Id == "ARZ0007" && error.Line == 4 && error.Message.Contains("Bold") && error.Message.Contains("Normal"));
+        Assert.Contains(lines, error => error.Id == "ARZ0002" && error.Line == 5 && error.Message.Contains("文本"));
+        Assert.Contains(lines, error => error.Id == "ARZ0006" && error.Line == 6 && error.Message.Contains("Klick"));
+        Assert.Contains(lines, error => error.Id == "ARZ0007" && error.Line == 7 && error.Message.Contains("数字"));
+        Assert.Equal(6, errors.Length);
+        Assert.All(lines, error => Assert.Equal("/src/Bad.arazor", error.Path));
+    }
+
+    [Fact]
+    public void Rejects_multi_child_blocks_inside_single_content_controls()
+    {
+        const string loops = "<Border>\n    @foreach (var item in Items) { <TextBlock Text=\"@item\" /> }\n</Border>\n\n@code { public string[] Items { get; } = new string[0]; }";
+        var loopError = Assert.Single(Errors(Run(true, ("/src/Loop.arazor", loops))));
+        Assert.Equal("ARZ0002", loopError.Id);
+        Assert.Equal(2, loopError.Location.GetLineSpan().StartLinePosition.Line + 1);
+        Assert.Contains("StackPanel", loopError.GetMessage().ToString());
+
+        const string branches = "<Border>\n    @if (Ok) { <TextBlock Text=\"a\" /><TextBlock Text=\"b\" /> } else { <TextBlock Text=\"c\" /> }\n</Border>\n\n@code { public bool Ok { get; set; } }";
+        var branchError = Assert.Single(Errors(Run(true, ("/src/Branch.arazor", branches))));
+        Assert.Equal("ARZ0002", branchError.Id);
+
+        // one root per branch is fine: the block is the single child
+        const string fine = "<Border>@if (Ok) { <TextBlock Text=\"a\" /> } else { <Button Content=\"b\" /> }</Border>\n\n@code { public bool Ok { get; set; } }";
+        Assert.Empty(Errors(Run(true, ("/src/Fine.arazor", fine))));
+    }
+
+    [Fact]
+    public void Reports_parse_errors_at_the_arazor_location()
+    {
+        var run = Run(true, ("/src/Bad.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
+
+        Assert.Contains("could not be parsed", run.Generated);
+        var parseError = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
+        Assert.Equal("/src/Bad.arazor", parseError.Location.GetLineSpan().Path);
+        Assert.Equal(0, parseError.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the <StackPanel> line
+    }
+
+    [Fact]
+    public void Falls_back_to_name_tables_without_type_information()
+    {
+        const string source = """
+            <StackPanel Orientation="Horizontal">
+                <Button Content="ok" Margin="8" />
+                <Card Title="计数 @_count" />
+            </StackPanel>
+
+            @code {
+                [State] private int _count = 0;
+            }
+            """;
+
+        var run = Run(false, ("/src/CardHost.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        AssertCode(@"var __c0 = new StackPanel\(\);", generated);
+        AssertCode(@"__c0\.Orientation = global::Avalonia\.Layout\.Orientation\.Horizontal;", generated);
+        AssertCode(@"__c\d+\.Content = ""ok"";", generated);
+        AssertCode(@"__c\d+\.Margin = global::Arazor\.Runtime\.Literals\.Thickness\(""8""\);", generated);
+        AssertCode(@"__c\d+\.Title = ""计数 "" \+ \(_count\);", generated);
+    }
+}

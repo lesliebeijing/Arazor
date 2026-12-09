@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Specialized;
+using System.Linq;
+using Arazor.Runtime;
+using Xunit;
+
+namespace Arazor.Tests;
+
+/// <summary>The reactive core on its own: push-pull signals, glitch-free scheduling, disposal.</summary>
+public sealed class SignalsTests
+{
+    private sealed class Item : ReactiveObject
+    {
+        private int _score;
+
+        public int Score
+        {
+            get => _score;
+            set => Set(ref _score, value);
+        }
+    }
+
+    [Fact]
+    public void Effect_reruns_only_when_a_dependency_really_changed()
+    {
+        var a = new Signal<int>(1);
+        var b = new Signal<int>(10);
+        var runs = 0;
+        var last = 0;
+        var effect = Effect.Create(() => { runs++; last = a.Value + b.Value; });
+
+        Assert.Equal((1, 11), (runs, last));
+        a.Set(1); // equal values are not changes
+        Assert.Equal(1, runs);
+        a.Set(2);
+        Assert.Equal((2, 12), (runs, last));
+        b.Set(20);
+        Assert.Equal((3, 22), (runs, last));
+
+        effect.Dispose();
+        a.Set(3);
+        Assert.Equal(3, runs); // a disposed effect never runs again
+    }
+
+    [Fact]
+    public void Computed_is_lazy_cached_and_invalidated_transitively()
+    {
+        var source = new Signal<int>(1);
+        var evaluations = 0;
+        var doubled = new Computed<int>(() => { evaluations++; return source.Value * 2; });
+        var quadrupled = new Computed<int>(() => doubled.Value * 2);
+
+        Assert.Equal(0, evaluations); // nothing is computed before it is read
+        Assert.Equal(4, quadrupled.Peek());
+        Assert.Equal(1, evaluations);
+        Assert.Equal(4, quadrupled.Peek());
+        Assert.Equal(1, evaluations); // cached
+
+        source.Value = 3;
+        Assert.Equal(1, evaluations); // invalidation is lazy too
+        Assert.Equal(12, quadrupled.Value);
+        Assert.Equal(2, evaluations);
+    }
+
+    [Fact]
+    public void Diamond_dependencies_never_publish_glitches()
+    {
+        var source = new Signal<int>(1);
+        var twice = new Computed<int>(() => source.Value * 2);
+        var thrice = new Computed<int>(() => source.Value * 3);
+        var runs = 0;
+        var consistent = true;
+
+        using var scope = new ReactiveScope();
+        scope.Effect(() =>
+        {
+            runs++;
+            if (twice.Value + thrice.Value != source.Value * 5) consistent = false;
+        });
+
+        for (var i = 2; i < 50; i++) source.Value = i;
+
+        Assert.Equal(49, runs);
+        Assert.True(consistent);
+    }
+
+    [Fact]
+    public void Batch_runs_effects_once_after_all_changes()
+    {
+        var width = new Signal<int>(3);
+        var height = new Signal<int>(4);
+        (int Runs, int Area) observed = (0, 0);
+
+        using var scope = new ReactiveScope();
+        scope.Effect(() => observed = (observed.Runs + 1, width.Value * height.Value));
+        Assert.Equal((1, 12), observed);
+
+        Rx.Batch(() => { width.Value = 10; height.Value = 20; });
+        Assert.Equal((2, 200), observed);
+
+        Rx.Batch(() =>
+        {
+            width.Value = 1;
+            Rx.Batch(() => height.Value = 1); // nested batches still flush once
+        });
+        Assert.Equal((3, 1), observed);
+    }
+
+    [Fact]
+    public void Untracked_reads_do_not_create_dependencies()
+    {
+        var tracked = new Signal<int>(1);
+        var untracked = new Signal<int>(1);
+        var runs = 0;
+
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { runs++; _ = tracked.Value; _ = Rx.Untracked(() => untracked.Value); });
+
+        untracked.Value = 2;
+        Assert.Equal(1, runs);
+        tracked.Value = 2;
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void Disposing_a_scope_stops_its_effects_and_those_of_child_scopes()
+    {
+        var state = new Signal<int>(0);
+        var runs = 0;
+
+        var parent = new ReactiveScope();
+        parent.CreateChild().Effect(() => { runs++; _ = state.Value; });
+        state.Value = 1;
+        Assert.Equal(2, runs);
+
+        parent.Dispose();
+        state.Value = 2;
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void Self_invalidating_effects_are_cut_off()
+    {
+        var state = new Signal<int>(0);
+        using var scope = new ReactiveScope();
+
+        Assert.Throws<InvalidOperationException>(() => scope.Effect(() => state.Value = state.Value + 1));
+        // …and do not keep the (half-built) effect subscribed
+        state.Value = 100;
+        Assert.Equal(100, state.Peek());
+    }
+
+    [Fact]
+    public void Computeds_owned_by_a_scope_stop_observing_shared_sources_when_it_is_disposed()
+    {
+        var shared = new Signal<int>(1); // e.g. a long-lived application-wide store
+        var scope = new ReactiveScope();
+        var derived = scope.Own(new Computed<int>(() => shared.Value * 10));
+
+        Assert.Equal(10, derived.Value);
+        Assert.Equal(1, shared.SubscriberCount); // observes while its owner is alive
+        shared.Value = 2;
+        Assert.Equal(20, derived.Value);
+
+        scope.Dispose();
+        Assert.Equal(0, shared.SubscriberCount); // released with its owner
+        shared.Value = 3;
+        Assert.Equal(30, derived.Value); // still answers correctly on demand
+    }
+
+    [Fact]
+    public void Circular_derived_values_are_rejected()
+    {
+        Computed<int>? first = null;
+        var second = new Computed<int>(() => first!.Value + 1);
+        first = new Computed<int>(() => second.Value + 1);
+
+        Assert.Throws<InvalidOperationException>(() => first.Value);
+    }
+
+    [Fact]
+    public void ReactiveList_notifies_and_tracks_reads()
+    {
+        var list = new ReactiveList<int> { 1, 2, 3 };
+        var changes = 0;
+        list.CollectionChanged += (_, _) => changes++;
+
+        var sum = new Computed<int>(() => list.Sum()); // enumerating registers a dependency
+        Assert.Equal(6, sum.Peek());
+
+        list.Add(4);
+        Assert.Equal(10, sum.Peek());
+        list[0] = 10;
+        Assert.Equal(19, sum.Peek());
+        list.RemoveAt(3);
+        Assert.Equal(15, sum.Peek());
+        var moved = false;
+        list.CollectionChanged += (_, args) => moved |= args.Action == NotifyCollectionChangedAction.Move;
+        list.Move(2, 0);
+        Assert.Equal((3, 10, 2), (list[0], list[1], list[2]));
+        Assert.True(moved);
+        list.Clear();
+        Assert.Equal(0, sum.Peek());
+
+        Assert.Equal(5, changes);
+        Assert.Equal(8, list.Version); // counted since construction: the 3 initial adds + 5 changes
+    }
+
+    [Fact]
+    public void ReactiveList_reacts_to_item_property_changes_and_stops_observing_removed_items()
+    {
+        var list = new ReactiveList<Item> { new Item() };
+        var total = new Computed<int>(() => list.Sum(item => item.Score));
+
+        list[0].Score = 5;
+        Assert.Equal(5, total.Peek());
+
+        var removed = list[0];
+        list.Clear();
+        var version = list.Version;
+        removed.Score = 9;
+        Assert.Equal(version, list.Version);
+    }
+}
