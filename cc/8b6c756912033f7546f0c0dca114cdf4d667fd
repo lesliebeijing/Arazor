@@ -1,0 +1,71 @@
+README.md
+  s_ea5405a2f568e8::t_0e2d4298c74ba9 4
+Arazor.slnx
+  s_ea5405a2f568e8::t_5d5201b0cd622b 1-12
+demo/Arazor.Demo/Components/Card.arazor
+  s_ea5405a2f568e8::t_613b2ad5bdd6ec 1-16
+demo/Arazor.Demo/Components/Counter.arazor
+  s_ea5405a2f568e8::t_5ee3fb763837d7 1-50
+demo/Arazor.Demo/Components/Echo.arazor
+  s_ea5405a2f568e8::t_9cc9e192ba334f 1-25
+demo/Arazor.Demo/Components/TodoApp.arazor
+  s_ea5405a2f568e8::t_45c59047a4e456 1-45
+demo/Arazor.Demo/Components/VolumePanel.arazor
+  s_ea5405a2f568e8::t_be633df90ac3a7 1-23
+pack/README-win-aot.txt
+  s_ea5405a2f568e8::t_3549c42e1223c6 1-17
+pack/README-win-jit.txt
+  s_ea5405a2f568e8::t_0f0aef37ba9f1c 1-24
+pack/win-x64-aot.cmd
+  s_ea5405a2f568e8::t_733d19cc32b464 1-50
+pack/win-x64-jit.sh
+  s_ea5405a2f568e8::t_4c679a219a3499 1-16
+src/Arazor.Generator/Arazor.Generator.csproj
+  s_ea5405a2f568e8::t_d6b0a2ef59ab6f 1-29
+src/Arazor.Generator/ArzParser.cs
+  s_ea5405a2f568e8::t_0916fca1d3fdb1 1-833
+src/Arazor.Generator/Model.cs
+  s_ea5405a2f568e8::t_89aa26a6a54d50 1-186
+src/Arazor.Runtime/ArazorComponent.cs
+  s_ea5405a2f568e8::t_75f6c2c358307e 1-90
+src/Arazor.Runtime/Attributes.cs
+  s_ea5405a2f568e8::t_db73fcf60aaeeb 1-37
+src/Arazor.Runtime/ReactiveCollections.cs
+  s_ea5405a2f568e8::t_19ee36e6281826 1-174
+src/Arazor.Runtime/Signals.cs
+  s_ea5405a2f568e8::t_1e78647192bf23 1-458
+src/Arazor.Runtime/Slots.cs
+  s_ea5405a2f568e8::t_b2dfda8d696e49 1-513
+tests/Arazor.Tests/ComponentTests.cs
+  s_ea5405a2f568e8::t_2a5863262c824d 1-353
+tests/Arazor.Tests/HeadlessTestApp.cs
+  s_ea5405a2f568e8::t_42d46be9cb5924 1-17
+tests/Arazor.Tests/SignalsTests.cs
+  s_ea5405a2f568e8::t_506a65e38321dd 1-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "cc8b6c756912033f7546f0c0dca114cdf4d667fd",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":1,"deletions":1}},
+        "stats_total_additions": 1,
+        "stats_total_deletions": 1
+      }
+    }
+  }
+}
