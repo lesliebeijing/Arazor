@@ -1,0 +1,31 @@
+tests/Arazor.Tests/ComponentTests.cs
+  s_ea5405a2f568e8::t_f5716ed3f6fa3f 63-67,69-72,78
+README.md
+  s_ea5405a2f568e8::t_3175650f63e6a4 85-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "75bd2573a9c6f2e02b8283f6c546a739df61e3c0",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":20,"deletions":8}},
+        "stats_total_additions": 20,
+        "stats_total_deletions": 8
+      }
+    }
+  }
+}
