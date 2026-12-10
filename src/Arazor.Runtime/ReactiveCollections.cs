@@ -9,19 +9,28 @@ namespace Arazor.Runtime;
 /// <summary>
 /// A list whose reads (Count, indexer, enumeration) register a dependency on the running
 /// effect / derived value, and which notifies on structural changes and on item property changes.
+/// It may be changed from another thread than the one showing it (one writer at a time): whatever
+/// is read is consistent, and the rows of a <c>@foreach</c> over it follow on the UI thread.
 /// </summary>
 public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChanged, INotifyPropertyChanged
 {
+    // Only objects can report a change: a struct in the list is a copy, nobody can reach it to change it.
+    private static readonly bool ItemsNotify = typeof(T).IsClass && typeof(INotifyPropertyChanged).IsAssignableFrom(typeof(T));
+
+    private readonly object _gate = new();
     private readonly List<T> _items;
     private readonly Signal<int> _version = new(0);
-    private readonly HashSet<INotifyPropertyChanged> _observed = new(ReferenceEqualityComparer.Instance);
+    private readonly Signal<int> _structure = new(0);
+
+    // The item objects the list listens to, each with how many times it is in the list (it may be in twice).
+    private readonly Dictionary<INotifyPropertyChanged, int> _observed = new(ReferenceEqualityComparer.Instance);
 
     public ReactiveList() => _items = new List<T>();
 
     public ReactiveList(IEnumerable<T> items)
     {
         _items = new List<T>(items);
-        SyncObserved();
+        foreach (var item in _items) Observe(item);
     }
 
     public event NotifyCollectionChangedEventHandler? CollectionChanged;
@@ -30,19 +39,36 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
     /// <summary>Number of changes applied so far (structural or item property changes).</summary>
     public int Version => _version.Peek();
 
+    /// <summary>
+    /// Changed by structural changes only, not by item property changes (the rows of a <c>@foreach</c>
+    /// each follow their own item). Reading it registers a dependency.
+    /// </summary>
+    internal Signal<int> StructureVersion => _structure;
+
+    /// <summary>A copy of the items, consistent even while another thread changes the list.</summary>
+    internal List<T> Snapshot()
+    {
+        lock (_gate) return new List<T>(_items); // copies the array in one go
+    }
+
     public int Count
     {
-        get { _version.Track(); return _items.Count; }
+        get { _version.Track(); lock (_gate) return _items.Count; }
     }
 
     public T this[int index]
     {
-        get { _version.Track(); return _items[index]; }
+        get { _version.Track(); lock (_gate) return _items[index]; }
         set
         {
-            var old = _items[index];
-            _items[index] = value;
-            SyncObserved();
+            T old;
+            lock (_gate)
+            {
+                old = _items[index];
+                _items[index] = value;
+                Unobserve(old);
+                Observe(value);
+            }
             OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, value, old, index));
         }
     }
@@ -51,21 +77,30 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
 
     public void Add(T item)
     {
-        _items.Add(item);
-        SyncObserved();
-        OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, _items.Count - 1));
+        int index;
+        lock (_gate)
+        {
+            index = _items.Count;
+            _items.Add(item);
+            Observe(item);
+        }
+        OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, index));
     }
 
     public void Insert(int index, T item)
     {
-        _items.Insert(index, item);
-        SyncObserved();
+        lock (_gate)
+        {
+            _items.Insert(index, item);
+            Observe(item);
+        }
         OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, index));
     }
 
     public bool Remove(T item)
     {
-        var index = _items.IndexOf(item);
+        int index;
+        lock (_gate) index = _items.IndexOf(item);
         if (index < 0) return false;
         RemoveAt(index);
         return true;
@@ -73,9 +108,13 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
 
     public void RemoveAt(int index)
     {
-        var item = _items[index];
-        _items.RemoveAt(index);
-        SyncObserved();
+        T item;
+        lock (_gate)
+        {
+            item = _items[index];
+            _items.RemoveAt(index);
+            Unobserve(item);
+        }
         OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, item, index));
     }
 
@@ -85,29 +124,37 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
     /// </summary>
     public void Move(int oldIndex, int newIndex)
     {
-        var item = _items[oldIndex];
-        _items.RemoveAt(oldIndex);
-        _items.Insert(newIndex, item);
+        T item;
+        lock (_gate)
+        {
+            item = _items[oldIndex];
+            _items.RemoveAt(oldIndex);
+            _items.Insert(newIndex, item);
+        }
         OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Move, item, newIndex, oldIndex));
     }
 
     public void Clear()
     {
-        _items.Clear();
-        SyncObserved();
+        lock (_gate)
+        {
+            _items.Clear();
+            foreach (var notify in _observed.Keys) notify.PropertyChanged -= OnItemChanged;
+            _observed.Clear();
+        }
         OnChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
 
     public T Find(Predicate<T> match)
     {
         _version.Track();
-        return _items.Find(match)!;
+        lock (_gate) return _items.Find(match)!;
     }
 
     public int IndexOf(T item)
     {
         _version.Track();
-        return _items.IndexOf(item);
+        lock (_gate) return _items.IndexOf(item);
     }
 
     public bool Contains(T item) => IndexOf(item) >= 0;
@@ -115,13 +162,16 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
     public void CopyTo(T[] array, int arrayIndex)
     {
         _version.Track();
-        _items.CopyTo(array, arrayIndex);
+        lock (_gate) _items.CopyTo(array, arrayIndex);
     }
 
+    /// <summary>
+    /// Enumerates a copy, so that the list may change while it is enumerated (from this or another thread).
+    /// </summary>
     public IEnumerator<T> GetEnumerator()
     {
         _version.Track();
-        return _items.GetEnumerator();
+        return Snapshot().GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -131,29 +181,33 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
         CollectionChanged?.Invoke(this, args);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Count"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+        _structure.Set(_structure.Peek() + 1);
         _version.Set(_version.Peek() + 1);
     }
 
-    private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnItemChanged(object? sender, PropertyChangedEventArgs e) => _version.Set(_version.Peek() + 1);
+
+    private void Observe(T item)
     {
-        _version.Set(_version.Peek() + 1);
+        if (!ItemsNotify || item is not INotifyPropertyChanged notify) return;
+        _observed.TryGetValue(notify, out var times);
+        _observed[notify] = times + 1;
+        if (times == 0) notify.PropertyChanged += OnItemChanged;
     }
 
-    private void SyncObserved()
+    private void Unobserve(T item)
     {
-        var current = new HashSet<INotifyPropertyChanged>(ReferenceEqualityComparer.Instance);
-        foreach (var item in _items)
+        if (!ItemsNotify || item is not INotifyPropertyChanged notify) return;
+        if (!_observed.TryGetValue(notify, out var times)) return;
+        if (times > 1)
         {
-            if (item is INotifyPropertyChanged notify && current.Add(notify) && _observed.Add(notify))
-            {
-                notify.PropertyChanged += OnItemChanged;
-            }
+            _observed[notify] = times - 1;
         }
-        foreach (var stale in _observed)
+        else
         {
-            if (!current.Contains(stale)) stale.PropertyChanged -= OnItemChanged;
+            notify.PropertyChanged -= OnItemChanged;
+            _observed.Remove(notify);
         }
-        _observed.IntersectWith(current);
     }
 }
 

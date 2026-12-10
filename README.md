@@ -78,15 +78,16 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 32 个测试：11 个响应式核心 + 14 个生成器 + 7 个端到端
+dotnet test  tests/Arazor.Tests                  # 47 个测试：13 个响应式核心 + 15 个生成器 + 10 个 @foreach 行协调 + 9 个端到端
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
-$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，13 项断言
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，15 项断言
 ```
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
+只为测试而写的组件放在 `tests/Arazor.Tests/Fixtures/`，测试工程自己会编译它们。
 截图默认**不落盘**，每次跑测试不会改动仓库里的文件；只有设置了环境变量 `ARAZOR_SCREENSHOTS` 才重新生成
 `artifacts/` 下的 PNG（也就是本页上面那张图）：
 
@@ -103,13 +104,13 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 | macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
 |---|---|
 | AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
-| 原生可执行文件（Mach-O arm64） | 16.90 MB |
-| Skia / HarfBuzz / AvaloniaNative 原生库 | 19.3 MB（14.5 + 2.8 + 2.0） |
+| 原生可执行文件（Mach-O arm64） | 17.75 MB |
+| Skia / HarfBuzz / AvaloniaNative 原生库 | 20.2 MB（15.2 + 2.9 + 2.1） |
 | `--check`（响应式核心） | OK，`dynamic code: False` |
-| `--check-ui`（整个界面 + 交互，无窗口） | 13 / 13 断言通过（含从程序集资源解码图片） |
+| `--check-ui`（整个界面 + 交互，无窗口） | 15 / 15 断言通过（含从程序集资源解码图片） |
 | 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 325 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 779 ms |
 | 进程启动 → 仅响应式核心自检 `--check` | 原生约 7 ms，JIT 约 27 ms |
-| 发布产物 | 36.2 MB / 5 个文件，自包含；框架依赖的 JIT 版是 30.5 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
+| 发布产物 | 38.0 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
 运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
 同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
@@ -297,7 +298,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 
 - `@if`：只重建真正切换的那一个分支，分支内的控件和 effect 随分支一起创建和释放。
 - `@foreach`：**键控协调**。集合变化时按 `@key` 复用已有的行（控件实例不变），就地新增 / 删除 / 重排；
-  行内用到循环变量的绑定会跟随该行的数据对象更新（对象需实现 `INotifyPropertyChanged`，或继承 `ReactiveObject`）。
+  没变的行不重建，行内的绑定也不重跑。
+  行内的绑定、`@if` 条件和嵌套循环都跟随该行的数据对象——对象需实现 `INotifyPropertyChanged`（或继承 `ReactiveObject`），
+  而且只有这一行会更新；对象不发通知时，改它的属性不会反映到界面上。
   移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
 - 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
 
@@ -360,7 +363,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 源生成器拿不到「包含自己生成代码」的编译产物，所以把所有 `.arazor` 的类外壳加进一份**编译产物副本**里做查找——
 这样组件的 `[Param]` 和 Avalonia 控件的属性就能在同一趟里按真实类型解析。副本只用于查找，不会进入用户的编译。
 
-### 运行时（约 1500 行，无反射）
+### 运行时（约 2000 行，无反射）
 
 | 概念 | 作用 |
 |---|---|
@@ -374,6 +377,12 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。 |
 
 没有虚拟 DOM，也没有 diff：每个绑定就是一个直接写控件属性的 effect，信号变化时精确地重跑受影响的那几个。
+
+**状态可以在任何线程上写。** 组件的 effect（绑定、`[Effect]`）会改控件，所以只在 UI 线程上运行：别的线程写了状态，
+它们等 UI 线程来跑，不需要自己 `Dispatcher.UIThread.Post`。不带组件的普通 `ReactiveScope` 没有控件，它的 effect
+仍在写它的那个线程上、写入返回之前同步运行（控制台程序和单元测试就是这样用的）。两点要留意：`ReactiveList`
+内部加锁，别的线程读到的总是一致的内容，但多个操作连在一起时的一致性要自己保证；`CollectionChanged` /
+`PropertyChanged` 事件仍在写入线程上触发，订阅它们时不要直接改控件。
 
 ### 与 Jazor 的对应
 
@@ -398,6 +407,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 - **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
 - **文本类控件只支持纯文本**：`<TextBlock>` 里不能放 `<Bold>` / `<Run>` 等内联元素。
 - **`ItemsControl` 没有 `DataTemplate` / `ItemTemplate`**：子项可以直接写字面量，`ItemsSource="@…"` 适合字符串等自带显示的项；对象列表用 `@foreach`。
+- **`@foreach` 没有虚拟化**：每一行都是真实的控件（实测一个 CheckBox 行常驻约 10 KB，其中控件本身约 8.7 KB），行数上万时占内存、首帧也慢；目前适合几十到几千行。
 - **没有样式块，也没有标记扩展**：`.arazor` 里不能写 `<Style>`、`{Binding}`、`{StaticResource}`、`{OnPlatform}`。
   样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
 - **图片只认字面量**：`Source="/Assets/logo.png"` 可以直接写；动态图片要写成 `Source="@ArazorRuntime.LoadImage(path, typeof(组件).Assembly)"`。

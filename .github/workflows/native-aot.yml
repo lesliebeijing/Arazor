@@ -80,13 +80,13 @@ jobs:
           echo "--- --check-ui"; echo "$ui"
           passes="$(printf '%s\n' "$ui" | grep -c '^[[:space:]]*\[PASS\]' || true)"
           oks="$(printf '%s\n%s\n' "$core" "$ui" | grep -c 'result: *OK' || true)"
-          [ "$passes" -ge 13 ] || fail "expected at least 13 x [PASS], got $passes"
+          [ "$passes" -ge 15 ] || fail "expected at least 15 x [PASS], got $passes"
           [ "$oks" -eq 2 ] || fail "expected 2 x 'result: OK', got $oks"
 
           size="$(stat -f%z "$zip")"
           mb="$(LC_ALL=C awk -v b="$size" 'BEGIN { printf "%.1f", b / 1000000 }')"
           sha="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
-          summary="$name.zip | $mb MB | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/13 | $files files"
+          summary="$name.zip | $mb MB | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/15 | $files files"
           echo "::notice title=macOS arm64 package::$summary"
           {
             echo "| Package | Size | SHA-256 | Built with | Checks | Files |"
@@ -152,14 +152,14 @@ jobs:
           $ui = Invoke-Check '--check-ui' (Join-Path $out 'check-ui')
           $passes = ([regex]::Matches($ui, '(?m)^\s*\[PASS\]')).Count
           $oks = ([regex]::Matches("$core`n$ui", 'result: *OK')).Count
-          if ($passes -lt 13 -or $oks -ne 2) { throw "unexpected check output: $passes x [PASS], $oks x 'result: OK'" }
+          if ($passes -lt 15 -or $oks -ne 2) { throw "unexpected check output: $passes x [PASS], $oks x 'result: OK'" }
 
           $culture = [System.Globalization.CultureInfo]::InvariantCulture
           $size = (Get-Item $zip).Length
           $mb = [math]::Round($size / 1000000, 1).ToString($culture)
           $exeMb = [math]::Round($exeSize / 1000000, 1).ToString($culture)
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower($culture)
-          $summary = "$name.zip | $mb MB (exe $exeMb MB) | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/13 | $files files"
+          $summary = "$name.zip | $mb MB (exe $exeMb MB) | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/15 | $files files"
           Write-Output "::notice title=Windows x64 package::$summary"
           Add-Content $env:GITHUB_STEP_SUMMARY "| Package | Size | SHA-256 | Built with | Checks | Files |"
           Add-Content $env:GITHUB_STEP_SUMMARY "|---|---|---|---|---|---|"

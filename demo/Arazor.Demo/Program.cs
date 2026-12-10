@@ -14,11 +14,14 @@ using Arazor.Demo.Components;
 using Arazor.Runtime;
 #if ARAZOR_HEADLESS_CHECK
 using System.Collections.Generic;
+using System.Threading.Tasks;
+using Arazor.Demo.Models;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Skia;
+using Avalonia.Threading;
 #endif
 
 namespace Arazor.Demo;
@@ -223,6 +226,28 @@ internal static class HeadlessUiCheck
         Click(window, Find<Avalonia.Controls.Primitives.ToggleButton>(visuals));
         Expect("bound Classes follow the state", pill.Classes.Contains("dim") && pill.Opacity == 0.5 && !pill.Classes.Contains("bright"),
             $"classes = {string.Join(" ", pill.Classes)}, opacity = {pill.Opacity}");
+
+        // 6. State and a collection written from another thread: the effects of a component wait for the UI thread
+        var uiThread = Environment.CurrentManagedThreadId;
+        var ranOn = -1;
+        view.Scope.Effect(() =>
+        {
+            _ = counter.Count;
+            ranOn = Environment.CurrentManagedThreadId;
+        });
+        ranOn = -1; // the run that subscribes is not the one in question
+        Task.Run(() =>
+        {
+            counter.Count = 11;
+            todo.Items.Add(new TodoItem(5, "来自后台线程", false));
+        }).GetAwaiter().GetResult(); // the writes are over; this thread did nothing in between
+        Expect("effects of a component stay off the thread that wrote the state", ranOn == -1, $"an effect ran on thread {ranOn}");
+        Dispatcher.UIThread.RunJobs();
+        var rows = Descendants(todo).OfType<CheckBox>().ToList();
+        var countText = Find<TextBlock>(counter, text => text.FontSize == 36).Text;
+        Expect("…and run on the UI thread, where the view follows", ranOn == uiThread && countText == "11" && rows.Count == 5 &&
+            Equals(rows[^1].Content, "来自后台线程") && Descendants(todo).OfType<TextBlock>().Any(text => text.Text == "剩余 3 项 / 共 5 项"),
+            $"effect thread = {ranOn} (UI thread {uiThread}), count text = {countText}, rows = {rows.Count}");
 
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");

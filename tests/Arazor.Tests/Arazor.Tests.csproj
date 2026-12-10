@@ -21,4 +21,10 @@
     <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" />
   </ItemGroup>
 
+  <!-- Components written for a test only: compiled like the ones of an application. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="Fixtures\**\*.arazor" />
+  </ItemGroup>
+
 </Project>

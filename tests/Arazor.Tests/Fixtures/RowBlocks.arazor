@@ -1,0 +1,16 @@
+@using Arazor.Demo.Models
+
+<StackPanel>
+    <TextBlock Text="head" />
+    @foreach (var item in Items) {
+        @if (item.Done) {
+            <TextBlock Text="@("done: " + item.Title)" />
+        }
+        <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
+    }
+    <TextBlock Text="tail" />
+</StackPanel>
+
+@code {
+    public ReactiveList<TodoItem> Items { get; } = new();
+}

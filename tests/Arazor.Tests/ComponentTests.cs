@@ -11,7 +11,10 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Arazor.Demo.Components;
+using Arazor.Tests.Fixtures;
+using Arazor.Demo.Models;
 using Xunit;
 
 namespace Arazor.Tests;
@@ -352,6 +355,90 @@ public sealed class ComponentTests
         Assert.Equal(0.5, pill.Opacity);
         Assert.Equal(new Thickness(3), pill.BorderThickness); // the static class is still there
 
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task State_and_collections_written_from_another_thread_update_the_view_on_the_UI_thread()
+    {
+        Exception? unhandled = null;
+        void OnUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            unhandled = e.Exception;
+            e.Handled = true;
+        }
+        Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+        try
+        {
+            // a [State] of a component, written where no dispatcher is running
+            var counter = new Counter { Title = "written from another thread" };
+            var counterWindow = Show(counter);
+            var countText = Find<TextBlock>(counter, text => text.FontSize == 36);
+            await Task.Run(() => counter.Count = 7, TestContext.Current.CancellationToken);
+            await WaitForAsync(() => countText.Text == "7");
+            Assert.Equal("7", countText.Text);
+
+            // a ReactiveList that a @foreach shows
+            var todo = new TodoApp();
+            var todoWindow = Show(todo);
+            await Task.Run(() => todo.Items.Add(new TodoItem(4, "来自后台线程", false)), TestContext.Current.CancellationToken);
+            await WaitForAsync(() => FindAll<CheckBox>(todo).Length == 4);
+            var rows = FindAll<CheckBox>(todo);
+            Assert.Equal(4, rows.Length);
+            Assert.Equal("来自后台线程", rows[3].Content);
+            Assert.Equal("剩余 2 项 / 共 4 项", Find<TextBlock>(todo, text => text.Text != null && text.Text.Contains("剩余")).Text);
+
+            Assert.Null(unhandled);
+            counterWindow.Close();
+            todoWindow.Close();
+        }
+        finally
+        {
+            Dispatcher.UIThread.UnhandledException -= OnUnhandledException;
+        }
+    }
+
+    /// <summary>Runs what other threads posted to the UI thread until the condition holds (or gives up).</summary>
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void A_block_at_the_start_of_a_row_follows_its_item_and_belongs_to_the_row()
+    {
+        var view = new RowBlocks();
+        var items = view.Items;
+        items.Add(new TodoItem(1, "a", false));
+        items.Add(new TodoItem(2, "b", false));
+        items.Add(new TodoItem(3, "c", false));
+        var window = Show(view);
+        var panel = Find<StackPanel>(view);
+        string Texts() => string.Join(" ", panel.Children.Select(control => control is CheckBox box ? "[" + box.Content + "]" : ((TextBlock)control).Text));
+        Assert.Equal("head [a] [b] [c] tail", Texts());
+
+        Click(window, FindAll<CheckBox>(view)[1]); // b is done: its row now starts with a text
+        Assert.Equal("head [a] done: b [b] [c] tail", Texts());
+
+        items.RemoveAt(0); // the row before it is gone: the text at the start of b's row stays
+        Assert.Equal("head done: b [b] [c] tail", Texts());
+
+        items.Move(1, 0); // c to the front, past the row that starts with a text
+        Assert.Equal("head [c] done: b [b] tail", Texts());
+
+        items.Add(new TodoItem(4, "d", true)); // a row that starts with a text, placed before the "tail"
+        Assert.Equal("head [c] done: b [b] done: d [d] tail", Texts());
+
+        items[1].Done = false; // b's row loses the text at its start
+        Assert.Equal("head [c] [b] done: d [d] tail", Texts());
+
+        items.Clear();
+        Assert.Equal("head tail", Texts());
         window.Close();
     }
 }

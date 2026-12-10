@@ -20,7 +20,12 @@ public abstract class ArazorComponent : ContentControl, IDisposable
     /// <summary>True once the component has been attached to a visual tree.</summary>
     public bool IsMounted { get; private set; }
 
-    protected ArazorComponent() => OnInit();
+    protected ArazorComponent()
+    {
+        // The effects of the component change its controls: whatever thread writes its state, they run here.
+        Scope.UseUiThread();
+        OnInit();
+    }
 
     /// <summary>Builds the control tree. Implemented by the Arazor source generator.</summary>
     protected abstract Control Build();

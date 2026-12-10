@@ -221,4 +221,45 @@ public sealed class SignalsTests
         removed.Score = 9;
         Assert.Equal(version, list.Version);
     }
+
+    [Fact]
+    public void A_throwing_effect_neither_skips_nor_sticks_the_effects_after_it()
+    {
+        var source = new Signal<int>(0);
+        var observed = -1;
+        using var scope = new ReactiveScope();
+        scope.Effect(() =>
+        {
+            _ = source.Value;
+            if (source.Value == 1) throw new InvalidOperationException("the first effect failed");
+        });
+        scope.Effect(() => observed = source.Value);
+
+        // The error is still reported, but it does not keep the effect queued behind it from running.
+        Assert.Throws<InvalidOperationException>(() => source.Value = 1);
+        Assert.Equal(1, observed);
+
+        // Nor does it leave that effect stuck.
+        source.Value = 2;
+        Assert.Equal(2, observed);
+    }
+
+    [Fact]
+    public async Task Effects_without_a_component_still_run_where_the_write_happens()
+    {
+        // A plain scope owns no controls, so nothing waits for a UI thread, which may not even exist:
+        // the reactive core also runs in a plain console ("Arazor.Demo --check") and in these tests.
+        var source = new Signal<int>(0);
+        var observed = -1;
+        var observedOn = -1;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => (observed, observedOn) = (source.Value, Environment.CurrentManagedThreadId));
+
+        await Task.Run(() =>
+        {
+            var writer = Environment.CurrentManagedThreadId;
+            source.Value = 1;
+            Assert.Equal((1, writer), (observed, observedOn)); // ran on the writing thread, before the write returned
+        }, TestContext.Current.CancellationToken);
+    }
 }
