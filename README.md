@@ -111,7 +111,8 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
-只验证了 macOS arm64；Windows / Linux 的原生发布未测。
+以上数字在本机测得。Windows x64 的原生发布在 GitHub Actions 上验证过（见下面的[打包](#打包)）：可执行文件 20.7 MB，
+`--check` 和 `--check-ui` 同样通过；Linux 未测。
 
 ### 打包
 
@@ -121,8 +122,15 @@ pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-j
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
 ```
 
+**最省事的出包方式是 GitHub Actions**：推送到 `main`，或者在 Actions 页面手动运行「Native AOT packages」，
+[`.github/workflows/native-aot.yml`](.github/workflows/native-aot.yml) 会在 macOS arm64 和 Windows 的 runner 上各跑一遍
+上面两个原生包的脚本，把 `Arazor.Demo-osx-arm64-aot.zip` 和 `Arazor.Demo-win-x64-aot.zip` 挂在该次运行页面的
+Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
+再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
+写在这次运行的标注（Notice）里。两个 job 各两分钟左右。
+
 NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK 直接报 `Cross-OS native compilation is not supported`），
-所以 Windows 的原生包必须在 Windows 上生成：把工程目录拷过去（去掉 `bin`、`obj`、`dist`），运行 `pack\win-x64-aot.cmd`。那里需要 .NET 10 SDK 和 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载
+所以 Windows 的原生包必须在 Windows 上生成。自己构建的话：把工程目录拷过去（去掉 `bin`、`obj`、`dist`），运行 `pack\win-x64-aot.cmd`。那里需要 .NET 10 SDK 和 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载
 （提供 `link.exe` 和 Windows SDK）；脚本在发布后会自动运行 `--check` 和 `--check-ui`，两者都通过才打出 zip。
 
 上面的脚本都带 `ArazorHeadlessCheck=true`，所以两个平台的包验证方式相同（包内有 `README.txt`）；
@@ -390,7 +398,8 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）；大型项目的 IDE 流畅度尚未验证。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
-- **平台**：只在 macOS arm64 上跑过（JIT + NativeAOT）；Windows / Linux 未验证，但依赖的 Avalonia 与 NativeAOT 本身都支持。
+- **平台**：macOS arm64 上本地跑过（JIT + NativeAOT）。Windows x64 的 NativeAOT 包在 GitHub Actions 上构建，并通过了不开窗口的
+  `--check` / `--check-ui`，**真实 Windows 桌面上的窗口还没验证过**；Linux 未测。
 
 ## 路线图
 
@@ -400,4 +409,4 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 4. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 5. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
 6. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
-7. Linux / Windows 的 NativeAOT 验证，以及 Skia 直绘后端的可行性评估。
+7. 在真实的 Windows / Linux 桌面上验证原生包的窗口（Windows 不开窗口的检查已经由 GitHub Actions 覆盖），以及 Skia 直绘后端的可行性评估。
