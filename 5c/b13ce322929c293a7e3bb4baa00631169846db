@@ -1,0 +1,32 @@
+tests/Arazor.Tests/GeneratorTests.cs
+  s_ea5405a2f568e8::t_80ce5838ea94b6 517-542,544-546
+  s_ea5405a2f568e8::t_93d5457be3d632 543
+src/Arazor.Generator/Emitter.cs
+  s_ea5405a2f568e8::t_cbbf32cc2d9b5b 732-742,1366,1394
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "5cb13ce322929c293a7e3bb4baa00631169846db",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":1938,"deletions":679}},
+        "stats_total_additions": 1938,
+        "stats_total_deletions": 679
+      }
+    }
+  }
+}
