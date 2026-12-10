@@ -122,7 +122,8 @@ pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-j
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
 ```
 
-**最省事的出包方式是 GitHub Actions**：推送到 `main`，或者在 Actions 页面手动运行「Native AOT packages」，
+**最省事的出包方式是 GitHub Actions**：推送到 `main`（只改了 `*.md` 或 `LICENSE` 的推送不算），或者在 Actions 页面手动运行
+「Native AOT packages」，
 [`.github/workflows/native-aot.yml`](.github/workflows/native-aot.yml) 会在 macOS arm64 和 Windows 的 runner 上各跑一遍
 上面两个原生包的脚本，把 `Arazor.Demo-osx-arm64-aot.zip` 和 `Arazor.Demo-win-x64-aot.zip` 挂在该次运行页面的
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
