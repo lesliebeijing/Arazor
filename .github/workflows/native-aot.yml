@@ -1,0 +1,166 @@
+# Native AOT packages of the demo for the two desktop platforms.
+#
+# NativeAOT binaries cannot be cross-compiled, so each package is built on its own OS:
+#   osx-arm64  on a macOS arm64 runner   pack/osx-arm64-aot.sh  -> dist/Arazor.Demo-osx-arm64-aot.zip
+#   win-x64    on a Windows runner       pack\win-x64-aot.cmd   -> dist\Arazor.Demo-win-x64-aot.zip
+#
+# Both scripts publish with ArazorHeadlessCheck=true and run `--check` and `--check-ui` on the published
+# binary before zipping it. Each job then unpacks its zip once more and runs the same checks from there,
+# so a green job means the package works on its target OS. The zips are attached to the run as artifacts.
+name: Native AOT packages
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - LICENSE
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run that is in progress.
+concurrency:
+  group: native-aot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  osx-arm64:
+    name: macOS arm64 (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # global.json keeps the build on the .NET 10 SDK even where newer ones are installed.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish, check and pack
+        run: |
+          dotnet --version
+          sh pack/osx-arm64-aot.sh
+
+      - name: Verify the package
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          name=Arazor.Demo-osx-arm64-aot
+          zip="dist/$name.zip"
+          out="$RUNNER_TEMP/unpacked"
+          rm -rf "$out" && mkdir -p "$out"
+          unzip -q "$zip" -d "$out"
+          app="$out/$name/Arazor.Demo"
+
+          # A native arm64 executable, not a .NET apphost next to a managed assembly.
+          kind="$(file -b "$app")"
+          echo "$kind"
+          case "$kind" in
+            *"Mach-O 64-bit executable arm64"*) ;;
+            *) fail "not an arm64 Mach-O executable: $kind" ;;
+          esac
+          [ ! -e "$out/$name/Arazor.Demo.dll" ] || fail "Arazor.Demo.dll is in the package: this is not a NativeAOT build"
+          [ "$(stat -f%z "$app")" -ge 5000000 ] || fail "Arazor.Demo is too small to be the native binary"
+          # Counted before the checks: --check-ui writes its screenshot next to the binary.
+          files="$(find "$out/$name" -type f | wc -l | tr -d ' ')"
+
+          core="$("$app" --check)" || fail "--check exited with code $?"
+          ui="$("$app" --check-ui)" || fail "--check-ui exited with code $?"
+          echo "--- --check"; echo "$core"
+          echo "--- --check-ui"; echo "$ui"
+          passes="$(printf '%s\n' "$ui" | grep -c '^[[:space:]]*\[PASS\]' || true)"
+          oks="$(printf '%s\n%s\n' "$core" "$ui" | grep -c 'result: *OK' || true)"
+          [ "$passes" -ge 13 ] || fail "expected at least 13 x [PASS], got $passes"
+          [ "$oks" -eq 2 ] || fail "expected 2 x 'result: OK', got $oks"
+
+          size="$(stat -f%z "$zip")"
+          mb="$(LC_ALL=C awk -v b="$size" 'BEGIN { printf "%.1f", b / 1000000 }')"
+          sha="$(shasum -a 256 "$zip" | cut -d' ' -f1)"
+          summary="$name.zip | $mb MB | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/13 | $files files"
+          echo "::notice title=macOS arm64 package::$summary"
+          echo "| Package | Size | SHA-256 | Built with | Checks | Files |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| $summary |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/Arazor.Demo-osx-arm64-aot.zip
+          archive: false
+          if-no-files-found: error
+
+  win-x64:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # global.json keeps the build on the .NET 10 SDK even where newer ones are installed.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish, check and pack
+        shell: cmd
+        run: |
+          dotnet --version
+          pack\win-x64-aot.cmd
+
+      - name: Verify the package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'stop'
+          $name = 'Arazor.Demo-win-x64-aot'
+          $zip = "dist\$name.zip"
+          $out = Join-Path $env:RUNNER_TEMP 'unpacked'
+          if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $out
+          $dir = Join-Path $out $name
+          $exe = Join-Path $dir 'Arazor.Demo.exe'
+
+          # A native executable, not a .NET apphost next to a managed assembly.
+          if (Test-Path (Join-Path $dir 'Arazor.Demo.dll')) { throw 'Arazor.Demo.dll is in the package: this is not a NativeAOT build' }
+          $exeSize = (Get-Item $exe).Length
+          if ($exeSize -lt 5MB) { throw "Arazor.Demo.exe is only $exeSize bytes: not a native binary" }
+          # Counted before the checks: --check-ui writes its screenshot next to the binary.
+          $files = @(Get-ChildItem $dir -Recurse -File).Count
+
+          # Start-Process waits for the windowed executable and reports its exit code.
+          function Invoke-Check([string]$argument, [string]$log) {
+              $p = Start-Process -FilePath $exe -ArgumentList $argument -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+              $text = (Get-Content "$log.out", "$log.err" -ErrorAction SilentlyContinue) -join "`n"
+              Write-Host "--- $argument (exit $($p.ExitCode))"; Write-Host $text
+              if ($p.ExitCode -ne 0) { throw "$argument failed with exit code $($p.ExitCode)" }
+              return $text
+          }
+          $core = Invoke-Check '--check' (Join-Path $out 'check')
+          $ui = Invoke-Check '--check-ui' (Join-Path $out 'check-ui')
+          $passes = ([regex]::Matches($ui, '(?m)^\s*\[PASS\]')).Count
+          $oks = ([regex]::Matches("$core`n$ui", 'result: *OK')).Count
+          if ($passes -lt 13 -or $oks -ne 2) { throw "unexpected check output: $passes x [PASS], $oks x 'result: OK'" }
+
+          $culture = [System.Globalization.CultureInfo]::InvariantCulture
+          $size = (Get-Item $zip).Length
+          $mb = [math]::Round($size / 1000000, 1).ToString($culture)
+          $exeMb = [math]::Round($exeSize / 1000000, 1).ToString($culture)
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower($culture)
+          $summary = "$name.zip | $mb MB (exe $exeMb MB) | sha256 $sha | .NET SDK $(dotnet --version) | --check OK | --check-ui $passes/13 | $files files"
+          Write-Output "::notice title=Windows x64 package::$summary"
+          Add-Content $env:GITHUB_STEP_SUMMARY "| Package | Size | SHA-256 | Built with | Checks | Files |"
+          Add-Content $env:GITHUB_STEP_SUMMARY "|---|---|---|---|---|---|"
+          Add-Content $env:GITHUB_STEP_SUMMARY "| $summary |"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/Arazor.Demo-win-x64-aot.zip
+          archive: false
+          if-no-files-found: error

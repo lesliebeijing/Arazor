@@ -1,0 +1,7 @@
+{
+  "//": "The project targets net10.0: pick the newest installed .NET 10 SDK and never another major (the CI runners have several).",
+  "sdk": {
+    "version": "10.0.100",
+    "rollForward": "latestFeature"
+  }
+}
