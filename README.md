@@ -68,7 +68,11 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 
 ## 快速开始
 
-需要 **.NET 10 SDK**（本机验证环境：macOS arm64，SDK 10.0.203，Avalonia 12.2.1）。
+只想看看示例窗口、不装 .NET：在 [Releases](https://github.com/lesliebeijing/Arazor/releases) 里下载对应平台的 NativeAOT 包
+（macOS arm64、Windows x64），解压后运行 `Arazor.Demo` 或 `Arazor.Demo.exe`。两个包都由 GitHub Actions 构建，并在那里通过了
+不开窗口的界面检查（见[打包](#打包)）。
+
+要自己构建需要 **.NET 10 SDK**（本机验证环境：macOS arm64，SDK 10.0.203，Avalonia 12.2.1）。
 
 ```bash
 cd arazor
@@ -129,7 +133,8 @@ pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x6
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
 再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
 写在这次运行的标注（Notice）里。两个 job 各两分钟左右。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
-GitHub Release（说明里带 SHA-256）：在仓库首页右侧的 Releases 里，不用登录就能下载，也不会过期。
+GitHub Release（说明里带 SHA-256）：在仓库的 [Releases](https://github.com/lesliebeijing/Arazor/releases) 页面里（比如
+[0.1.0](https://github.com/lesliebeijing/Arazor/releases/tag/0.1.0)），不用登录就能下载，也不会过期。
 
 NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK 直接报 `Cross-OS native compilation is not supported`），
 所以 Windows 的原生包必须在 Windows 上生成。自己构建的话：把工程目录拷过去（去掉 `bin`、`obj`、`dist`），运行 `pack\win-x64-aot.cmd`。那里需要 .NET 10 SDK 和 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载
