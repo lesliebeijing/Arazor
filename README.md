@@ -128,7 +128,8 @@ pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x6
 上面两个原生包的脚本，把 `Arazor.Demo-osx-arm64-aot.zip` 和 `Arazor.Demo-win-x64-aot.zip` 挂在该次运行页面的
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
 再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
-写在这次运行的标注（Notice）里。两个 job 各两分钟左右。
+写在这次运行的标注（Notice）里。两个 job 各两分钟左右。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
+GitHub Release（说明里带 SHA-256）：在仓库首页右侧的 Releases 里，不用登录就能下载，也不会过期。
 
 NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK 直接报 `Cross-OS native compilation is not supported`），
 所以 Windows 的原生包必须在 Windows 上生成。自己构建的话：把工程目录拷过去（去掉 `bin`、`obj`、`dist`），运行 `pack\win-x64-aot.cmd`。那里需要 .NET 10 SDK 和 Visual Studio 2022 的「使用 C++ 的桌面开发」工作负载

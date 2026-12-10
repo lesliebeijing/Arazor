@@ -6,7 +6,8 @@
 #
 # Both scripts publish with ArazorHeadlessCheck=true and run `--check` and `--check-ui` on the published
 # binary before zipping it. Each job then unpacks its zip once more and runs the same checks from there,
-# so a green job means the package works on its target OS. The zips are attached to the run as artifacts.
+# so a green job means the package works on its target OS. The zips are attached to the run as artifacts,
+# and a version tag (`0.1.0`, `v0.1.0`) also publishes them as a GitHub Release.
 name: Native AOT packages
 
 on:
@@ -15,6 +16,10 @@ on:
     paths-ignore:
       - "**.md"
       - LICENSE
+    # Path filters are not evaluated for tags: every version tag builds and publishes.
+    tags:
+      - "[0-9]*"
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -166,3 +171,51 @@ jobs:
           path: dist/Arazor.Demo-win-x64-aot.zip
           archive: false
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [osx-arm64, win-x64]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Arazor.Demo-osx-arm64-aot.zip
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: Arazor.Demo-win-x64-aot.zip
+          path: dist
+
+      - name: Publish the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          row() {
+            printf '| `%s` | %s | %s MB | `%s` |\n' "$(basename "$1")" "$2" \
+              "$(awk -v b="$(stat -c%s "$1")" 'BEGIN { printf "%.1f", b / 1000000 }')" "$(sha256sum "$1" | cut -d' ' -f1)"
+          }
+          {
+            echo "Arazor Demo 的 NativeAOT 包，不需要安装 .NET。解压后：macOS 运行 \`Arazor.Demo\`，Windows 运行 \`Arazor.Demo.exe\`。"
+            echo
+            echo "两个包由 GitHub Actions 在各自的系统上构建，并在那里通过了 \`--check\` 和 \`--check-ui\`（不开窗口的完整界面检查）。"
+            echo
+            echo "| 文件 | 平台 | 大小 | SHA-256 |"
+            echo "|---|---|---|---|"
+            row dist/Arazor.Demo-osx-arm64-aot.zip "macOS（Apple Silicon）"
+            row dist/Arazor.Demo-win-x64-aot.zip "Windows x64"
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # The job was re-run: replace the assets and the notes of the existing release.
+            gh release upload "$tag" dist/*.zip --clobber
+            gh release edit "$tag" --notes-file notes.md
+          else
+            gh release create "$tag" --title "Arazor Demo $tag" --notes-file notes.md dist/*.zip
+          fi
+          url="https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
+          echo "::notice title=GitHub Release::$tag: $(grep -c '^| `' notes.md) packages published at $url"
+          echo "Published: $url" >> "$GITHUB_STEP_SUMMARY"
