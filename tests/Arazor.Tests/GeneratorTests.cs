@@ -514,4 +514,34 @@ public sealed class GeneratorTests
         AssertCode(@"__c\d+\.Margin = global::Arazor\.Runtime\.Literals\.Thickness\(""8""\);", generated);
         AssertCode(@"__c\d+\.Title = ""计数 "" \+ \(_count\);", generated);
     }
+
+    [Fact]
+    public void Blocks_inside_a_foreach_row_follow_the_item_of_their_row()
+    {
+        const string source = """
+            <StackPanel>
+                @if (Items.Count == 0) { <TextBlock Text="空" /> }
+                @foreach (var item in Items) {
+                    @if (item.Done) { <TextBlock Text="done" /> }
+                    @foreach (var other in Items.Where(x => x != item)) { <TextBlock Text="@other.Title" /> }
+                    <CheckBox @key="item.Id" Content="@item.Title" />
+                }
+            </StackPanel>
+
+            @code {
+                public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Items { get; } = new();
+            }
+            """;
+
+        var run = Run(true, ("/src/Widgets/Rows.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // The item is a plain object: the condition and the source read the version of their row first,
+        // which is what makes them run again when that item reports a change.
+        AssertCode(@"IfSlot\.Branch\(\(\) => \{ _ = __v\d+\.Value; return \(item\.Done\); \}", generated);
+        AssertCode(@"Slots\.ForEach\(__s\d+, __l\d+, __n\d+,\s*(?:#line[^\n]*\n\s*)?\(\) => \{ _ = __v\d+\.Value; return \(Items\.Where\(x => x != item\)\); \},", generated);
+        // Outside a loop there is no such item to follow.
+        AssertCode(@"IfSlot\.Branch\(\(\) => \(Items\.Count == 0\)", generated);
+    }
 }

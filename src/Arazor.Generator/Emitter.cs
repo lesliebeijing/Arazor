@@ -729,6 +729,17 @@ internal sealed class Emitter
         return ctx.Scope + ".Effect(() => {" + tracking + " " + statement + "; });";
     }
 
+    /// <summary>
+    /// A function of the enclosing row's item: an @if condition, the source of a nested @foreach. The item is a
+    /// plain object, so the function reads the row's version first: that is what makes it run again once the item changed.
+    /// </summary>
+    private string FollowsItem(Ctx ctx, string code)
+    {
+        return ctx.Item != null && UsesVar(code, ctx.Item)
+            ? "() => { _ = " + ctx.ItemVer + ".Value; return (" + code + "); }"
+            : "() => (" + code + ")";
+    }
+
     private bool UsesVar(string code, string name)
     {
         if (!_varPatterns.TryGetValue(name, out var pattern))
@@ -1352,7 +1363,7 @@ internal sealed class Emitter
             var scope = Id("__s");
             var accum = Id("__r");
             Map(branch.Offset);
-            var when = branch.Condition == null ? "null" : "() => (" + branch.Condition + ")";
+            var when = branch.Condition == null ? "null" : FollowsItem(ctx, branch.Condition);
             L("new " + Rt + ".IfSlot.Branch(" + when + ", " + scope + " =>");
             Unmap();
             L("{");
@@ -1380,7 +1391,7 @@ internal sealed class Emitter
         Unmap();
         L("var " + slot + " = " + Rt + ".Slots.ForEach(" + ctx.Scope + ", " + ctx.List + ", " + childNode + ",");
         Map(node.Offset);
-        L("() => (" + node.ItemsCode + "),");
+        L(FollowsItem(ctx, node.ItemsCode) + ",");
         Unmap();
         L("(" + scope + ", " + version + ", " + node.ItemName + ") =>");
         L("{");
