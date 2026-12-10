@@ -180,14 +180,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Each artifact is one zip that was uploaded as it is. Without `skip-decompress` the action
+      # unpacks that zip instead of saving it. The action checks the download's SHA-256 against
+      # the upload's, so these are the bytes that the build jobs verified. It names the file
+      # after the storage service's headers, so every package gets a directory of its own.
       - uses: actions/download-artifact@v8
         with:
           name: Arazor.Demo-osx-arm64-aot.zip
-          path: dist
+          path: downloaded/mac
+          skip-decompress: true
       - uses: actions/download-artifact@v8
         with:
           name: Arazor.Demo-win-x64-aot.zip
-          path: dist
+          path: downloaded/windows
+          skip-decompress: true
 
       - name: Publish the packages
         env:
@@ -196,6 +202,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
           tag="$GITHUB_REF_NAME"
           # `gh`, with its error output attached to the run as an annotation.
           ghx() {
@@ -204,6 +211,22 @@ jobs:
               return 1
             fi
           }
+
+          # Take the one file that was downloaded into <dir> and keep it as dist/<name>.zip,
+          # after checking that it is the zip of that platform's binary.
+          pick() {
+            local dir="$1" name="$2" binary="$3" count src entries
+            [ -d "$dir" ] || fail "nothing was downloaded to $dir/"
+            count="$(find "$dir" -type f | wc -l | tr -d ' ')"
+            [ "$count" = "1" ] || fail "expected one file in $dir/, found $count: $(find "$dir" | tr '\n' ' ')"
+            src="$(find "$dir" -type f)"
+            entries="$(unzip -Z1 "$src" 2>&1 | tr '\\' '/' || true)"
+            grep -qx "$name/$binary" <<< "$entries" || fail "$name/$binary is not in the file downloaded to $dir/, which contains: $(printf '%s' "$entries" | tr '\n' ' ' | cut -c1-300)"
+            cp "$src" "dist/$name.zip"
+          }
+          mkdir -p dist
+          pick downloaded/mac Arazor.Demo-osx-arm64-aot Arazor.Demo
+          pick downloaded/windows Arazor.Demo-win-x64-aot Arazor.Demo.exe
           ls -l dist
           row() {
             printf '| `%s` | %s | %s MB | `%s` |\n' "$(basename "$1")" "$2" \
@@ -219,12 +242,13 @@ jobs:
             row dist/Arazor.Demo-osx-arm64-aot.zip "macOS（Apple Silicon）"
             row dist/Arazor.Demo-win-x64-aot.zip "Windows x64"
           } > notes.md
+          packages=(dist/Arazor.Demo-osx-arm64-aot.zip dist/Arazor.Demo-win-x64-aot.zip)
           if gh release view "$tag" > /dev/null 2>&1; then
             # The job was re-run: replace the assets and the notes of the existing release.
-            ghx release upload "$tag" dist/*.zip --clobber
+            ghx release upload "$tag" "${packages[@]}" --clobber
             ghx release edit "$tag" --notes-file notes.md
           else
-            ghx release create "$tag" --title "Arazor Demo $tag" --notes-file notes.md dist/*.zip
+            ghx release create "$tag" --title "Arazor Demo $tag" --notes-file notes.md "${packages[@]}"
           fi
           url="https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
           echo "::notice title=GitHub Release::$tag: $(grep -c '^| `' notes.md) packages published at $url"
