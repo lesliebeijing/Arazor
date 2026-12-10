@@ -192,9 +192,19 @@ jobs:
       - name: Publish the packages
         env:
           GH_TOKEN: ${{ github.token }}
+          # This job does not check out the repository, so `gh` cannot read it from a git remote.
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          # `gh`, with its error output attached to the run as an annotation.
+          ghx() {
+            if ! gh "$@" > "$RUNNER_TEMP/gh.log" 2>&1; then
+              echo "::error title=gh $1 $2::$(tr '\n' ' ' < "$RUNNER_TEMP/gh.log")"
+              return 1
+            fi
+          }
+          ls -l dist
           row() {
             printf '| `%s` | %s | %s MB | `%s` |\n' "$(basename "$1")" "$2" \
               "$(awk -v b="$(stat -c%s "$1")" 'BEGIN { printf "%.1f", b / 1000000 }')" "$(sha256sum "$1" | cut -d' ' -f1)"
@@ -211,10 +221,10 @@ jobs:
           } > notes.md
           if gh release view "$tag" > /dev/null 2>&1; then
             # The job was re-run: replace the assets and the notes of the existing release.
-            gh release upload "$tag" dist/*.zip --clobber
-            gh release edit "$tag" --notes-file notes.md
+            ghx release upload "$tag" dist/*.zip --clobber
+            ghx release edit "$tag" --notes-file notes.md
           else
-            gh release create "$tag" --title "Arazor Demo $tag" --notes-file notes.md dist/*.zip
+            ghx release create "$tag" --title "Arazor Demo $tag" --notes-file notes.md dist/*.zip
           fi
           url="https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
           echo "::notice title=GitHub Release::$tag: $(grep -c '^| `' notes.md) packages published at $url"
