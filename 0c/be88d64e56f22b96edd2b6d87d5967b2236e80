@@ -1,0 +1,22 @@
+README.md
+  s_ea5405a2f568e8::t_db111ada8197d5 114-115
+  s_ea5405a2f568e8::t_c73971b816b9f3 401-402
+  s_ea5405a2f568e8::t_239a835c4c9cf1 125-131,133
+  s_ea5405a2f568e8::t_83a4c3c62f6502 412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "0cbe88d64e56f22b96edd2b6d87d5967b2236e80",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
