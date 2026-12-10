@@ -1,0 +1,33 @@
+README.md
+  s_ea5405a2f568e8::t_f2308d2874e07a 131-132
+.github/workflows/native-aot.yml
+  s_ea5405a2f568e8::t_c8a99682d2335b 174-218,220-221
+  s_ea5405a2f568e8::t_abe0fb3759f99a 9-10,19-22
+  s_ea5405a2f568e8::t_86b3591e0e00ae 219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "b4a6f8f118b019c1ea4d8dd2797f08f9cfea3988",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":57,"deletions":3}},
+        "stats_total_additions": 57,
+        "stats_total_deletions": 3
+      }
+    }
+  }
+}
