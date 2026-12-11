@@ -1,0 +1,53 @@
+.github/workflows/native-aot.yml
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 83,89,155,162
+pack/README-osx.txt
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 16
+demo/Arazor.Demo/Components/MainView.arazor
+  s_ea5405a2f568e8::t_51be0b51e3025e 1-7,9-82,99-107,149-179
+demo/Arazor.Demo/Components/ConfirmDialog.arazor
+  s_ea5405a2f568e8::t_1a6e07c1698e30 1-49
+pack/README-win-aot.txt
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 13
+pack/win-x64-aot.cmd
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 35
+README.md
+  s_ea5405a2f568e8::t_14e7e57d99f6df 212
+  s_ea5405a2f568e8::t_0b72a8276a10ee 383-386,388,390-392,394-411,413-440
+  s_ea5405a2f568e8::t_bb73457009e2df 446
+  s_ea5405a2f568e8::t_1360d6d519fb40 393,412
+  s_ea5405a2f568e8::t_bd941e3df6dbf2 107,111,116
+  s_ea5405a2f568e8::t_e054abb26f2687 207
+  s_ea5405a2f568e8::t_4bf355693df6c1 387,389
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 81,86,110
+demo/Arazor.Demo/Program.cs
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 168
+  s_ea5405a2f568e8::t_790300ea2d3998 289-309
+pack/osx-arm64-aot.sh
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 14
+pack/README-win-jit.txt
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 19
+tests/Arazor.Tests/ComponentTests.cs
+  s_ea5405a2f568e8::t_ab3f13f16f988e 510
+  s_ea5405a2f568e8::t_bfb338d702dfa5 39-56,314,464-484,490,493-494,496-509,511-541,548-559,561-565,567,570-590
+  s_ea5405a2f568e8::t_fa59a96df46ff9 566,568-569
+  s_ea5405a2f568e8::t_11acb016f41e1b 543-547
+  s_ea5405a2f568e8::t_e0239b3be406ef 485-489,491-492,495,560
+  s_ea5405a2f568e8::t_430bdefa0ad4fd 258
+  s_ea5405a2f568e8::t_7ba684d72761fc 542,591
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "47aa73f05bf349c6e67211a8dc28d8579c8cb6fe",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
