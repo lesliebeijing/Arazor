@@ -243,13 +243,15 @@ jobs:
       # The signed token that NuGet.org exchanges for an API key. Nothing else on NuGet.org can be done with it.
       id-token: write
     steps:
-      # One directory per artifact, so that a file cannot be mistaken for the other one.
+      # One directory per artifact, so that a file cannot be mistaken for the other one. Each directory is named
+      # after its package, exactly: the Push step writes the path from the package id, and the file system of the
+      # runner tells arazor from Arazor. (The first run of the 0.3.0 tag looked in a directory that was not there.)
       - name: Take the package that was checked
         if: github.ref_type == 'tag'
         uses: actions/download-artifact@v8
         with:
           name: Arazor.${{ needs.nuget.outputs.version }}.nupkg
-          path: downloaded/arazor
+          path: downloaded/Arazor
           skip-decompress: true
 
       - name: Take the templates that were checked
@@ -268,7 +270,6 @@ jobs:
           user: fanglin
 
       # A version that is on NuGet.org already is left as it is, so that a re-run of the job is harmless.
-      # Arazor goes first: the project that the templates start references it.
       - name: Push
         if: github.ref_type == 'tag'
         shell: bash
@@ -277,14 +278,20 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          push() {
-            local id="$1"
-            [ -f "downloaded/$id/$id.$version.nupkg" ] || { echo "::error title=no package::nothing was downloaded for $id"; ls -l downloaded/$id; exit 1; }
+          # Arazor goes first: the project that the templates start references it.
+          packages=(Arazor Arazor.Templates)
+          # Both have to be there before either is pushed. Checked one at a time, the first would be on NuGet.org
+          # for good when the second is found missing.
+          for id in "${packages[@]}"; do
+            [ -f "downloaded/$id/$id.$version.nupkg" ] || {
+              echo "::error title=no package::nothing was downloaded for $id; there is: $(find downloaded -type f 2>/dev/null | sort | tr '\n' ' ')"
+              exit 1
+            }
+          done
+          for id in "${packages[@]}"; do
             dotnet nuget push "downloaded/$id/$id.$version.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
             echo "Published: https://www.nuget.org/packages/$id/$version" >> "$GITHUB_STEP_SUMMARY"
-          }
-          push Arazor
-          push Arazor.Templates
+          done
 
   # After the NuGet job too: a version tag stands for one release. If the package cannot be published, there is
   # no GitHub Release of that version either; the job is re-run when it can.
