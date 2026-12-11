@@ -68,7 +68,16 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 
 ## 快速开始
 
-**在自己的项目里用**：加一个 NuGet 包引用 `<PackageReference Include="Arazor" Version="x.y.z" />` 就够了，见[接入自己的项目](#接入自己的项目)。
+**在自己的项目里用**：三条命令得到一个能跑的工程，窗口里显示的就是一个 `.arazor` 文件。项目模板 `Arazor.Templates` 从 0.3.0 起
+随版本 tag 发布到 NuGet.org：
+
+```bash
+dotnet new install Arazor.Templates
+dotnet new arazor -n Hello
+cd Hello && dotnet run
+```
+
+已经有自己的工程的话，加一个 NuGet 包引用 `<PackageReference Include="Arazor" Version="x.y.z" />` 就够了，见[接入自己的项目](#接入自己的项目)。
 
 只想看看示例窗口、不装 .NET：在 [Releases](https://github.com/lesliebeijing/Arazor/releases) 里下载对应平台的 NativeAOT 包
 （macOS arm64、Windows x64），解压后运行 `Arazor.Demo` 或 `Arazor.Demo.exe`。两个包都由 GitHub Actions 构建，并在那里通过了
@@ -168,7 +177,7 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 pack/osx-arm64-aot.sh       # 在 macOS 上运行 → dist/Arazor.Demo-osx-arm64-aot.zip（原生，Apple Silicon）
 pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-jit.zip（Windows 自包含，JIT，不是原生）
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
-pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版本>.nupkg，先按使用者的方式验证一遍
+pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版本>.nupkg 和 Arazor.Templates.<版本>.nupkg，先按使用者的方式各验证一遍
 ```
 
 **最省事的出包方式是 GitHub Actions**：推送到 `main`（只改了 `*.md` 或 `LICENSE` 的推送不算），或者在 Actions 页面手动运行
@@ -189,9 +198,10 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 去掉这个属性就是不含 `--check-ui` 的普通发布（`--check-window` 仍然在）。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
 会把输出写到启动它的那个控制台窗口里。
 
-**NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包，并把包交给两个只引用了包的工程去用
-（`tests/Package/`：一个用 Arazor 写的小类库，一个只通过这个类库拿到 Arazor 的测试工程），所以每次推送到 `main` 都会知道包是不是还好的。
-只有版本 tag 会发布：`publish-nuget` job 声明 `id-token: write`，GitHub 给它一个签名令牌，`NuGet/login` 拿它向 NuGet.org 换一个
+**NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包：`Arazor` 本身，以及项目模板 `Arazor.Templates`。
+它把 `Arazor` 交给两个只引用了包的工程去用（`tests/Package/`：一个用 Arazor 写的小类库，一个只通过这个类库拿到 Arazor 的测试工程），
+再从模板包启动一个工程、在仓库之外编译一遍（`templates/`），所以每次推送到 `main` 都会知道两个包是不是还好的。
+只有版本 tag 才发布：`publish-nuget` job 声明 `id-token: write`，GitHub 给它一个签名令牌，`NuGet/login` 拿它向 NuGet.org 换一个
 有效期一小时的临时 API key，然后 `dotnet nuget push`。NuGet.org 登记的受信任发布者认的是工作流文件的名字（`native-aot.yml`），
 所以推送的 job 只能放在这个文件里。推到 NuGet.org 的版本收不回来，同版本也不能重传，因此先验证、后发布，GitHub Release 也排在它后面：
 一个版本 tag 要么全部发出去，要么重跑。在 Actions 页面手动运行只做到换取 API key 这一步，不推送，可以在花掉一个版本号之前
@@ -199,7 +209,11 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 
 ### 接入自己的项目
 
-**从 NuGet 用**：一个包就够，运行时和源生成器都在里面。
+**新开一个工程**：`dotnet new install Arazor.Templates`，然后 `dotnet new arazor -n Hello`（见[快速开始](#快速开始)）。生成的工程引用与模板包
+同版本的 `Arazor`，带一个 `MainView.arazor` 和把它放进窗口的 `MainWindow.cs`；工程名里的连字符、空格在命名空间里变成下划线
+（`my-app` 的命名空间是 `my_app`）。
+
+**加进已有的工程**：一个包就够，运行时和源生成器都在里面。
 
 ```xml
 <ItemGroup>
@@ -602,12 +616,10 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 
 ## 路线图
 
-1. 项目模板（`dotnet new arazor`）：一个引用了 `Arazor` 包、带一个 `.arazor` 文件、能直接跑起来的空工程。NuGet 包本身已经有了
-   （一个 `Arazor` 包，运行时和生成器都在里面，随版本 tag 发布）。
-2. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
-3. `TextBlock` 内联元素（`<Bold>` `<Run>`）、`ItemsControl` 的 `@template`。
-4. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
-5. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
-6. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
-7. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
+1. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
+2. `TextBlock` 内联元素（`<Bold>` `<Run>`）、`ItemsControl` 的 `@template`。
+3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
+4. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
+5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
+6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。

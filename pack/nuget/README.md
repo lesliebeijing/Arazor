@@ -20,7 +20,15 @@ project is compiled: no XAML, no reflection and no code generated at run time, s
 
 ## Getting started
 
-Reference the package. That is all the wiring there is:
+Start a project from the templates:
+
+```bash
+dotnet new install Arazor.Templates
+dotnet new arazor -n Hello
+dotnet run --project Hello
+```
+
+Or reference the package in a project of your own. That is all the wiring there is:
 
 ```xml
 <PackageReference Include="Arazor" Version="…" />
