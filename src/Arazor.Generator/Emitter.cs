@@ -841,6 +841,11 @@ internal sealed class Emitter
                 Map(reference.Offset);
                 L(reference.Value + " = " + v + ";");
             }
+            else if (attribute is ArzDirectiveAttribute { Kind: "autofocus" })
+            {
+                Map(attribute.Offset);
+                L(Rt + ".ArazorRuntime.FocusWhenShown(" + v + ");");
+            }
             else if (attribute is ArzDirectiveAttribute { Kind: "key" })
             {
                 Warn("ARZ0002", "@key 只能写在 @foreach 循环体的根元素上", attribute.Offset);

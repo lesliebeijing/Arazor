@@ -320,6 +320,31 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void Autofocus_is_a_flag_that_lets_the_runtime_focus_the_control()
+    {
+        var run = Run(true, ("/src/Focus.arazor", "<StackPanel>\n    <Button Content=\"ok\" @autofocus />\n</StackPanel>\n\n@code { }"));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // Not a property of the control: the runtime gives it the focus once it is in a window and laid out.
+        AssertCode(@"__c\d+\.Content = ""ok"";\s*(?:#line[^\n]*\n\s*)?global::Arazor\.Runtime\.ArazorRuntime\.FocusWhenShown\(__c\d+\);", generated);
+
+        // …also on a component, which is a control too
+        var component = Run(true,
+            ("/src/D.arazor", "<TextBlock Text=\"x\" />\n\n@code { }"),
+            ("/src/H.arazor", "<StackPanel>\n    <D @autofocus />\n</StackPanel>\n\n@code { }"));
+        Assert.Empty(Errors(component));
+        AssertCode(@"global::Arazor\.Runtime\.ArazorRuntime\.FocusWhenShown\(__c\d+\);", component.Generated);
+
+        // it is a flag: a value is a mistake
+        var withValue = Run(true, ("/src/V.arazor", "<StackPanel>\n    <Button Content=\"ok\" @autofocus=\"true\" />\n</StackPanel>\n\n@code { }"));
+        var error = Assert.Single(Errors(withValue));
+        Assert.Equal("ARZ0002", error.Id);
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the line of the <Button>
+        Assert.Contains("不带值", error.GetMessage().ToString());
+    }
+
+    [Fact]
     public void Items_controls_accept_literal_children()
     {
         const string source = """

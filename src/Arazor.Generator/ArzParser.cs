@@ -703,13 +703,24 @@ internal sealed class ArzParser
                 return new ArzBindAttribute { Name = name, Property = property, Target = StripAt(required), Offset = offset };
             }
 
+            if (body == "autofocus")
+            {
+                // A flag, like the HTML attribute of that name: it has no value.
+                if (value != null)
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@autofocus 不带值，直接写在要获得焦点的控件上", offset));
+                    return null;
+                }
+                return new ArzDirectiveAttribute { Name = name, Kind = body, Offset = offset };
+            }
+
             if (body == "key" || body == "ref" || body == "slot" || body == "content")
             {
                 if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Value = StripAt(required), Offset = offset };
             }
 
-            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content）", offset);
+            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @autofocus）", offset);
         }
 
         if (value == null)

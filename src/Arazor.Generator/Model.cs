@@ -50,7 +50,7 @@ internal sealed class ArzBindAttribute : ArzAttribute
 
 internal sealed class ArzDirectiveAttribute : ArzAttribute
 {
-    /// <summary>key | ref | slot | content</summary>
+    /// <summary>key | ref | slot | content | autofocus (the last one is a flag and has no value)</summary>
     public string Kind = "";
     public string Value = "";
 }

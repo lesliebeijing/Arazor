@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace Arazor.Runtime;
 
@@ -98,6 +99,33 @@ public static class ArazorRuntime
             default: return value.ToString() ?? string.Empty;
         }
     }
+
+    /// <summary>
+    /// Gives a control the focus the first time it joins a window (<c>@autofocus</c>); one that is in a window
+    /// already is asked for right away. Not at that moment itself: a control has no size until it is laid out and
+    /// Avalonia focuses only what has a size, so the focus is asked for in the next pass of the UI thread. A
+    /// control that <c>@if</c> shows is built again every time it is shown, which is what gives a dialog the focus
+    /// each time it opens. One that is only taken out and put back (a row that moved) is not asked for again.
+    /// </summary>
+    public static void FocusWhenShown(Control control)
+    {
+        if (TopLevel.GetTopLevel(control) != null)
+        {
+            AskForFocus(control);
+            return;
+        }
+        control.AttachedToVisualTree += Joined;
+    }
+
+    private static void Joined(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        var control = (Control)sender!;
+        control.AttachedToVisualTree -= Joined;
+        AskForFocus(control);
+    }
+
+    private static void AskForFocus(Control control)
+        => Dispatcher.UIThread.Post(() => control.Focus(), DispatcherPriority.Background);
 }
 
 public static class ArazorDisposal
