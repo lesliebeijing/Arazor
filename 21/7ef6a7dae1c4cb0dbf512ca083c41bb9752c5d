@@ -1,0 +1,25 @@
+pack/nuget/README.md
+  s_ea5405a2f568e8::t_7752d622c43540 23-31
+README.md
+  s_ea5405a2f568e8::t_aa7de1daedcced 71-80
+  s_ea5405a2f568e8::t_81a7b5b22a7b93 619-624
+  s_ea5405a2f568e8::t_bcfa348349d545 180
+  s_ea5405a2f568e8::t_14891b13d66e63 212-216
+  s_ea5405a2f568e8::t_015e6128667947 201-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "217ef6a7dae1c4cb0dbf512ca083c41bb9752c5d",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
