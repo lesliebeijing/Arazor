@@ -325,6 +325,32 @@ public sealed class ComponentTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void MainView_opens_at_the_top_of_the_page_whatever_its_lists_have_selected()
+    {
+        var view = new MainView();
+        var window = Show(view, 600, 680); // the size of the demo window; the page is about three times as tall
+
+        // A ListBox brings its selected item into view, and left alone that request scrolls the page to it.
+        var scroll = Find<ScrollViewer>(view);
+        var list = Find<ListBox>(view);
+        Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+        Assert.Equal(new Vector(0, 0), scroll.Offset);
+        Assert.True(InsideWindow(window, Find<TextBlock>(view, text => text.Text == "Arazor Playground")));
+
+        // The selection itself is untouched. Whether the list shows it is a question of what the desktop makes of
+        // item virtualization, which the headless platform does not reproduce: --check-window looks at that.
+        Assert.Equal(2, list.SelectedIndex);
+        window.Close();
+    }
+
+    /// <summary>Laid out inside the window: what is seen without scrolling.</summary>
+    private static bool InsideWindow(Window window, Control control)
+    {
+        var at = control.TranslatePoint(new Point(0, 0), window);
+        return at is { } point && point.Y >= 0 && point.Y + control.Bounds.Height <= window.ClientSize.Height;
+    }
+
     /// <summary>Also runs what the dispatcher has queued: a TabControl replaces the content it shows in a later pass.</summary>
     private static void SettlePages(Window window)
     {

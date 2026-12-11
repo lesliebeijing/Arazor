@@ -38,8 +38,10 @@
             </Card>
 
             <Card Header="@ItemsHeader">
-                @* ItemsControl derivatives take their items as literal children. *@
-                <ListBox Height="96" @bind-SelectedIndex="ThemeIndex">
+                @* ItemsControl derivatives take their items as literal children.
+                   AutoScrollToSelectedItem="False": a ListBox brings its selected item into view, and that request reaches
+                   the ScrollViewer of the page too, so the window would open scrolled down to this list, not at its top. *@
+                <ListBox @bind-SelectedIndex="ThemeIndex" AutoScrollToSelectedItem="False">
                     <ListBoxItem Content="跟随系统" />
                     <ListBoxItem Content="浅色" />
                     <ListBoxItem Content="深色" />

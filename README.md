@@ -78,7 +78,7 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 55 个测试：13 个响应式核心 + 18 个生成器 + 10 个 @foreach 行协调 + 14 个端到端
+dotnet test  tests/Arazor.Tests                  # 56 个测试：13 个响应式核心 + 18 个生成器 + 10 个 @foreach 行协调 + 15 个端到端
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -252,6 +252,8 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
   `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（目前只支持纯文本）。
+- **带选中项的 `ListBox` 放进可滚动的页面时**，给它写上 `AutoScrollToSelectedItem="False"`：`ListBox` 默认会把选中项滚进可视区，
+  这个请求会一路传到页面的 `ScrollViewer`，窗口一打开就停在列表那里，而不是页面顶部（示例的第 6 张卡片就踩过这个坑）。
 
 XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换成 Arazor 的写法：
 
