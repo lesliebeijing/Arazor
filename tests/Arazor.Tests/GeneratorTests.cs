@@ -296,6 +296,30 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_bare_bind_on_a_TabControl_is_its_SelectedIndex()
+    {
+        const string source = """
+            <TabControl @bind="Tab">
+                <TabItem Header="a" />
+                <TabItem Header="b" />
+            </TabControl>
+
+            @code {
+                [State] public int Tab { get; set; } = 1;
+            }
+            """;
+
+        var run = Run(true, ("/src/Tabbed.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // The same default as for ListBox and ComboBox. A TabControl has no CLR "SelectedIndexChanged" event,
+        // so its styled property is observed, like SplitView.IsPaneOpen above.
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c0\.SelectedIndex = Tab; \}\);", generated);
+        AssertCode(@"__c0\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.Primitives\.SelectingItemsControl\.SelectedIndexProperty\) \{ Tab = __c0\.SelectedIndex; \} \};", generated);
+    }
+
+    [Fact]
     public void Items_controls_accept_literal_children()
     {
         const string source = """

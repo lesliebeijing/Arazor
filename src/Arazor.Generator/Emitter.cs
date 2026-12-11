@@ -93,7 +93,8 @@ internal sealed class Emitter
     {
         { "TextBox", "Text" }, { "PasswordBox", "Password" }, { "CheckBox", "IsChecked" }, { "RadioButton", "IsChecked" },
         { "ToggleButton", "IsChecked" }, { "Switch", "IsChecked" }, { "Slider", "Value" }, { "NumericUpDown", "Value" },
-        { "ListBox", "SelectedIndex" }, { "ComboBox", "SelectedIndex" }, { "DatePicker", "SelectedDate" }, { "TimePicker", "SelectedTime" },
+        { "ListBox", "SelectedIndex" }, { "ComboBox", "SelectedIndex" }, { "TabControl", "SelectedIndex" },
+        { "DatePicker", "SelectedDate" }, { "TimePicker", "SelectedTime" },
     };
 
     /// <summary>Enum-typed properties whose bare member names (Horizontal, Bold, …) get qualified when the property type is unknown.</summary>
