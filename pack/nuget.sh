@@ -19,20 +19,26 @@ dotnet pack src/Arazor.Runtime/Arazor.Runtime.csproj -c Release -p:Version="$ver
 package="$out/Arazor.$version.nupkg"
 echo "=== what is in the package ==="
 unzip -Z1 "$package"
-missing=0
+bad=0
 for entry in lib/net10.0/Arazor.Runtime.dll analyzers/dotnet/cs/Arazor.Generator.dll \
-             build/Arazor.props buildTransitive/Arazor.props README.md logo.png; do
+             buildTransitive/Arazor.props README.md logo.png; do
     if ! unzip -Z1 "$package" | grep -qx "$entry"; then
         echo "not in the package: $entry"
-        missing=1
+        bad=1
     fi
 done
 # Roslyn is provided by the compiler of the project that gets the package: it must not be in the package.
 if unzip -Z1 "$package" | grep -q '^lib/.*Microsoft\.CodeAnalysis'; then
     echo "Roslyn must not be in the package"
-    missing=1
+    bad=1
 fi
-[ "$missing" = 0 ]
+# Nothing in build/. NuGet imports buildTransitive/ into every project that gets the package, the one that references
+# it as well, and ignores build/ when the package has buildTransitive/ too: a file there would be carried, never read.
+if unzip -Z1 "$package" | grep -q '^build/'; then
+    echo "nothing belongs in build/ of this package: $(unzip -Z1 "$package" | grep '^build/' | tr '\n' ' ')"
+    bad=1
+fi
+[ "$bad" = 0 ]
 
 # The two consumer projects keep their packages in tests/Package/obj/packages (tests/Package/NuGet.config), not in
 # the global cache of NuGet of the machine: a package packed here for a check must never be what a later restore

@@ -41,8 +41,8 @@
          below, which puts it where NuGet looks for analyzers. -->
     <ProjectReference Include="..\Arazor.Generator\Arazor.Generator.csproj" ReferenceOutputAssembly="false" OutputItemType="_ArazorGenerator" PrivateAssets="all" />
     <!-- What makes the package work without wiring: every .arazor file goes to the generator, which also learns RootNamespace.
-         The copy in buildTransitive reaches the projects that get Arazor through another package. -->
-    <None Include="..\..\pack\nuget\Arazor.props" Pack="true" PackagePath="build" />
+         It is in buildTransitive, the one folder NuGet imports into every project that gets the package, the one that
+         references it as well. A copy in build/ would never be read: NuGet ignores build/ when a package has buildTransitive/ too. -->
     <None Include="..\..\pack\nuget\Arazor.props" Pack="true" PackagePath="buildTransitive" />
     <None Include="..\..\pack\nuget\README.md" Pack="true" PackagePath="\" Link="README.md" />
     <None Include="..\..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="\" Link="logo.png" />
