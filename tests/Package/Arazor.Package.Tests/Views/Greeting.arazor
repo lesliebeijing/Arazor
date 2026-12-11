@@ -1,0 +1,32 @@
+<StackPanel Spacing="6">
+    <TextBlock Text="@($"Hello, {Who}")" FontWeight="Bold" />
+    <TextBox PlaceholderText="type, then Enter" @bind-Text="_draft" @onKeyDown="Enter" />
+    <Button Content="Send" IsEnabled="@(_draft.Trim().Length > 0)" @onclick="Send" />
+    @if (ChildContent != null) {
+        <Border BorderBrush="Gray" BorderThickness="1" Padding="4" Child="@ChildContent()" />
+    }
+</StackPanel>
+
+@code {
+    [Param] public string Who { get; set; } = "";
+
+    /// <summary>What the page writes between the tags of the component.</summary>
+    public Func<Control>? ChildContent { get; set; }
+
+    [Param] public Action<string>? OnSend { get; set; }
+
+    [State] private string _draft = "";
+
+    private void Enter(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Return) Send();
+    }
+
+    private void Send()
+    {
+        var text = _draft.Trim();
+        if (text.Length == 0) return;
+        OnSend?.Invoke(text);
+        _draft = "";
+    }
+}

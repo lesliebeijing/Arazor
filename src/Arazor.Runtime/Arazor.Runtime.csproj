@@ -10,8 +10,48 @@
     <Description>Arazor runtime: zero-reflection fine-grained signals, slots and component base for Avalonia.</Description>
   </PropertyGroup>
 
+  <!-- The NuGet package. There is one package for the runtime and the generator: the code the generator emits calls
+       the runtime by name, so the two must never come in different versions. The generator ships inside it, as the
+       analyzer it is (NuGet adds whatever lies in analyzers/dotnet/cs to the compiler of a project that gets the
+       package). pack/nuget.sh packs it, then checks it the way a project gets it. -->
+  <PropertyGroup>
+    <PackageId>Arazor</PackageId>
+    <!-- What a pack without a version gets; the workflow passes the version of the tag. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>fanglin</Authors>
+    <PackageDescription>Write native desktop UI with Razor syntax and C#: .arazor files become Avalonia controls when the project is compiled. No XAML, no reflection, NativeAOT friendly.</PackageDescription>
+    <PackageTags>avalonia;razor;source-generator;nativeaot;desktop;ui;reactive</PackageTags>
+    <PackageProjectUrl>https://github.com/lesliebeijing/Arazor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lesliebeijing/Arazor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The doc comments of the public API go with the assembly, for the tooltips of whoever uses it. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.1" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Not a reference in the usual sense: it has the generator built first and hands its assembly to the target
+         below, which puts it where NuGet looks for analyzers. -->
+    <ProjectReference Include="..\Arazor.Generator\Arazor.Generator.csproj" ReferenceOutputAssembly="false" OutputItemType="_ArazorGenerator" PrivateAssets="all" />
+    <!-- What makes the package work without wiring: every .arazor file goes to the generator, which also learns RootNamespace.
+         The copy in buildTransitive reaches the projects that get Arazor through another package. -->
+    <None Include="..\..\pack\nuget\Arazor.props" Pack="true" PackagePath="build" />
+    <None Include="..\..\pack\nuget\Arazor.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="..\..\pack\nuget\README.md" Pack="true" PackagePath="\" Link="README.md" />
+    <None Include="..\..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="\" Link="logo.png" />
+  </ItemGroup>
+
+  <Target Name="PackTheGenerator" DependsOnTargets="ResolveProjectReferences" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_PackageFiles Include="@(_ArazorGenerator)" PackagePath="analyzers/dotnet/cs/" BuildAction="None" />
+    </ItemGroup>
+  </Target>
 
 </Project>

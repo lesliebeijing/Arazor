@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A library written with Arazor the way anyone else would write one: from the package, not from the projects of
+       this repository. pack/nuget.sh packs it too, and Arazor.Package.Tests gets Arazor only through it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>A small library of Arazor components, packed to check that Arazor reaches a project through another package.</Description>
+    <Authors>fanglin</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Arazor" Version="0.*" />
+  </ItemGroup>
+
+</Project>

@@ -15,6 +15,8 @@
     <EnforceExtendedAnalyzerRules>false</EnforceExtendedAnalyzerRules>
     <IncludeBuildOutput>true</IncludeBuildOutput>
     <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- It ships inside the Arazor package, together with the runtime its output calls. -->
+    <IsPackable>false</IsPackable>
     <Description>Arazor source generator: compiles .arazor (Razor syntax + C#) into native Avalonia control code.</Description>
     <PublishAot>false</PublishAot>
     <PublishTrimmed>false</PublishTrimmed>

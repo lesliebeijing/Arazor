@@ -1,0 +1,13 @@
+@* A component of a library: whoever references the library gets this class, and nothing of Arazor to wire up. *@
+<Border Background="#1E293B" CornerRadius="8" Padding="12">
+    <StackPanel Spacing="6">
+        <TextBlock Text="@Label" FontWeight="Bold" Foreground="#F8FAFC" />
+        <TextBlock Text="@Ticks.ToString()" FontSize="24" Foreground="#38BDF8" />
+        <Button Content="Tick" @onclick="Ticks++" />
+    </StackPanel>
+</Border>
+
+@code {
+    [Param] public string Label { get; set; } = "ticks";
+    [State] public int Ticks { get; set; }
+}

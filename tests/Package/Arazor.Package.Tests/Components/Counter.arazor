@@ -1,0 +1,11 @@
+<StackPanel Spacing="4">
+    <TextBlock Text="@($"Count: {Count}")" />
+    <Button Content="+1" @onclick="Count++" />
+    @if (Count > 2) {
+        <TextBlock Text="more than two" />
+    }
+</StackPanel>
+
+@code {
+    [State] public int Count { get; set; }
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The package the way projects get it. There is no project reference, no analyzer item and no line for additional
+       files in here on purpose: the Arazor package alone has to hand the .arazor files to the generator, and this
+       project does not even reference it: it gets Arazor through the library packed before it. So pack/nuget.sh
+       runs these tests, after packing; running them on their own finds nothing to restore from. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Arazor.Package.Widgets" Version="0.*" />
+    <!-- What an application adds next to Arazor: a theme. (Arazor depends on Avalonia itself, the core.) -->
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+  </ItemGroup>
+
+</Project>

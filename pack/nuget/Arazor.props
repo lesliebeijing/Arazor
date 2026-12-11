@@ -1,0 +1,9 @@
+<Project>
+  <!-- Ships inside the Arazor NuGet package. -->
+  <ItemGroup>
+    <!-- Every .arazor file of the project goes to the generator: there is nothing left to wire up by hand. -->
+    <AdditionalFiles Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <!-- The generator names the class of a component after RootNamespace and its folder, as the SDK names other types. -->
+    <CompilerVisibleProperty Include="RootNamespace" />
+  </ItemGroup>
+</Project>
