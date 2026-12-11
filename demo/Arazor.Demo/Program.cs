@@ -12,13 +12,13 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Arazor.Demo.Components;
 using Arazor.Runtime;
+using static Arazor.Demo.Check;
 #if ARAZOR_HEADLESS_CHECK
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Arazor.Demo.Models;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Skia;
 using Avalonia.Threading;
@@ -28,16 +28,21 @@ namespace Arazor.Demo;
 
 public static class Program
 {
-    internal static readonly System.Diagnostics.Stopwatch SinceProcessEntry = System.Diagnostics.Stopwatch.StartNew();
+    // The static constructor makes this start when Main is entered. Without one the runtime may run the initializer
+    // as late as the first read, and the times taken from it would leave out everything before that.
+    static Program() => SinceProcessEntry = System.Diagnostics.Stopwatch.StartNew();
+
+    internal static readonly System.Diagnostics.Stopwatch SinceProcessEntry;
 
     [STAThread]
     public static int Main(string[] args)
     {
         var check = Array.IndexOf(args, "--check") >= 0;
         var checkUi = Array.IndexOf(args, "--check-ui") >= 0;
+        var checkWindow = Array.IndexOf(args, "--check-window") >= 0;
         // The checks print to the console they were started from. On Windows a windowed executable has none
         // of its own there, so the output would be lost without this.
-        if (check || checkUi) UseParentConsole();
+        if (check || checkUi || checkWindow) UseParentConsole();
 
         // `Arazor.Demo --check` exercises the reactive core without opening a window.
         // Used to smoke-test the NativeAOT binary from a terminal / CI.
@@ -52,6 +57,9 @@ public static class Program
             return 2;
 #endif
         }
+        // `Arazor.Demo --check-window` opens a real window on the desktop, drives the page and closes it again.
+        // It needs nothing beyond the app itself, so it is there in every build and in every package.
+        if (checkWindow) return RealWindowCheck.Run();
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
@@ -130,29 +138,9 @@ public static class Program
 /// </summary>
 internal static class HeadlessUiCheck
 {
-    private static IEnumerable<ILogical> Descendants(ILogical root)
-    {
-        foreach (var child in root.LogicalChildren)
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child)) yield return descendant;
-        }
-    }
+    private static readonly Report Report = new();
 
-    private static T Find<T>(Control root, Func<T, bool>? predicate = null) where T : Control
-        => Descendants(root).OfType<T>().First(control => predicate == null || predicate(control));
-
-    /// <summary>In a window, visible all the way up, and laid out with a size: a page that is not shown fails this.</summary>
-    private static bool OnScreen(Control control)
-        => TopLevel.GetTopLevel(control) != null && control.IsEffectivelyVisible && control.Bounds.Width > 0 && control.Bounds.Height > 0;
-
-    private static int _failures;
-
-    private static void Expect(string name, bool ok, string detail)
-    {
-        if (!ok) _failures++;
-        Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}{(ok ? "" : " — " + detail)}");
-    }
+    private static void Expect(string name, bool ok, string detail) => Report.Expect(name, ok, detail);
 
     public static int Run()
     {
@@ -313,8 +301,8 @@ internal static class HeadlessUiCheck
         frame?.Save(screenshot, PngBitmapEncoderOptions.Default);
         Console.WriteLine($"  screenshot: {screenshot} ({frame?.PixelSize.Width}x{frame?.PixelSize.Height})");
         window.Close();
-        Console.WriteLine($"  result: {(_failures == 0 ? "OK" : "FAILED")}");
-        return _failures == 0 ? 0 : 1;
+        Console.WriteLine($"  result: {(Report.Failed ? "FAILED" : "OK")}");
+        return Report.Failed ? 1 : 0;
     }
 }
 #endif

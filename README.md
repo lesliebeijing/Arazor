@@ -70,7 +70,7 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 
 只想看看示例窗口、不装 .NET：在 [Releases](https://github.com/lesliebeijing/Arazor/releases) 里下载对应平台的 NativeAOT 包
 （macOS arm64、Windows x64），解压后运行 `Arazor.Demo` 或 `Arazor.Demo.exe`。两个包都由 GitHub Actions 构建，并在那里通过了
-不开窗口的界面检查（见[打包](#打包)）。
+不开窗口的界面检查（见[打包](#打包)）；想在自己机器上确认包是好的，再跑一次 `--check-window`（见[真实窗口的验证](#真实窗口的验证)）。
 
 要自己构建需要 **.NET 10 SDK**（本机验证环境：macOS arm64，SDK 10.0.203，Avalonia 12.2.1）。
 
@@ -84,6 +84,7 @@ dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:Ar
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
 $P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，21 项断言
+$P --check-window # 打开一个真实的窗口，走真实的平台和合成器，14 项断言，约两秒后自己关掉
 ```
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
@@ -98,26 +99,66 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 
 `ArazorHeadlessCheck=true` 是可选的发布属性：只有带上它，
 示例才多出 `--check-ui`（多一个 `Avalonia.Headless` 包引用），用来验证原生二进制里的界面；平时发布不需要。
+`--check-window` 不依赖它，任何构建里都有。
 
 ### NativeAOT
 
 | macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
 |---|---|
 | AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
-| 原生可执行文件（Mach-O arm64） | 17.80 MB |
+| 原生可执行文件（Mach-O arm64） | 17.87 MB |
 | Skia / HarfBuzz / AvaloniaNative 原生库 | 20.2 MB（15.2 + 2.9 + 2.1） |
 | `--check`（响应式核心） | OK，`dynamic code: False` |
 | `--check-ui`（整个界面 + 交互，无窗口） | 21 / 21 断言通过（含从程序集资源解码图片） |
-| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 616 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 1117 ms |
+| `--check-window`（真实窗口，见下一节） | 14 / 14 断言通过 |
+| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 605 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 1.1 秒 |
 | 进程启动 → 仅响应式核心自检 `--check` | 原生约 6 ms，JIT 约 27 ms |
-| 发布产物 | 38.0 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
+| 发布产物 | 38.1 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
 运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
-同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
+同样零告警，三种检查都通过，体积只差 0.03 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
-以上数字在本机测得。Windows x64 的原生发布在 GitHub Actions 上验证过（见下面的[打包](#打包)）：可执行文件 20.7 MB，
-`--check` 和 `--check-ui` 同样通过；Linux 未测。
+以上数字在本机测得；Windows 和真实桌面的情况见下一节。
+
+### 真实窗口的验证
+
+不开窗口的检查证明不了「窗口真的出得来」。`--check-window` 补上这一段：在真实的桌面上打开示例自己的主窗口，
+经过真实的平台后端、合成器和本机字体，操作一遍后自己关掉。它不需要任何额外依赖，所以**每个构建、每个下载下来的包里都有**：
+
+```bash
+./Arazor.Demo --check-window              # macOS
+.\Arazor.Demo.exe --check-window          # Windows
+```
+
+窗口会在屏幕上出现两秒左右，输出 14 行 `[PASS]` 和 `result: OK`，并在同目录留下两张截图
+（`arazor-window.png`、`arazor-window-dialog.png`，按桌面的缩放比例）。每一项对应一件只有真实窗口才能证明的事：
+
+| 检查 | 只有真实窗口才能证明的部分 |
+|---|---|
+| 系统建了一个窗口 | 平台句柄（macOS 的 `NSWindow`、Windows 的 `HWND`）、客户区尺寸、桌面的缩放比例 |
+| 合成器在出帧 | 帧回调持续到来；并报出进程启动到第一帧的时间 |
+| 页面画得出来，而且停在顶部 | 按桌面缩放比例（如 Retina 的 2×）渲染出的位图不是空白，中文有字形 |
+| 操作生效 | 点击、输入、回车、滚动、`Escape` 之后，页面内容随之改变 |
+| 弹窗 | 遮罩层盖住整个窗口，`@autofocus` 把焦点交给它；`ShowDialog` 开出第二个带句柄的窗口并带回结果；`Flyout` 开在平台的弹出层里 |
+| 关窗即退出 | `Closed` 事件到达，进程以退出码结束 |
+
+| | 进程启动 → 合成器画出第一帧 | 完成整个 `--check-window`（大部分是固定的等待） |
+|---|---|---|
+| 原生 | 约 170 ms | 约 2.1 秒 |
+| JIT Release | 约 510 ms | 约 2.5 秒 |
+
+**它不覆盖的**：Avalonia 12 的公开 API 没有向真实窗口注入系统输入的入口，所以鼠标和键盘事件是自检直接派发给控件的，
+不经过操作系统和窗口的命中测试。真实鼠标、真实键盘、输入法、多显示器与 DPI 切换仍然要手工点一遍。
+
+目前的覆盖范围：
+
+- **macOS arm64**：JIT 和 NativeAOT 都用 `--check-window` 自动验证（上面和 NativeAOT 一节的数字都来自这台机器）。
+- **Windows x64**：在真实的 Windows 桌面上手工运行过下载下来的 NativeAOT 包，窗口和交互都正常；`--check` / `--check-ui`
+  由 GitHub Actions 在 Windows runner 上验证（可执行文件约 21 MB）。`--check-window` 还没有在 Windows 上跑过。
+- **Linux**：未测。
+
+![真实窗口里的示例，Retina 2×（--check-window 留下的截图）](artifacts/arazor-window.png)
 
 ### 打包
 
@@ -142,7 +183,7 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 （提供 `link.exe` 和 Windows SDK）；脚本在发布后会自动运行 `--check` 和 `--check-ui`，两者都通过才打出 zip。
 
 上面的脚本都带 `ArazorHeadlessCheck=true`，所以两个平台的包验证方式相同（包内有 `README.txt`）；
-去掉这个属性就是不含检查模式的普通发布。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
+去掉这个属性就是不含 `--check-ui` 的普通发布（`--check-window` 仍然在）。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
 会把输出写到启动它的那个控制台窗口里。
 
 ### 接入自己的项目
@@ -527,8 +568,8 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）；大型项目的 IDE 流畅度尚未验证。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
-- **平台**：macOS arm64 上本地跑过（JIT + NativeAOT）。Windows x64 的 NativeAOT 包在 GitHub Actions 上构建，并通过了不开窗口的
-  `--check` / `--check-ui`，**真实 Windows 桌面上的窗口还没验证过**；Linux 未测。
+- **平台**：macOS arm64 上本地跑过（JIT + NativeAOT），包括真实窗口（`--check-window`）。Windows x64 的 NativeAOT 包在 GitHub Actions 上
+  构建并通过了不开窗口的 `--check` / `--check-ui`，也在真实的 Windows 桌面上手工运行过；`--check-window` 还没有在 Windows 上跑过；Linux 未测。
 
 ## 路线图
 
@@ -538,4 +579,5 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 4. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 5. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
 6. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
-7. 在真实的 Windows / Linux 桌面上验证原生包的窗口（Windows 不开窗口的检查已经由 GitHub Actions 覆盖），以及 Skia 直绘后端的可行性评估。
+7. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
+   （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
