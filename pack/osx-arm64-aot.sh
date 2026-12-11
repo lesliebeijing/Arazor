@@ -11,7 +11,7 @@ dotnet publish demo/Arazor.Demo/Arazor.Demo.csproj -c Release -r osx-arm64 -p:Pu
 
 echo "=== --check: reactive core, expected \"result: OK\" ==="
 "dist/$NAME/Arazor.Demo" --check
-echo "=== --check-ui: the whole UI without a window, expected 15 x [PASS] and \"result: OK\" ==="
+echo "=== --check-ui: the whole UI without a window, expected 18 x [PASS] and \"result: OK\" ==="
 "dist/$NAME/Arazor.Demo" --check-ui
 
 # Native debug symbols and the screenshot of the check are not needed in the package.

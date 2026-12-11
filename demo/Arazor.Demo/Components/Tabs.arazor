@@ -1,0 +1,45 @@
+@* The same layout, written twice. Above: a strip of our own. @switch decides which page exists, so a page is built
+   when it becomes the selected one and released when another one is; state that must outlive the page belongs to
+   this component, not to the page. Below: the built-in TabControl, whose bare @bind is its SelectedIndex, as for a
+   ListBox. Every page is built up front, and a page that is not shown stays alive. *@
+<StackPanel Spacing="10">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+        @foreach (var page in Pages) {
+            <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onclick="() => Tab = page" />
+        }
+    </StackPanel>
+    <Border MinHeight="72" Padding="12" BorderBrush="#334155" BorderThickness="1" CornerRadius="8">
+        @switch (Tab) {
+            case "概览":
+                <TextBlock Text="概览：这一页在被选中的那一刻才创建，切走就释放。" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                break;
+            case "明细":
+                <StackPanel Spacing="6">
+                    <TextBlock Text="@($"明细：{Lines} 行。行数是这一层的 [State]，切走再切回来还在。")" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                    <Button Content="加一行" @onclick="AddLine" HorizontalAlignment="Left" />
+                </StackPanel>
+                break;
+        }
+    </Border>
+
+    <TabControl @bind="NativeTab" MinHeight="96">
+        <TabItem Header="首页">
+            <TextBlock Text="首页：所有页面一开始就都创建好了，没被选中的只是不显示。" Margin="8" Foreground="#CBD5E1" TextWrapping="Wrap" />
+        </TabItem>
+        <TabItem Header="设置">
+            <TextBox PlaceholderText="这里输入的内容，切走再切回来还在" Margin="8" />
+        </TabItem>
+    </TabControl>
+    <TextBlock Text="@($"TabControl 选中第 {NativeTab + 1} 页")" Foreground="#94A3B8" />
+</StackPanel>
+
+@code {
+    public ReactiveList<string> Pages { get; } = new() { "概览", "明细" };
+
+    [State] public string Tab { get; set; } = "概览";
+    [State] public int Lines { get; set; }
+
+    [State] public int NativeTab { get; set; }
+
+    private void AddLine() => Lines++;
+}

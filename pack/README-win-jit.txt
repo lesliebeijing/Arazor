@@ -16,7 +16,7 @@
 
 不开窗口的验证（在 PowerShell 或命令提示符里运行，退出码 0 表示通过）
   .\Arazor.Demo.exe --check        响应式核心自检，应输出 "result: OK"
-  .\Arazor.Demo.exe --check-ui     用真实 Skia 构建整个界面并模拟点击 / 输入，应输出 15 行 [PASS] 和 "result: OK"
+  .\Arazor.Demo.exe --check-ui     用真实 Skia 构建整个界面并模拟点击 / 输入，应输出 18 行 [PASS] 和 "result: OK"
                                    （会在同目录生成截图 arazor-aot.png）
 
 注意

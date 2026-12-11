@@ -237,7 +237,7 @@ public sealed class ComponentTests
     public void Echo_reports_back_to_the_parent_through_a_component_callback()
     {
         var view = new MainView();
-        var window = Show(view, 620, 1760);
+        var window = Show(view, 620, 1980);
 
         var echo = Find<Echo>(view);
         var textBox = Find<TextBox>(echo);
@@ -287,6 +287,95 @@ public sealed class ComponentTests
         Settle(window);
         Assert.Equal(1, listBox.SelectedIndex);
 
+        window.Close();
+    }
+
+    /// <summary>Also runs what the dispatcher has queued: a TabControl replaces the content it shows in a later pass.</summary>
+    private static void SettlePages(Window window)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        }
+    }
+
+    /// <summary>In a window, visible all the way up, and laid out with a size: a page that is not shown fails this.</summary>
+    private static bool OnScreen(Control control)
+        => TopLevel.GetTopLevel(control) != null && control.IsEffectivelyVisible && control.Bounds.Width > 0 && control.Bounds.Height > 0;
+
+    private static string[] Texts(Control root) => FindAll<TextBlock>(root).Select(text => text.Text ?? "").ToArray();
+
+    /// <summary>The names written in Classes="…"; Avalonia keeps its pseudo-classes (:pointerover, :focus …) in the same list.</summary>
+    private static string[] StyleClasses(Control control) => control.Classes.Where(name => !name.StartsWith(':')).ToArray();
+
+    [AvaloniaFact]
+    public void Tabs_a_strip_of_our_own_shows_the_selected_page_and_no_other()
+    {
+        var tabs = new Tabs();
+        var window = Show(tabs, 560, 380);
+        var strip = FindAll<Button>(tabs).Where(button => button.Classes.Contains("tab")).ToArray();
+
+        Assert.Equal(new object[] { "概览", "明细" }, strip.Select(button => button.Content));
+        Assert.Equal(new[] { "tab", "active" }, StyleClasses(strip[0]));
+        Assert.Contains(Texts(tabs), text => text.StartsWith("概览："));
+        Assert.DoesNotContain(Texts(tabs), text => text.StartsWith("明细：")); // only the selected page exists
+
+        Click(window, strip[1]);
+        Assert.Equal("明细", tabs.Tab);
+        Assert.Equal(new[] { "tab" }, StyleClasses(strip[0]));
+        Assert.Equal(new[] { "tab", "active" }, StyleClasses(strip[1]));
+        Assert.Contains(Texts(tabs), text => text.StartsWith("明细：0 行"));
+        Assert.DoesNotContain(Texts(tabs), text => text.StartsWith("概览："));
+
+        Click(window, Find<Button>(tabs, button => Equals(button.Content, "加一行"))); // built by the switch a moment ago
+        Assert.Equal(1, tabs.Lines);
+        Assert.Contains(Texts(tabs), text => text.StartsWith("明细：1 行"));
+
+        Click(window, strip[0]);
+        Click(window, strip[1]);
+        Assert.Contains(Texts(tabs), text => text.StartsWith("明细：1 行")); // the count belongs to Tabs, not to the page
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Tabs_the_built_in_TabControl_binds_its_selected_index_and_keeps_its_pages()
+    {
+        var tabs = new Tabs();
+        var window = Show(tabs, 560, 380);
+        SettlePages(window);
+        var control = Find<TabControl>(tabs);
+        var items = control.Items.OfType<TabItem>().ToArray();
+
+        Assert.Equal(new object[] { "首页", "设置" }, items.Select(item => item.Header)); // written as children
+        var home = Find<TextBlock>(tabs, text => text.Text?.StartsWith("首页：") == true);
+        var settings = Find<TextBox>(tabs);
+        Assert.Equal(0, tabs.NativeTab);
+        Assert.True(OnScreen(home) && !OnScreen(settings));
+
+        Click(window, items[1]);
+        SettlePages(window);
+        Assert.Equal(1, tabs.NativeTab); // control → state
+        Assert.Equal(1, control.SelectedIndex);
+        Assert.True(OnScreen(settings) && !OnScreen(home));
+        Assert.Contains("TabControl 选中第 2 页", Texts(tabs));
+
+        tabs.NativeTab = 0; // state → control
+        SettlePages(window);
+        Assert.Equal(0, control.SelectedIndex);
+        Assert.True(OnScreen(home) && !OnScreen(settings));
+
+        // a page that is not shown is not released: the same controls, with what was typed into them
+        tabs.NativeTab = 1;
+        SettlePages(window);
+        Type(window, settings, "草稿");
+        tabs.NativeTab = 0;
+        SettlePages(window);
+        Assert.False(OnScreen(settings));
+        tabs.NativeTab = 1;
+        SettlePages(window);
+        Assert.Same(settings, Find<TextBox>(tabs));
+        Assert.Equal("草稿", settings.Text);
         window.Close();
     }
 

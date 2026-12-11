@@ -48,6 +48,10 @@
         <Card Header="@VisualsHeader">
             <Visuals />
         </Card>
+
+        <Card Header="@TabsHeader">
+            <Tabs />
+        </Card>
     </StackPanel>
 </ScrollViewer>
 
@@ -63,6 +67,8 @@
     [Derived] public Func<Control>? ItemsHeader => CreateItemsHeader;
 
     [Derived] public Func<Control>? VisualsHeader => CreateVisualsHeader;
+
+    [Derived] public Func<Control>? TabsHeader => CreateTabsHeader;
 
     [State] public int ThemeIndex { get; set; } = 2;
 
@@ -95,6 +101,13 @@
     private Control CreateVisualsHeader() => new TextBlock
     {
         Text = "7. 图片 / 矢量图标 / Classes / 变换：XAML 靠类型转换器的字面量",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private Control CreateTabsHeader() => new TextBlock
+    {
+        Text = "8. 页签：自己的页签条 + @switch，或者 TabControl + @bind",
         FontWeight = FontWeight.Bold,
         Foreground = Brushes.White,
     };

@@ -78,12 +78,12 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 47 个测试：13 个响应式核心 + 15 个生成器 + 10 个 @foreach 行协调 + 9 个端到端
+dotnet test  tests/Arazor.Tests                  # 50 个测试：13 个响应式核心 + 16 个生成器 + 10 个 @foreach 行协调 + 11 个端到端
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
-$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，15 项断言
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，18 项断言
 ```
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
@@ -104,16 +104,16 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 | macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
 |---|---|
 | AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
-| 原生可执行文件（Mach-O arm64） | 17.75 MB |
+| 原生可执行文件（Mach-O arm64） | 17.78 MB |
 | Skia / HarfBuzz / AvaloniaNative 原生库 | 20.2 MB（15.2 + 2.9 + 2.1） |
 | `--check`（响应式核心） | OK，`dynamic code: False` |
-| `--check-ui`（整个界面 + 交互，无窗口） | 15 / 15 断言通过（含从程序集资源解码图片） |
-| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 325 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 779 ms |
-| 进程启动 → 仅响应式核心自检 `--check` | 原生约 7 ms，JIT 约 27 ms |
+| `--check-ui`（整个界面 + 交互，无窗口） | 18 / 18 断言通过（含从程序集资源解码图片） |
+| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 428 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 894 ms |
+| 进程启动 → 仅响应式核心自检 `--check` | 原生约 6 ms，JIT 约 27 ms |
 | 发布产物 | 38.0 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
 运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
-同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
+同样零告警，体积只差 0.03 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
 以上数字在本机测得。Windows x64 的原生发布在 GitHub Actions 上验证过（见下面的[打包](#打包)）：可执行文件 20.7 MB，
@@ -205,7 +205,7 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 | `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
 | `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
 | `@onclick="Add"`<br>`@onclick="(sender, e) => …"`<br>`@onclick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。 |
-| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked` …）。 |
+| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
@@ -269,7 +269,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | `Effect="blur(8)"`、`Transitions`、`Flyout`、`ContextMenu`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象 |
 
 已端到端验证过（真实 Skia 渲染 + 交互）的有：`StackPanel` `Grid` `Border` `TextBlock` `TextBox` `Button` `CheckBox` `ToggleButton` `Slider`
-`ScrollViewer` `ListBox` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
+`ScrollViewer` `ListBox` `TabControl` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
 
 ### 控制流
 
@@ -303,6 +303,57 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   而且只有这一行会更新；对象不发通知时，改它的属性不会反映到界面上。
   移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
 - 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
+
+### 页签（Tab）
+
+两种写法都已端到端验证，示例窗口的第 8 块（`Tabs.arazor`）就是它们。
+
+**自己的页签条 + `@switch`**：页签是普通按钮，`Classes` 标出当前页，显示哪一页由状态决定；只有被选中的那一页存在于控件树里。
+
+```razor
+<StackPanel Orientation="Horizontal" Spacing="4">
+    @foreach (var page in Pages) {
+        <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onclick="() => Tab = page" />
+    }
+</StackPanel>
+@switch (Tab) {
+    case "概览":
+        <OverviewPage />
+        break;
+    case "明细":
+        <DetailPage Lines="@Lines" />
+        break;
+}
+```
+
+- 切走的那一页随即释放，切回来是新的实例。要跨切换保留的状态（行数、筛选条件这类）放在**页面的上一层**——
+  父组件的 `[State]` 或模型对象里，而不是页面组件自己的 `[State]`。
+- 既要自定义页签条，又想切走后保留页面：第一次打开时创建，之后只用 `IsVisible` 切换，页面就不再释放。
+
+  ```razor
+  @if (SeenSettings) {
+      <SettingsPage IsVisible="@(Tab == "settings")" />
+  }
+  ```
+
+**原生 `TabControl`**：`<TabItem>` 直接写就是页签，`@bind` 不写属性名时绑定的就是 `SelectedIndex`（和 `ListBox` 一样）。
+
+```razor
+<TabControl @bind="Tab">
+    <TabItem Header="首页">
+        <TextBlock Text="首页内容" />
+    </TabItem>
+    <TabItem Header="设置">
+        <SettingsPage />
+    </TabItem>
+</TabControl>
+```
+
+- 所有页面一开始就全部创建；切走的页只是不显示，实例和没绑定的输入内容都保留。
+- 页签也可以用 `@foreach` 从集合生成，运行时增删页签都行，`@bind` 的写法不变。给页签写上 `@key`：增删时其它页签不重建，
+  删掉前面的页签后选中项也留在原来那一页（不带 `@key` 按位置对齐，后面的页签都会重建，选中项会跳到第一页）。
+  `TabStripPlacement="Left"` 把页签条放到左边。
+- `@foreach` 不能直接写在 `<TabItem>` 里（它只接受一个子内容），要包一层 `StackPanel`。
 
 ### 组件、插槽、回调
 

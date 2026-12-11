@@ -142,6 +142,10 @@ internal static class HeadlessUiCheck
     private static T Find<T>(Control root, Func<T, bool>? predicate = null) where T : Control
         => Descendants(root).OfType<T>().First(control => predicate == null || predicate(control));
 
+    /// <summary>In a window, visible all the way up, and laid out with a size: a page that is not shown fails this.</summary>
+    private static bool OnScreen(Control control)
+        => TopLevel.GetTopLevel(control) != null && control.IsEffectivelyVisible && control.Bounds.Width > 0 && control.Bounds.Height > 0;
+
     private static int _failures;
 
     private static void Expect(string name, bool ok, string detail)
@@ -161,7 +165,7 @@ internal static class HeadlessUiCheck
         var sinceEntry = Program.SinceProcessEntry.ElapsedMilliseconds; // before the UI is built: runtime + Avalonia + theme
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var view = new MainView();
-        var window = new Window { Width = 620, Height = 1760, Content = view };
+        var window = new Window { Width = 620, Height = 1980, Content = view };
         window.Show();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
         var toFirstFrame = watch.ElapsedMilliseconds;
@@ -185,6 +189,16 @@ internal static class HeadlessUiCheck
             target.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             target.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        }
+
+        // A TabControl replaces the content it shows in a later pass of the dispatcher: run what is queued, then render.
+        static void Settle()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+            }
         }
 
         // 1. Counter: [State] / [Derived] / @if — six real clicks on "+1"
@@ -249,6 +263,29 @@ internal static class HeadlessUiCheck
             Equals(rows[^1].Content, "来自后台线程") && Descendants(todo).OfType<TextBlock>().Any(text => text.Text == "剩余 3 项 / 共 5 项"),
             $"effect thread = {ranOn} (UI thread {uiThread}), count text = {countText}, rows = {rows.Count}");
 
+        // 7. Tabs: our own strip switches pages with @switch; the built-in TabControl binds its SelectedIndex through a bare @bind
+        var tabs = Find<Tabs>(view);
+        var strip = Descendants(tabs).OfType<Button>().Where(button => button.Classes.Contains("tab")).ToArray();
+        Click(window, strip[1]);
+        Expect("a strip of our own: the click selects the page, @switch shows that page only, the active tab is marked",
+            tabs.Tab == "明细" && strip[1].Classes.Contains("active") && !strip[0].Classes.Contains("active") &&
+            Descendants(tabs).OfType<TextBlock>().Any(text => text.Text?.StartsWith("明细：0 行") == true) &&
+            !Descendants(tabs).OfType<TextBlock>().Any(text => text.Text?.StartsWith("概览：") == true),
+            $"Tab = {tabs.Tab}, classes = {string.Join(" | ", strip.Select(button => string.Join(",", button.Classes)))}");
+
+        var tabControl = Find<TabControl>(tabs);
+        var settingsBox = Find<TextBox>(tabs);
+        var homeText = Find<TextBlock>(tabs, text => text.Text?.StartsWith("首页：") == true);
+        Click(window, (TabItem)tabControl.Items[1]!);
+        Settle();
+        Expect("TabControl: a click on a header writes the state (a bare @bind is SelectedIndex)",
+            tabs.NativeTab == 1 && tabControl.SelectedIndex == 1 && OnScreen(settingsBox) && !OnScreen(homeText),
+            $"NativeTab = {tabs.NativeTab}, SelectedIndex = {tabControl.SelectedIndex}");
+        tabs.NativeTab = 0;
+        Settle();
+        Expect("…and the state selects the page", tabControl.SelectedIndex == 0 && OnScreen(homeText) && !OnScreen(settingsBox),
+            $"SelectedIndex = {tabControl.SelectedIndex}");
+
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");
         frame?.Save(screenshot, PngBitmapEncoderOptions.Default);
@@ -290,6 +327,27 @@ public sealed class App : Application
         Styles.Add(new Style(border => border.OfType<Border>().Class("dim"))
         {
             Setters = { new Setter(Border.OpacityProperty, 0.5) },
+        });
+        // The strip of the Tabs component: plain buttons that join these styles through Classes="tab active".
+        Styles.Add(new Style(button => button.OfType<Button>().Class("tab"))
+        {
+            Setters =
+            {
+                new Setter(Button.BackgroundProperty, Brushes.Transparent),
+                new Setter(Button.ForegroundProperty, new SolidColorBrush(Color.Parse("#94A3B8"))),
+                new Setter(Button.BorderBrushProperty, new SolidColorBrush(Color.Parse("#334155"))),
+                new Setter(Button.BorderThicknessProperty, new Thickness(0, 0, 0, 2)),
+                new Setter(Button.CornerRadiusProperty, new CornerRadius(0)),
+                new Setter(Button.PaddingProperty, new Thickness(12, 6)),
+            },
+        });
+        Styles.Add(new Style(button => button.OfType<Button>().Class("tab").Class("active"))
+        {
+            Setters =
+            {
+                new Setter(Button.ForegroundProperty, Brushes.White),
+                new Setter(Button.BorderBrushProperty, new SolidColorBrush(Color.Parse("#38BDF8"))),
+            },
         });
         RequestedThemeVariant = ThemeVariant.Dark;
 

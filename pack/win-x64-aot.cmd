@@ -32,7 +32,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo === --check-ui: the whole UI without a window, expected 15 x [PASS] and "result: OK" ===
+echo === --check-ui: the whole UI without a window, expected 18 x [PASS] and "result: OK" ===
 "%OUT%\Arazor.Demo.exe" --check-ui
 if errorlevel 1 (
     echo --check-ui FAILED
