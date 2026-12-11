@@ -1,0 +1,68 @@
+templates/README.md
+  s_ea5405a2f568e8::t_4bf5f5e6ca7f43 1-36
+templates/arazor/Program.cs
+  s_ea5405a2f568e8::t_b629c1a597cc0f 1-14
+templates/arazor/ArazorApp.csproj
+  s_ea5405a2f568e8::t_689eb8cba2980d 1-5,8-16,19-26
+  s_ea5405a2f568e8::t_b99ae43298cb1d 6-7
+  s_ea5405a2f568e8::t_1a338fd1b17e46 17-18
+templates/arazor/MainView.arazor
+  s_ea5405a2f568e8::t_beaa4d020ba34c 1-16,18-28
+  s_ea5405a2f568e8::t_93cb0ca392ad53 17
+pack/nuget.sh
+  s_ea5405a2f568e8::t_3f7e13871286fb 79-80
+  s_ea5405a2f568e8::t_63a4f6632110c0 2-4,6,8-9
+  s_ea5405a2f568e8::t_837360517bf9d5 200
+  s_ea5405a2f568e8::t_e5cb368204c0fd 196-197
+  s_ea5405a2f568e8::t_491973bc289815 190-192,198-199
+  s_ea5405a2f568e8::t_a720be4f928a22 108-111,115,124-130
+  s_ea5405a2f568e8::t_6f7aa45c4e91c9 75-78,81-107,112-114,116-123,131-145,149,152,155-160,163,165,170,174,178-180,182,184,187,202-204
+  s_ea5405a2f568e8::t_e7b44d4c1f9d22 153-154,161-162,164,166-169,171-173,175-177,181,183,185-186,188-189,193-195,201
+  s_ea5405a2f568e8::t_6e4a0c91c11781 146-148,150-151
+  s_ea5405a2f568e8::t_2a605dda8687b3 62-63
+  s_ea5405a2f568e8::t_5b5dd783e95735 13-18
+templates/arazor/.template.config/template.json
+  s_ea5405a2f568e8::t_ea88137d11701e 1-15
+templates/arazor/MainWindow.cs
+  s_ea5405a2f568e8::t_5c0fc09bd16d16 1-17
+templates/NuGet.config
+  s_ea5405a2f568e8::t_8d41d5ab9950d9 3
+  s_ea5405a2f568e8::t_e460e60c874399 1-2,8-13,16-24
+  s_ea5405a2f568e8::t_d0a08c30164e2a 4-7,14-15
+templates/arazor/app.manifest
+  s_ea5405a2f568e8::t_3bdaef920c3d3a 1-11
+Arazor.slnx
+  s_ea5405a2f568e8::t_1808a8901390df 12-16
+templates/arazor/App.cs
+  s_ea5405a2f568e8::t_af4ab2cc8015a3 1-27
+templates/Arazor.Templates.csproj
+  s_ea5405a2f568e8::t_0ed69513780185 1-17,21-51,54,56-63
+  s_ea5405a2f568e8::t_3bd62af50d5842 52-53,55
+  s_ea5405a2f568e8::t_034c9ba07b9d8d 18-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "56974b40da56fa621ad35dadfe0aed16a2a54bfd",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":532,"deletions":82}},
+        "stats_total_additions": 532,
+        "stats_total_deletions": 82
+      }
+    }
+  }
+}
