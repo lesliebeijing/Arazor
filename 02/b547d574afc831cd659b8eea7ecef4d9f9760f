@@ -1,0 +1,34 @@
+.github/workflows/native-aot.yml
+  h_b6170ff743a2db 83,89,155,162
+README.md
+  h_b6170ff743a2db 81,86,107,110-112,116,208,272,307-357
+demo/Arazor.Demo/Components/MainView.arazor
+  h_b6170ff743a2db 51-54,71-72,107-113
+demo/Arazor.Demo/Components/Tabs.arazor
+  h_b6170ff743a2db 1-45
+demo/Arazor.Demo/Program.cs
+  h_b6170ff743a2db 145-148,168,194-203,266-288,331-351
+pack/README-osx.txt
+  h_b6170ff743a2db 16
+pack/README-win-aot.txt
+  h_b6170ff743a2db 13
+pack/README-win-jit.txt
+  h_b6170ff743a2db 19
+pack/osx-arm64-aot.sh
+  h_b6170ff743a2db 14
+pack/win-x64-aot.cmd
+  h_b6170ff743a2db 35
+tests/Arazor.Tests/ComponentTests.cs
+  h_b6170ff743a2db 240,293-381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "02b547d574afc831cd659b8eea7ecef4d9f9760f",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
