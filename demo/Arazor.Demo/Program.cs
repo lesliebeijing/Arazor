@@ -165,7 +165,7 @@ internal static class HeadlessUiCheck
         var sinceEntry = Program.SinceProcessEntry.ElapsedMilliseconds; // before the UI is built: runtime + Avalonia + theme
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var view = new MainView();
-        var window = new Window { Width = 620, Height = 1980, Content = view };
+        var window = new Window { Width = 620, Height = 2160, Content = view };
         window.Show();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
         var toFirstFrame = watch.ElapsedMilliseconds;
@@ -285,6 +285,28 @@ internal static class HeadlessUiCheck
         Settle();
         Expect("…and the state selects the page", tabControl.SelectedIndex == 0 && OnScreen(homeText) && !OnScreen(settingsBox),
             $"SelectedIndex = {tabControl.SelectedIndex}");
+
+        // 8. Dialogs: shown with @if as the last child of the root Panel; @autofocus gives them the keyboard
+        var askDelete = Find<Button>(view, button => Equals(button.Content, "删除…"));
+        Click(window, askDelete);
+        var dialog = Find<ConfirmDialog>(view);
+        var cancel = Find<Button>(dialog, button => Equals(button.Content, "取消"));
+        Settle();
+        var focused = window.FocusManager?.GetFocusedElement();
+        Expect("a dialog shown with @if lies over the page and, through @autofocus, has the focus",
+            view.Dialog == "delete" && OnScreen(dialog) && ReferenceEquals(focused, cancel),
+            $"Dialog = '{view.Dialog}', focused = {(focused as Control)?.GetType().Name ?? "<none>"}");
+
+        Click(window, askDelete); // it lies under the dimming area: the click closes the dialog, the button does not get it
+        Expect("the mouse does not reach the page either: a click where a page button lies only closes the dialog",
+            view.Dialog == "" && view.DialogStatus == "已取消", $"Dialog = '{view.Dialog}', status = '{view.DialogStatus}'");
+
+        Click(window, Find<Button>(view, button => Equals(button.Content, "新建文件夹…")));
+        var withBody = Find<ConfirmDialog>(view);
+        Type(window, Find<TextBox>(withBody), "相册");
+        Click(window, Find<Button>(withBody, button => Equals(button.Content, "创建")));
+        Expect("the body of a dialog is a slot: typing there writes the state of the page, and @onConfirm reads it",
+            view.Dialog == "" && view.DialogStatus == "创建了：相册", $"Dialog = '{view.Dialog}', status = '{view.DialogStatus}'");
 
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");

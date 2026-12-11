@@ -78,12 +78,12 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 50 个测试：13 个响应式核心 + 16 个生成器 + 10 个 @foreach 行协调 + 11 个端到端
+dotnet test  tests/Arazor.Tests                  # 53 个测试：13 个响应式核心 + 17 个生成器 + 10 个 @foreach 行协调 + 13 个端到端
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
-$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，18 项断言
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，21 项断言
 ```
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
@@ -104,16 +104,16 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 | macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
 |---|---|
 | AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
-| 原生可执行文件（Mach-O arm64） | 17.78 MB |
+| 原生可执行文件（Mach-O arm64） | 17.80 MB |
 | Skia / HarfBuzz / AvaloniaNative 原生库 | 20.2 MB（15.2 + 2.9 + 2.1） |
 | `--check`（响应式核心） | OK，`dynamic code: False` |
-| `--check-ui`（整个界面 + 交互，无窗口） | 18 / 18 断言通过（含从程序集资源解码图片） |
-| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 428 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 894 ms |
+| `--check-ui`（整个界面 + 交互，无窗口） | 21 / 21 断言通过（含从程序集资源解码图片） |
+| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 616 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 1117 ms |
 | 进程启动 → 仅响应式核心自检 `--check` | 原生约 6 ms，JIT 约 27 ms |
 | 发布产物 | 38.0 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
 运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
-同样零告警，体积只差 0.03 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
+同样零告警，体积只差 0.02 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
 以上数字在本机测得。Windows x64 的原生发布在 GitHub Actions 上验证过（见下面的[打包](#打包)）：可执行文件 20.7 MB，
@@ -204,11 +204,12 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 |---|---|
 | `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
 | `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
-| `@onclick="Add"`<br>`@onclick="(sender, e) => …"`<br>`@onclick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。 |
+| `@onclick="Add"`<br>`@onclick="(sender, e) => …"`<br>`@onclick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
 | `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
+| `@autofocus` | 控件**第一次进入窗口时**获得焦点，不带值。Avalonia 只给有尺寸的控件焦点，而控件要布局后才有尺寸，所以聚焦发生在下一轮 UI 线程。`@if` 显示的控件每次都是新建的，弹窗因此每次打开都能拿到焦点；只用 `IsVisible` 切换显示的不会。 |
 
 字面量按属性类型转换：
 
@@ -379,12 +380,70 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 插槽内容编译成「控件工厂」：由父组件的子作用域拥有，父组件的状态变化时在子组件内部原地更新。
 回调的处理程序同样可以是方法组、Lambda 或语句（语句形式要求委托无参数）。
 
+组件的生命周期钩子（在 `@code` 里重写）：
+
+| 钩子 | 何时调用 | 那一刻的注意点 |
+|---|---|---|
+| `OnInit()` | 构造函数末尾。状态信号已初始化；参数还没赋值，控件还没创建。 | 只适合准备数据。 |
+| `OnMount()` | 组件第一次进入可视化树。参数都已赋值，控件树刚刚构建完。 | 适合订阅、启动计时器。**内容此刻还没进可视化树，也没布局**：不能在这里 `Focus()` 或量尺寸，把焦点交给某个控件用 `@autofocus`。 |
+| `OnUnmount()` | 组件被释放前，也就是被 `@if` / `@foreach` 从树上移除时。 | 释放在 `OnMount` 里申请的资源。窗口关闭不会触发它（根组件不是被移除的，要自己 `Dispose()`）。 |
+
+### 弹窗（Dialog）
+
+Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，放在**根 `Panel` 的最后一个子元素**上，
+盖住整个页面。示例窗口的第 9 块（`ConfirmDialog.arazor`）就是它。
+
+![弹窗](artifacts/arazor-dialog.png)
+
+```razor
+<Panel>
+    <ScrollViewer>
+        …页面内容…
+    </ScrollViewer>
+
+    @* 弹窗层：根 Panel 的最后一个子元素。打开和关闭只是一个状态。 *@
+    @if (Dialog == "delete") {
+        <ConfirmDialog Title="删除这项？" Message="删除后无法恢复。" ConfirmText="删除"
+                       @onConfirm="ConfirmDelete" @onCancel="CancelDialog" />
+    }
+</Panel>
+```
+
+弹窗组件本身是两层 `Border`。让它成为“模态”的是两件事，挡住鼠标和键盘：
+
+```razor
+<Border Background="#99000000" KeyboardNavigation.TabNavigation="Cycle"
+        @onKeyDown="OnKey" @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="360" Padding="20" CornerRadius="12" Background="#1E293B"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        …标题、正文、按钮…
+        <Button Content="取消" @onclick="Cancel" @autofocus />
+    </Border>
+</Border>
+```
+
+- **挡鼠标**：遮罩 `Border` 有背景，页面上的点击都落在它上面，到不了下面的控件。在它上面处理 `@onPointerReleased`
+  可以做到“点遮罩关闭”（`Border` 没有 `Click` 事件），弹窗框自己把这个事件标记为已处理，点框本身就不会关。
+- **挡键盘**：遮罩挡不住 Tab 和回车。弹窗里的按钮写 `@autofocus`，出现时焦点进入弹窗；加上
+  `KeyboardNavigation.TabNavigation="Cycle"`，Tab 只在弹窗内循环；焦点在弹窗里，`Escape` 就能在弹窗的 `@onKeyDown` 里处理。
+- **正文**：写在组件标签之间的内容是它的默认插槽，可以直接绑定父页面的状态（示例里的“新建文件夹”）。
+- **状态**：弹窗每次打开都是新实例，写在自己 `[State]` 里的内容关闭即丢；要保留的放在父页面。
+
+以上行为都有端到端测试。另外几种形式也实测能跑通，没有收进示例和测试：
+
+- **独立窗口**：`new Window { Content = new SettingsPage { … } }`，`await dialog.ShowDialog<string>(owner)`。
+  窗口里就是普通组件，用 `Close(结果)` 把结果带回去；后面窗口点不动由操作系统保证。
+- **`Popup`**：`IsOpen="@Open"` 跟随状态。Avalonia 12.2.1 的 `Popup` 没有“点外面自动关闭”，要自己用状态做。
+- **Flyout / 右键菜单**：没有标记写法，用 C# 构造对象再传进去（`Flyout="@Menu"`、`ContextMenu="@(new ContextMenu { … })"`）；
+  `ToolTip.Tip="…"` 可以直接写。
+- **系统文件选择框**：在 `@code` 里调 `TopLevel.GetTopLevel(this).StorageProvider`（只验证到编译通过）。
+
 ### 诊断
 
 | 编号 | 含义 |
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
-| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容…） |
+| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素、闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上 |
 | ARZ0005 | 找不到标签对应的类型 |

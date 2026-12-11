@@ -1,0 +1,49 @@
+@* A modal dialog as an overlay. The page shows it with @if as the last child of its root Panel, so it lies over
+   everything. Two things make it modal. The dimming Border has a background: a click anywhere on the page lands
+   on it, not on what lies underneath. And the dialog takes the focus (@autofocus): Tab stays inside it, because
+   TabNavigation is Cycle here, and Escape arrives at its KeyDown. *@
+<Border Background="#99000000" KeyboardNavigation.TabNavigation="Cycle" @onKeyDown="OnKey" @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="360" Padding="20" CornerRadius="12" Background="#1E293B"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        <StackPanel Spacing="12">
+            <TextBlock Text="@Title" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+            <TextBlock Text="@Message" TextWrapping="Wrap" Foreground="#CBD5E1" />
+            @if (ChildContent != null) {
+                <Border Child="@ChildContent()" />
+            }
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="取消" @onclick="Cancel" @autofocus />
+                <Button Content="@ConfirmText" @onclick="Confirm" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    [Param] public string Title { get; set; } = "";
+    [Param] public string Message { get; set; } = "";
+    [Param] public string ConfirmText { get; set; } = "确定";
+
+    /// <summary>Optional body below the message: what the page writes between the component's tags.</summary>
+    public Func<Control>? ChildContent { get; set; }
+
+    /// <summary>Component callbacks: the page subscribes with <c>@onConfirm="..."</c> / <c>@onCancel="..."</c>.</summary>
+    [Param] public Action? OnCancel { get; set; }
+    [Param] public Action? OnConfirm { get; set; }
+
+    // Escape cancels, wherever in the dialog the focus is.
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        OnCancel?.Invoke();
+    }
+
+    // A pointer released on the dimming area cancels; one released on the box is not passed on to the area.
+    // (@onPointerReleased, because a Border has no Click event.)
+    private void ReleasedOnBackdrop(object? sender, PointerReleasedEventArgs e) => OnCancel?.Invoke();
+    private void ReleasedOnBox(object? sender, PointerReleasedEventArgs e) => e.Handled = true;
+
+    private void Cancel() => OnCancel?.Invoke();
+    private void Confirm() => OnConfirm?.Invoke();
+}

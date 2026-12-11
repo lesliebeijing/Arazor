@@ -36,6 +36,24 @@ public sealed class ComponentTests
 
     private static T[] FindAll<T>(Control root) where T : Control => Descendants(root).OfType<T>().ToArray();
 
+    private static T? Maybe<T>(Control root) where T : Control => Descendants(root).OfType<T>().FirstOrDefault();
+
+    private static Control? Focused(Window window) => window.FocusManager?.GetFocusedElement() as Control;
+
+    private static void Key(Window window, PhysicalKey key)
+    {
+        window.KeyPressQwerty(key, RawInputModifiers.None);
+        window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        RunQueued(window);
+    }
+
+    /// <summary>Also runs what the dispatcher has queued, a job posted for later included.</summary>
+    private static void RunQueued(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Settle(window);
+    }
+
     private static Window Show(Control content, double width = 560, double height = 560)
     {
         var window = new Window { Width = width, Height = height, Content = content };
@@ -237,7 +255,7 @@ public sealed class ComponentTests
     public void Echo_reports_back_to_the_parent_through_a_component_callback()
     {
         var view = new MainView();
-        var window = Show(view, 620, 1980);
+        var window = Show(view, 620, 2160);
 
         var echo = Find<Echo>(view);
         var textBox = Find<TextBox>(echo);
@@ -293,11 +311,7 @@ public sealed class ComponentTests
     /// <summary>Also runs what the dispatcher has queued: a TabControl replaces the content it shows in a later pass.</summary>
     private static void SettlePages(Window window)
     {
-        for (var i = 0; i < 2; i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
-        }
+        for (var i = 0; i < 2; i++) RunQueued(window);
     }
 
     /// <summary>In a window, visible all the way up, and laid out with a size: a page that is not shown fails this.</summary>
@@ -444,6 +458,134 @@ public sealed class ComponentTests
         Assert.Equal(0.5, pill.Opacity);
         Assert.Equal(new Thickness(3), pill.BorderThickness); // the static class is still there
 
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void FocusWhenShown_focuses_a_control_once_it_is_in_a_window_and_has_a_size()
+    {
+        var panel = new StackPanel();
+        var window = Show(panel);
+
+        // not in a window yet: it gets the focus once it has joined it and been laid out
+        var first = new TextBox();
+        ArazorRuntime.FocusWhenShown(first);
+        Assert.Null(Focused(window));
+        panel.Children.Add(first);
+        RunQueued(window);
+        Assert.Same(first, Focused(window));
+
+        // in a window already: in the next pass
+        var second = new TextBox();
+        panel.Children.Add(second);
+        ArazorRuntime.FocusWhenShown(second);
+        RunQueued(window);
+        Assert.Same(second, Focused(window));
+
+        // once: a control that is only taken out and put back does not take the focus again. A dialog shown by
+        // @if needs no more: it is a new control every time it is shown.
+        var other = new TextBox();
+        panel.Children.Add(other);
+        ArazorRuntime.FocusWhenShown(other);
+        RunQueued(window);
+        Assert.Same(other, Focused(window));
+        panel.Children.Remove(second);
+        panel.Children.Add(second);
+        RunQueued(window);
+        Assert.NotSame(second, Focused(window));
+
+        // one that never gets a size is left alone: no exception, simply no focus
+        var invisible = new TextBox { IsVisible = false };
+        ArazorRuntime.FocusWhenShown(invisible);
+        panel.Children.Add(invisible);
+        RunQueued(window);
+        Assert.NotSame(invisible, Focused(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MainView_dialogs_lie_over_the_page_and_keep_the_keyboard_inside()
+    {
+        var view = new MainView();
+        var window = Show(view, 620, 2200);
+        var root = Find<Panel>(view);
+        Button Ask(string content) => Find<Button>(view, button => Equals(button.Content, content));
+        var askDelete = Ask("删除…");
+        static bool Inside(Control? control, Control scope)
+        {
+            for (var current = control; current != null; current = current.Parent as Control)
+                if (ReferenceEquals(current, scope)) return true;
+            return false;
+        }
+
+        Click(window, askDelete);
+        var dialog = Maybe<ConfirmDialog>(view);
+        Assert.Equal("delete", view.Dialog);
+        Assert.NotNull(dialog);
+        var dimming = Find<Border>(dialog);
+        var cancel = Find<Button>(dialog, button => Equals(button.Content, "取消"));
+        var confirm = Find<Button>(dialog, button => Equals(button.Content, "删除"));
+
+        // the last child of the root Panel and as large as the page: it lies over everything
+        Assert.Same(dialog, root.Children[^1]);
+        Assert.Equal(root.Bounds.Width, dimming.Bounds.Width);
+        Assert.Equal(root.Bounds.Height, dimming.Bounds.Height);
+
+        // @autofocus gives it the focus, and TabNavigation="Cycle" keeps Tab inside
+        RunQueued(window);
+        Assert.Same(cancel, Focused(window));
+        for (var i = 0; i < 4; i++)
+        {
+            Key(window, PhysicalKey.Tab);
+            Assert.True(Inside(Focused(window), dialog), $"Tab reached {Focused(window)?.GetType().Name} outside the dialog");
+        }
+
+        // the mouse: a click on the box itself does not close the dialog
+        Click(window, Find<TextBlock>(view, text => text.Text == "删除这项？"));
+        Assert.Equal("delete", view.Dialog);
+
+        // …and one where a button of the page lies lands on the dimming area. That closes the dialog;
+        // the button underneath does not get it (it would open the dialog again)
+        Click(window, askDelete);
+        Assert.Equal("", view.Dialog);
+        Assert.Equal("已取消", view.DialogStatus);
+
+        Click(window, askDelete); // the page takes input again
+        Assert.Equal("delete", view.Dialog);
+        Key(window, PhysicalKey.Escape);
+        Assert.Equal("", view.Dialog);
+        Assert.Equal("已取消", view.DialogStatus);
+
+        Click(window, askDelete);
+        Click(window, Find<Button>(view, button => Equals(button.Content, "删除"))); // a new dialog: new controls
+        Assert.Equal("", view.Dialog);
+        Assert.Equal("已删除", view.DialogStatus);
+
+        // the same component with a body: what the page writes between its tags, bound to the state of the page
+        Click(window, Ask("新建文件夹…"));
+        var withBody = Maybe<ConfirmDialog>(view);
+        Assert.Equal("create", view.Dialog);
+        Assert.NotNull(withBody);
+        var name = Maybe<TextBox>(withBody); // the page has other TextBoxes (Echo): the one in this dialog
+        Assert.NotNull(name);
+        Click(window, name);
+        Type(window, name, "相册 2026");
+        Assert.Equal("相册 2026", view.NewFolder);
+        Click(window, Find<Button>(view, button => Equals(button.Content, "创建")));
+        Assert.Equal("", view.Dialog);
+        Assert.Equal("创建了：相册 2026", view.DialogStatus);
+
+        // closed: the dialog is gone with its controls
+        Assert.Null(Maybe<ConfirmDialog>(view));
+
+        // the README shows this one: a window the size of the demo window, the dialog in the middle of it
+        var small = new MainView();
+        var shot = Show(small, 620, 700);
+        small.Dialog = "delete";
+        RunQueued(shot);
+        Assert.Same(Find<Button>(small, button => Equals(button.Content, "取消")), Focused(shot));
+        SaveScreenshot(shot, "arazor-dialog");
+        shot.Close();
         window.Close();
     }
 

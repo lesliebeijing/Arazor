@@ -1,59 +1,85 @@
-<ScrollViewer>
-    <StackPanel MaxWidth="640" Margin="24" Spacing="16" HorizontalAlignment="Center">
-        <StackPanel Spacing="2">
-            <TextBlock Text="Arazor Playground" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC" />
-            <TextBlock Text="Razor 语法 + C# NativeAOT + 细粒度 Signals → Avalonia 原生控件（零反射）"
-                       Foreground="#94A3B8" TextWrapping="Wrap" />
+<Panel>
+    <ScrollViewer>
+        <StackPanel MaxWidth="640" Margin="24" Spacing="16" HorizontalAlignment="Center">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Arazor Playground" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC" />
+                <TextBlock Text="Razor 语法 + C# NativeAOT + 细粒度 Signals → Avalonia 原生控件（零反射）"
+                           Foreground="#94A3B8" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Counter Title="1. 计数器：[State] / [Derived] / @@if / @@switch" />
+
+            <Card>
+                <TextBlock Text="2. TodoList：@@foreach + @@key + @@bind" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
+                <TodoApp />
+            </Card>
+
+            <Card Header="@HeaderFactory">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="@($"Header 插槽：{Level}（Card 内部用 @@if 判断 Header != null）")"
+                               Foreground="#CBD5E1" TextWrapping="Wrap" />
+                    <ToggleButton Content="显示 / 隐藏 Header 插槽" @bind-IsChecked="ShowHeader" />
+                </StackPanel>
+            </Card>
+
+            <Card Header="@VolumeHeader">
+                <VolumePanel />
+            </Card>
+
+            <Card>
+                <TextBlock Text="5. 组件回调：Echo 通过 @@OnSend 把输入交回父组件" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
+                <StackPanel Spacing="6">
+                    <Echo @onSend="Receive" />
+                    <TextBlock Text="@(Messages.Count == 0 ? "（还没有消息）" : $"共 {Messages.Count} 条")" Foreground="#64748B" />
+                    @foreach (var message in Messages) {
+                        <TextBlock Text="@($"• {message}")" Foreground="#6EE7B7" />
+                    }
+                </StackPanel>
+            </Card>
+
+            <Card Header="@ItemsHeader">
+                @* ItemsControl derivatives take their items as literal children. *@
+                <ListBox Height="96" @bind-SelectedIndex="ThemeIndex">
+                    <ListBoxItem Content="跟随系统" />
+                    <ListBoxItem Content="浅色" />
+                    <ListBoxItem Content="深色" />
+                </ListBox>
+            </Card>
+
+            <Card Header="@VisualsHeader">
+                <Visuals />
+            </Card>
+
+            <Card Header="@TabsHeader">
+                <Tabs />
+            </Card>
+
+            <Card Header="@DialogsHeader">
+                @* Opening and closing is a state. The dialogs themselves are at the end of the root Panel. *@
+                <StackPanel Spacing="8">
+                    <TextBlock Text="弹窗是根 Panel 的最后一个子元素，盖住整页；打开和关闭只是一个状态。" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="删除…" @onclick="AskDelete" />
+                        <Button Content="新建文件夹…" @onclick="AskCreate" />
+                    </StackPanel>
+                    <TextBlock Text="@DialogStatus" Foreground="#6EE7B7" />
+                </StackPanel>
+            </Card>
         </StackPanel>
+    </ScrollViewer>
 
-        <Counter Title="1. 计数器：[State] / [Derived] / @@if / @@switch" />
-
-        <Card>
-            <TextBlock Text="2. TodoList：@@foreach + @@key + @@bind" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
-            <TodoApp />
-        </Card>
-
-        <Card Header="@HeaderFactory">
-            <StackPanel Spacing="4">
-                <TextBlock Text="@($"Header 插槽：{Level}（Card 内部用 @@if 判断 Header != null）")"
-                           Foreground="#CBD5E1" TextWrapping="Wrap" />
-                <ToggleButton Content="显示 / 隐藏 Header 插槽" @bind-IsChecked="ShowHeader" />
-            </StackPanel>
-        </Card>
-
-        <Card Header="@VolumeHeader">
-            <VolumePanel />
-        </Card>
-
-        <Card>
-            <TextBlock Text="5. 组件回调：Echo 通过 @@OnSend 把输入交回父组件" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
-            <StackPanel Spacing="6">
-                <Echo @onSend="Receive" />
-                <TextBlock Text="@(Messages.Count == 0 ? "（还没有消息）" : $"共 {Messages.Count} 条")" Foreground="#64748B" />
-                @foreach (var message in Messages) {
-                    <TextBlock Text="@($"• {message}")" Foreground="#6EE7B7" />
-                }
-            </StackPanel>
-        </Card>
-
-        <Card Header="@ItemsHeader">
-            @* ItemsControl derivatives take their items as literal children. *@
-            <ListBox Height="96" @bind-SelectedIndex="ThemeIndex">
-                <ListBoxItem Content="跟随系统" />
-                <ListBoxItem Content="浅色" />
-                <ListBoxItem Content="深色" />
-            </ListBox>
-        </Card>
-
-        <Card Header="@VisualsHeader">
-            <Visuals />
-        </Card>
-
-        <Card Header="@TabsHeader">
-            <Tabs />
-        </Card>
-    </StackPanel>
-</ScrollViewer>
+    @* Dialogs: the last child of the root Panel, so that they lie over the whole page. *@
+    @if (Dialog == "delete") {
+        <ConfirmDialog Title="删除这项？" Message="删除后无法恢复。点遮罩、按 Escape 或点取消都等于取消。" ConfirmText="删除"
+                       @onConfirm="ConfirmDelete" @onCancel="CancelDialog" />
+    }
+    @if (Dialog == "create") {
+        <ConfirmDialog Title="新建文件夹" Message="给文件夹起个名字：" ConfirmText="创建"
+                       @onConfirm="CreateFolder" @onCancel="CancelDialog">
+            <TextBox @bind-Text="NewFolder" PlaceholderText="文件夹名字" />
+        </ConfirmDialog>
+    }
+</Panel>
 
 @code {
     [State] public bool ShowHeader { get; set; } = true;
@@ -69,6 +95,15 @@
     [Derived] public Func<Control>? VisualsHeader => CreateVisualsHeader;
 
     [Derived] public Func<Control>? TabsHeader => CreateTabsHeader;
+
+    [Derived] public Func<Control>? DialogsHeader => CreateDialogsHeader;
+
+    /// <summary>Which dialog is open: "delete", "create", or none ("").</summary>
+    [State] public string Dialog { get; set; } = "";
+
+    [State] public string NewFolder { get; set; } = "";
+
+    [State] public string DialogStatus { get; set; } = "还没有打开过弹窗";
 
     [State] public int ThemeIndex { get; set; } = 2;
 
@@ -111,4 +146,35 @@
         FontWeight = FontWeight.Bold,
         Foreground = Brushes.White,
     };
+
+    private Control CreateDialogsHeader() => new TextBlock
+    {
+        Text = "9. 弹窗：@if 遮罩层 + @autofocus 把焦点交给弹窗",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private void AskDelete() => Dialog = "delete";
+
+    private void AskCreate()
+    {
+        NewFolder = "";
+        Dialog = "create";
+    }
+
+    private void ConfirmDelete() => CloseDialog("已删除");
+
+    private void CreateFolder()
+    {
+        var name = NewFolder.Trim();
+        CloseDialog(name.Length == 0 ? "名字是空的，没有创建" : "创建了：" + name);
+    }
+
+    private void CancelDialog() => CloseDialog("已取消");
+
+    private void CloseDialog(string outcome)
+    {
+        Dialog = "";
+        DialogStatus = outcome;
+    }
 }
