@@ -1,4 +1,4 @@
-# Native AOT packages of the demo for the two desktop platforms, and the NuGet package of Arazor itself.
+# Native AOT packages of the demo for the two desktop platforms, and the NuGet packages of Arazor itself.
 #
 # NativeAOT binaries cannot be cross-compiled, so each package is built on its own OS:
 #   osx-arm64  on a macOS arm64 runner   pack/osx-arm64-aot.sh  -> dist/Arazor.Demo-osx-arm64-aot.zip
@@ -9,10 +9,11 @@
 # so a green job means the package works on its target OS. The zips are attached to the run as artifacts,
 # and a version tag (`0.1.0`, `v0.1.0`) also publishes them as a GitHub Release.
 #
-# The NuGet package (pack/nuget.sh) is packed and checked on every run, as a project gets it. Only a version tag
-# publishes it, and by trusted publishing: the job asks GitHub for a signed token, NuGet.org exchanges it for an
-# API key that lasts an hour, and no secret is kept anywhere. NuGet.org trusts this by the name of this workflow
-# file, so the job that pushes has to live here.
+# The NuGet packages (pack/nuget.sh) are Arazor itself and Arazor.Templates, the templates for `dotnet new`. They
+# are packed and checked on every run, as a project gets them. Only a version tag publishes them, and by trusted
+# publishing: the job asks GitHub for a signed token, NuGet.org exchanges it for an API key that lasts an hour, and
+# no secret is kept anywhere. NuGet.org trusts this by the name of this workflow file, so the job that pushes has
+# to live here.
 name: Native AOT packages
 
 on:
@@ -212,11 +213,19 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           sh pack/nuget.sh "$version" "$notes"
 
-      # What was checked is what gets published: the publish job takes this file, not one it packs itself.
+      # What was checked is what gets published: the publish job takes these files, not ones it packs itself.
+      # One file per artifact, each named after its file: the way the publish job finds them again.
       - name: Keep the package for the publish job
         uses: actions/upload-artifact@v7
         with:
           path: dist/nuget/Arazor.${{ steps.version.outputs.version }}.nupkg
+          archive: false
+          if-no-files-found: error
+
+      - name: Keep the templates for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/nuget/Arazor.Templates.${{ steps.version.outputs.version }}.nupkg
           archive: false
           if-no-files-found: error
 
@@ -234,12 +243,21 @@ jobs:
       # The signed token that NuGet.org exchanges for an API key. Nothing else on NuGet.org can be done with it.
       id-token: write
     steps:
+      # One directory per artifact, so that a file cannot be mistaken for the other one.
       - name: Take the package that was checked
         if: github.ref_type == 'tag'
         uses: actions/download-artifact@v8
         with:
           name: Arazor.${{ needs.nuget.outputs.version }}.nupkg
-          path: downloaded
+          path: downloaded/arazor
+          skip-decompress: true
+
+      - name: Take the templates that were checked
+        if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: Arazor.Templates.${{ needs.nuget.outputs.version }}.nupkg
+          path: downloaded/Arazor.Templates
           skip-decompress: true
 
       # Pinned to the commit behind the v1 tag: this is the step that holds the token.
@@ -250,6 +268,7 @@ jobs:
           user: fanglin
 
       # A version that is on NuGet.org already is left as it is, so that a re-run of the job is harmless.
+      # Arazor goes first: the project that the templates start references it.
       - name: Push
         if: github.ref_type == 'tag'
         shell: bash
@@ -257,10 +276,15 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
-          package="$(echo downloaded/Arazor.*.nupkg)"
-          [ -f "$package" ] || { echo "::error title=no package::nothing was downloaded: $package"; exit 1; }
-          dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          echo "Published: https://www.nuget.org/packages/Arazor/${GITHUB_REF_NAME#v}" >> "$GITHUB_STEP_SUMMARY"
+          version="${GITHUB_REF_NAME#v}"
+          push() {
+            local id="$1"
+            [ -f "downloaded/$id/$id.$version.nupkg" ] || { echo "::error title=no package::nothing was downloaded for $id"; ls -l downloaded/$id; exit 1; }
+            dotnet nuget push "downloaded/$id/$id.$version.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            echo "Published: https://www.nuget.org/packages/$id/$version" >> "$GITHUB_STEP_SUMMARY"
+          }
+          push Arazor
+          push Arazor.Templates
 
   # After the NuGet job too: a version tag stands for one release. If the package cannot be published, there is
   # no GitHub Release of that version either; the job is re-run when it can.
@@ -330,6 +354,8 @@ jobs:
             echo "两个包由 GitHub Actions 在各自的系统上构建，并在那里通过了 \`--check\` 和 \`--check-ui\`（不开窗口的完整界面检查）。"
             echo
             echo "NuGet 包 \`Arazor\` ${GITHUB_REF_NAME#v} 由同一次运行通过受信任发布推到了 NuGet.org：<https://www.nuget.org/packages/Arazor/${GITHUB_REF_NAME#v}>。"
+            echo
+            echo "项目模板包 \`Arazor.Templates\` ${GITHUB_REF_NAME#v} 也在那里：<https://www.nuget.org/packages/Arazor.Templates/${GITHUB_REF_NAME#v}>。\`dotnet new install Arazor.Templates\` 之后，\`dotnet new arazor -n Hello\` 得到一个能运行的 Arazor 工程。"
             echo
             echo "| 文件 | 平台 | 大小 | SHA-256 |"
             echo "|---|---|---|---|"
