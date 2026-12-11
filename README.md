@@ -68,6 +68,8 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 
 ## 快速开始
 
+**在自己的项目里用**：加一个 NuGet 包引用 `<PackageReference Include="Arazor" Version="x.y.z" />` 就够了，见[接入自己的项目](#接入自己的项目)。
+
 只想看看示例窗口、不装 .NET：在 [Releases](https://github.com/lesliebeijing/Arazor/releases) 里下载对应平台的 NativeAOT 包
 （macOS arm64、Windows x64），解压后运行 `Arazor.Demo` 或 `Arazor.Demo.exe`。两个包都由 GitHub Actions 构建，并在那里通过了
 不开窗口的界面检查（见[打包](#打包)）；想在自己机器上确认包是好的，再跑一次 `--check-window`（见[真实窗口的验证](#真实窗口的验证)）。
@@ -166,6 +168,7 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 pack/osx-arm64-aot.sh       # 在 macOS 上运行 → dist/Arazor.Demo-osx-arm64-aot.zip（原生，Apple Silicon）
 pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-jit.zip（Windows 自包含，JIT，不是原生）
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
+pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版本>.nupkg，先按使用者的方式验证一遍
 ```
 
 **最省事的出包方式是 GitHub Actions**：推送到 `main`（只改了 `*.md` 或 `LICENSE` 的推送不算），或者在 Actions 页面手动运行
@@ -186,7 +189,33 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 去掉这个属性就是不含 `--check-ui` 的普通发布（`--check-window` 仍然在）。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
 会把输出写到启动它的那个控制台窗口里。
 
+**NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包，并把包交给两个只引用了包的工程去用
+（`tests/Package/`：一个用 Arazor 写的小类库，一个只通过这个类库拿到 Arazor 的测试工程），所以每次推送到 `main` 都会知道包是不是还好的。
+只有版本 tag 会发布：`publish-nuget` job 声明 `id-token: write`，GitHub 给它一个签名令牌，`NuGet/login` 拿它向 NuGet.org 换一个
+有效期一小时的临时 API key，然后 `dotnet nuget push`。NuGet.org 登记的受信任发布者认的是工作流文件的名字（`native-aot.yml`），
+所以推送的 job 只能放在这个文件里。推到 NuGet.org 的版本收不回来，同版本也不能重传，因此先验证、后发布，GitHub Release 也排在它后面：
+一个版本 tag 要么全部发出去，要么重跑。在 Actions 页面手动运行只做到换取 API key 这一步，不推送，可以在花掉一个版本号之前
+确认发布者配置是对的。
+
 ### 接入自己的项目
+
+**从 NuGet 用**：一个包就够，运行时和源生成器都在里面。
+
+```xml
+<ItemGroup>
+  <!-- 版本号和 Releases 的 tag 一致；已发布的版本见 https://www.nuget.org/packages/Arazor -->
+  <PackageReference Include="Arazor" Version="x.y.z" />
+  <!-- Arazor 依赖的是 Avalonia 本身；平台后端和主题照 Avalonia 的惯例自己加 -->
+  <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+  <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+</ItemGroup>
+```
+
+包里带一个属性文件：工程里所有 `**/*.arazor` 都交给生成器，生成器也拿得到 `RootNamespace`（组件的类名是它加上文件所在的文件夹），
+不用再写 `AdditionalFiles` 或 `Analyzer`。Arazor 是经别的包间接带进来的也一样，比如一个用 Arazor 写的控件库。
+标记里写 `Source="/Assets/logo.png"` 的图片仍然是 Avalonia 资源：`<AvaloniaResource Include="Assets/**" />`。
+
+**从源码用**（改 Arazor 本身的时候）：
 
 ```xml
 <ItemGroup>
@@ -204,7 +233,7 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 </ItemGroup>
 ```
 
-应用启动是纯 C#（`AppBuilder.Configure<App>().UsePlatformDetect()…`），主题用 `Styles.Add(new FluentTheme())`，全程不写 XAML。
+两种方式下应用都照 Avalonia 的方式启动（纯 C#：`AppBuilder.Configure<App>().UsePlatformDetect()…`），主题用 `Styles.Add(new FluentTheme())`，全程不写 XAML。
 ---
 
 ## 语法
@@ -573,7 +602,8 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 
 ## 路线图
 
-1. 打包成 NuGet（`Arazor` + `Arazor.Generator`，消费方用 `Analyzer` 引用而不是 `ProjectReference`）。
+1. 项目模板（`dotnet new arazor`）：一个引用了 `Arazor` 包、带一个 `.arazor` 文件、能直接跑起来的空工程。NuGet 包本身已经有了
+   （一个 `Arazor` 包，运行时和生成器都在里面，随版本 tag 发布）。
 2. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
 3. `TextBlock` 内联元素（`<Bold>` `<Run>`）、`ItemsControl` 的 `@template`。
 4. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
