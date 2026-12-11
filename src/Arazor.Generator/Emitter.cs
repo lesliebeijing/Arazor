@@ -97,6 +97,17 @@ internal sealed class Emitter
         { "DatePicker", "SelectedDate" }, { "TimePicker", "SelectedTime" },
     };
 
+    /// <summary>
+    /// Properties whose "XxxChanged" event is not raised with the change but posted for a later pass of the UI
+    /// thread, as Avalonia does with <c>TextBox.TextChanged</c>. A state bound through such an event is a pass
+    /// behind what the control shows (Enter pressed right after typing reads the text without its last character),
+    /// so these are bound to the property itself. Keyed by the static <c>XxxProperty</c> field.
+    /// </summary>
+    private static readonly HashSet<string> ChangedEventsPostedForLater = new(StringComparer.Ordinal)
+    {
+        "global::Avalonia.Controls.TextBox.TextProperty",
+    };
+
     /// <summary>Enum-typed properties whose bare member names (Horizontal, Bold, …) get qualified when the property type is unknown.</summary>
     private static readonly Dictionary<string, string> EnumProperties = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -1007,6 +1018,9 @@ internal sealed class Emitter
         // Change notification: the CLR "XxxChanged" event when the type has one, otherwise the Avalonia property itself.
         string? eventName = bind.EventOverride;
         if (eventName == null && (member == null || _binder!.ResolveEvent(semantic!, property + "Changed") != null)) eventName = property + "Changed";
+        // …unless that event comes later than the property (TextBox.TextChanged), which would leave the state a pass
+        // behind. An event asked for with @bind:event is taken as it is.
+        if (bind.EventOverride == null && eventName != null && member?.PropertyKey is { } key && ChangedEventsPostedForLater.Contains(key)) eventName = null;
         if (eventName != null && tag.Resolved && _binder!.ResolveEvent(semantic!, eventName) == null)
         {
             Warn("ARZ0006", "类型 '" + tag.Name + "' 上没有事件 '" + eventName + "'", bind.Offset);

@@ -308,6 +308,23 @@ public sealed class ComponentTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void A_bound_Text_state_is_in_step_with_its_TextBox_before_the_UI_thread_runs_again()
+    {
+        var app = new TodoApp();
+        var window = Show(app);
+        var textBox = Find<TextBox>(app);
+
+        // What a TextBox handles is the TextInput event. Avalonia posts its TextChanged for a later pass of the UI
+        // thread, which has not run here: a state bound through it would still be empty.
+        textBox.Focus();
+        textBox.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "买牛奶" });
+
+        Assert.Equal("买牛奶", textBox.Text);
+        Assert.Equal("买牛奶", app._draft);
+        window.Close();
+    }
+
     /// <summary>Also runs what the dispatcher has queued: a TabControl replaces the content it shows in a later pass.</summary>
     private static void SettlePages(Window window)
     {

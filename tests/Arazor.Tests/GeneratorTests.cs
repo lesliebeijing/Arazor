@@ -320,6 +320,32 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void Text_bound_to_a_TextBox_follows_the_property_because_TextChanged_comes_later()
+    {
+        const string source = """
+            <StackPanel>
+                <TextBox @bind-Text="Draft" />
+                <TextBox @bind-Text="Spelled" @bind:event="TextChanged" />
+            </StackPanel>
+
+            @code {
+                [State] public string Draft { get; set; } = "";
+                [State] public string Spelled { get; set; } = "";
+            }
+            """;
+
+        var run = Run(true, ("/src/Typed.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // Avalonia posts TextChanged for a later pass of the UI thread, so a state bound through it would be a pass
+        // behind the control. The Text property is observed instead; an event named with @bind:event is taken as it is.
+        AssertCode(@"__c\d+\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.TextBox\.TextProperty\) \{ Draft = __c\d+\.Text; \} \};", generated);
+        AssertCode(@"__c\d+\.TextChanged \+= \(__arzSender, __arzArgs\) => \{ Spelled = __c\d+\.Text; \};", generated);
+        Assert.DoesNotMatch(@"__c\d+\.TextChanged \+= \(__arzSender, __arzArgs\) => \{ Draft =", generated);
+    }
+
+    [Fact]
     public void Autofocus_is_a_flag_that_lets_the_runtime_focus_the_control()
     {
         var run = Run(true, ("/src/Focus.arazor", "<StackPanel>\n    <Button Content=\"ok\" @autofocus />\n</StackPanel>\n\n@code { }"));
