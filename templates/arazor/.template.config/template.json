@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "fanglin",
+  "classifications": [ "Arazor", "Avalonia", "Desktop", "UI" ],
+  "identity": "Arazor.App",
+  "name": "Arazor App",
+  "description": "A desktop application whose window is written in an .arazor file: Razor syntax, C# and Avalonia, NativeAOT friendly.",
+  "shortName": "arazor",
+  "sourceName": "ArazorApp",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The templates of Arazor for `dotnet new`, as the NuGet package Arazor.Templates. There is no code in it: a
+       template package carries files, and `dotnet new install Arazor.Templates` is how they reach a machine.
+       pack/nuget.sh packs it, then starts a project from it the way anyone else would. -->
+  <PropertyGroup>
+    <!-- Every item of this project is written out below: the template has C# files of its own, which are content. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- What makes it a template package: NuGet lists it in `dotnet new search`, and `dotnet new install` takes it. -->
+    <PackageType>Template</PackageType>
+    <PackageId>Arazor.Templates</PackageId>
+    <!-- Has to be set. The assembly built from it is left out of the package. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <!-- The template engine reads the templates of a package from its content folder. -->
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <!-- Pack says that the nuspec names netstandard2.0 and lib/ has nothing for it. That is what a template package
+         is: files, and no assembly. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+
+    <!-- What a pack without a version gets; pack/nuget.sh passes the version of the tag. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>fanglin</Authors>
+    <PackageDescription>dotnet new templates for Arazor: dotnet new arazor is a desktop application whose window is written in an .arazor file.</PackageDescription>
+    <PackageTags>dotnet-new;templates;arazor;avalonia;razor;desktop;ui;nativeaot</PackageTags>
+    <PackageProjectUrl>https://github.com/lesliebeijing/Arazor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lesliebeijing/Arazor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The template as it is in the repository, except for its project file: that one is stamped below. -->
+    <Content Include="arazor/**/*" Exclude="arazor/**/bin/**;arazor/**/obj/**;arazor/ArazorApp.csproj" />
+    <None Include="..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="/" Link="logo.png" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- A project started from the template references Arazor in the version of this package. The two are published
+       by the same run, so what comes out of Arazor.Templates 0.3.0 takes Arazor 0.3.0 and needs no version kept in
+       step by hand. The file in the repository says 0.0.0, the version the script checks with; the copy in the
+       package is written here, with the real one. -->
+  <Target Name="StampTheTemplate" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_TemplateProject>arazor/ArazorApp.csproj</_TemplateProject>
+      <_TemplateProjectText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(_TemplateProject)'))</_TemplateProjectText>
+      <_StampedProjectText>$(_TemplateProjectText.Replace('Include="Arazor" Version="0.0.0"', 'Include="Arazor" Version="$(PackageVersion)"'))</_StampedProjectText>
+      <_StampedProject>$(IntermediateOutputPath)$(_TemplateProject)</_StampedProject>
+      <!-- Looked for in the file itself: with the version 0.0.0 the stamped copy is the same text, and is still right. -->
+      <_LineIsThere>$(_TemplateProjectText.Contains('Include="Arazor" Version="0.0.0"'))</_LineIsThere>
+    </PropertyGroup>
+    <Error Condition="'$(_LineIsThere)' != 'true'" Text="$(_TemplateProject) does not say Include=&quot;Arazor&quot; Version=&quot;0.0.0&quot; any more, so the version of Arazor cannot be stamped into it" />
+    <Error Condition="'$(PackageVersion)' == ''" Text="the version of the package is not known here, so it cannot be stamped into the template" />
+    <WriteLinesToFile File="$(_StampedProject)" Lines="$(_StampedProjectText)" Overwrite="true" />
+    <ItemGroup>
+      <_PackageFiles Include="$(_StampedProject)" PackagePath="content/arazor/" BuildAction="None" />
+    </ItemGroup>
+  </Target>
+
+</Project>

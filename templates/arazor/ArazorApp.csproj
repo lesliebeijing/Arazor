@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The namespace of the C# files, and of every .arazor component: a component takes its name from it and
+         from the folder of its file. -->
+    <RootNamespace>ArazorApp</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledAnimationsByDefault>true</AvaloniaUseCompiledAnimationsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The runtime and the source generator, in one package: it hands every .arazor file of this project to
+         the generator. -->
+    <PackageReference Include="Arazor" Version="0.0.0" />
+    <!-- The platform backend and the theme, as in any Avalonia application. -->
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+  </ItemGroup>
+
+</Project>

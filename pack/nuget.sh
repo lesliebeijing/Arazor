@@ -1,12 +1,20 @@
 #!/bin/sh
-# The NuGet package of Arazor, then a check of it the way projects get it. Needs the .NET 10 SDK.
-# Usage: pack/nuget.sh [version] [release notes URL]   -> dist/nuget/Arazor.<version>.nupkg
+# The NuGet packages of Arazor, then a check of them the way projects get them. Needs the .NET 10 SDK.
+# Usage: pack/nuget.sh [version] [release notes URL]
+#     -> dist/nuget/Arazor.<version>.nupkg and dist/nuget/Arazor.Templates.<version>.nupkg
 #
-# The workflow runs this with the version of a tag before the package is published; what it builds otherwise is
+# The workflow runs this with the version of a tag before the packages are published; what it builds otherwise is
 # never published. The same script packs a small library that is written with Arazor, so that the check also covers
-# a project that gets Arazor only through another package.
+# a project that gets Arazor only through another package, and it starts a project from the templates, the way
+# anyone else would.
 set -eu
 cd "$(dirname "$0")/.."
+
+# Runs a command with what it prints kept aside, and shows it only when the command fails.
+quietly() {
+    log="$(mktemp)"
+    if "$@" > "$log" 2>&1; then rm -f "$log"; else cat "$log"; rm -f "$log"; exit 1; fi
+}
 
 version="${1:-0.0.0}"
 notes="${2:-}"
@@ -51,8 +59,8 @@ rm -rf "$packages/arazor" "$packages/arazor.package.widgets"
 
 # The library takes Arazor in the version packed above, and from dist/nuget only (tests/Package/NuGet.config): a
 # version that is published on nuget.org already must never be what the tests get to see.
-dotnet pack tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj -c Release -p:Version=0.0.0 \
-    -p:ArazorVersion="$version" -o "$out" >/dev/null
+quietly dotnet pack tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj -c Release -p:Version=0.0.0 \
+    -p:ArazorVersion="$version" -o "$out"
 
 echo "=== the packages the way a project gets them ==="
 dotnet test tests/Package/Arazor.Package.Tests -nologo
@@ -64,3 +72,133 @@ dotnet test tests/Package/Arazor.Package.Tests -nologo
     exit 1
 }
 echo "OK: $package"
+
+# The templates for `dotnet new` are a package of their own, in the version of this run. The project it starts
+# references Arazor in that version: templates/Arazor.Templates.csproj stamps it into the copy of the project file
+# that goes into the package, so no version has to be kept in step by hand.
+quietly dotnet pack templates/Arazor.Templates.csproj -c Release -p:Version="$version" \
+    ${notes:+-p:PackageReleaseNotes="$notes"} -o "$out"
+
+templates="$out/Arazor.Templates.$version.nupkg"
+echo "=== what is in the package of the templates ==="
+unzip -Z1 "$templates"
+bad=0
+for entry in content/arazor/.template.config/template.json content/arazor/ArazorApp.csproj content/arazor/Program.cs \
+             content/arazor/App.cs content/arazor/MainWindow.cs content/arazor/MainView.arazor \
+             content/arazor/app.manifest README.md logo.png; do
+    if ! unzip -Z1 "$templates" | grep -qx "$entry"; then
+        echo "not in the package: $entry"
+        bad=1
+    fi
+done
+# A template package carries files, and no assembly.
+if unzip -Z1 "$templates" | grep -q '^lib/'; then
+    echo "a template package has no assemblies in it: $(unzip -Z1 "$templates" | grep '^lib/' | tr '\n' ' ')"
+    bad=1
+fi
+if ! unzip -p "$templates" content/arazor/ArazorApp.csproj | grep -qx "    <PackageReference Include=\"Arazor\" Version=\"$version\" />"; then
+    echo "the project the template starts does not reference Arazor $version"
+    bad=1
+fi
+[ "$bad" = 0 ]
+
+echo "=== a project started from the template, the way anyone would ==="
+# Outside this repository, where Directory.Build.props would set Nullable and ImplicitUsings for it: the project of
+# a user has none of that and has to stand on its own. It gets a NuGet.config above it, with the rules of
+# tests/Package/NuGet.config: Arazor from dist/nuget and from nowhere else, and its package in a folder of this
+# repository, not in the global cache of the machine. The other packages are read from the global cache, where
+# Avalonia is already (NuGet calls that a fallback folder), so that a gigabyte is not downloaded twice. What was
+# packed here goes from the folder before every run.
+# Under Git Bash on Windows NuGet needs the path the way Windows writes it, not the way the shell does.
+root="$PWD"
+command -v cygpath >/dev/null 2>&1 && root="$(cygpath -m "$PWD")"
+global="$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //; s#/*$##')"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+cat > "$scratch/NuGet.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <config>
+    <add key="globalPackagesFolder" value="$root/templates/obj/packages" />
+  </config>
+EOF
+[ -d "$global" ] && cat >> "$scratch/NuGet.config" <<EOF
+  <fallbackPackageFolders>
+    <add key="already-on-this-machine" value="$global" />
+  </fallbackPackageFolders>
+EOF
+cat >> "$scratch/NuGet.config" <<EOF
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="just-packed" value="$root/$out" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="just-packed">
+      <package pattern="Arazor" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
+# Arazor in the version of this run goes to that folder first, the way NuGet extracted it from dist/nuget for the
+# tests above. NuGet looks in that folder before it looks in the global cache, so a version that is published, and
+# happens to be in the cache of the machine already, cannot stand in for the package just packed.
+rm -rf templates/obj/packages/arazor
+mkdir -p templates/obj/packages/arazor
+cp -R "tests/Package/obj/packages/arazor/$version" templates/obj/packages/arazor/
+
+# The template package goes into a template store of its own: the templates installed on this machine stay as
+# they are.
+export DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+hive="$scratch/templates"
+dotnet new install "$templates" --debug:custom-hive "$hive"
+
+# A dash in the name: the project file keeps it, a namespace cannot.
+name="Hello-Arazor"
+project="$scratch/$name"
+dotnet new arazor -n "$name" -o "$project" --no-update-check --debug:custom-hive "$hive"
+for file in "$name.csproj" Program.cs App.cs MainWindow.cs MainView.arazor app.manifest; do
+    [ -f "$project/$file" ] || { echo "the template did not make $file"; exit 1; }
+done
+if ! grep -qx "    <RootNamespace>Hello_Arazor</RootNamespace>" "$project/$name.csproj"; then
+    echo "the namespace of the project is not the name made safe:"
+    grep -n RootNamespace "$project/$name.csproj"; exit 1
+fi
+for file in Program.cs App.cs MainWindow.cs; do
+    grep -qx "namespace Hello_Arazor;" "$project/$file" || {
+        echo "$file does not say: namespace Hello_Arazor;"; exit 1
+    }
+done
+if grep -rq "ArazorApp" "$project"; then
+    echo "the template left its own name in the project:"
+    grep -rn "ArazorApp" "$project"; exit 1
+fi
+
+# Built the way a user builds it, and with nothing to warn about: this is the first build of every Arazor project.
+# In English, whatever the language of the machine: lines are read out of what it prints.
+log="$scratch/build.log"
+DOTNET_CLI_UI_LANGUAGE=en dotnet build "$project" -c Release -nologo > "$log" 2>&1 || { cat "$log"; exit 1; }
+if grep -qE "(warning|error) [A-Z]+[0-9]+" "$log"; then
+    echo "the project started from the template does not build cleanly:"
+    grep -E "(warning|error) [A-Z]+[0-9]+" "$log"; exit 1
+fi
+grep -E "Warning\(s\)|Error\(s\)" "$log" | sed 's/^ */    /'
+
+# The Arazor it was built with is the one packed in this run. MSBuild says which files it hands to the compiler,
+# and the one for Arazor has to be the copy in the folder of this repository, not one from the global cache of the
+# machine, where a published version may be. (NuGet looks in that folder first, which is why the copy is put there.)
+runtime="$root/templates/obj/packages/arazor/$version/lib/net10.0/Arazor.Runtime.dll"
+references="$(dotnet msbuild "$project/$name.csproj" -target:ResolveReferences -getItem:ReferencePath -nologo \
+    | tr '\\' '/')"
+# (grep without -q: it reads all of it, so that printf does not write into a pipe that was closed.)
+if ! printf '%s' "$references" | grep -F "\"$runtime\"" > /dev/null; then
+    echo "the project started from the template was not built with the Arazor $version packed in this run:"
+    printf '%s' "$references" | grep -o '"[^"]*arazor/[^"]*"' | sed 's/^/    /'; exit 1
+fi
+grep -q "\"Arazor/$version\"" "$project/obj/project.assets.json" || {
+    echo "the project started from the template did not get Arazor $version"; exit 1
+}
+echo "OK: $templates"

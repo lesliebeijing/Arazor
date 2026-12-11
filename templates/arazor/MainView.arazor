@@ -1,0 +1,28 @@
+@* What the window shows: Razor syntax, C# state, Avalonia controls. The file becomes the class MainView, which
+   MainWindow.cs puts into the window. *@
+<StackPanel Margin="24" Spacing="12" MaxWidth="420">
+    <TextBlock Text="Hello from Arazor" FontSize="26" FontWeight="Bold" />
+    <TextBlock Text="This window is an .arazor file: Razor syntax with C# state, compiled into Avalonia controls."
+               TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="+1" @onclick="Count++" />
+        <Button Content="Reset" @onclick="Count = 0" IsEnabled="@(Count > 0)" />
+        <TextBlock Text="@($"Count: {Count}")" VerticalAlignment="Center" />
+    </StackPanel>
+    @if (Count > 5) {
+        <TextBlock Text="More than five!" FontWeight="SemiBold" Foreground="Orange" />
+    }
+
+    <TextBox PlaceholderText="What is your name?" @bind-Text="_name" />
+    <TextBlock Text="@Greeting" />
+</StackPanel>
+
+@code {
+    [State] public int Count { get; set; }
+
+    [State] private string _name = "";
+
+    // A derived value: computed again only when state that it has read has changed.
+    [Derived] public string Greeting => _name.Trim().Length > 0 ? $"Hello, {_name.Trim()}!" : "Type your name above.";
+}

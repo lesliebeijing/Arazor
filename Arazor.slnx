@@ -9,4 +9,9 @@
   <Folder Name="/tests/">
     <Project Path="tests/Arazor.Tests/Arazor.Tests.csproj" />
   </Folder>
+  <!-- The template itself, templates/arazor/ArazorApp.csproj, is not a project of the solution: it is what
+       Arazor.Templates packs, and pack/nuget.sh is what runs it. -->
+  <Folder Name="/templates/">
+    <Project Path="templates/Arazor.Templates.csproj" />
+  </Folder>
 </Solution>
