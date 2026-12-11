@@ -1,0 +1,37 @@
+tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj
+  s_ea5405a2f568e8::t_efa8a92a76456e 10-12,16
+tests/Package/NuGet.config
+  s_ea5405a2f568e8::t_94b4bc9dc2a8b6 3-9
+  s_ea5405a2f568e8::t_692be95a446640 16-26
+tests/Package/Arazor.Package.Tests/Arazor.Package.Tests.csproj
+  s_ea5405a2f568e8::t_885aa17d3831c3 14-15
+pack/nuget.sh
+  s_ea5405a2f568e8::t_af842d171d7eab 46-49,53-59
+  s_ea5405a2f568e8::t_d4051ba10cc35f 37-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "1f0335c98875d986bdaf54e2667c1270a6c10fac",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":47,"deletions":13}},
+        "stats_total_additions": 47,
+        "stats_total_deletions": 13
+      }
+    }
+  }
+}
