@@ -557,6 +557,7 @@ public sealed class ForEachSlot<T> : Slot
             Forget(rows[i], mark);
             row.Remove();
             row.Inner.Dispose();
+            Scope.Forget(row); // gone for good: the scope is not to keep it
         }
 
         var added = _added;
@@ -604,6 +605,13 @@ public sealed class ForEachSlot<T> : Slot
             }
             placed.Item = list[i];
             placed.Mark = mark;
+        }
+        // The places of the rows that are not in the list any more are not read from here on: cleared, so that
+        // nothing keeps those rows until new ones take their places.
+        if (was > count)
+        {
+            Array.Clear(rows, count, was - count);
+            Array.Clear(result, count, was - count);
         }
         _count = count;
 
@@ -750,6 +758,11 @@ public sealed class ForEachSlot<T> : Slot
 
         // In their place now: the blocks inside the new rows may add content to them.
         for (var i = 0; i < count; i++) ordered[i]!._inList = true;
+
+        // What was needed to move the rows is not needed any more, and would keep rows that leave later.
+        firstOf.Clear();
+        placed.Clear();
+        slices.Clear();
     }
 
     /// <summary>Rows are found by their key from one change to the next: a row that goes is forgotten.</summary>

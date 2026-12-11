@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using Arazor.Runtime;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -485,5 +486,41 @@ public sealed class SlotsTests
         Assert.Equal("n1 n2 n3 n4 n5", list.Text);
         items.RemoveAt(1);
         Assert.Equal("n1 n3 n4 n5", list.Text);
+    }
+
+    /// <summary>
+    /// Shows rows, moves them, and takes every one of them out again. The entries are not handed back, only weak
+    /// references to them, and nothing of this method stays on the stack once it has returned.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference[] ShowRowsMoveThemAndRemoveThem(out ReactiveScope scope)
+    {
+        var list = new RecordingList();
+        var items = new ReactiveList<Entry>();
+        scope = new ReactiveScope();
+        Show(scope, list, () => items, new Dictionary<int, int>());
+        scope.RunPending();
+
+        var entries = Enumerable.Range(1, 50).Select(i => new Entry(i, "text " + i)).ToArray();
+        foreach (var entry in entries) items.Add(entry);
+        items.Move(0, 25);
+        Assert.Equal(50, list.Count);
+
+        for (var i = items.Count - 1; i >= 0; i--) items.RemoveAt(i);
+        Assert.Equal("", list.Text);
+        return entries.Select(entry => new WeakReference(entry)).ToArray();
+    }
+
+    [AvaloniaFact]
+    public void Rows_that_were_removed_do_not_keep_their_items_alive()
+    {
+        var references = ShowRowsMoveThemAndRemoveThem(out var scope);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        var alive = references.Count(reference => reference.IsAlive);
+        scope.Dispose();
+        Assert.True(alive == 0, $"{alive} of {references.Length} rows that were removed keep their item alive, with the loop still there");
     }
 }

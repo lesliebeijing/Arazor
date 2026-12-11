@@ -604,6 +604,12 @@ public sealed class ReactiveScope : IDisposable
     /// <summary>Registers an already created disposable (e.g. a lazily built computed) with this scope.</summary>
     public T Own<T>(T disposable) where T : IDisposable => Add(disposable);
 
+    /// <summary>
+    /// Takes a disposable out again that has been disposed by hand already, because its time was up before the
+    /// scope's: a row that left its list. Left in, it would be kept (with what it refers to) until the scope goes.
+    /// </summary>
+    internal void Forget(IDisposable disposable) => _owned.Remove(disposable);
+
     internal void Defer(Action action)
     {
         if (IsDisposed) return;
