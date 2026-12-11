@@ -89,13 +89,14 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 56 个测试：13 个响应式核心 + 18 个生成器 + 10 个 @foreach 行协调 + 15 个端到端
+dotnet test  tests/Arazor.Tests                  # 72 个测试：13 个响应式核心 + 22 个生成器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
-$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，21 项断言
-$P --check-window # 打开一个真实的窗口，走真实的平台和合成器，14 项断言，约两秒后自己关掉
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，26 项断言
+$P --check-window # 打开一个真实的窗口，走真实的平台和合成器，16 项断言，几秒后自己关掉
+$P --bench-lists  # 同一个列表分别用 @foreach 和 @template 写，量首帧、控件数和常驻内存
 ```
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
@@ -110,21 +111,21 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 
 `ArazorHeadlessCheck=true` 是可选的发布属性：只有带上它，
 示例才多出 `--check-ui`（多一个 `Avalonia.Headless` 包引用），用来验证原生二进制里的界面；平时发布不需要。
-`--check-window` 不依赖它，任何构建里都有。
+`--check-window` 不依赖它，任何构建里都有；`--bench-lists` 和 `--check-ui` 一样只在这种发布里有。
 
 ### NativeAOT
 
 | macOS arm64 · .NET 10.0.7 · Avalonia 12.2.1 | 结果 |
 |---|---|
 | AOT / 裁剪分析告警 | 0（`TrimMode=partial` 与 `full` 都是 0） |
-| 原生可执行文件（Mach-O arm64） | 17.87 MB |
+| 原生可执行文件（Mach-O arm64） | 18.00 MB |
 | Skia / HarfBuzz / AvaloniaNative 原生库 | 20.2 MB（15.2 + 2.9 + 2.1） |
 | `--check`（响应式核心） | OK，`dynamic code: False` |
-| `--check-ui`（整个界面 + 交互，无窗口） | 21 / 21 断言通过（含从程序集资源解码图片） |
-| `--check-window`（真实窗口，见下一节） | 14 / 14 断言通过 |
-| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 605 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 1.1 秒 |
+| `--check-ui`（整个界面 + 交互，无窗口） | 26 / 26 断言通过（含从程序集资源解码图片） |
+| `--check-window`（真实窗口，见下一节） | 16 / 16 断言通过 |
+| 进程启动 → 完成整个界面检查（构建 + 布局 + 首帧 + 点击/输入 + 截图） | 原生约 750 ms，JIT Release（`dotnet Arazor.Demo.dll`）约 1.2 秒 |
 | 进程启动 → 仅响应式核心自检 `--check` | 原生约 6 ms，JIT 约 27 ms |
-| 发布产物 | 38.1 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
+| 发布产物 | 38.2 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
 运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
 同样零告警，三种检查都通过，体积只差 0.03 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
@@ -142,7 +143,7 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 .\Arazor.Demo.exe --check-window          # Windows
 ```
 
-窗口会在屏幕上出现两秒左右，输出 14 行 `[PASS]` 和 `result: OK`，并在同目录留下两张截图
+窗口会在屏幕上出现几秒，输出 16 行 `[PASS]` 和 `result: OK`，并在同目录留下两张截图
 （`arazor-window.png`、`arazor-window-dialog.png`，按桌面的缩放比例）。每一项对应一件只有真实窗口才能证明的事：
 
 | 检查 | 只有真实窗口才能证明的部分 |
@@ -152,12 +153,16 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 | 页面画得出来，而且停在顶部 | 按桌面缩放比例（如 Retina 的 2×）渲染出的位图不是空白，中文有字形 |
 | 操作生效 | 点击、输入、回车、滚动、`Escape` 之后，页面内容随之改变 |
 | 弹窗 | 遮罩层盖住整个窗口，`@autofocus` 把焦点交给它；`ShowDialog` 开出第二个带句柄的窗口并带回结果；`Flyout` 开在平台的弹出层里 |
+| 虚拟列表 | 十万条数据的列表在页面里只占一块；跳到最后一行后那一行画在列表里，画面的像素确实换了 |
 | 关窗即退出 | `Closed` 事件到达，进程以退出码结束 |
 
 | | 进程启动 → 合成器画出第一帧 | 完成整个 `--check-window`（大部分是固定的等待） |
 |---|---|---|
-| 原生 | 约 170 ms | 约 2.1 秒 |
-| JIT Release | 约 510 ms | 约 2.5 秒 |
+| 原生 | 约 150 ms | 约 3.6 秒 |
+| JIT Release | 约 450 ms | 约 3.8 秒 |
+
+这两次测量时窗口都没有成为活动窗口（于是「焦点在弹窗里」那一项被跳过），检查为此固定多等了 1 秒；
+窗口照常成为活动窗口时，整个检查短 1 秒左右。
 
 **它不覆盖的**：Avalonia 12 的公开 API 没有向真实窗口注入系统输入的入口，所以鼠标和键盘事件是自检直接派发给控件的，
 不经过操作系统和窗口的命中测试。真实鼠标、真实键盘、输入法、多显示器与 DPI 切换仍然要手工点一遍。
@@ -293,6 +298,7 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
+| `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。见[虚拟列表](#虚拟列表)。 |
 | `@autofocus` | 控件**第一次进入窗口时**获得焦点，不带值。Avalonia 只给有尺寸的控件焦点，而控件要布局后才有尺寸，所以聚焦发生在下一轮 UI 线程。`@if` 显示的控件每次都是新建的，弹窗因此每次打开都能拿到焦点；只用 `IsVisible` 切换显示的不会。 |
 
 字面量按属性类型转换：
@@ -349,14 +355,15 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | `<Button.Content><StackPanel /></Button.Content>` | 直接写子元素，内容属性不用写出来（属性元素语法不支持） |
 | `<Grid.ColumnDefinitions><ColumnDefinition …/></Grid.ColumnDefinitions>` | `ColumnDefinitions="*,Auto"`；其它非内容的复杂属性用 `@(...)` 表达式构造 |
 | `<Style Selector="button.primary"><Setter …/></Style>` | C#：`Styles.Add(new Style(...))`，控件用 `Classes="primary"` 加入 |
-| `ItemsSource` + `ItemTemplate`（`DataTemplate`） | `@foreach (var item in Items) { … }` |
+| `ItemsSource` + `ItemTemplate`（`DataTemplate`） | `ItemsSource="@Items" @template="item"`，子元素是一行（只为可视区里的行创建控件，见[虚拟列表](#虚拟列表)） |
+| 没有 `ItemsSource`，逐项写出来 | `@foreach (var item in Items) { … }` |
 | `Command="{Binding Save}"` | `@onclick="Save"` |
 | `{x:Null}`、`{OnPlatform …}`、`IValueConverter` | C# 表达式：`@((IBrush?)null)`、`@(OperatingSystem.IsMacOS() ? a : b)` |
 | `x:Name` | `@ref="field"` |
 | `Effect="blur(8)"`、`Transitions`、`Flyout`、`ContextMenu`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象 |
 
 已端到端验证过（真实 Skia 渲染 + 交互）的有：`StackPanel` `Grid` `Border` `TextBlock` `TextBox` `Button` `CheckBox` `ToggleButton` `Slider`
-`ScrollViewer` `ListBox` `TabControl` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
+`ScrollViewer` `ListBox` `ItemsControl` `TabControl` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
 
 ### 控制流
 
@@ -389,7 +396,53 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   行内的绑定、`@if` 条件和嵌套循环都跟随该行的数据对象——对象需实现 `INotifyPropertyChanged`（或继承 `ReactiveObject`），
   而且只有这一行会更新；对象不发通知时，改它的属性不会反映到界面上。
   移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
+  每一行都是真实的控件，行数上几百时改用 `@template`（见下一节）。
 - 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
+
+### 虚拟列表
+
+`@foreach` 给每一行都建控件，行数一多，内存和首帧都吃不消。行数上几百时改用 `@template`：写在 `ItemsControl` 类的控件上，
+子元素是**一行**的样子，只为可视区里的行创建控件，滚出去就释放。示例窗口的第 10 块（`VirtualList.arazor`）是十万行的列表，
+任何时候只有几行有控件：
+
+```razor
+<ListBox ItemsSource="@Rows" @template="row" Height="300" AutoScrollToSelectedItem="False">
+    <CheckBox Content="@row.Title" IsChecked="@row.Done" />
+</ListBox>
+
+@code {
+    public ReactiveList<TodoItem> Rows { get; } = new(…);
+}
+```
+
+- **`@template="名字"`**：名字是行数据的变量，子元素里用它写绑定。同一个元素上要有 `ItemsSource="@表达式"`，
+  条目从那里来，表达式的类型也就是行数据的类型。
+- **模板有且只有一个根元素**，和组件一样。根元素里面照常写绑定、`@if`、嵌套的 `@foreach` 和组件；
+  行内的绑定跟随这一行的数据对象（和 `@foreach` 一样，要求对象发通知）。
+- **行不复用**：滚出可视区的行连同它的 effect、对数据对象的订阅一起释放，滚回来时按数据重新建一行。
+  所以模板里不写 `@key`，也没有行号变量。选中项按序号记，滚走再滚回来还在。
+- **列表要有确定的高度**：`Height="300"`，或者放进 `Grid` 的星号行。被外层的 `ScrollViewer` / `StackPanel` 撑开的列表
+  同样只建可视区里那几行的控件，只是它自己就不能滚了。
+- **集合要在 UI 线程上改**。这是 Avalonia 对 `ItemsSource` 的要求；`@foreach` 没有这个限制，别的线程改了集合，UI 线程会跟上。
+  `ReactiveList<T>` 实现了 `IList`，可以直接当 `ItemsSource`。
+- **是否虚拟化由控件决定**：`ListBox` 默认虚拟化；`ComboBox` 只为打开的下拉列表建行；`ItemsControl` 要加上
+  `ItemsPanel="@ArazorRuntime.VirtualizingPanel()"`；`TabControl` 不虚拟化，写了 `@template` 也是每一项一行。
+  这些控件上行的创建和释放都有测试；滚动只在 `ListBox` 上验证过。
+
+同一个 CheckBox 行的两种写法，`Arazor.Demo --bench-lists` 在这台机器上量的（NativeAOT，每项 15 次取中位数；
+数据对象在计时之前建好，不计入）：
+
+| 写法 | 条目数 | 首帧 | 可视树里的控件数 | 常驻内存 | 有控件的行 |
+|---|---|---|---|---|---|
+| `@foreach` | 1,000 | 226 ms | 12,003 | 102 MB | 1,000 |
+| `@template` | 1,000 | 1.3 ms | 107 | 0.9 MB | 5 |
+| `@foreach` | 10,000 | 2.5 秒 | 120,003 | 1,024 MB | 10,000 |
+| `@template` | 10,000 | 1.4 ms | 107 | 0.9 MB | 5 |
+| `@template` | 100,000 | 1.5 ms | 107 | 0.9 MB | 5 |
+
+一个 CheckBox 行展开后是 12 个控件，常驻约 100 KB：`@foreach` 一千行就是 100 MB，一万行是 1 GB。
+同样的 CheckBox 不经 Arazor 直接放进 `StackPanel`，数字几乎一样，这是 Avalonia 控件本身的成本。
+`@template` 的一行多一层 `ListBoxItem` 容器，约 150 KB，但只有可视区里那几行。
 
 ### 页签（Tab）
 
@@ -529,7 +582,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | 编号 | 含义 |
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
-| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值…） |
+| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素、闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上 |
 | ARZ0005 | 找不到标签对应的类型 |
@@ -559,7 +612,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 源生成器拿不到「包含自己生成代码」的编译产物，所以把所有 `.arazor` 的类外壳加进一份**编译产物副本**里做查找——
 这样组件的 `[Param]` 和 Avalonia 控件的属性就能在同一趟里按真实类型解析。副本只用于查找，不会进入用户的编译。
 
-### 运行时（约 2000 行，无反射）
+### 运行时（约 2300 行，无反射）
 
 | 概念 | 作用 |
 |---|---|
@@ -570,6 +623,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。 |
 | `ReactiveList<T>` / `ReactiveObject` | 读会被跟踪的集合与对象；集合变化和条目属性变化都会通知。 |
 | `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
+| `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。 |
 
 没有虚拟 DOM，也没有 diff：每个绑定就是一个直接写控件属性的 effect，信号变化时精确地重跑受影响的那几个。
@@ -589,6 +643,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | 组件入参 | `$props()` | `[Param]` 属性 |
 | 副作用 | `$effect(() => …)` | `[Effect] void M() { … }` |
 | 条件 / 分支 / 循环 | `@if` `@switch` `@for` + `@key` | `@if` `@switch` `@foreach` + `@key` |
+| 虚拟列表 | 还没有 | `ItemsSource="@Rows" @template="row"` |
 | 双向绑定 | `@bind` `@bind:event` | `@bind-Prop` `@bind:event` |
 | 插槽 | `@slot="name"` / `@children` | `@slot="name"` / `ChildContent` |
 | 渲染目标 | DOM | Avalonia 控件 |
@@ -602,8 +657,10 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、级联参数、路由、依赖注入。`.arazor` 生成的是 Avalonia 控件类。
 - **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
 - **文本类控件只支持纯文本**：`<TextBlock>` 里不能放 `<Bold>` / `<Run>` 等内联元素。
-- **`ItemsControl` 没有 `DataTemplate` / `ItemTemplate`**：子项可以直接写字面量，`ItemsSource="@…"` 适合字符串等自带显示的项；对象列表用 `@foreach`。
-- **`@foreach` 没有虚拟化**：每一行都是真实的控件（实测一个 CheckBox 行常驻约 10 KB，其中控件本身约 8.7 KB），行数上万时占内存、首帧也慢；目前适合几十到几千行。
+- **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
+  一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
+- **`@template` 只有这一种形式**：没有行复用（滚回来的行是新建的），没有行号变量，也不能写 `@key`；`ItemsSource` 的集合要在 UI 线程上改；
+  `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。
 - **没有样式块，也没有标记扩展**：`.arazor` 里不能写 `<Style>`、`{Binding}`、`{StaticResource}`、`{OnPlatform}`。
   样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
 - **图片只认字面量**：`Source="/Assets/logo.png"` 可以直接写；动态图片要写成 `Source="@ArazorRuntime.LoadImage(path, typeof(组件).Assembly)"`。
@@ -617,7 +674,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 ## 路线图
 
 1. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
-2. `TextBlock` 内联元素（`<Bold>` `<Run>`）、`ItemsControl` 的 `@template`。
+2. `TextBlock` 内联元素（`<Bold>` `<Run>`）。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：语法高亮、补全（基于 Roslyn 的 `.arazor` 语言服务），热重载。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
