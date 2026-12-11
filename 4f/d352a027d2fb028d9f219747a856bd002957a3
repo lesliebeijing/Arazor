@@ -1,0 +1,79 @@
+pack/win-x64-aot.cmd
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 35
+demo/Arazor.Demo/Components/MainView.arazor
+  s_ea5405a2f568e8::t_2af97f46138cfb 107-108
+  s_ea5405a2f568e8::t_16e05b7a0ca486 70
+  s_ea5405a2f568e8::t_090305122535ce 165-167
+  s_ea5405a2f568e8::t_141d96546439fa 71-73
+  s_ea5405a2f568e8::t_ffb9804f2c17cc 168-171
+tests/Arazor.Tests/ComponentTests.cs
+  s_ea5405a2f568e8::t_6d498f775cba51 258,341-342
+.github/workflows/native-aot.yml
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 89,95,161,168
+pack/README-win-aot.txt
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 13,18
+  s_ea5405a2f568e8::t_939db3815e70db 16
+demo/Arazor.Demo/WindowCheck.cs
+  s_ea5405a2f568e8::t_027360ace79c00 382-383
+  s_ea5405a2f568e8::t_d32c7ed1d6523a 237
+  s_ea5405a2f568e8::t_85b616f450ab97 162,164-166,233-236,238-254,364-381
+  s_ea5405a2f568e8::t_6d498f775cba51 151
+demo/Arazor.Demo/Arazor.Demo.csproj
+  s_ea5405a2f568e8::t_bf84e957d81368 48
+  s_ea5405a2f568e8::t_ccbfd8597ad824 47,49
+pack/README-osx.txt
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 16,21
+  s_ea5405a2f568e8::t_939db3815e70db 19
+tests/Arazor.Tests/RowTemplateTests.cs
+  s_ea5405a2f568e8::t_6d498f775cba51 7,37-38,205-216
+  s_ea5405a2f568e8::t_c3001bfd764836 217-218
+demo/Arazor.Demo/Program.cs
+  s_ea5405a2f568e8::t_88a3612e3b0164 305-317,319-339
+  s_ea5405a2f568e8::t_7c7b6b3ccf2aae 318
+  s_ea5405a2f568e8::t_dbff0067f80530 158
+  s_ea5405a2f568e8::t_c8b5e278d6bd1c 43,46,52,55,58
+  s_ea5405a2f568e8::t_57846226f6c15b 194-197
+  s_ea5405a2f568e8::t_ff8b09c5c4b948 340
+pack/README-win-jit.txt
+  s_ea5405a2f568e8::t_939db3815e70db 22
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 19,24
+demo/Arazor.Demo/Components/VirtualList.arazor
+  s_ea5405a2f568e8::t_901f2897adaac9 7
+  s_ea5405a2f568e8::t_e6702b897732b8 9
+  s_ea5405a2f568e8::t_8b3ec1a31db177 1-6,8,10-48
+demo/Arazor.Demo/Bench/ForeachRows.arazor
+  s_ea5405a2f568e8::t_ccbfd8597ad824 1-12
+demo/Arazor.Demo/Bench/TemplateRows.arazor
+  s_ea5405a2f568e8::t_ccbfd8597ad824 1-14
+demo/Arazor.Demo/ListBench.cs
+  s_ea5405a2f568e8::t_9e56e3e6a23a0e 162,165,168,170-172,174-175
+  s_ea5405a2f568e8::t_17dc3b91d32a05 73-75
+  s_ea5405a2f568e8::t_258975c52db650 25-26,33-36,60-61,100-101,103,105-107,109,117,119,124-125,128,132,136-138,140,147-148,152-156
+  s_ea5405a2f568e8::t_1253e44bd62f63 54
+  s_ea5405a2f568e8::t_bb04ab19dde0fc 1-11,13-24,27-32,43-51,53,55-59,65-66,70,76-81,83,86-92,94-96,98,102,110-114,116,118,121,157-161,166-167,169,173,176-189
+  s_ea5405a2f568e8::t_eadb3ac29ebb9c 72
+  s_ea5405a2f568e8::t_b3dc9311c0a012 39-41,120,151
+  s_ea5405a2f568e8::t_9dfb94e10218f3 12,52,115,163-164
+  s_ea5405a2f568e8::t_ecdabfad347d3f 37-38,42,62-64,69,71,82,84-85,93,97,99,104,108,122-123,126-127,129-131,139,141-143,146
+  s_ea5405a2f568e8::t_20a41c9f8a0786 133-135,145,149-150
+  s_ea5405a2f568e8::t_8591e85bb0b4ca 67-68
+  s_ea5405a2f568e8::t_077838e434044a 144
+pack/osx-arm64-aot.sh
+  s_ea5405a2f568e8::t_bd1a3879fba0c2 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "4fd352a027d2fb028d9f219747a856bd002957a3",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
