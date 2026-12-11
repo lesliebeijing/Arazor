@@ -255,7 +255,7 @@ public sealed class ComponentTests
     public void Echo_reports_back_to_the_parent_through_a_component_callback()
     {
         var view = new MainView();
-        var window = Show(view, 620, 2160);
+        var window = Show(view, 620, 2700); // as tall as the whole page, for the screenshot
 
         var echo = Find<Echo>(view);
         var textBox = Find<TextBox>(echo);
@@ -338,8 +338,8 @@ public sealed class ComponentTests
         Assert.Equal(new Vector(0, 0), scroll.Offset);
         Assert.True(InsideWindow(window, Find<TextBlock>(view, text => text.Text == "Arazor Playground")));
 
-        // The selection itself is untouched. Whether the list shows it is a question of what the desktop makes of
-        // item virtualization, which the headless platform does not reproduce: --check-window looks at that.
+        // The selection itself is untouched. That the list shows it once it is scrolled into view is what --check-window
+        // looks at, in a window of the desktop.
         Assert.Equal(2, list.SelectedIndex);
         window.Close();
     }

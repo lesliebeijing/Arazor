@@ -67,6 +67,10 @@
                     <TextBlock Text="@DialogStatus" Foreground="#6EE7B7" />
                 </StackPanel>
             </Card>
+
+            <Card Header="@ListHeader">
+                <VirtualList />
+            </Card>
         </StackPanel>
     </ScrollViewer>
 
@@ -99,6 +103,8 @@
     [Derived] public Func<Control>? TabsHeader => CreateTabsHeader;
 
     [Derived] public Func<Control>? DialogsHeader => CreateDialogsHeader;
+
+    [Derived] public Func<Control>? ListHeader => CreateListHeader;
 
     /// <summary>Which dialog is open: "delete", "create", or none ("").</summary>
     [State] public string Dialog { get; set; } = "";
@@ -152,6 +158,13 @@
     private Control CreateDialogsHeader() => new TextBlock
     {
         Text = "9. 弹窗：@if 遮罩层 + @autofocus 把焦点交给弹窗",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
+    private Control CreateListHeader() => new TextBlock
+    {
+        Text = "10. 虚拟列表：@template 只为可视区里的行创建控件（十万行）",
         FontWeight = FontWeight.Bold,
         Foreground = Brushes.White,
     };

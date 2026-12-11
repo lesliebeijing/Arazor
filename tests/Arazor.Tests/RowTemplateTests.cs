@@ -4,6 +4,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Arazor.Demo.Components;
 using Arazor.Demo.Models;
 using Arazor.Runtime;
 using Arazor.Tests.Fixtures;
@@ -32,6 +33,8 @@ public sealed class RowTemplateTests
     }
 
     private static T Find<T>(Control root) where T : Control => Descendants(root).OfType<T>().First();
+
+    private static IEnumerable<T> FindAll<T>(Control root) => Descendants(root).OfType<T>();
 
     private static Window Show(Control content, int width = 400, int height = 400)
     {
@@ -197,6 +200,20 @@ public sealed class RowTemplateTests
         Settle(view.Window);
         Assert.Equal(99_999, view.List.SelectedIndex);
         Assert.InRange(view.Template.LiveRows, 1, Few);
+    }
+
+    [AvaloniaFact]
+    public void The_playground_page_ends_with_a_list_of_a_hundred_thousand_rows()
+    {
+        var view = new MainView();
+        var window = Show(view, 620, 2700); // as tall as the whole page
+
+        var list = Find<VirtualList>(view).List!;
+
+        Assert.Equal(100_000, list.ItemCount);
+        Assert.InRange(((RowTemplate<TodoItem>)list.ItemTemplate!).LiveRows, 1, Few);
+        Assert.Contains(FindAll<TextBlock>(view), text => text.Text?.StartsWith("此刻有控件的行：") == true);
+        window.Close();
     }
 
     [AvaloniaFact]

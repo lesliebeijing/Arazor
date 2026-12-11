@@ -1,0 +1,14 @@
+@using Arazor.Demo.Models
+
+@* For the list bench only ("Arazor.Demo --bench-lists"): a row has controls while it is in view, and only then. *@
+<ListBox @ref="List" ItemsSource="@Items" @template="row" Height="240" AutoScrollToSelectedItem="False">
+    <CheckBox Content="@row.Title" @bind-IsChecked="row.Done" />
+</ListBox>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Items { get; set; } = new();
+
+    public ListBox? List { get; set; }
+
+    public int LiveRows => List?.ItemTemplate is RowTemplate<TodoItem> template ? template.LiveRows : 0;
+}

@@ -44,7 +44,9 @@
 
   <ItemGroup>
     <!-- Every .arazor file is compiled by the generator into a partial class. -->
-    <AdditionalFiles Include="**/*.arazor" />
+    <AdditionalFiles Include="**/*.arazor" Exclude="Bench/**" />
+    <!-- The two lists of the bench exist only in a build that can run it: the bench needs the headless platform. -->
+    <AdditionalFiles Include="Bench/**/*.arazor" Condition="'$(ArazorHeadlessCheck)' == 'true'" />
     <!-- Addressed from markup as Source="/Assets/logo.png": an Avalonia resource of this assembly. -->
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>

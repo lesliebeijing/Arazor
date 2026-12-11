@@ -148,7 +148,7 @@ internal static class RealWindowCheck
             $"box = '{echoBox.Text}', messages = {string.Join("|", view.Messages)}");
 
         // On the way down, the list that caused the scroll: it keeps its selection and shows it once it is in view, as it is as tall as its items.
-        // (Their being created goes by what is on screen, which the headless check cannot imitate.)
+        // (Their being created goes by what is on screen, and the headless check shows the whole page at once.)
         var list = Find<ListBox>(view);
         var listTop = list.TranslatePoint(new Point(0, 0), (Control)scroll.Content!)!.Value.Y;
         scroll.Offset = new Vector(0, listTop - 200);
@@ -159,11 +159,11 @@ internal static class RealWindowCheck
             selected != null && selectedTop is { } at && at.Y >= 0 && at.Y + selected.Bounds.Height <= list.Bounds.Height + 0.5,
             $"selected item = {(selected as ListBoxItem)?.Content?.ToString() ?? "<not created>"}, at {selectedTop} in a list {list.Bounds.Height} high");
 
-        // 3. The dialog card is the last one on the page: scroll it into the window before its button can be clicked.
-        scroll.Offset = new Vector(0, scroll.Extent.Height - scroll.Viewport.Height);
-        await Settle();
+        // 3. Scroll the dialog card into the window before its button can be clicked.
         var askDelete = Find<Button>(view, button => Equals(button.Content, "删除…"));
-        report.Expect("scrolling brings the last card of the page into the window", Inside(window, askDelete), $"button at {askDelete.TranslatePoint(new Point(0, 0), window)}");
+        scroll.Offset = new Vector(0, askDelete.TranslatePoint(new Point(0, 0), (Control)scroll.Content!)!.Value.Y - 200);
+        await Settle();
+        report.Expect("scrolling brings the dialog card into the window", Inside(window, askDelete), $"button at {askDelete.TranslatePoint(new Point(0, 0), window)}");
 
         Click(mouse, window, askDelete);
         await Settle();
@@ -230,7 +230,28 @@ internal static class RealWindowCheck
         flyout.Hide();
         await Settle();
 
-        // 6. Closing the window ends the application, as it does for the user.
+        // 6. The list of 100,000 rows, a card of this page like the others: a row has controls while it is in view, and
+        //    only then, here too where the list lies in a page that scrolls itself.
+        var big = Find<VirtualList>(view);
+        var bigList = big.List!;
+        scroll.Offset = new Vector(0, bigList.TranslatePoint(new Point(0, 0), (Control)scroll.Content!)!.Value.Y - 160);
+        await Settle();
+        var live = big.LiveRows;
+        report.Expect("100,000 rows in a ListBox with @template: one card of the page, and controls for what is in view only",
+            bigList.ItemCount == 100_000 && bigList.Bounds.Height <= 320 && live is >= 1 and <= 40 && Inside(window, bigList),
+            $"{bigList.ItemCount} items in a list {bigList.Bounds.Height} high, {live} rows with controls, at {bigList.TranslatePoint(new Point(0, 0), window)}");
+
+        var before = new Shot(window);
+        Click(mouse, window, Find<Button>(big, button => Equals(button.Content, "跳到最后一行")));
+        await Settle();
+        var last = bigList.ContainerFromIndex(99_999);
+        var lastBox = last is null ? null : Descendants(last).OfType<CheckBox>().FirstOrDefault();
+        var repainted = new Shot(window).Changed(before, before.Area(window, bigList));
+        report.Expect("jumping to the last row scrolls the list, and that row is drawn where the first ones were",
+            lastBox is { } box && Equals(box.Content, big.Rows[^1].Title) && Inside(window, box) && big.LiveRows <= 40 && repainted > 0.005,
+            $"last row = '{lastBox?.Content ?? "<not created>"}', {big.LiveRows} rows with controls, {repainted:P2} of the list's pixels changed");
+
+        // 7. Closing the window ends the application, as it does for the user.
         var closed = false;
         window.Closed += (_, _) => closed = true;
         window.Close();
@@ -338,6 +359,26 @@ internal static class RealWindowCheck
                 if (Pixels[i] != other.Pixels[i]) differing++;
             }
             return (double)differing / (Pixels.Length / 5);
+        }
+
+        /// <summary>The share of pixels of an area that differ from those of another shot of the same window.</summary>
+        public double Changed(Shot other, PixelRect area)
+        {
+            var differing = 0;
+            var total = 0;
+            var top = Math.Max(0, area.Y);
+            var bottom = Math.Min(Pixels.Length / _width, area.Y + area.Height);
+            for (var y = top; y < bottom; y++)
+            {
+                var left = Math.Max(0, area.X);
+                var right = Math.Min(_width, area.X + area.Width);
+                for (var x = left; x < right; x++)
+                {
+                    if (Pixels[y * _width + x] != other.Pixels[y * _width + x]) differing++;
+                    total++;
+                }
+            }
+            return total == 0 ? 0 : (double)differing / total;
         }
 
         public void Save(string path) => _bitmap.Save(path, PngBitmapEncoderOptions.Default);

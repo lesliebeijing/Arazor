@@ -1,0 +1,12 @@
+@using Arazor.Demo.Models
+
+@* For the list bench only ("Arazor.Demo --bench-lists"): the row of TemplateRows, written with @foreach. *@
+<StackPanel>
+    @foreach (var item in Items) {
+        <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
+    }
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Items { get; set; } = new();
+}

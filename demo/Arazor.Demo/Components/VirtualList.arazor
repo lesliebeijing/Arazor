@@ -1,0 +1,48 @@
+@using Arazor.Demo.Models
+
+@* 100,000 rows, and a control only for a row that is in view: the child of the ListBox is one row, made when the
+   row comes into view and let go when it leaves. Written with @foreach it would be 100,000 CheckBoxes, all alive. *@
+<StackPanel Spacing="6">
+    <TextBlock Text="十万行，只有看得见的几行有控件。滚动列表，这个数字始终很小：" Foreground="#CBD5E1" TextWrapping="Wrap" />
+    <ListBox @ref="List" ItemsSource="@Rows" @template="row" Height="300" AutoScrollToSelectedItem="False"
+             @onContainerPrepared="() => _built++" @onContainerClearing="() => _released++">
+        <CheckBox IsChecked="@row.Done" Content="@row.Title" Opacity="@(row.Done ? 0.6 : 1)" />
+    </ListBox>
+    <TextBlock Text="@($"此刻有控件的行：{LiveRows} / {Rows.Count:N0}（建过 {_built:N0} 次，收回 {_released:N0} 次）")"
+               Foreground="#6EE7B7" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="改最后一行" @onclick="RenameLast" />
+        <Button Content="删掉第一行" @onclick="RemoveFirst" />
+        <Button Content="跳到最后一行" @onclick="ShowLast" />
+    </StackPanel>
+    <TextBlock Text="@Status" Foreground="#94A3B8" TextWrapping="Wrap" />
+</StackPanel>
+
+@code {
+    // Rows made so far minus rows let go so far: the rows that have controls now.
+    [State] internal int _built = 0;
+
+    [State] internal int _released = 0;
+
+    [State] public string Status { get; set; } = "";
+
+    public ListBox? List { get; set; }
+
+    public ReactiveList<TodoItem> Rows { get; } = new(Enumerable.Range(1, 100_000).Select(i => new TodoItem(i, $"第 {i:N0} 行", i % 10 == 0)));
+
+    public int LiveRows => _built - _released;
+
+    private void RenameLast()
+    {
+        Rows[^1].Title = "最后一行，改过了";
+        Status = "第 100,000 行的数据改了。它不在可视区，所以没有为它创建任何控件；在的话，那一行立刻跟着变。";
+    }
+
+    private void RemoveFirst()
+    {
+        Rows.RemoveAt(0);
+        Status = $"删掉第一行，还剩 {Rows.Count:N0} 行。列表原地更新，只有看得见的行受了影响。";
+    }
+
+    private void ShowLast() => List?.ScrollIntoView(Rows.Count - 1);
+}

@@ -40,20 +40,22 @@ public static class Program
         var check = Array.IndexOf(args, "--check") >= 0;
         var checkUi = Array.IndexOf(args, "--check-ui") >= 0;
         var checkWindow = Array.IndexOf(args, "--check-window") >= 0;
+        var benchLists = Array.IndexOf(args, "--bench-lists") >= 0;
         // The checks print to the console they were started from. On Windows a windowed executable has none
         // of its own there, so the output would be lost without this.
-        if (check || checkUi || checkWindow) UseParentConsole();
+        if (check || checkUi || checkWindow || benchLists) UseParentConsole();
 
         // `Arazor.Demo --check` exercises the reactive core without opening a window.
         // Used to smoke-test the NativeAOT binary from a terminal / CI.
         if (check) return SelfCheck();
         // Never fall through to a visible window for a check that this build cannot run.
-        if (checkUi)
+        if (checkUi || benchLists)
         {
 #if ARAZOR_HEADLESS_CHECK
+            if (benchLists) return ListBench.Run();
             return HeadlessUiCheck.Run();
 #else
-            Console.Error.WriteLine("--check-ui needs a build published with -p:ArazorHeadlessCheck=true");
+            Console.Error.WriteLine("--check-ui and --bench-lists need a build published with -p:ArazorHeadlessCheck=true");
             return 2;
 #endif
         }
@@ -153,7 +155,7 @@ internal static class HeadlessUiCheck
         var sinceEntry = Program.SinceProcessEntry.ElapsedMilliseconds; // before the UI is built: runtime + Avalonia + theme
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var view = new MainView();
-        var window = new Window { Width = 620, Height = 2160, Content = view };
+        var window = new Window { Width = 620, Height = 2700, Content = view }; // as tall as the whole page
         window.Show();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
         var toFirstFrame = watch.ElapsedMilliseconds;
@@ -188,6 +190,10 @@ internal static class HeadlessUiCheck
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
             }
         }
+
+        // Laid out inside the rectangle of another control (a row of a list), not merely anywhere in the tree.
+        static bool Within(Control outer, Control inner)
+            => inner.TranslatePoint(new Point(0, 0), outer) is { } at && at.Y >= 0 && at.Y + inner.Bounds.Height <= outer.Bounds.Height + 0.5;
 
         // 1. Counter: [State] / [Derived] / @if — six real clicks on "+1"
         var counter = Find<Counter>(view);
@@ -295,6 +301,42 @@ internal static class HeadlessUiCheck
         Click(window, Find<Button>(withBody, button => Equals(button.Content, "创建")));
         Expect("the body of a dialog is a slot: typing there writes the state of the page, and @onConfirm reads it",
             view.Dialog == "" && view.DialogStatus == "创建了：相册", $"Dialog = '{view.Dialog}', status = '{view.DialogStatus}'");
+
+        // 9. A list of 100,000 rows with @template: a row has controls while it is in view, and only then.
+        //    (Avalonia creates and clears the rows while it lays the list out: what is queued after that has to run.)
+        var big = Find<VirtualList>(view);
+        var bigList = big.List!;
+        var liveText = Find<TextBlock>(big, text => text.Text?.StartsWith("此刻有控件的行") == true).Text;
+        var boxes = Descendants(big).OfType<CheckBox>();
+        Console.WriteLine($"  big list:      {bigList.ItemCount:N0} rows, {big.LiveRows} with controls; page {Find<ScrollViewer>(view).Extent.Height} px high");
+        Expect("@template: 100,000 items, controls for what is in view only",
+            bigList.ItemCount == 100_000 && big.LiveRows is >= 1 and <= 40 && boxes.Count() == big.LiveRows,
+            $"{bigList.ItemCount} items, {big.LiveRows} live rows, {boxes.Count()} CheckBoxes in the tree");
+        var made = big.LiveRows;
+        Expect("…and the page says how many rows have controls", liveText == $"此刻有控件的行：{made} / 100,000（建过 {made} 次，收回 0 次）", liveText ?? "<null>");
+
+        Click(window, Find<Button>(big, button => Equals(button.Content, "改最后一行")));
+        Settle();
+        Expect("an item out of view is changed: nothing is made for it", big.LiveRows == made && !boxes.Any(box => Equals(box.Content, "最后一行，改过了")),
+            $"{big.LiveRows} live rows, were {made}");
+
+        Click(window, Find<Button>(big, button => Equals(button.Content, "跳到最后一行")));
+        Settle();
+        var last = (ListBoxItem)bigList.ContainerFromIndex(99_999)!;
+        var lastBox = Descendants(last).OfType<CheckBox>().Single();
+        Expect("the last row, coming into view, is made from its item as it is now",
+            OnScreen(lastBox) && Within(bigList, lastBox) && Equals(lastBox.Content, "最后一行，改过了") && big.LiveRows is >= 1 and <= 40,
+            $"text = '{lastBox.Content}', {big.LiveRows} live rows, at {lastBox.TranslatePoint(new Point(0, 0), bigList)} in a list {bigList.Bounds.Height} high");
+
+        bigList.ScrollIntoView(0);
+        Settle();
+        Click(window, Find<Button>(big, button => Equals(button.Content, "删掉第一行")));
+        Settle();
+        var first = (ListBoxItem)bigList.ContainerFromIndex(0)!;
+        Expect("an item is removed: the list moves up in place, and the rows that left are let go",
+            bigList.ItemCount == 99_999 && Equals(Descendants(first).OfType<CheckBox>().Single().Content, "第 2 行") &&
+            big.LiveRows is >= 1 and <= 40 && big._released > 0,
+            $"{bigList.ItemCount} items, first row = '{Descendants(first).OfType<CheckBox>().FirstOrDefault()?.Content}', {big.LiveRows} live rows");
 
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");
