@@ -11,7 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Arazor.Package.Widgets" Version="0.*" />
+    <!-- The one version of the library that pack/nuget.sh packs, and from the feed of that run only (NuGet.config). -->
+    <PackageReference Include="Arazor.Package.Widgets" Version="[0.0.0]" />
     <!-- What an application adds next to Arazor: a theme. (Arazor depends on Avalonia itself, the core.) -->
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.1" />

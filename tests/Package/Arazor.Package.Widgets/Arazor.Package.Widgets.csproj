@@ -7,10 +7,13 @@
     <Description>A small library of Arazor components, packed to check that Arazor reaches a project through another package.</Description>
     <Authors>fanglin</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <!-- The version of Arazor that pack/nuget.sh has just packed, and no other: the script passes it. What is checked
+         must be the package in dist/nuget, never a version of it that is published on nuget.org already. -->
+    <ArazorVersion Condition=" '$(ArazorVersion)' == '' ">0.0.0</ArazorVersion>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Arazor" Version="0.*" />
+    <PackageReference Include="Arazor" Version="[$(ArazorVersion)]" />
   </ItemGroup>
 
 </Project>

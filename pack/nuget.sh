@@ -34,15 +34,27 @@ if unzip -Z1 "$package" | grep -q '^lib/.*Microsoft\.CodeAnalysis'; then
 fi
 [ "$missing" = 0 ]
 
-dotnet pack tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj -c Release -p:Version=0.0.0 -o "$out" >/dev/null
+# The two consumer projects keep their packages in tests/Package/obj/packages (tests/Package/NuGet.config), not in
+# the global cache of NuGet of the machine: a package packed here for a check must never be what a later restore
+# finds, under a version that is published. NuGet keeps every package it has seen once, so what was made here goes
+# from that folder before every run. Packed again with the same version, the projects below would otherwise get
+# the one of an earlier run instead of what is in dist/nuget now, and the tests would say nothing about it.
+# The other packages stay, and are not downloaded again on the next run.
+packages=tests/Package/obj/packages
+rm -rf "$packages/arazor" "$packages/arazor.package.widgets"
 
-# NuGet keeps every package it has seen once. Packed again with the same version, the projects below would get the
-# one of an earlier run instead of what is in dist/nuget now, and the tests would say nothing about it. Only these
-# two folders of the global cache go, for the versions this run is about.
-cache="$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //')"
-[ -d "$cache" ] || { echo "cannot find the global packages folder: '$cache'"; exit 1; }
-rm -rf "$cache/arazor/$version" "$cache/arazor.package.widgets/0.0.0"
+# The library takes Arazor in the version packed above, and from dist/nuget only (tests/Package/NuGet.config): a
+# version that is published on nuget.org already must never be what the tests get to see.
+dotnet pack tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj -c Release -p:Version=0.0.0 \
+    -p:ArazorVersion="$version" -o "$out" >/dev/null
 
 echo "=== the packages the way a project gets them ==="
 dotnet test tests/Package/Arazor.Package.Tests -nologo
+# What the tests got is Arazor in the version of this run: that the package was taken from dist/nuget, that the
+# projects keep their packages where the two places that name the folder say, and so that the global cache of the
+# machine was left alone.
+[ -d "$packages/arazor/$version/lib" ] || {
+    echo "the consumer projects did not get Arazor $version from the package just packed (they have: $(ls "$packages/arazor" 2>/dev/null | tr '\n' ' '))"
+    exit 1
+}
 echo "OK: $package"
