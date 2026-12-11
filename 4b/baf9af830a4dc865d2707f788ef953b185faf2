@@ -1,0 +1,48 @@
+pack/README-osx.txt
+  s_ea5405a2f568e8::t_21d6804a8e1091 18-21
+demo/Arazor.Demo/Program.cs
+  s_ea5405a2f568e8::t_eb52844ad411ba 15
+  s_ea5405a2f568e8::t_1934d7803b539f 42,45
+  s_ea5405a2f568e8::t_a800479d44d85e 304-305
+  s_ea5405a2f568e8::t_df1ffe8bfcb3a0 60-62
+  s_ea5405a2f568e8::t_223a02ec8c3077 31-35
+  s_ea5405a2f568e8::t_a0bab19325a254 141,143
+demo/Arazor.Demo/WindowCheck.cs
+  s_ea5405a2f568e8::t_adb2634ea38058 1-39,41-84,86-94,96-123,128-134,136-140,142-148,161-279,282-284,287-363
+  s_ea5405a2f568e8::t_5d3203f8732ea7 40
+  s_ea5405a2f568e8::t_b84b380999aa5d 85
+  s_ea5405a2f568e8::t_ecbce837a6fb53 280-281,285-286
+  s_ea5405a2f568e8::t_223a02ec8c3077 124-127,141
+  s_ea5405a2f568e8::t_ef0eefb1246a4f 149-160
+  s_ea5405a2f568e8::t_b95df42dc727a4 135
+  s_ea5405a2f568e8::t_b0047ed271dc21 95
+pack/README-win-jit.txt
+  s_ea5405a2f568e8::t_21d6804a8e1091 22-25
+pack/README-win-aot.txt
+  s_ea5405a2f568e8::t_21d6804a8e1091 16-19
+README.md
+  s_ea5405a2f568e8::t_1f329947581129 73,87,102,109,113-114,116,119,122-161,186,571-572,582-583
+demo/Arazor.Demo/Checks.cs
+  s_ea5405a2f568e8::t_ad1f9d6bc53143 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "4bbaf9af830a4dc865d2707f788ef953b185faf2",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":53,"deletions":11}},
+        "stats_total_additions": 53,
+        "stats_total_deletions": 11
+      }
+    }
+  }
+}
