@@ -1,0 +1,16 @@
+src/Arazor.Generator/Emitter.cs
+  h_b6170ff743a2db 96-97
+tests/Arazor.Tests/GeneratorTests.cs
+  h_b6170ff743a2db 299-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "764434f8fd772d1f92c3fc372b948682bbcf0cfd",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
