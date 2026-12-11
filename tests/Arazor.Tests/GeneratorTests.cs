@@ -619,4 +619,114 @@ public sealed class GeneratorTests
         // Outside a loop there is no such item to follow.
         AssertCode(@"IfSlot\.Branch\(\(\) => \(Items\.Count == 0\)", generated);
     }
+
+    [Fact]
+    public void A_row_template_is_a_row_builder_given_to_the_control_as_its_item_template()
+    {
+        const string source = """
+            <ListBox ItemsSource="@Items" @template="row" Height="240">
+                <CheckBox Content="@row.Title" @bind-IsChecked="row.Done" />
+            </ListBox>
+
+            @code {
+                public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Items { get; } = new();
+            }
+            """;
+
+        var run = Run(true, ("/src/List.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // The template is given to the control before anything is bound to it, with the source for the type of an item...
+        AssertCode(@"var __t\d+ = global::Arazor\.Runtime\.ArazorRuntime\.ItemTemplate\(__s\d+, __c\d+,\s*(?:#line[^\n]*\n\s*)?\(\) => \(Items\),", generated);
+        // ...and the child of the control is built as a row of a @foreach is: on a scope of its own, with the
+        // version of its item read first by everything that looks at the item.
+        AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.CheckBox\(\);", generated);
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.IsChecked = \(?row\.Done\)?; \}\);", generated);
+        AssertCode(@"return __c\d+;\s*\}\);", generated);
+        // A two-way binding writes the item of its row, as it does in a row of a @foreach.
+        AssertCode(@"__c\d+\.IsCheckedChanged \+= \(__arzSender, __arzArgs\) => \{ row\.Done = __c\d+\.IsChecked == true; \};", generated);
+        // The children are the template of a row, not items of the control.
+        Assert.DoesNotMatch(@"ChildList\.OfItems", generated);
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ __c\d+\.ItemsSource = Items; \}\);", generated);
+    }
+
+    [Fact]
+    public void A_row_template_inside_a_foreach_row_follows_the_item_of_that_row()
+    {
+        const string source = """
+            <StackPanel>
+                @foreach (var group in Groups) {
+                    <ListBox ItemsSource="@group.Rows" @template="row" Height="120">
+                        <TextBlock Text="@row.Title" />
+                    </ListBox>
+                }
+            </StackPanel>
+
+            @code {
+                public System.Collections.Generic.List<Group> Groups { get; } = new();
+                public sealed class Group { public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Rows { get; } = new(); }
+            }
+            """;
+
+        var run = Run(true, ("/src/Widgets/Nested.arazor", source));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        // The source is the outer row's: it is read again when the outer item reports a change...
+        AssertCode(@"\(\) => \{ _ = __v\d+\.Value; return \(group\.Rows\); \},", generated);
+        // ...while a row of the list follows its own item.
+        AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.TextBlock\(\);\s*(?:#line[^\n]*\n\s*)*__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(row\.Title\); \}\);", generated);
+    }
+
+    [Fact]
+    public void A_row_template_needs_an_items_control_with_a_source_and_exactly_one_root()
+    {
+        const string code = "\n\n@code {\n" +
+                          "    public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Items { get; } = new();\n" +
+                          "    public bool Ok { get; set; }\n" +
+                          "    public Avalonia.Controls.Templates.IDataTemplate? Template { get; set; }\n" +
+                          "}";
+        const string oneRoot = "<TextBlock Text=\"a\" />";
+
+        Diagnostic Error(string template, params string[] words)
+        {
+            var error = Assert.Single(Errors(Run(true, ("/src/Row.arazor", template + code))));
+            Assert.Equal("ARZ0002", error.Id);
+            foreach (var word in words) Assert.Contains(word, error.GetMessage().ToString());
+            return error;
+        }
+
+        // Not an items control: its children are its content, not items.
+        Error("<StackPanel @template=\"row\">" + oneRoot + "</StackPanel>", "@template", "ItemsControl");
+        // Nothing says what the items are.
+        Error("<ListBox @template=\"row\">" + oneRoot + "</ListBox>", "ItemsSource");
+        // The value is the name of the item of a row.
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row item\">" + oneRoot + "</ListBox>", "标识符");
+        // The template of the row is written once.
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row\" ItemTemplate=\"@Template\">" + oneRoot + "</ListBox>", "ItemTemplate");
+        // One root, as the template of a component has one.
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row\"><TextBlock Text=\"a\" /><TextBlock Text=\"b\" /></ListBox>", "有且只有一个根元素");
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row\">@if (Ok) { " + oneRoot + " }</ListBox>", "有且只有一个根元素");
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row\">a row is @Ok</ListBox>", "有且只有一个根元素");
+        Error("<ListBox ItemsSource=\"@Items\" @template=\"row\" />", "有且只有一个根元素");
+
+        // A key is for rows that are kept and moved; these are made for each item anew.
+        var keyed = Errors(Run(true, ("/src/Keyed.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><TextBlock @key=\"1\" Text=\"a\" /></ListBox>" + code)));
+        Assert.Contains(keyed, error => error.GetMessage().ToString().Contains("@key"));
+
+        // Right as it should be, also with a block inside the root.
+        Assert.Empty(Errors(Run(true, ("/src/Fine.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><StackPanel>@if (Ok) { " + oneRoot + " }</StackPanel></ListBox>" + code))));
+    }
+
+    [Fact]
+    public void A_row_template_without_a_value_is_a_parse_error_and_the_directive_is_in_the_list_of_them()
+    {
+        var noValue = Assert.Single(Errors(Run(true, ("/src/NoValue.arazor", "<ListBox ItemsSource=\"@Items\" @template><TextBlock Text=\"a\" /></ListBox>\n\n@code { public string[] Items { get; } = new string[0]; }"))));
+        Assert.Equal("ARZ0001", noValue.Id);
+        Assert.Contains("@template 需要一个值", noValue.GetMessage().ToString());
+
+        var unknown = Assert.Single(Errors(Run(true, ("/src/Unknown.arazor", "<StackPanel @foo=\"x\" />"))));
+        Assert.Contains("@template", unknown.GetMessage().ToString());
+    }
 }

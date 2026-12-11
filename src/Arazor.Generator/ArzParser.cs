@@ -714,13 +714,13 @@ internal sealed class ArzParser
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Offset = offset };
             }
 
-            if (body == "key" || body == "ref" || body == "slot" || body == "content")
+            if (body == "key" || body == "ref" || body == "slot" || body == "content" || body == "template")
             {
                 if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Value = StripAt(required), Offset = offset };
             }
 
-            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @autofocus）", offset);
+            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
         }
 
         if (value == null)

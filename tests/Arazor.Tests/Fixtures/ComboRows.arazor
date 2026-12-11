@@ -1,0 +1,11 @@
+@using Arazor.Demo.Models
+
+<StackPanel>
+    <ComboBox ItemsSource="@Rows" @template="row" MaxDropDownHeight="120">
+        <TextBlock Text="@row.Title" />
+    </ComboBox>
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+}

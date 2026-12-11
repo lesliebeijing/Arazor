@@ -818,6 +818,10 @@ internal sealed class Emitter
         {
             EmitComponentContent(element, v, tag, ctx);
         }
+        else if (element.Attributes.Any(attribute => attribute is ArzDirectiveAttribute { Kind: "template" }))
+        {
+            EmitRowTemplate(element, v, tag, ctx);
+        }
         else if (element.Children.Count > 0)
         {
             if (tag.Kind == ArzKind.Leaf)
@@ -1089,6 +1093,62 @@ internal sealed class Emitter
     private static string SingleProperty(string v, string property, string ownerType, bool objectContent)
         => Rt + ".ChildList.OfProperty(" + v + ", __arzOwner => (" + Ctrl + (objectContent ? "?" : string.Empty) + ")((" + ownerType + ")__arzOwner)." + property +
            ", (__arzOwner, __arzValue) => ((" + ownerType + ")__arzOwner)." + property + " = __arzValue)";
+
+    /// <summary>
+    /// <c>@template="item"</c> on an items control: its children are the root control of one row, made for each
+    /// item that comes into view and released when it leaves (RowTemplate). The source of the items is handed
+    /// along for its type, which is the type of the item of a row.
+    /// </summary>
+    private void EmitRowTemplate(ArzElement element, string v, TagInfo tag, Ctx ctx)
+    {
+        var template = element.Attributes.OfType<ArzDirectiveAttribute>().First(attribute => attribute.Kind == "template");
+        var source = element.Attributes.OfType<ArzBoundAttribute>().FirstOrDefault(attribute => attribute.Name == "ItemsSource");
+        var name = template.Value;
+
+        if (tag.Kind != ArzKind.Items)
+        {
+            Warn("ARZ0002", "@template 只能写在 ItemsControl 类的控件上（ListBox、ItemsControl、TabControl…），它的子内容才是条目", template.Offset);
+            return;
+        }
+        if (name.Length == 0 || !ArzLex.IsIdentStart(name[0]) || !name.Skip(1).All(ArzLex.IsIdentPart))
+        {
+            Warn("ARZ0002", "@template 的值是行数据的名字，应是一个标识符，例如 @template=\"item\"", template.Offset);
+            name = "__row";
+        }
+        if (source == null)
+        {
+            Warn("ARZ0002", "写了 @template 的控件要有 ItemsSource=\"@表达式\"：条目从那里来，表达式的类型也是行数据的类型", template.Offset);
+        }
+        if (element.Attributes.Any(attribute => attribute.Name == "ItemTemplate"))
+        {
+            Warn("ARZ0002", "写了 @template 就不要再写 ItemTemplate：子内容已经是条目的模板", template.Offset);
+        }
+
+        // The template is the root control of one row, as the template of a component is the root of the component.
+        var units = Group(element.Children);
+        var root = units.Count == 1 && units[0] is ElUnit elementUnit ? elementUnit.El : null;
+        if (root == null)
+        {
+            Warn("ARZ0002", "行模板必须有且只有一个根元素（把内容放进一个 StackPanel / Grid / Border 里）",
+                units.Count > 0 ? units[0].Offset : template.Offset);
+        }
+        if (source == null || root == null) return;
+
+        var templateVariable = Id("__t");
+        var scope = Id("__s");
+        var version = Id("__v");
+        Unmap();
+        L("var " + templateVariable + " = " + Rt + ".ArazorRuntime.ItemTemplate(" + ctx.Scope + ", " + v + ",");
+        Map(source.Offset);
+        L(FollowsItem(ctx, source.Code) + ",");
+        Unmap();
+        L("(" + scope + ", " + version + ", " + name + ") =>");
+        L("{");
+        var control = EmitElement(root, new Ctx { Scope = scope, Item = name, ItemVer = version });
+        Unmap();
+        L("return " + control + ";");
+        L("});");
+    }
 
     private void EmitComponentContent(ArzElement element, string v, TagInfo tag, Ctx ctx)
     {

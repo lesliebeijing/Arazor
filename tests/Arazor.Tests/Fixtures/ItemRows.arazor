@@ -1,0 +1,10 @@
+@using Arazor.Demo.Models
+
+@* An ItemsControl has no virtualizing panel by default: this one is given one. *@
+<ItemsControl ItemsSource="@Rows" ItemsPanel="@ArazorRuntime.VirtualizingPanel()" @template="row" Height="200">
+    <TextBlock Text="@row.Title" />
+</ItemsControl>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+}

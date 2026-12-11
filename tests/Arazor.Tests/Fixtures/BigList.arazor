@@ -1,0 +1,19 @@
+@using Arazor.Demo.Models
+
+@* A list whose rows are made only for what is in view: the child of the ListBox is the root control of one row. *@
+<StackPanel Spacing="6">
+    <TextBlock Name="status" Text="@($"{Rows.Count} rows, with controls: {_prepared - _cleared}")" />
+    <ListBox Name="list" ItemsSource="@Rows" @template="row" Height="240" AutoScrollToSelectedItem="False"
+             @bind-SelectedIndex="_selected" @onContainerPrepared="() => _prepared++" @onContainerClearing="() => _cleared++">
+        <CheckBox IsChecked="@row.Done" Content="@row.Title" />
+    </ListBox>
+    <TextBlock Name="chosen" Text="@(_selected < 0 || _selected >= Rows.Count ? "none" : "selected " + _selected + ": " + Rows[_selected].Title)" />
+</StackPanel>
+
+@code {
+    [State] internal int _selected = -1;
+    [State] internal int _prepared = 0;
+    [State] internal int _cleared = 0;
+
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+}

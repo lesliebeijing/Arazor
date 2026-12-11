@@ -1,0 +1,9 @@
+@using Arazor.Demo.Models
+
+<TabControl ItemsSource="@Rows" @template="row" Height="200">
+    <TextBlock Text="@row.Title" />
+</TabControl>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+}

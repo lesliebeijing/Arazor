@@ -11,8 +11,11 @@ namespace Arazor.Runtime;
 /// effect / derived value, and which notifies on structural changes and on item property changes.
 /// It may be changed from another thread than the one showing it (one writer at a time): whatever
 /// is read is consistent, and the rows of a <c>@foreach</c> over it follow on the UI thread.
+/// It is also the <see cref="IList"/> of System.Collections, which is what an ItemsControl takes as a source
+/// that notifies: such a control (<c>ItemsSource</c> with <c>@template</c>) follows the list itself, so the
+/// list has to be changed on the UI thread for it.
 /// </summary>
-public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChanged, INotifyPropertyChanged
+public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, IList, INotifyCollectionChanged, INotifyPropertyChanged
 {
     // Only objects can report a change: a struct in the list is a copy, nobody can reach it to change it.
     private static readonly bool ItemsNotify = typeof(T).IsClass && typeof(INotifyPropertyChanged).IsAssignableFrom(typeof(T));
@@ -175,6 +178,47 @@ public class ReactiveList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChan
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    // System.Collections.IList, through the strongly typed members above. An ItemsControl insists on it for a
+    // source that notifies, and reads through it on the UI thread.
+
+    bool ICollection.IsSynchronized => false;
+
+    object ICollection.SyncRoot => _gate;
+
+    bool IList.IsFixedSize => false;
+
+    bool IList.IsReadOnly => false;
+
+    object? IList.this[int index]
+    {
+        get => this[index];
+        set => this[index] = (T)value!;
+    }
+
+    int IList.Add(object? value)
+    {
+        var item = (T)value!;
+        int index;
+        lock (_gate) index = _items.Count;
+        Add(item);
+        return index;
+    }
+
+    bool IList.Contains(object? value) => value is T item && Contains(item);
+
+    int IList.IndexOf(object? value) => value is T item ? IndexOf(item) : -1;
+
+    void IList.Insert(int index, object? value) => Insert(index, (T)value!);
+
+    void IList.Remove(object? value)
+    {
+        if (value is T item) Remove(item);
+    }
+
+    void IList.RemoveAt(int index) => RemoveAt(index);
+
+    void ICollection.CopyTo(Array array, int index) => ((ICollection)Snapshot().ToArray()).CopyTo(array, index);
 
     private void OnChanged(NotifyCollectionChangedEventArgs args)
     {

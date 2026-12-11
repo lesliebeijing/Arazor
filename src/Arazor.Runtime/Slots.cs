@@ -338,8 +338,11 @@ public sealed class ForEachSlot<T> : Slot
         public Control[] Roots = Array.Empty<Control>();
         public ReactiveScope Inner = null!;
 
+        /// <summary>Makes the row read its item again when the item reports a change.</summary>
+        public readonly ItemListener Listener = new();
+
         /// <summary>Changed when the row has to read its item again.</summary>
-        public readonly Signal<int> Version = new(0);
+        public Signal<int> Version => Listener.Version;
 
         /// <summary>
         /// First control of the row: the content of a block at its start, or else its first root.
@@ -356,8 +359,6 @@ public sealed class ForEachSlot<T> : Slot
         /// <summary>Where the row is among the rows of its loop (see <see cref="_rows"/>).</summary>
         public int Place = -1;
 
-        private INotifyPropertyChanged? _item;
-
         public Row(ForEachSlot<T> owner) : base(owner.Scope, owner.List, owner)
         {
         }
@@ -366,25 +367,9 @@ public sealed class ForEachSlot<T> : Slot
         {
         }
 
-        /// <summary>
-        /// The item is a plain object, so reading its properties tracks nothing: the row listens to the
-        /// item itself. Nothing else makes the row read it again, and other rows are never involved.
-        /// </summary>
-        public void Watch(T item)
-        {
-            if (item is not INotifyPropertyChanged notify) return;
-            _item = notify;
-            notify.PropertyChanged += OnItemChanged;
-        }
+        public void Watch(T item) => Listener.Watch(item);
 
-        public void Unwatch()
-        {
-            if (_item == null) return;
-            _item.PropertyChanged -= OnItemChanged;
-            _item = null;
-        }
-
-        private void OnItemChanged(object? sender, PropertyChangedEventArgs e) => Version.Set(Version.Peek() + 1);
+        public void Unwatch() => Listener.Unwatch();
     }
 
     private readonly Func<IEnumerable<T>> _items;

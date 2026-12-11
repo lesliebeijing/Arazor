@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -126,6 +127,24 @@ public static class ArazorRuntime
 
     private static void AskForFocus(Control control)
         => Dispatcher.UIThread.Post(() => control.Focus(), DispatcherPriority.Background);
+
+    /// <summary>
+    /// The template of the rows of an items control (<c>@template</c>): a row is made when its item comes into
+    /// view and released when the item leaves view or the list. The source is passed for its type only: it names
+    /// the type of an item, and is not read.
+    /// </summary>
+    public static RowTemplate<TItem> ItemTemplate<TItem>(
+        ReactiveScope owner,
+        ItemsControl control,
+        Func<IEnumerable<TItem>> source,
+        RowTemplate<TItem>.BuildRow build)
+        => RowTemplate<TItem>.Create(owner, control, source, build);
+
+    /// <summary>
+    /// The panel that gives an <c>ItemsControl</c> rows for what is in view only (a <c>ListBox</c> has one by
+    /// default): <c>ItemsPanel="@ArazorRuntime.VirtualizingPanel()"</c>.
+    /// </summary>
+    public static ITemplate<Panel?> VirtualizingPanel() => new FuncTemplate<Panel?>(() => new VirtualizingStackPanel());
 }
 
 public static class ArazorDisposal
