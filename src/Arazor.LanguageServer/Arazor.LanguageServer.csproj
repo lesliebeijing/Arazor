@@ -13,9 +13,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The same Roslyn the generator and the tests are built against. It has to be published with the server,
-         which compiles with it at run time: not a private asset here, as it is in the generator. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+    <!-- The compiler the language server compiles with at run time, so it is published with the server (not a private
+         asset here, as it is in the generator): at least as new as the compilers of the SDKs it is asked about, for it
+         to read the C# a project is written in. The generator stays on the oldest one: it runs inside the user's. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
   </ItemGroup>
 
