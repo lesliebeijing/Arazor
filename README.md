@@ -89,7 +89,7 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 301 个测试：14 个响应式核心 + 23 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 218 个语言服务
+dotnet test  tests/Arazor.Tests                  # 335 个测试：14 个响应式核心 + 23 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 252 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -593,14 +593,18 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | ARZ0009 | 该控件不能包含子内容 |
 | ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
 
+文件里写的 C#（`@code`、表达式）出错时，报的是 C# 编译器自己的诊断（`CS0103`、`CS1061` …），位置指向 `.arazor` 文件。
+
 ## IDE 支持
 
 `.arazor` 有了语言服务（LSP）。先是 VS Code 扩展，Rider 和 Visual Studio 之后接同一个服务端。打开一个 `.arazor`：
 
 - **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色；其中的 C#（`@code` 块、`@(...)`、`@表达式`、`@if` 的条件）
   交给编辑器自带的 C# 着色。
-- **诊断**：边写边出，和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在整个名字上
-  （属性名、标签名、`@if` 这类关键字）。
+- **诊断**：边写边出。标记这一层的（ARZ0001–0009）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
+  整个名字上（属性名、标签名、`@if` 这类关键字）。写在文件里的 C# 也看——`@code`、`@(...)`、`@表达式`、`@if` / `@foreach` 的条件、
+  `@onClick` 的处理器、`@bind` 的目标：名字不存在、类型不对、成员少个分号、该警告的（用了标了 `[Obsolete]` 的成员、声明了没用的变量…）。
+  波浪线正好落在写它的那几个字符上，警告是黄色；和构建报的是同一批。
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明。
 - **补全**（标记这一层，写到一半就有）：
@@ -615,8 +619,11 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
   `ItemsControl` 上。标记没写完也能用：光标在哪是从文本本身看出来的，不看解析结果。
 
 它报的就是构建会报的：语言服务用你自己的 `dotnet` 对文件所在的工程做一次设计时求值（和构建用的是同一套 SDK、MSBuild、targets），
-拿到引用和源文件，再走和编译期相同的解析与绑定。每次改动后把工程里的 `.arazor` 重新绑定一遍：示例的 10 个组件约 20 ms
-（第一次约 0.5 秒），100 个组件约 100 ms。补全不用等这次重新绑定（只有工程还没加载完的第一次等，最多 2 秒）：`<` 之后整列标签
+拿到引用、源文件、分析器（源生成器就在其中）和编译选项，再走和编译期相同的解析与绑定。生成的 C# 也真的编译一遍：工程自己的 C#，
+加上别的源生成器的产出（Avalonia 的也在内），加上这些生成的类，拿去向语言服务自带的 C# 编译器要诊断——`NoWarn`、
+`TreatWarningsAsErrors`、`Nullable` 这些设置都照工程的来。每次改动后：示例的 10 个组件重新绑定约 20 ms（100 个组件约 100 ms），
+再把打开的文件编译、向编译器要诊断约 40 ms——这一段只算打开的文件，不随工程大小变；第一次约 1.5 秒，其中在语言服务里加载并运行
+工程自带的源生成器约 0.4 秒。补全不用等这些（只有工程还没加载完的第一次等，最多 2 秒）：`<` 之后整列标签
 第一次几十毫秒，之后 1 毫秒以内。
 
 **安装**：扩展还没有发布到扩展市场，先从仓库打包（需要 .NET 10 SDK 和 Node.js）：
@@ -629,13 +636,15 @@ sh ide/vscode/scripts/build.sh      # 发布语言服务、打包成 dist/arazor
 
 | 设置 | 默认 | 作用 |
 |---|---|---|
-| `arazor.diagnostics` | `true` | 边写边出诊断。关掉只剩语法着色、悬停和补全——比如 C# 扩展已经把同一批 ARZ 诊断报了出来。 |
+| `arazor.diagnostics` | `true` | 边写边出诊断：Arazor 自己的（ARZ），和文件里 C# 的错误、警告。关掉只剩语法着色、悬停和补全——比如 C# 扩展已经把同一批 ARZ 诊断报了出来。 |
 | `arazor.dotnetPath` | 空 | 用来启动语言服务、并由它去询问工程的 `dotnet`。留空先找 PATH 上的，再找默认安装位置，取第一个带 .NET 10 及以上运行时的。 |
 | `arazor.log` | `false` | 把语言服务的日志写进扩展的全局存储目录；排障用。 |
 
 命令面板里的 **Arazor: Restart Language Server** 重启语言服务。
 
-不开编辑器时，`--check` 把整个工程的诊断按 csc 的格式打出来，给脚本和 CI 用（退出码：0 没有问题，1 有问题，2 看不了工程）：
+不开编辑器时，`--check` 把整个工程的诊断按 csc 的格式打出来，给脚本和 CI 用：ARZ 的，和文件里 C# 的错误、警告，一条一行，
+`文件(行,列): error|warning 编号: 说明`。C# 那部分的行列是精确的（`dotnet build` 靠 `#line` 换算，行是准的，列不是）。退出码：
+0 没有错误（有警告也是 0），1 有错误，2 看不了工程。
 
 ```bash
 dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazor.Demo.csproj
@@ -644,9 +653,16 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 **限制**
 
 - 只加载 `.arazor` 所在的那一个工程；它引用的其它工程用的是已生成的程序集，所以要先 build 过。
-- 服务端的 Roslyn 固定在 4.12.0，SDK 里的编译器更新之后，语言服务不认识更新的 C# 语法。
 - 文件有致命的解析错误（引号没闭合之类）时，只剩那一条诊断。
-- `@code` 和表达式里的 C# 不报诊断，也没有补全、跳转、重命名。
+- C# 诊断只问打开的文件（`--check` 问全部）；不跑分析器，所以没有 IDE 的那一类诊断（IDExxxx）。
+- C# 诊断只说落在你写的那几个字符上的：关于包装代码的不说（比如标签对应的组件找不到时，编译器对那个标签的抱怨——Arazor 自己的
+  ARZ0005 已经说了）；`@switch` 分支的条件是重新拼出来的，不报；`@code` 整块不是合法 C# 时，只报 `@code` 里的。
+- 一个文件坏了，用到它的文件也会报编译器的错，和构建一样。
+- 工程里有别的源生成器加载不了或者运行出错时，这个工程的 C# 诊断整个不报，并提示一次——它生成的东西缺了，报出来的一定是错的。
+  生成器在语言服务里加载一次之后不会重新加载：自己写的生成器改了，要重启语言服务。
+- 服务端的 Roslyn 固定在 5.0.0（.NET 10 SDK 自带的是 4.14）。工程的 `LangVersion` 比它认识的最新的 C#（14）还新时（更新的 SDK），
+  文件里的 C# 不报，并提示一次；标记这一层的诊断不受影响。
+- `@code` 和表达式里的 C# 有诊断，但没有补全、跳转、重命名。
 - 补全只到标记这一层：标签名、属性名、固定的属性值。表达式里的 C#（`@(...)`、`@名字`）、`@code` 里的成员、标签外面的 `@if` /
   `@foreach` 这类块都还没有；附加属性要写出 `Grid.` 才有。
 - `.arazor` 不在任何工程里时只做语法诊断，并提示一次。
@@ -729,9 +745,11 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）。
-  语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动约 20 ms，100 个组件约 100 ms；更大的工程还没有量过。
+  语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动重新绑定约 20 ms，再加上向 C# 编译器要诊断约 40 ms
+  （只算打开的文件）；100 个组件重新绑定约 100 ms；更大的工程还没有量过。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
-- **IDE 的补全只到标记这一层**：标签名、属性名、固定的属性值；表达式和 `@code` 里的 C# 既不补全也不报诊断（见[IDE 支持](#ide-支持)）。
+- **IDE 的补全只到标记这一层**：标签名、属性名、固定的属性值；表达式和 `@code` 里的 C# 有诊断，但还不补全，也不能跳转和重命名
+  （见[IDE 支持](#ide-支持)）。
 - **平台**：macOS arm64 上本地跑过（JIT + NativeAOT），包括真实窗口（`--check-window`）。Windows x64 的 NativeAOT 包在 GitHub Actions 上
   构建并通过了不开窗口的 `--check` / `--check-ui`，也在真实的 Windows 桌面上手工运行过；`--check-window` 还没有在 Windows 上跑过；
   Linux 上只有单元测试和扩展的检查在 GitHub Actions 里跑过并通过（不开窗口），其余没测。
@@ -741,8 +759,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 1. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
 2. `TextBlock` 内联元素（`<Bold>` `<Run>`）。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
-4. IDE：VS Code 里已有语法着色、诊断、悬停和标记这一层的补全（见[IDE 支持](#ide-支持)）。接下来是表达式和 `@code` 里的 C# 补全、跳转、
-   `@code` 里的 C# 诊断、重命名，然后 Rider 和 Visual Studio 接同一个语言服务，发布扩展，热重载。
+4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停和标记这一层的补全（见[IDE 支持](#ide-支持)）。接下来是
+   表达式和 `@code` 里的 C# 补全、跳转、重命名，然后 Rider 和 Visual Studio 接同一个语言服务，发布扩展，热重载。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
