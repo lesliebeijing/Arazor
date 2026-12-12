@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Arazor.LanguageServer;
+using Xunit;
+
+namespace Arazor.Tests;
+
+/// <summary>
+/// The server as an editor sees it, over the pipes an extension host gives it: the protocol from initialize
+/// to exit, the framing included.
+/// </summary>
+public sealed class WireTests
+{
+    /// <summary>An editor, as far as the protocol goes: it talks, it listens, it answers what the server asks.</summary>
+    private sealed class Editor : IDisposable
+    {
+        private readonly AnonymousPipeServerStream _serverInput;
+        private readonly AnonymousPipeServerStream _serverOutput;
+        private readonly Stream _toServer;
+        private readonly Stream _fromServer;
+        private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _answers = new();
+        private readonly BlockingCollection<(string Method, JsonElement Params)> _incoming = new();
+        private readonly StringWriter _log = new();
+        private readonly ConcurrentQueue<string> _seen = new();
+        private int _nextId;
+        private Task<int>? _exited;
+
+        private Editor(AnonymousPipeServerStream serverInput, AnonymousPipeServerStream serverOutput, Stream toServer, Stream fromServer)
+        {
+            _serverInput = serverInput;
+            _serverOutput = serverOutput;
+            _toServer = toServer;
+            _fromServer = fromServer;
+        }
+
+        public static Editor Start()
+        {
+            // Two pipes, one each way, and real ones (in the kernel, as between an extension host and the
+            // server process). A stream in memory would do if its data were not already waiting: a read that
+            // comes back at once makes the server's pipe reader keep on reading instead of handing over what
+            // it has, so a message already written is never answered.
+            var input = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
+            var output = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.None);
+            var editor = new Editor(input, output,
+                new AnonymousPipeClientStream(PipeDirection.Out, input.ClientSafePipeHandle),
+                new AnonymousPipeClientStream(PipeDirection.In, output.ClientSafePipeHandle));
+            editor._exited = CommandLine.ServeAsync(null, editor._log, input, output);
+            _ = Task.Run(editor.Listen);
+            return editor;
+        }
+
+        public Task<int> Exited => _exited!;
+
+        public string Log => _log.ToString();
+
+        public string[] Seen => _seen.ToArray();
+
+        public async Task<JsonElement> RequestAsync(string method, object? parameters)
+        {
+            var response = await RequestRawAsync(method, parameters);
+            if (response.ValueKind == JsonValueKind.Object && response.TryGetProperty("error", out var error))
+                Assert.Fail(method + " failed: " + error.GetRawText());
+            return response.GetProperty("result");
+        }
+
+        /// <summary>The whole response, an error included.</summary>
+        public async Task<JsonElement> RequestRawAsync(string method, object? parameters)
+        {
+            var id = Interlocked.Increment(ref _nextId);
+            var answer = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _answers[id] = answer;
+            Send(method, parameters, id);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            // The answer, or the server giving up trying: the second is said at once, with the reason.
+            var finished = await Task.WhenAny(answer.Task, _exited!, Task.Delay(TimeSpan.FromSeconds(30), timeout.Token)).ConfigureAwait(false);
+            if (finished != answer.Task)
+            {
+                throw new TimeoutException("The server did not answer \"" + method + "\" in 30 seconds. " + State());
+            }
+            return await answer.Task.ConfigureAwait(false);
+        }
+
+        /// <summary>Why the editor is still waiting: what the server said in its log, and whether it is still there.</summary>
+        public string State()
+        {
+            var state = new StringBuilder("Server log: ");
+            lock (_log) state.Append(_log.ToString() is { Length: 0 } ? "(nothing)" : _log.ToString());
+            if (_exited!.IsCompleted)
+            {
+                state.Append(" The server has exited: ").Append(_exited.Status);
+                if (_exited.IsFaulted) state.Append(". The exceptions, oldest cause last: ").Append(string.Join(string.Empty, Flatten(_exited.Exception!)));
+            }
+            return state.ToString();
+
+            // Every exception in the tree; of each message only the lines that say what went wrong.
+            static IEnumerable<string> Flatten(Exception exception)
+            {
+                yield return " [" + exception.GetType().Name + "] ";
+                foreach (var line in exception.Message.Split('\n').Select(line => line.Trim())
+                             .Where(line => line.StartsWith("Unable", StringComparison.Ordinal) || line.Contains("dependency", StringComparison.OrdinalIgnoreCase) ||
+                                            line.Contains("condition", StringComparison.OrdinalIgnoreCase) || line.Contains("not registered", StringComparison.OrdinalIgnoreCase)))
+                {
+                    yield return line + " / ";
+                }
+                if (exception is AggregateException aggregate)
+                {
+                    foreach (var inner in aggregate.InnerExceptions)
+                    {
+                        yield return " <- ";
+                        foreach (var part in Flatten(inner)) yield return part;
+                    }
+                }
+                else if (exception.InnerException is { } inner)
+                {
+                    yield return " <- ";
+                    foreach (var part in Flatten(inner)) yield return part;
+                }
+            }
+        }
+
+        public void Notify(string method, object? parameters) => Send(method, parameters, null);
+
+        /// <summary>
+        /// Waits for the next message of a kind (others are kept for later): a notification the server sent, or
+        /// a request it asked (which was answered the moment it arrived). Only one that <paramref name="matching"/>
+        /// accepts counts.
+        /// </summary>
+        public async Task<JsonElement> NextAsync(string method, Func<JsonElement, bool>? matching = null)
+        {
+            var later = new List<(string Method, JsonElement Params)>();
+            try
+            {
+                while (true)
+                {
+                    (string Seen, JsonElement Params) next;
+                    using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
+                    {
+                        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                        try
+                        {
+                            next = await Task.Run(() => _incoming.Take(timeout.Token), timeout.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                        {
+                            throw new TimeoutException("No \"" + method + "\" (that matches) came from the server in 30 seconds. What came: " +
+                                                        string.Join(", ", _seen) + ". " + State());
+                        }
+                    }
+                    if (next.Seen == method && (matching == null || matching(next.Params))) return next.Params;
+                    later.Add(next);
+                }
+            }
+            finally
+            {
+                foreach (var kept in later) _incoming.Add(kept);
+            }
+        }
+
+        private void Send(string method, object? parameters, int? id)
+        {
+            // A notification has no id at all: with "id": null it would be a request, and be answered.
+            var message = new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["method"] = method };
+            if (id is { } number) message["id"] = number;
+            if (parameters != null) message["params"] = parameters;
+            var body = JsonSerializer.SerializeToUtf8Bytes(message);
+            _toServer.Write(Encoding.UTF8.GetBytes("Content-Length: " + body.Length + "\r\n\r\n"));
+            _toServer.Write(body);
+        }
+
+        /// <summary>All that comes from the server within a time. For saying that nothing did.</summary>
+        public async Task<JsonElement[]> WithinAsync(TimeSpan wait)
+        {
+            await Task.Delay(wait, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            var came = new List<JsonElement>();
+            while (_incoming.TryTake(out var message)) came.Add(message.Params);
+            return came.ToArray();
+        }
+
+        private async Task Listen()
+        {
+            try
+            {
+                while (true)
+                {
+                    var length = 0;
+                    string? line;
+                    while ((line = await LineAsync().ConfigureAwait(false)) is { Length: > 0 })
+                    {
+                        if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line["Content-Length:".Length..].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    var body = new byte[length];
+                    for (var read = 0; read < length;)
+                    {
+                        var got = await _fromServer.ReadAsync(body, read, length - read, CancellationToken.None).ConfigureAwait(false);
+                        if (got == 0) return;
+                        read += got;
+                    }
+                    using var message = JsonDocument.Parse(body);
+                    var root = message.RootElement;
+                    if (root.TryGetProperty("method", out var called))
+                    {
+                        var name = called.GetString() ?? string.Empty;
+                        var parameters = root.TryGetProperty("params", out var raw) ? raw.Clone() : default;
+                        if (root.TryGetProperty("id", out var requestId)) Answer(requestId, name);
+                        _seen.Enqueue(name);
+                        _incoming.Add((name, parameters));
+                    }
+                    else if (root.TryGetProperty("id", out var answered) && answered.ValueKind == JsonValueKind.Number && _answers.TryRemove(answered.GetInt32(), out var answer))
+                    {
+                        answer.TrySetResult(root.Clone());
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or JsonException or InvalidOperationException or ObjectDisposedException)
+            {
+                // The server is gone; a test that still waited for something will say so by timing out.
+            }
+        }
+
+        private async Task<string?> LineAsync()
+        {
+            var line = new StringBuilder();
+            var one = new byte[1];
+            while (true)
+            {
+                if (await _fromServer.ReadAsync(one, 0, 1, CancellationToken.None).ConfigureAwait(false) == 0) return null;
+                if (one[0] == '\n') return line.ToString().TrimEnd('\r');
+                line.Append((char)one[0]);
+            }
+        }
+
+        /// <summary>What the editor answers to a request of the server, by method, as JSON. A method that is not here gets nothing.</summary>
+        public Dictionary<string, string> Answers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>What an editor answers when the server asks: nothing, in the shape each question expects.</summary>
+        private void Answer(JsonElement id, string method)
+        {
+            var result = Answers.TryGetValue(method, out var set) ? set : method == "workspace/configuration" ? "[null]" : "null";
+            var body = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, result = JsonSerializer.Deserialize<JsonElement>(result) });
+            _toServer.Write(Encoding.UTF8.GetBytes("Content-Length: " + body.Length + "\r\n\r\n"));
+            _toServer.Write(body);
+        }
+
+        /// <summary>Closing the editor's ends of the pipes: for the server, that is the editor going away.</summary>
+        public void Dispose()
+        {
+            _toServer.Dispose();
+            _fromServer.Dispose();
+            _serverInput.Dispose();
+            _serverOutput.Dispose();
+        }
+    }
+
+    private const string Broken = "<StackPanel>\n    <TextBlock Text=\"x\"\n</StackPanel>\n";
+
+    private static string LooseFile => Path.Combine(Path.GetTempPath(), "arazor-wire-" + Guid.NewGuid().ToString("N"), "Loose.arazor");
+
+    private static object Document(string path) => new { uri = new Uri(path).AbsoluteUri };
+
+    /// <summary>What an editor that can be asked about its settings says it can do.</summary>
+    private static object Capabilities => JsonSerializer.Deserialize<JsonElement>("""{"textDocument":{"publishDiagnostics":{"versionSupport":true}},"workspace":{"configuration":true,"didChangeConfiguration":true}}""");
+
+    private static object Open(string path) => new { textDocument = new { uri = new Uri(path).AbsoluteUri, languageId = "arazor", version = 1, text = Broken } };
+
+    private static bool HasDiagnostics(JsonElement published) => published.GetProperty("diagnostics").GetArrayLength() > 0;
+
+    private static object Settings(bool diagnostics) => new { arazor = new { diagnostics } };
+
+    [Fact]
+    public async Task The_server_speaks_the_protocol_from_initialize_to_exit()
+    {
+        using var editor = Editor.Start();
+
+        var initialized = await editor.RequestAsync("initialize", new
+        {
+            processId = Environment.ProcessId,
+            rootUri = (string?)null,
+            capabilities = new
+            {
+                window = new { workDoneProgress = true },
+                textDocument = new { publishDiagnostics = new { versionSupport = true } },
+                workspace = new { configuration = true, didChangeWatchedFiles = new { dynamicRegistration = true } },
+            },
+        });
+
+        Assert.Equal("arazor-language-server", initialized.GetProperty("serverInfo").GetProperty("name").GetString());
+        var capabilities = initialized.GetProperty("capabilities");
+        // Incremental sync (2), and a hover provider.
+        Assert.Equal(2, capabilities.GetProperty("textDocumentSync").GetProperty("change").GetInt32());
+        Assert.Contains(capabilities.GetProperty("hoverProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+
+        editor.Notify("initialized", new { });
+
+        var path = LooseFile;
+        editor.Notify("textDocument/didOpen", Open(path));
+        var published = await editor.NextAsync("textDocument/publishDiagnostics");
+        Assert.Equal(new Uri(path).AbsoluteUri, published.GetProperty("uri").GetString());
+        Assert.Equal(1, published.GetProperty("version").GetInt32());
+        var diagnostic = Assert.Single(published.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ARZ0001", diagnostic.GetProperty("code").GetString());
+        Assert.Equal("Arazor", diagnostic.GetProperty("source").GetString());
+        // The element that never closes, from its < to the end of its name.
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((1, 4, 1, 14), (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32()));
+
+        // No project around this file, so no types: nothing to hover, and an honest null.
+        var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
+        Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+
+        // A request for something the server does not do is an error, not silence.
+        var unsupported = await editor.RequestRawAsync("textDocument/completion", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
+        Assert.Equal(-32601, unsupported.GetProperty("error").GetProperty("code").GetInt32());
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Settings_are_followed_however_they_arrive()
+    {
+        using var editor = Editor.Start();
+
+        // 1. Carried at start: diagnostics are off, so nothing is shown for a broken file.
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities, initializationOptions = Settings(false) });
+        editor.Notify("initialized", new { });
+        var path = LooseFile;
+        editor.Notify("textDocument/didOpen", Open(path));
+        Assert.Empty(await editor.WithinAsync(TimeSpan.FromMilliseconds(600)));
+
+        // 2. The editor says its settings changed and carries nothing (the reference client does): it is asked.
+        editor.Answers["workspace/configuration"] = "[{ \"diagnostics\": true }]";
+        editor.Notify("workspace/didChangeConfiguration", new { settings = (string?)null });
+        var shown = await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+        Assert.Equal(new Uri(path).AbsoluteUri, shown.GetProperty("uri").GetString());
+        var asked = await editor.NextAsync("workspace/configuration");
+        Assert.Equal("arazor", asked.GetProperty("items")[0].GetProperty("section").GetString());
+
+        // 3. The notification carries the settings (editors that push them): taken back, then shown again.
+        editor.Notify("workspace/didChangeConfiguration", new { settings = Settings(false) });
+        var cleared = await editor.NextAsync("textDocument/publishDiagnostics", published => !HasDiagnostics(published));
+        Assert.Equal(new Uri(path).AbsoluteUri, cleared.GetProperty("uri").GetString());
+        Assert.Equal(1, cleared.GetProperty("version").GetInt32());
+        editor.Notify("workspace/didChangeConfiguration", new { settings = Settings(true) });
+        Assert.Equal("ARZ0001", Assert.Single((await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics)).GetProperty("diagnostics").EnumerateArray())
+            .GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Settings_are_asked_for_when_nothing_is_carried_at_start()
+    {
+        using var editor = Editor.Start();
+        editor.Answers["workspace/configuration"] = "[{ \"diagnostics\": false }]";
+
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // Asked before anything else, and answered: nothing is shown for a broken file.
+        Assert.Equal("arazor", (await editor.NextAsync("workspace/configuration")).GetProperty("items")[0].GetProperty("section").GetString());
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        var path = LooseFile;
+        editor.Notify("textDocument/didOpen", Open(path));
+        Assert.Empty(await editor.WithinAsync(TimeSpan.FromMilliseconds(600)));
+
+        // And with nothing set any more, the defaults are back.
+        editor.Answers["workspace/configuration"] = "[null]";
+        editor.Notify("workspace/didChangeConfiguration", new { settings = (string?)null });
+        Assert.Single((await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics)).GetProperty("diagnostics").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_editor_that_goes_away_takes_the_server_with_it()
+    {
+        var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = new { } });
+
+        // Not "using": closing the editor's end of the pipe is the test.
+        editor.Dispose();
+
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_request_before_initialize_does_not_take_the_server_down()
+    {
+        using var editor = Editor.Start();
+
+        // Nothing comes back for it, and the editor never does it; what matters is that the server is whole after.
+        _ = editor.RequestRawAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 0 } });
+        Assert.Empty(await editor.WithinAsync(TimeSpan.FromMilliseconds(300)));
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = new { } });
+        editor.Notify("initialized", new { });
+
+        var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 0 } });
+        Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+    }
+
+    [Fact]
+    public async Task A_change_that_cannot_be_read_is_said_and_the_server_goes_on()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = new { } });
+        editor.Notify("initialized", new { });
+        editor.Notify("textDocument/didOpen", Open(LooseFile));
+
+        // A range put in as the editor's own object makes it to JSON as four numbers, where the protocol asks
+        // for a start and an end. Nothing comes back for a notification: that it was dropped is said in the log
+        // only. (An editor extension did this once, and every change typed was lost without a word.)
+        editor.Notify("textDocument/didChange", new
+        {
+            textDocument = new { uri = new Uri(LooseFile).AbsoluteUri, version = 2 },
+            contentChanges = new[] { new { range = new[] { 0, 4, 0, 7 }, text = "x" } },
+        });
+        string log;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        do
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            log = editor.Log;
+        } while (!log.Contains("Unknown error handling notification", StringComparison.Ordinal) && DateTime.UtcNow < deadline);
+        Assert.Contains("Unknown error handling notification", log, StringComparison.Ordinal);
+        Assert.Contains("params.contentChanges[0].range", log, StringComparison.Ordinal);
+
+        // What matters is that the server is whole after.
+        var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 3 } });
+        Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+    }
+}

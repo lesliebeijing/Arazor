@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Arazor.Generator/Arazor.Generator.csproj" />
+    <Project Path="src/Arazor.LanguageServer/Arazor.LanguageServer.csproj" />
     <Project Path="src/Arazor.Runtime/Arazor.Runtime.csproj" />
   </Folder>
   <Folder Name="/tests/">

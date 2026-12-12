@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using MediatR;
+using Newtonsoft.Json.Linq;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Document;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
+using Document = OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Protocol = OmniSharp.Extensions.LanguageServer.Protocol;
+using ProtocolRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+using Watcher = OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher;
+
+namespace Arazor.LanguageServer.Server;
+
+/// <summary>The language id the editor extensions register, and what selects .arazor documents.</summary>
+internal static class ArazorDocuments
+{
+    public const string Language = "arazor";
+
+    public static readonly TextDocumentSelector Selector = new(new Document.TextDocumentFilter { Language = Language, Scheme = "file" });
+
+    public static TextPosition Position(Document.Position position) => new(position.Line, position.Character);
+}
+
+/// <summary>Keeps the session's documents in step with the editor's: nothing is done here but converting.</summary>
+public sealed class DocumentSyncHandler(ArazorSession session) : TextDocumentSyncHandlerBase
+{
+    public override TextDocumentAttributes GetTextDocumentAttributes(Protocol.DocumentUri uri) => new(uri, "file", ArazorDocuments.Language);
+
+    public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
+    {
+        var document = request.TextDocument;
+        session.DidOpen(document.Uri.GetFileSystemPath(), document.Text, document.Version ?? -1);
+        return Unit.Task;
+    }
+
+    public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
+    {
+        var changes = request.ContentChanges.Select(change => new TextChange(
+            change.Range == null ? null : new TextRange(ArazorDocuments.Position(change.Range.Start), ArazorDocuments.Position(change.Range.End)),
+            change.Text)).ToList();
+        session.DidChange(request.TextDocument.Uri.GetFileSystemPath(), request.TextDocument.Version ?? -1, changes);
+        return Unit.Task;
+    }
+
+    // Saving changes what is on disk, which is what the session reads once the document is closed. Nothing to do now.
+    public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken cancellationToken) => Unit.Task;
+
+    public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
+    {
+        session.DidClose(request.TextDocument.Uri.GetFileSystemPath());
+        return Unit.Task;
+    }
+
+    protected override TextDocumentSyncRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, ClientCapabilities clientCapabilities)
+        => new(TextDocumentSyncKind.Incremental) { DocumentSelector = ArazorDocuments.Selector, Save = new SaveOptions { IncludeText = false } };
+}
+
+public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
+{
+    public override async Task<Document.Hover?> Handle(HoverParams request, CancellationToken cancellationToken)
+    {
+        var hover = await session.HoverAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+        if (hover == null) return null;
+        return new Document.Hover
+        {
+            Range = new ProtocolRange(hover.Range.Start.Line, hover.Range.Start.Character, hover.Range.End.Line, hover.Range.End.Character),
+            Contents = new MarkedStringsOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = hover.Markdown }),
+        };
+    }
+
+    protected override HoverRegistrationOptions CreateRegistrationOptions(HoverCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector };
+}
+
+/// <summary>
+/// What changed on disk. The watchers are registered with the editor: it is the one that knows what to watch
+/// (and what the user told it to leave out), for every editor alike.
+/// </summary>
+public sealed class WatchedFilesHandler(ArazorSession session) : IDidChangeWatchedFilesHandler
+{
+    private static readonly string[] Patterns =
+    {
+        "**/*.cs", "**/*.arazor", "**/*.csproj", "**/*.props", "**/*.targets", "**/project.assets.json", "**/global.json", "**/nuget.config", "**/packages.lock.json",
+    };
+
+    public Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
+    {
+        session.FilesChanged(request.Changes.Select(change => change.Uri.GetFileSystemPath()));
+        return Unit.Task;
+    }
+
+    public DidChangeWatchedFilesRegistrationOptions GetRegistrationOptions(DidChangeWatchedFilesCapability capability, ClientCapabilities clientCapabilities)
+        => new()
+        {
+            Watchers = new Container<Watcher>(Patterns.Select(pattern => new Watcher { GlobPattern = new GlobPattern(pattern), Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete })),
+        };
+}
+
+/// <summary>
+/// The editor's settings changed. What the notification carries differs between editors (VS Code sends the
+/// settings, others send nothing), so when nothing usable came the editor is asked.
+/// </summary>
+public sealed class ConfigurationHandler(ArazorSession session, EditorLink editor) : IDidChangeConfigurationHandler
+{
+    public async Task<Unit> Handle(DidChangeConfigurationParams request, CancellationToken cancellationToken)
+    {
+        if (Settings.In(request.Settings) is { } carried)
+            session.Configure(carried);
+        else if (editor.Server is { } server)
+            await Settings.ApplyAsync(server, session, cancellationToken).ConfigureAwait(false);
+        return Unit.Value;
+    }
+
+    public void SetCapability(DidChangeConfigurationCapability capability, ClientCapabilities clientCapabilities)
+    {
+    }
+}
+
+/// <summary>How a handler reaches the editor, to ask it something. The handlers are made before the server is, so the server arrives here after.</summary>
+public sealed class EditorLink
+{
+    public ILanguageServer? Server { get; internal set; }
+
+    /// <summary>True when the editor carried the extension's settings at start: there is nothing to ask for then.</summary>
+    public bool Carried { get; internal set; }
+}

@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\demo\Arazor.Demo\Arazor.Demo.csproj" />
     <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" />
+    <ProjectReference Include="..\..\src\Arazor.LanguageServer\Arazor.LanguageServer.csproj" />
   </ItemGroup>
 
   <!-- Components written for a test only: compiled like the ones of an application. -->

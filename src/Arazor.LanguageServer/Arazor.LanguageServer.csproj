@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arazor.LanguageServer</RootNamespace>
+    <AssemblyName>Arazor.LanguageServer</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- Started as "dotnet Arazor.LanguageServer.dll" by the editor extensions: no native launcher of its own. -->
+    <UseAppHost>false</UseAppHost>
+    <!-- Runs on any .NET runtime from 10 on, so it also starts where only a newer runtime is installed. -->
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The same Roslyn the generator and the tests are built against. It has to be published with the server,
+         which compiles with it at run time: not a private asset here, as it is in the generator. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+    <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The editor compiles .arazor files through the same steps as the build (ArzCompiler). -->
+    <ProjectReference Include="..\Arazor.Generator\Arazor.Generator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arazor.Tests" />
+  </ItemGroup>
+
+</Project>
