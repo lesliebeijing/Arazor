@@ -264,7 +264,7 @@
     },
 
     "code-directive-attribute": {
-      "comment": "@onclick=\"Add\", @onPointerPressed=\"Released\", @bind=\"Tab\", @bind-Text=\"_draft\", @key=\"item.Id\", @ref=\"List\": what comes after the = is C#, quotes or not.",
+      "comment": "@onClick=\"Add\", @onPointerPressed=\"Released\", @bind=\"Tab\", @bind-Text=\"_draft\", @key=\"item.Id\", @ref=\"List\": what comes after the = is C#, quotes or not.",
       "begin": "(@)(on[A-Za-z0-9_]+|bind(?:-[A-Za-z_][A-Za-z0-9_]*)?|key|ref)\\b",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.transition.arazor" },

@@ -5,7 +5,7 @@
 <StackPanel Spacing="10">
     <StackPanel Orientation="Horizontal" Spacing="4">
         @foreach (var page in Pages) {
-            <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onclick="() => Tab = page" />
+            <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onClick="() => Tab = page" />
         }
     </StackPanel>
     <Border MinHeight="72" Padding="12" BorderBrush="#334155" BorderThickness="1" CornerRadius="8">
@@ -16,7 +16,7 @@
             case "明细":
                 <StackPanel Spacing="6">
                     <TextBlock Text="@($"明细：{Lines} 行。行数是这一层的 [State]，切走再切回来还在。")" Foreground="#CBD5E1" TextWrapping="Wrap" />
-                    <Button Content="加一行" @onclick="AddLine" HorizontalAlignment="Left" />
+                    <Button Content="加一行" @onClick="AddLine" HorizontalAlignment="Left" />
                 </StackPanel>
                 break;
         }

@@ -11,9 +11,9 @@
     <TextBlock Text="@($"此刻有控件的行：{LiveRows} / {Rows.Count:N0}（建过 {_built:N0} 次，收回 {_released:N0} 次）")"
                Foreground="#6EE7B7" />
     <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="改最后一行" @onclick="RenameLast" />
-        <Button Content="删掉第一行" @onclick="RemoveFirst" />
-        <Button Content="跳到最后一行" @onclick="ShowLast" />
+        <Button Content="改最后一行" @onClick="RenameLast" />
+        <Button Content="删掉第一行" @onClick="RemoveFirst" />
+        <Button Content="跳到最后一行" @onClick="ShowLast" />
     </StackPanel>
     <TextBlock Text="@Status" Foreground="#94A3B8" TextWrapping="Wrap" />
 </StackPanel>

@@ -22,7 +22,7 @@
     <TextBlock Text="after" />
 
     @foreach (var item in Items) {
-        <CheckBox @key="item.Id" Content="@item.Title" @onclick="() => Picked = item.Id" />
+        <CheckBox @key="item.Id" Content="@item.Title" @onClick="() => Picked = item.Id" />
         @foreach (var nested in item.Children) {
             <TextBlock Text="@nested.Title" />
         }
@@ -41,7 +41,7 @@
             <TextBlock Text="高" />
             break;
     }
-    <Button Content="end" @onclick="() => Count++" />
+    <Button Content="end" @onClick="() => Count++" />
 </StackPanel>
 
 @code {

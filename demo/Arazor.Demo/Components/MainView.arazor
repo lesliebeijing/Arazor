@@ -61,8 +61,8 @@
                 <StackPanel Spacing="8">
                     <TextBlock Text="弹窗是根 Panel 的最后一个子元素，盖住整页；打开和关闭只是一个状态。" Foreground="#CBD5E1" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="删除…" @onclick="AskDelete" />
-                        <Button Content="新建文件夹…" @onclick="AskCreate" />
+                        <Button Content="删除…" @onClick="AskDelete" />
+                        <Button Content="新建文件夹…" @onClick="AskCreate" />
                     </StackPanel>
                     <TextBlock Text="@DialogStatus" Foreground="#6EE7B7" />
                 </StackPanel>

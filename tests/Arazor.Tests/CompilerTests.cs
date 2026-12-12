@@ -27,7 +27,7 @@ public sealed class CompilerTests
             <Counter Step="2" @onTick="OnTick" />
             <TextBox Placeholder="没有这个属性" @bind-Text="_draft" />
             <NoSuchControl />
-            <Button Content="@(_draft.Trim().Length)" @onclick="Add" />
+            <Button Content="@(_draft.Trim().Length)" @onClick="Add" />
         </StackPanel>
 
         @code {

@@ -2,8 +2,8 @@
 
 <StackPanel Spacing="4">
     <TextBlock Text="@Describe(_items)" />
-    <Button Content="加一个" @onclick='() => _items.Add(new Item { Name = $"第 {_items.Count + 1} 个" })' />
-    <Button Content="清空" @onclick='() => { _items.Clear(); Status = "空"; }' />
+    <Button Content="加一个" @onClick='() => _items.Add(new Item { Name = $"第 {_items.Count + 1} 个" })' />
+    <Button Content="清空" @onClick='() => { _items.Clear(); Status = "空"; }' />
 </StackPanel>
 
 @code {

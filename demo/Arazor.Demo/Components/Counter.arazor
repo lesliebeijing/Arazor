@@ -8,9 +8,9 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="-1" @onclick="Decrement" />
-            <Button Content="+1" @onclick="Increment" Padding="16,6" />
-            <Button Content="重置" @onclick="Reset" IsEnabled="@(Count != 0)" />
+            <Button Content="-1" @onClick="Decrement" />
+            <Button Content="+1" @onClick="Increment" Padding="16,6" />
+            <Button Content="重置" @onClick="Reset" IsEnabled="@(Count != 0)" />
         </StackPanel>
 
         @if (Count < 0) {

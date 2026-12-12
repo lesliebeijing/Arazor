@@ -9,7 +9,7 @@
 没有 XAML、没有 RenderTree、没有包装层、没有反射——生成的就是 `new StackPanel()`、属性赋值和少量 effect：
 
 ```csharp
-// 由 <Button Content="添加" Padding="16,6" @onclick="Add" /> 生成（节选）
+// 由 <Button Content="添加" Padding="16,6" @onClick="Add" /> 生成（节选）
 var __c8 = new global::Avalonia.Controls.Button();
 __c8.Content = "添加";
 __c8.Padding = new global::Avalonia.Thickness(16, 6);
@@ -32,7 +32,7 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
         <TextBox Width="270" PlaceholderText="新增待办事项，按回车添加…"
                  @bind-Text="_draft"
                  @onKeyDown="(_, e) => { if (e.Key == Key.Return) Add(); }" />
-        <Button Content="添加" Padding="16,6" @onclick="Add" IsEnabled="@(_draft.Trim().Length > 0)" />
+        <Button Content="添加" Padding="16,6" @onClick="Add" IsEnabled="@(_draft.Trim().Length > 0)" />
     </StackPanel>
 
     <TextBlock Text="@($"剩余 {Remaining} 项 / 共 {Items.Count} 项")" Foreground="#94A3B8" />
@@ -89,7 +89,7 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 117 个测试：13 个响应式核心 + 22 个生成器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 45 个语言服务
+dotnet test  tests/Arazor.Tests                  # 118 个测试：13 个响应式核心 + 23 个生成器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 45 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -294,7 +294,7 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 |---|---|
 | `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
 | `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
-| `@onclick="Add"`<br>`@onclick="(sender, e) => …"`<br>`@onclick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
+| `@onClick="Add"`<br>`@onClick="(sender, e) => …"`<br>`@onClick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@on` 后面照类型上声明的写（`@onClick`、`@onKeyDown`；首字母小写的 `@onclick` 是同一个事件）。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
 | `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
@@ -358,7 +358,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | `<Style Selector="button.primary"><Setter …/></Style>` | C#：`Styles.Add(new Style(...))`，控件用 `Classes="primary"` 加入 |
 | `ItemsSource` + `ItemTemplate`（`DataTemplate`） | `ItemsSource="@Items" @template="item"`，子元素是一行（只为可视区里的行创建控件，见[虚拟列表](#虚拟列表)） |
 | 没有 `ItemsSource`，逐项写出来 | `@foreach (var item in Items) { … }` |
-| `Command="{Binding Save}"` | `@onclick="Save"` |
+| `Command="{Binding Save}"` | `@onClick="Save"` |
 | `{x:Null}`、`{OnPlatform …}`、`IValueConverter` | C# 表达式：`@((IBrush?)null)`、`@(OperatingSystem.IsMacOS() ? a : b)` |
 | `x:Name` | `@ref="field"` |
 | `Effect="blur(8)"`、`Transitions`、`Flyout`、`ContextMenu`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象 |
@@ -454,7 +454,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 ```razor
 <StackPanel Orientation="Horizontal" Spacing="4">
     @foreach (var page in Pages) {
-        <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onclick="() => Tab = page" />
+        <Button Content="@page" Classes="tab @(Tab == page ? "active" : "")" @onClick="() => Tab = page" />
     }
 </StackPanel>
 @switch (Tab) {
@@ -557,7 +557,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
     <Border Width="360" Padding="20" CornerRadius="12" Background="#1E293B"
             HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
         …标题、正文、按钮…
-        <Button Content="取消" @onclick="Cancel" @autofocus />
+        <Button Content="取消" @onClick="Cancel" @autofocus />
     </Border>
 </Border>
 ```
@@ -597,12 +597,12 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 
 `.arazor` 有了语言服务（LSP）。先是 VS Code 扩展，Rider 和 Visual Studio 之后接同一个服务端。打开一个 `.arazor`：
 
-- **语法着色**：标记、指令属性（`@onclick` `@bind` `@ref` …）、属性值各有颜色；其中的 C#（`@code` 块、`@(...)`、`@表达式`、`@if` 的条件）
+- **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色；其中的 C#（`@code` 块、`@(...)`、`@表达式`、`@if` 的条件）
   交给编辑器自带的 C# 着色。
 - **诊断**：边写边出，和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在整个名字上
   （属性名、标签名、`@if` 这类关键字）。
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
-  `Grid.SetRow` 这样的静态方法；`@onclick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明。
+  `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明。
 
 它报的就是构建会报的：语言服务用你自己的 `dotnet` 对文件所在的工程做一次设计时求值（和构建用的是同一套 SDK、MSBuild、targets），
 拿到引用和源文件，再走和编译期相同的解析与绑定。每次改动后把工程里的 `.arazor` 重新绑定一遍：示例的 10 个组件约 20 ms

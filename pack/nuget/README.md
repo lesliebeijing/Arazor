@@ -7,7 +7,7 @@ project is compiled: no XAML, no reflection and no code generated at run time, s
 @* Components/Counter.arazor *@
 <StackPanel Spacing="8">
     <TextBlock Text="@($"Count: {Count}")" FontSize="20" />
-    <Button Content="+1" @onclick="Count++" />
+    <Button Content="+1" @onClick="Count++" />
     @if (Count > 5) {
         <TextBlock Text="More than five!" />
     }

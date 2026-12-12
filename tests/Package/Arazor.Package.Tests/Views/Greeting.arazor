@@ -1,7 +1,7 @@
 <StackPanel Spacing="6">
     <TextBlock Text="@($"Hello, {Who}")" FontWeight="Bold" />
     <TextBox PlaceholderText="type, then Enter" @bind-Text="_draft" @onKeyDown="Enter" />
-    <Button Content="Send" IsEnabled="@(_draft.Trim().Length > 0)" @onclick="Send" />
+    <Button Content="Send" IsEnabled="@(_draft.Trim().Length > 0)" @onClick="Send" />
     @if (ChildContent != null) {
         <Border BorderBrush="Gray" BorderThickness="1" Padding="4" Child="@ChildContent()" />
     }

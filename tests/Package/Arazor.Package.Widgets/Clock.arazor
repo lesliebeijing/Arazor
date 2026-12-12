@@ -3,7 +3,7 @@
     <StackPanel Spacing="6">
         <TextBlock Text="@Label" FontWeight="Bold" Foreground="#F8FAFC" />
         <TextBlock Text="@Ticks.ToString()" FontSize="24" Foreground="#38BDF8" />
-        <Button Content="Tick" @onclick="Ticks++" />
+        <Button Content="Tick" @onClick="Ticks++" />
     </StackPanel>
 </Border>
 

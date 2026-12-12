@@ -91,7 +91,7 @@ public sealed class GeneratorTests
                     <CheckBox @key="item.Id" Content="@item.Title" @bind-IsChecked="item.Done" />
                 }
             }
-            <Button Content="添加" @onclick="Add" />
+            <Button Content="添加" @onClick="Add" />
         </StackPanel>
 
         @code {
@@ -371,6 +371,20 @@ public sealed class GeneratorTests
         Assert.Equal("ARZ0002", error.Id);
         Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the line of the <Button>
         Assert.Contains("不带值", error.GetMessage().ToString());
+    }
+
+    [Fact]
+    public void An_event_is_written_with_the_name_its_type_gives_it()
+    {
+        // "@onClick": the event as the type declares it. A first letter in lower case is the same event.
+        const string code = "\n\n@code {\n    private void Add() { }\n}\n";
+        const string wired = @"\.Click \+= \(__arzSender, __arzArgs\) => global::Arazor\.Runtime\.ArazorHandlers\.Invoke\(__arzSender, __arzArgs, Add\);";
+        foreach (var written in new[] { "@onClick", "@onclick" })
+        {
+            var run = Run(true, ("/src/E.arazor", "<StackPanel>\n    <Button Content=\"add\" " + written + "=\"Add\" />\n</StackPanel>" + code));
+            Assert.Empty(Errors(run));
+            AssertCode(wired, run.Generated);
+        }
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 <StackPanel Spacing="4">
     <TextBlock Text="@($"Count: {Count}")" />
-    <Button Content="+1" @onclick="Count++" />
+    <Button Content="+1" @onClick="Count++" />
     @if (Count > 2) {
         <TextBlock Text="more than two" />
     }
