@@ -156,6 +156,7 @@ internal sealed class ArzBinder
     private readonly INamedTypeSymbol? _transform;
     private readonly INamedTypeSymbol? _image;
     private readonly INamedTypeSymbol? _classes;
+    private readonly INamedTypeSymbol? _host;
     private readonly string _transformOperations;
     private readonly Dictionary<ArzFile, (SemanticModel Model, int Position)> _scopes = new();
     private readonly Dictionary<ArzFile, ArzDeclaration> _declarations = new();
@@ -163,6 +164,7 @@ internal sealed class ArzBinder
     // Symbol keys need Roslyn's own comparer (symbols are not compared by reference).
     private readonly Dictionary<INamedTypeSymbol, Dictionary<string, IPropertySymbol?>> _properties = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, (string Name, IPropertySymbol Property)?> _content = new(SymbolEqualityComparer.Default);
+    private readonly List<(ArzDeclaration Declaration, SyntaxTree Tree)> _with = new();
 
     private ArzBinder(Compilation merged, IEnumerable<(ArzDeclaration Declaration, SyntaxTree Tree)> declarations)
     {
@@ -183,6 +185,7 @@ internal sealed class ArzBinder
         _transform = merged.GetTypeByMetadataName("Avalonia.Media.ITransform");
         _image = merged.GetTypeByMetadataName("Avalonia.Media.IImage");
         _classes = merged.GetTypeByMetadataName("Avalonia.Controls.Classes");
+        _host = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorHost");
         _transformOperations = merged.GetTypeByMetadataName("Avalonia.Media.Transformation.TransformOperations")?.ToDisplayString(Fq)
                               ?? "global::Avalonia.Media.Transformation.TransformOperations";
 
@@ -190,11 +193,20 @@ internal sealed class ArzBinder
         {
             _scopes[declaration.File] = (merged.GetSemanticModel(tree), declaration.Position);
             _declarations[declaration.File] = declaration;
+            _with.Add((declaration, tree));
         }
     }
 
     private static INamedTypeSymbol Required(Compilation compilation, string metadataName)
         => compilation.GetTypeByMetadataName(metadataName) ?? throw new InvalidOperationException("Missing type " + metadataName);
+
+    private static SyntaxTree? ParseTree(ArzDeclaration declaration, Compilation compilation)
+    {
+        var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
+                      ?? CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+        var tree = CSharpSyntaxTree.ParseText(declaration.Source, options, declaration.File.Path + ".declarations.g.cs");
+        return tree.TryGetRoot(out _) ? tree : null;
+    }
 
     /// <summary>Returns null when Arazor / Avalonia are not referenced (the emitter then falls back to its name tables).</summary>
     public static ArzBinder? Create(Compilation compilation, IReadOnlyList<ArzDeclaration> declarations)
@@ -204,13 +216,10 @@ internal sealed class ArzBinder
 
         try
         {
-            var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
-                          ?? CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
             var trees = new List<(ArzDeclaration, SyntaxTree)>();
             foreach (var declaration in declarations)
             {
-                var tree = CSharpSyntaxTree.ParseText(declaration.Source, options, declaration.File.Path + ".declarations.g.cs");
-                if (tree.TryGetRoot(out _)) trees.Add((declaration, tree));
+                if (ParseTree(declaration, compilation) is { } tree) trees.Add((declaration, tree));
             }
 
             var merged = trees.Count == 0 ? compilation : compilation.AddSyntaxTrees(trees.Select(pair => pair.Item2));
@@ -476,6 +485,208 @@ internal sealed class ArzBinder
         perType[name] = result;
         return result;
     }
+
+    // --- what can be written, for an editor that completes ---
+
+    /// <summary>
+    /// This binder with another declaration for the file of it, in place of the one it has, or of none (a file that
+    /// did not parse): an editor asks about a file as it has it now, which is not what the compiler last ran on.
+    /// The declarations of the other files stay.
+    /// </summary>
+    public ArzBinder WithDeclaration(ArzDeclaration declaration)
+    {
+        if (ParseTree(declaration, _compilation) is not { } tree) return this;
+        var previous = _compilation.SyntaxTrees.FirstOrDefault(candidate => string.Equals(candidate.FilePath, tree.FilePath, StringComparison.Ordinal));
+        var merged = previous == null ? _compilation.AddSyntaxTrees(tree) : _compilation.ReplaceSyntaxTree(previous, tree);
+        var all = _with.Where(pair => !string.Equals(pair.Tree.FilePath, tree.FilePath, StringComparison.Ordinal)).ToList();
+        all.Add((declaration, tree));
+        return new ArzBinder(merged, all);
+    }
+
+    /// <summary>
+    /// The types a tag can be in this file: a Control that is made with no arguments the user's code can call, which
+    /// is the rule of the README for using Avalonia's controls. A tag is a type name, looked up where the generated
+    /// class is: in the namespaces it is in, in what every file sees, and in what the file's <c>@using</c> brings.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> TagsInScope(ArzFile file)
+    {
+        if (!_declarations.TryGetValue(file, out var declaration)) return Array.Empty<INamedTypeSymbol>();
+        var namespaces = new List<string>();
+        for (var ns = declaration.Namespace; ns.Length > 0; ns = ParentNamespace(ns)) namespaces.Add(ns);
+        if (file.Document is { } document)
+        {
+            foreach (var name in Emitter.UsingsOf(document))
+            {
+                if (!namespaces.Contains(name)) namespaces.Add(name);
+            }
+        }
+        namespaces.Add(string.Empty);
+
+        var within = _compilation.Assembly;
+        var assemblies = _compilation.SourceModule.ReferencedAssemblySymbols.Append(_compilation.Assembly);
+        var found = new List<INamedTypeSymbol>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in namespaces)
+        {
+            foreach (var assembly in assemblies)
+            {
+                if (NamespaceOf(assembly, name) is not { } ns) continue;
+                foreach (var type in ns.GetTypeMembers())
+                {
+                    if (seen.Contains(type.Name) || !CanBeTag(type, within)) continue;
+                    // Only as what the build makes of the name: of two "Button" in what the file sees, the tag is the nearer.
+                    if (!SymbolEqualityComparer.Default.Equals(ResolveTag(file, type.Name).Type, type)) continue;
+                    seen.Add(type.Name);
+                    found.Add(type);
+                }
+            }
+        }
+        return found;
+    }
+
+    private bool CanBeTag(INamedTypeSymbol type, IAssemblySymbol within)
+    {
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract || type.TypeParameters.Length > 0) return false;
+        if (!DerivesFrom(type, _control) || !IsCompletelyResolved(type)) return false;
+        // The runtime's container for a dynamic child is what generated code writes, never something written by hand.
+        if (_host != null && Same(type, _host)) return false;
+        return _compilation.IsSymbolAccessibleWithin(type, within) &&
+               type.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(constructor, within));
+    }
+
+    private static string ParentNamespace(string ns)
+    {
+        var dot = ns.LastIndexOf('.');
+        return dot > 0 ? ns.Substring(0, dot) : string.Empty;
+    }
+
+    private static INamespaceSymbol? NamespaceOf(IAssemblySymbol assembly, string name)
+    {
+        var ns = assembly.GlobalNamespace;
+        if (name.Length == 0) return ns;
+        foreach (var part in name.Split('.')) ns = ns?.GetNamespaceMembers().FirstOrDefault(member => member.Name == part);
+        return ns;
+    }
+
+    /// <summary>
+    /// The properties an attribute can set on a tag's type, the type's own first. Each is what
+    /// <see cref="ResolveProperty"/> gives for its name, and none has a setter the user's code could not call.
+    /// </summary>
+    public IReadOnlyList<ArzMember> SettableProperties(ArzFile file, ArzTag tag)
+    {
+        var result = new List<ArzMember>();
+        if (tag.Type is not { } type) return result;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var within = _compilation.Assembly;
+        for (var t = (INamedTypeSymbol?)type; t != null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
+        {
+            foreach (var property in t.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (property.IsStatic || property.IsIndexer || !seen.Add(property.Name)) continue;
+                if (ResolveProperty(file, tag, property.Name, out _) is not { } member) continue;
+                // The build tries what the binder lets it; an attribute the generated code could not write is not offered.
+                if (member.Symbol?.SetMethod is { } set && !_compilation.IsSymbolAccessibleWithin(set, within)) continue;
+                result.Add(member);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>The events a handler can be written for on a tag's type (<c>@onXxx</c>), the type's own first.</summary>
+    public IReadOnlyList<IEventSymbol> Events(ArzTag tag)
+    {
+        var result = new List<IEventSymbol>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var within = _compilation.Assembly;
+        for (var t = tag.Type; t != null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
+        {
+            foreach (var handler in t.GetMembers().OfType<IEventSymbol>())
+            {
+                if (!handler.IsStatic && seen.Add(handler.Name) && _compilation.IsSymbolAccessibleWithin(handler, within)) result.Add(handler);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The attached properties an owner has for any element, as the static <c>Set…</c> methods behind them
+    /// (<c>Grid.SetRow</c>, <c>ScrollViewer.SetVerticalScrollBarVisibility</c>), the owner's own first.
+    /// </summary>
+    public IReadOnlyList<IMethodSymbol> AttachedProperties(ArzFile file, string owner)
+    {
+        var result = new List<IMethodSymbol>();
+        if (LookupType(file, owner) is not { } type) return result;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var within = _compilation.Assembly;
+        for (var t = (INamedTypeSymbol?)type; t != null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
+        {
+            foreach (var method in t.GetMembers().OfType<IMethodSymbol>())
+            {
+                if (!method.IsStatic || method.Name.Length <= 3 || !method.Name.StartsWith("Set", StringComparison.Ordinal) || method.Parameters.Length != 2) continue;
+                if (!IsAccessible(method.DeclaredAccessibility) || !_compilation.IsSymbolAccessibleWithin(method, within)) continue;
+                if (seen.Add(method.Name)) result.Add(method);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// What <c>@onXxx</c> can name on a component: its delegate-typed properties, with the name to write after
+    /// <c>@on</c>. A property "OnTick" is written <c>@onTick</c>, unless the component also has one named "Tick",
+    /// which is found first.
+    /// </summary>
+    public IReadOnlyList<(string Name, ArzMember Member)> Callbacks(ArzFile file, ArzTag tag)
+    {
+        var found = new Dictionary<string, ArzMember>(StringComparer.Ordinal);
+        foreach (var member in SettableProperties(file, tag))
+        {
+            if (member.Type is not INamedTypeSymbol { TypeKind: TypeKind.Delegate }) continue;
+            var name = member.Name.Length > 2 && member.Name.StartsWith("On", StringComparison.Ordinal) ? member.Name.Substring(2) : member.Name;
+            // Which of "Tick" and "OnTick" is written for is not a matter of order: it is the one named as written.
+            if (!found.TryGetValue(name, out var other) || other.Name != name) found[name] = member;
+        }
+        return found.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => (pair.Key, pair.Value)).ToList();
+    }
+
+    /// <summary>
+    /// The properties <c>@bind-…</c> is written for: those with an <c>XxxChanged</c> event to listen to, and the one
+    /// <c>@bind</c> alone binds by default. Any settable property with change notification can be bound; these are
+    /// the ones made for input, so only those whose value is something typed in or chosen (a number, a boolean,
+    /// a text, a point), not what a control is made of (<c>DataContext</c> has a Changed event too).
+    /// </summary>
+    public IReadOnlyList<ArzMember> BindableProperties(ArzFile file, ArzTag tag)
+    {
+        var settable = SettableProperties(file, tag);
+        var result = settable.Where(member => ResolveEvent(tag, member.Name + "Changed") != null && IsAValue(member)).ToList();
+        if (Emitter.DefaultBindPropertyOf(tag.Name) is { } byDefault && result.All(member => member.Name != byDefault))
+        {
+            if (settable.FirstOrDefault(member => member.Name == byDefault) is { } member) result.Add(member);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The names a literal can be made of for a member, when they are a fixed set: the brushes for a brush, the
+    /// colors for a color, each with the class it is a member of (<c>Brushes.Red</c>, <c>Colors.Red</c>). Enum
+    /// members and booleans are read off the member's type by whoever asks.
+    /// </summary>
+    public IReadOnlyList<(string Holder, string Name)> ColorNames(ArzMember member)
+    {
+        var type = WithoutNull(member.Type);
+        if (_brush != null && _brushes != null && (Same(type, _brush) || IsImplicit(type, _brush))) return StaticProperties(_brushes);
+        if (_color != null && _colors != null && Same(type, _color)) return StaticProperties(_colors);
+        return Array.Empty<(string, string)>();
+    }
+
+    private static bool IsAValue(ArzMember member)
+    {
+        var type = WithoutNull(member.Type);
+        return type.IsValueType || type.SpecialType == SpecialType.System_String;
+    }
+
+    private static (string Holder, string Name)[] StaticProperties(INamedTypeSymbol holder)
+        => holder.GetMembers().OfType<IPropertySymbol>().Where(property => property.IsStatic && property.GetMethod != null)
+            .Select(property => (holder.Name, property.Name)).ToArray();
 
     // --- name lookup ---
 

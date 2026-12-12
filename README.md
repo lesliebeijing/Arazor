@@ -89,7 +89,7 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 118 个测试：13 个响应式核心 + 23 个生成器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 45 个语言服务
+dotnet test  tests/Arazor.Tests                  # 127 个测试：13 个响应式核心 + 23 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 45 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo

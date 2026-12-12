@@ -245,23 +245,36 @@ internal sealed class Emitter
         _sb.Append("#nullable enable\n#pragma warning disable CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625, CS1998, CS0169, CS0649, CS0414\n");
 
         // The usings are for the user's own C# inside the template; generated code always uses fully qualified names.
-        var usings = new List<string>
-        {
-            "System", "Avalonia", "Avalonia.Controls", "Avalonia.Controls.Primitives", "Avalonia.Layout", "Avalonia.Media",
-            "Avalonia.Input", "Avalonia.Interactivity", "Arazor", "Arazor.Runtime",
-        };
-        foreach (var directive in _doc.Usings)
-        {
-            var text = directive;
-            if (text.EndsWith(";")) text = text.Substring(0, text.Length - 1).Trim();
-            if (!usings.Contains(text)) usings.Add(text);
-        }
-        foreach (var name in usings) _sb.Append("using ").Append(name).Append(";\n");
+        foreach (var name in UsingsOf(_doc)) _sb.Append("using ").Append(name).Append(";\n");
         _sb.Append('\n');
         _sb.Append("namespace ").Append(_ns).Append("\n{\n");
         _sb.Append("/// <summary>Generated from ").Append(_fileName).Append(".</summary>\n");
         _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className).Append(" : ").Append(Rt).Append(".ArazorComponent\n{\n");
     }
+
+    /// <summary>
+    /// The namespaces in scope for the C# of a template: those every file sees, in the order they are written, then
+    /// those of the file's <c>@using</c> directives, each once. What a tag name can be is looked up among them.
+    /// </summary>
+    internal static List<string> UsingsOf(ArzDocument document)
+    {
+        var usings = new List<string>
+        {
+            "System", "Avalonia", "Avalonia.Controls", "Avalonia.Controls.Primitives", "Avalonia.Layout", "Avalonia.Media",
+            "Avalonia.Input", "Avalonia.Interactivity", "Arazor", "Arazor.Runtime",
+        };
+        foreach (var directive in document.Usings)
+        {
+            var text = directive;
+            if (text.EndsWith(";")) text = text.Substring(0, text.Length - 1).Trim();
+            if (!usings.Contains(text)) usings.Add(text);
+        }
+        return usings;
+    }
+
+    /// <summary>Property that <c>@bind</c> without a name binds on a control, when this table knows the control.</summary>
+    internal static string? DefaultBindPropertyOf(string tag)
+        => DefaultBindProperty.TryGetValue(tag, out var property) ? property : null;
 
     private void CloseClass()
     {
