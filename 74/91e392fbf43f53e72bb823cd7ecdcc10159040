@@ -1,0 +1,55 @@
+tests/Arazor.Tests/CompilerTests.cs
+  s_ea5405a2f568e8::t_53468ed5ae9019 48-49
+  s_ea5405a2f568e8::t_6f033c604ff052 1-47,50-75,78-104,108-111,113-115,117-119,122-149,153-159,163-164
+  s_ea5405a2f568e8::t_31637744485ec0 76-77
+  s_ea5405a2f568e8::t_e4bc6c42f37925 105-107
+  s_ea5405a2f568e8::t_3075a91c4a8f31 112
+  s_ea5405a2f568e8::t_c613ab2b18eaad 116,120-121
+  s_ea5405a2f568e8::t_d174ca707523f0 150-152,160-162
+tests/Arazor.Tests/GeneratorTests.cs
+  s_ea5405a2f568e8::t_158c97a9f782d5 32-35,37,42,50,53
+  s_ea5405a2f568e8::t_4c5bae96ac47b6 24,31,62
+src/Arazor.Generator/Arazor.Generator.csproj
+  s_ea5405a2f568e8::t_781f95d6d7242f 31-35
+src/Arazor.Generator/Compiler.cs
+  s_ea5405a2f568e8::t_ac9a1d8f4896f5 1-84,89-90,93-98,101-105,107,109,111-118,120-121,124
+  s_ea5405a2f568e8::t_75d8edcfc1326b 85-88,91-92,99-100,106,108,110,119,122-123
+src/Arazor.Generator/Binder.cs
+  s_ea5405a2f568e8::t_13b9bd63769592 103-108
+  s_ea5405a2f568e8::t_66fa57b91076a5 414,420-431
+  s_ea5405a2f568e8::t_7c539db1ef1284 397
+  s_ea5405a2f568e8::t_7ffcf5284a8ef5 43,47,54-57
+src/Arazor.Generator/ArazorGenerator.cs
+  s_ea5405a2f568e8::t_38a89bf56b939e 46-47
+  s_ea5405a2f568e8::t_fed75eb670b829 44
+src/Arazor.Generator/Emitter.cs
+  s_ea5405a2f568e8::t_85e1eac236ccb6 1170-1171,1173
+  s_ea5405a2f568e8::t_2305f42f187022 219
+  s_ea5405a2f568e8::t_b640210e6dcd8b 348-349,351-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "7491e392fbf43f53e72bb823cd7ecdcc10159040",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":7026,"deletions":1220}},
+        "stats_total_additions": 7026,
+        "stats_total_deletions": 1220
+      }
+    }
+  }
+}
