@@ -1,0 +1,44 @@
+ide/vscode/src/extension.js
+  s_ea5405a2f568e8::t_ff58f3ea96bb72 340-341
+  s_ea5405a2f568e8::t_b2411dbf6a658d 4-5,24,26-31,61,140-142,310-319,323-333,336-337
+  s_ea5405a2f568e8::t_a36e79a8c1d02e 25
+  s_ea5405a2f568e8::t_d7691b73831a09 320-322
+  s_ea5405a2f568e8::t_0c4cbfb2b9bf20 334-335,338-339,342-344
+  s_ea5405a2f568e8::t_53ecc0888b3e87 69
+  s_ea5405a2f568e8::t_f2f1713ebe5f3d 19-21
+tests/Arazor.Tests/GrammarTests.cs
+  s_ea5405a2f568e8::t_4e28d71a215fe2 112-115
+  s_ea5405a2f568e8::t_547b6d02bd38b8 8
+ide/vscode/package.json
+  s_ea5405a2f568e8::t_a59729ec837d84 4-5,41-45
+ide/vscode/scripts/vscode-stub.js
+  s_ea5405a2f568e8::t_2c6772cf4a3855 185-187
+  s_ea5405a2f568e8::t_b2411dbf6a658d 50-66,93,110-112,128-129
+  s_ea5405a2f568e8::t_c6c570ba1a77a8 91
+ide/vscode/scripts/check-extension.mjs
+  s_ea5405a2f568e8::t_aa2a7545f2a69e 428
+  s_ea5405a2f568e8::t_db6211c1bcbfa0 403,408-412,419-420
+  s_ea5405a2f568e8::t_0fe201b7ff3f89 381-388
+  s_ea5405a2f568e8::t_05e4ce0a8decf0 407,413-418
+  s_ea5405a2f568e8::t_1a0d3759ab1896 392,395-399,404
+  s_ea5405a2f568e8::t_35c0c3f5f0d845 346,361,458,467
+  s_ea5405a2f568e8::t_586b9899e21afb 342-345,347-360,362-371,373-374,377-380,389-391,393-394,400-402,405-406,421-427,431-457,459-466,468-469
+  s_ea5405a2f568e8::t_67852db4de3e7f 372,375-376
+  s_ea5405a2f568e8::t_26075023affe59 429-430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "7c2e64b2157cd1bdd20c6ca739776e45717a784d",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
