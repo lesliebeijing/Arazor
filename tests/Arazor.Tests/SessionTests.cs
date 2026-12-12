@@ -12,8 +12,8 @@ using Xunit;
 namespace Arazor.Tests;
 
 /// <summary>
-/// The language service with no editor in it: documents come in, diagnostics and hovers come out. The projects
-/// are made up here (one that answers at once, with the references the generator tests use); the loader that
+/// The language service with no editor in it: documents come in, diagnostics and hovers come out (completion
+/// has its own tests, on the same editor). The projects are made up here (one that answers at once, with the references the generator tests use); the loader that
 /// asks MSBuild has its own tests.
 /// </summary>
 public sealed class SessionTests : IDisposable
@@ -74,12 +74,12 @@ public sealed class SessionTests : IDisposable
 
     private string Full(string path) => Path.Combine(Root, path);
 
-    private ProjectSnapshot Project(string path, params string[] markup)
+    internal static ProjectSnapshot Project(string path, params string[] markup)
         => new(path, GeneratorTests.ReferencePaths(), Array.Empty<string>(),
             markup.Select(file => Path.Combine(Path.GetDirectoryName(path)!, file)).ToArray(),
             new ProjectOptions(Path.GetFileNameWithoutExtension(path), "latest", "enable", new[] { "DEBUG", "TRACE" }));
 
-    private sealed class FakeLoader : IProjectLoader
+    internal sealed class FakeLoader : IProjectLoader
     {
         public readonly Dictionary<string, ProjectSnapshot> Projects = new(Paths.Comparison);
         public readonly List<string> Loads = new();
@@ -97,8 +97,8 @@ public sealed class SessionTests : IDisposable
         }
     }
 
-    /// <summary>What an editor does with the session, and what it gets.</summary>
-    private sealed class Editor : IDisposable
+    /// <summary>What an editor does with the session, and what it gets. The completion tests drive it the same way.</summary>
+    internal sealed class Editor : IDisposable
     {
         public readonly FakeLoader Loader = new();
         public readonly List<DocumentDiagnostics> PublishedAll = new();
@@ -139,11 +139,14 @@ public sealed class SessionTests : IDisposable
         public Task<HoverResult?> HoverAsync(string path, int line, int character)
             => Session.HoverAsync(PathOf(path), new TextPosition(line, character), TestContext.Current.CancellationToken);
 
+        public Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position)
+            => Session.CompleteAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
         public void Dispose() => Session.Dispose();
     }
 
     /// <summary>The zero-based line and character of a piece of text.</summary>
-    private static TextPosition At(string text, string needle, int occurrence = 1)
+    internal static TextPosition At(string text, string needle, int occurrence = 1)
     {
         var offset = -1;
         for (var i = 0; i < occurrence; i++) offset = text.IndexOf(needle, offset + 1, StringComparison.Ordinal);

@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+using Arazor.Generator;
+using Microsoft.CodeAnalysis;
+
+namespace Arazor.LanguageServer;
+
+/// <summary>What a symbol of the user's project or of Avalonia looks like in documentation, and what its own documentation says.</summary>
+internal static class SymbolText
+{
+    private static readonly SymbolDisplayFormat Qualified = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
+    private static readonly SymbolDisplayFormat Minimal = SymbolDisplayFormat.MinimallyQualifiedFormat;
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+
+    /// <summary>"class Avalonia.Controls.ListBox : SelectingItemsControl", "enum Avalonia.Layout.HorizontalAlignment".</summary>
+    public static string TypeLine(INamedTypeSymbol type)
+    {
+        var keyword = type.TypeKind switch
+        {
+            TypeKind.Interface => "interface",
+            TypeKind.Struct => "struct",
+            TypeKind.Enum => "enum",
+            TypeKind.Delegate => "delegate",
+            _ => "class",
+        };
+        var bases = new List<string>();
+        if (type.TypeKind == TypeKind.Interface) bases.AddRange(type.Interfaces.Select(built => built.ToDisplayString(Minimal)));
+        else if (type.BaseType is { SpecialType: SpecialType.None } baseType) bases.Add(baseType.ToDisplayString(Minimal));
+        return keyword + " " + type.ToDisplayString(Qualified) + (bases.Count == 0 ? string.Empty : " : " + string.Join(", ", bases));
+    }
+
+    /// <summary>"double Height { get; set; }", "IBrush? Foreground { get; set; }", "static void Grid.SetRow(Control element, int value)".</summary>
+    public static string PropertyLine(ArzMember member)
+    {
+        var type = member.Type.ToDisplayString(Minimal);
+        if (member.AttachedSetter is { } setter)
+        {
+            // Attached: a static method that assigns the property for another control.
+            return "static " + setter.ReturnType.ToDisplayString(Minimal) + " " + setter.ContainingType.ToDisplayString(Minimal) + "." + setter.Name +
+                   "(" + string.Join(", ", setter.Parameters.Select(parameter => parameter.Type.ToDisplayString(Minimal) + " " + parameter.Name)) + ")";
+        }
+        var accessors = string.Empty;
+        if (member.Symbol is { } property)
+        {
+            var set = property.SetMethod == null ? string.Empty : property.SetMethod.IsInitOnly ? "init; " : "set; ";
+            accessors = " { " + (property.GetMethod == null ? string.Empty : "get; ") + set + "}";
+        }
+        return type + " " + member.Name + accessors;
+    }
+
+    /// <summary>"event EventHandler<RoutedEventArgs> Click".</summary>
+    public static string EventLine(IEventSymbol handler) => "event " + handler.Type.ToDisplayString(Minimal) + " " + handler.Name;
+
+    /// <summary>The documentation of a symbol, as a paragraph under the signature.</summary>
+    public static void Describe(ISymbol? symbol, StringBuilder markdown)
+    {
+        var summary = Summary(symbol);
+        if (summary.Length > 0) markdown.AppendLine().AppendLine(summary);
+    }
+
+    /// <summary>A signature in a block of code, with the documentation of the symbol under it when it has any.</summary>
+    public static string Documentation(string signature, ISymbol? symbol)
+    {
+        // Line feeds, whatever the platform: this goes to an editor, not to a file.
+        var text = "```csharp\n" + signature + "\n```";
+        var summary = Summary(symbol);
+        return summary.Length == 0 ? text : text + "\n\n" + summary;
+    }
+
+    /// <summary>The text of the summary of a symbol's documentation on one line, or nothing when it has none.</summary>
+    public static string Summary(ISymbol? symbol)
+    {
+        if (symbol == null) return string.Empty;
+        string? xml;
+        try
+        {
+            xml = symbol.GetDocumentationCommentXml();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return string.Empty;
+        }
+        if (string.IsNullOrWhiteSpace(xml)) return string.Empty;
+        try
+        {
+            var summary = XElement.Parse("<doc>" + xml + "</doc>").Element("summary");
+            var text = Whitespace.Replace(string.Concat(summary?.Nodes().Select(Plain) ?? []), " ").Trim();
+            return text.Length == 0 ? string.Empty : Escape(text);
+        }
+        catch (XmlException)
+        {
+            // Documentation that is not XML is not shown.
+            return string.Empty;
+        }
+    }
+
+    private static string Plain(XNode node) => node switch
+    {
+        XText text => text.Value,
+        XElement { Name.LocalName: "see" or "seealso" } reference => ShortName((string?)reference.Attribute("cref") ?? string.Empty),
+        XElement { Name.LocalName: "paramref" or "typeparamref" } parameter => (string?)parameter.Attribute("name") ?? string.Empty,
+        XElement { Name.LocalName: "c" or "code" } code => "`" + code.Value + "`",
+        XElement { Name.LocalName: "para" or "list" } => " ",
+        XElement element => string.Concat(element.Nodes().Select(Plain)),
+        _ => string.Empty,
+    };
+
+    /// <summary>"P:Avalonia.Controls.ListBox.ItemsSource" becomes "ListBox.ItemsSource".</summary>
+    private static string ShortName(string cref)
+    {
+        var start = cref.Length > 2 && cref[1] == ':' ? 2 : 0;
+        var end = cref.IndexOf('(');
+        var name = (end < 0 ? cref : cref.Substring(0, end)).Substring(start);
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? name : name.Substring(dot + 1);
+    }
+
+    /// <summary>Angle brackets would be taken for HTML by the editor's markdown.</summary>
+    private static string Escape(string text) => text.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal);
+}
+
+/// <summary>The directives the parser does not keep as attributes of their own, in the words of the README.</summary>
+internal static class Directive
+{
+    public static readonly Dictionary<string, string> Help = new(StringComparer.Ordinal)
+    {
+        ["@key"] = "行的键，写在 `@foreach` 循环体的根元素上（`@key=\"item.Id\"`）。集合变化时按它复用已有的行：没变的行不重建。",
+        ["@bind:event"] = "双向绑定监听的事件，和 `@bind-属性` 写在同一个元素上。不写的话优先用 `属性名Changed` 事件，没有就监听属性的变更。",
+        ["@slot"] = "给子内容起名字，放进组件的具名插槽。组件里要有同名属性：`public Func<Control>? 名字 { get; set; }`。",
+        ["@content"] = "子内容放进哪，不用 Avalonia 的 `[Content]` 推断时写它：`Children` / `Items` / `Child` / `Content` / `Text`。",
+        ["@template"] = "行模板：写在带 `ItemsSource=\"@…\"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。",
+        ["@autofocus"] = "控件第一次进入窗口时获得焦点。不带值。",
+        ["@ref"] = "把控件实例交给 `@code` 里的字段（`@ref=\"List\"`），相当于 XAML 的 `x:Name`。",
+    };
+}

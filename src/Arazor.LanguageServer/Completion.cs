@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Arazor.Generator;
+using Microsoft.CodeAnalysis;
+
+namespace Arazor.LanguageServer;
+
+/// <summary>
+/// What can be written on the tags of a project, made once per tag and per type and kept while the project is
+/// looked at the same way. Not for two threads at once: the session asks one thing at a time.
+/// </summary>
+internal sealed class CompletionCache
+{
+    private readonly Dictionary<string, Candidate[]> _made = new(StringComparer.Ordinal);
+
+    public Candidate[] Made(string key, Func<IEnumerable<Candidate>> make)
+    {
+        if (!_made.TryGetValue(key, out var made)) _made[key] = made = make().ToArray();
+        return made;
+    }
+}
+
+/// <summary>Something that can be written, before where it goes is known.</summary>
+internal readonly record struct Candidate(string Label, int Kind, string? Detail, string? Documentation, string Sort)
+{
+    /// <summary>True of what is written without a value: a flag, <c>@autofocus</c>.</summary>
+    public bool Flag { get; init; }
+
+    /// <summary>
+    /// True of an attribute whose value is picked from a list (<see cref="Completion.OfType"/>): once it is written,
+    /// the editor asks for that list at once. Only then: asked with nothing of Arazor's to show, the editor of VS Code
+    /// shows words of the document instead.
+    /// </summary>
+    public bool Chosen { get; init; }
+}
+
+/// <summary>
+/// What can be written where the cursor is, from what the project binds the names around it to. Only what the
+/// build accepts is offered: a tag offered resolves, an attribute offered is a property an attribute can set.
+/// </summary>
+internal static class Completion
+{
+    // What the protocol counts a completion item as.
+    private const int ClassKind = 7, PropertyKind = 10, KeywordKind = 14, ColorKind = 16, EnumMemberKind = 20, ConstantKind = 21, EventKind = 23;
+
+    private static readonly SymbolDisplayFormat Minimal = SymbolDisplayFormat.MinimallyQualifiedFormat;
+    private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.FullyQualifiedFormat;
+    private const string Binding = "**双向绑定**：控件上的值写回目标，目标变了控件跟着变。";
+
+    private static readonly Candidate[] Content =
+    {
+        new("Children", EnumMemberKind, "@content", null, "Children"), new("Items", EnumMemberKind, "@content", null, "Items"),
+        new("Child", EnumMemberKind, "@content", null, "Child"), new("Content", EnumMemberKind, "@content", null, "Content"),
+        new("Text", EnumMemberKind, "@content", null, "Text"),
+    };
+
+    public static IReadOnlyList<CompletionItem>? At(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, DocumentText document)
+    {
+        // The chosen text goes in place of the word the cursor is in.
+        var range = document.RangeOf(spot.Start, spot.End - spot.Start);
+        var items = spot.Kind switch
+        {
+            SpotKind.TagName => Tags(binder, file, cache, spot, range),
+            SpotKind.AttributeName => Attributes(binder, file, cache, spot, range),
+            _ => Values(binder, file, cache, spot, range),
+        };
+        return items.Count == 0 ? null : items;
+    }
+
+    // --- tags ---
+
+    private static List<CompletionItem> Tags(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range)
+    {
+        var items = new List<CompletionItem>();
+        if (binder == null) return items;
+        foreach (var candidate in cache.Made("tags", () => TagCandidates(binder, file)))
+        {
+            if (!Matches(candidate.Label, spot.Prefix)) continue;
+            // A tag whose ">" is not typed yet comes as a pair, the cursor between the two.
+            var pair = !spot.TagClosed;
+            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, candidate.Sort,
+                pair ? candidate.Label + ">$0</" + candidate.Label + ">" : candidate.Label, pair, range));
+        }
+        return InOrder(items);
+    }
+
+    /// <summary>The components of the project first, then the controls, each by name.</summary>
+    private static IEnumerable<Candidate> TagCandidates(ArzBinder binder, ArzFile file)
+        => binder.TagsInScope(file).Select(type =>
+        {
+            var declaration = binder.DeclarationOf(type);
+            var place = declaration == null
+                ? (type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString())
+                : Path.GetFileName(declaration.File.Path);
+            return new Candidate(type.Name, ClassKind, place, SymbolText.Documentation(SymbolText.TypeLine(type), type),
+                (declaration == null ? "2" : "1") + type.Name);
+        });
+
+    // --- attributes ---
+
+    private static List<CompletionItem> Attributes(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range)
+    {
+        var items = new List<CompletionItem>();
+        var prefix = spot.Prefix;
+        var dot = prefix.LastIndexOf('.');
+        IEnumerable<Candidate> candidates;
+        if (binder != null && dot >= 0)
+        {
+            // "Grid.R": the attached properties of the owner typed so far, written with the owner.
+            var owner = prefix.Substring(0, dot);
+            candidates = cache.Made("attached:" + owner, () => Attached(binder, file, cache, owner));
+        }
+        else
+        {
+            var tag = binder?.ResolveTag(file, spot.Tag);
+            var parent = binder != null && spot.Parent != null ? binder.ResolveTag(file, spot.Parent) : null;
+            // A slot goes into a component, or into what is not known not to be one.
+            var slotGoes = spot.Parent != null && (parent == null || parent.Type == null || parent.Kind == ArzKind.Component);
+            // The slots of the component this element lies directly in, looked out once (the value of @slot asks for them again).
+            var slots = parent is { Type: not null, Kind: ArzKind.Component }
+                ? cache.Made("slots:" + spot.Parent, () => Slots(binder!, file, parent))
+                : [];
+            candidates = Directives(tag, slotGoes, slots.Length > 0, spot);
+            if (tag != null) candidates = candidates.Concat(cache.Made("attributes:" + spot.Tag, () => OfTag(binder!, file, tag, cache)));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (!Matches(candidate.Label, prefix) || spot.Written.Contains(candidate.Label)) continue;
+            // The value comes with the name, in quotes the cursor is put inside; not behind an "=" that is there.
+            // The list the value is picked from is asked for once the attribute is written, and only when there is one.
+            var withValue = !candidate.Flag && !spot.ValueFollows;
+            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, candidate.Sort,
+                withValue ? candidate.Label + "=\"$1\"$0" : candidate.Label, withValue, range) { Suggest = withValue && candidate.Chosen });
+        }
+        return InOrder(items);
+    }
+
+    private static IEnumerable<Candidate> Attached(ArzBinder binder, ArzFile file, CompletionCache cache, string owner)
+        => binder.AttachedProperties(file, owner).Select(setter =>
+        {
+            var name = setter.Name.Substring(3);
+            var member = new ArzMember { Name = name, Type = setter.Parameters[1].Type, IsAttached = true, AttachedSetter = setter };
+            return new Candidate(owner + "." + name, PropertyKind, setter.Parameters[1].Type.ToDisplayString(Minimal),
+                SymbolText.Documentation(SymbolText.PropertyLine(member), setter), "1" + owner + "." + name) { Chosen = PickedFromAList(binder, cache, member) };
+        });
+
+    /// <summary>
+    /// The directives the element takes. Each is offered where the build accepts it, and only there: <c>@key</c>
+    /// on the root element of a <c>@foreach</c>, <c>@slot</c> directly in a component (<paramref name="slotGoes"/>;
+    /// <paramref name="hasSlots"/> when the component is known and has one), <c>@template</c> on an items control.
+    /// </summary>
+    private static IEnumerable<Candidate> Directives(ArzTag? tag, bool slotGoes, bool hasSlots, Spot spot)
+    {
+        yield return new Candidate("@autofocus", KeywordKind, null, Help("@autofocus"), "2@autofocus") { Flag = true };
+        // What a control binds by default is known by its name, types or no types.
+        if (tag?.Kind != ArzKind.Component && Emitter.DefaultBindPropertyOf(spot.Tag) is { } byDefault)
+            yield return new Candidate("@bind", KeywordKind, "默认属性 " + byDefault, "**双向绑定**，默认绑定的是 `" + byDefault + "`（写 `@bind-\"" + byDefault + "\"` 一样）：控件上的值写回目标，目标变了控件跟着变。", "2@bind");
+        // The event bound to is one of the control's events.
+        if (spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))
+            yield return new Candidate("@bind:event", KeywordKind, null, Help("@bind:event"), "2@bind:event") { Chosen = tag?.Type != null };
+        yield return new Candidate("@content", KeywordKind, null, Help("@content"), "2@content") { Chosen = true };
+        if (spot.RowRoot) yield return new Candidate("@key", KeywordKind, null, Help("@key"), "2@key");
+        yield return new Candidate("@ref", KeywordKind, null, Help("@ref"), "2@ref");
+        // A slot goes into a component; in a control of another kind there is nothing to put it into.
+        if (slotGoes) yield return new Candidate("@slot", KeywordKind, null, Help("@slot"), "2@slot") { Chosen = hasSlots };
+        if (tag?.Kind == ArzKind.Items) yield return new Candidate("@template", KeywordKind, null, Help("@template"), "2@template");
+    }
+
+    private static string Help(string directive) => "**`" + directive + "`**：" + Directive.Help[directive];
+
+    /// <summary>The properties an attribute can set, the events, and what binding can be written for.</summary>
+    private static IEnumerable<Candidate> OfTag(ArzBinder binder, ArzFile file, ArzTag tag, CompletionCache cache)
+    {
+        foreach (var member in binder.SettableProperties(file, tag))
+            yield return Property(member, member.Name, "1" + member.Name) with { Chosen = PickedFromAList(binder, cache, member) };
+        if (tag.Type == null) yield break;
+        if (tag.Kind == ArzKind.Component)
+        {
+            // "@onTick" on a component is its property "Tick" or "OnTick". "@bind" is not written on a component.
+            foreach (var (name, member) in binder.Callbacks(file, tag))
+                yield return new Candidate("@on" + name, EventKind, member.Type.ToDisplayString(Minimal), SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol), "3" + name);
+            yield break;
+        }
+        foreach (var handler in binder.Events(tag))
+            yield return new Candidate("@on" + handler.Name, EventKind, handler.Type.ToDisplayString(Minimal), SymbolText.Documentation(SymbolText.EventLine(handler), handler), "3on" + handler.Name);
+        foreach (var member in binder.BindableProperties(file, tag))
+            yield return new Candidate("@bind-" + member.Name, KeywordKind, member.Type.ToDisplayString(Minimal),
+                SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol) + "\n\n" + Binding, "2@bind-" + member.Name);
+    }
+
+    private static Candidate Property(ArzMember member, string label, string sort)
+        => new(label, PropertyKind, member.Type.ToDisplayString(Minimal), SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol ?? (ISymbol?)member.Type), sort);
+
+    /// <summary>
+    /// Whether the value of a member is picked from a list, which is what <see cref="OfType"/> has for it when there
+    /// is more to it than the one size "Auto". Only then is a list opened once the attribute is written. The list is
+    /// the one the value itself is asked for, kept per type.
+    /// </summary>
+    private static bool PickedFromAList(ArzBinder binder, CompletionCache cache, ArzMember member)
+        => cache.Made(ValuesOf(member), () => OfType(binder, member)).Length > 1;
+
+    private static string ValuesOf(ArzMember member) => "values:" + member.Type.ToDisplayString(Full);
+
+    // --- values ---
+
+    private static List<CompletionItem> Values(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range)
+    {
+        var items = new List<CompletionItem>();
+        // A value begun as anything but a word is not a name from a list: an expression, a list of numbers.
+        if (spot.Attribute is not { } attribute || !IsWord(spot.Prefix)) return items;
+
+        Candidate[] made;
+        var tag = binder?.ResolveTag(file, spot.Tag);
+        if (attribute == "@content") made = Content;
+        else if (binder == null) return items;
+        else if (attribute == "@bind:event" && tag?.Type != null) made = cache.Made("events:" + spot.Tag, () => Events(binder, tag));
+        else if (attribute == "@slot" && spot.Parent != null && binder.ResolveTag(file, spot.Parent) is { Type: not null, Kind: ArzKind.Component } parent)
+            made = cache.Made("slots:" + spot.Parent, () => Slots(binder, file, parent));
+        else if (tag?.Type != null && binder.ResolveProperty(file, tag, attribute, out _) is { } member)
+            made = cache.Made(ValuesOf(member), () => OfType(binder, member));
+        else return items;
+
+        // Inside quotes that are typed already the value alone goes; after a "=" the quotes come with it. The list
+        // keeps the order it was made in (the members of an enum as they were declared): an editor orders a list
+        // by the text it is given for that, which is otherwise the label.
+        var order = 0;
+        foreach (var candidate in made)
+        {
+            if (!Matches(candidate.Label, spot.Prefix)) continue;
+            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, (order++).ToString("D4"),
+                spot.Quoted ? candidate.Label : "\"" + candidate.Label + "\"", false, range));
+        }
+        return items;
+    }
+
+    private static IEnumerable<Candidate> Events(ArzBinder binder, ArzTag tag)
+        => binder.Events(tag).Select(handler => new Candidate(handler.Name, EventKind, "event", SymbolText.Documentation(SymbolText.EventLine(handler), handler), handler.Name));
+
+    /// <summary>A slot is a property of the component that takes a factory: one that is delegate-typed.</summary>
+    private static IEnumerable<Candidate> Slots(ArzBinder binder, ArzFile file, ArzTag component)
+        => binder.SettableProperties(file, component)
+            .Where(member => member.Type is INamedTypeSymbol { TypeKind: TypeKind.Delegate })
+            .Select(member => Property(member, member.Name, member.Name));
+
+    /// <summary>
+    /// What a literal of a type can be when it is a fixed set: the members of an enum, <c>True</c> and <c>False</c>,
+    /// <c>Auto</c> for a size, the brushes, the colors.
+    /// </summary>
+    private static Candidate[] OfType(ArzBinder binder, ArzMember member)
+    {
+        var type = member.Type;
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable) type = nullable.TypeArguments[0];
+        if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum } enumeration)
+        {
+            // By what the members are worth, which is the order they were declared in.
+            return enumeration.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue).OrderBy(field => field.ConstantValue, Comparer<object?>.Default)
+                .Select(field => new Candidate(field.Name, EnumMemberKind, enumeration.ToDisplayString(Minimal),
+                    SymbolText.Documentation(enumeration.Name + "." + field.Name, field), field.Name)).ToArray();
+        }
+        if (type.SpecialType == SpecialType.System_Boolean)
+            return [new("True", ConstantKind, "bool", null, "True"), new("False", ConstantKind, "bool", null, "False")];
+        if (type.SpecialType is SpecialType.System_Double or SpecialType.System_Single)
+            // What the build makes of "Auto": the size is the control's own, not a number.
+            return [new("Auto", ConstantKind, type.ToDisplayString(Minimal) + ".NaN", null, "Auto")];
+        return binder.ColorNames(member).OrderBy(name => name.Name, StringComparer.Ordinal)
+            .Select(name => new Candidate(name.Name, ColorKind, name.Holder + "." + name.Name, null, name.Name)).ToArray();
+    }
+
+    // --- ---
+
+    /// <summary>In the order the editor is told to show them in, which is the order they come in too.</summary>
+    private static List<CompletionItem> InOrder(List<CompletionItem> items)
+    {
+        items.Sort((first, second) => string.CompareOrdinal(first.SortText, second.SortText));
+        return items;
+    }
+
+    private static bool Matches(string label, string prefix) => label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWord(string text)
+    {
+        foreach (var c in text)
+        {
+            if (!ArzLex.IsIdentPart(c) && c != '#') return false;
+        }
+        return true;
+    }
+}

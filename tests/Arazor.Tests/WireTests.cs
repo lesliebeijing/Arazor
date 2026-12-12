@@ -294,9 +294,13 @@ public sealed class WireTests
 
         Assert.Equal("arazor-language-server", initialized.GetProperty("serverInfo").GetProperty("name").GetString());
         var capabilities = initialized.GetProperty("capabilities");
-        // Incremental sync (2), and a hover provider.
+        // Incremental sync (2), a hover provider, and completion: said to be asked for after these characters, with
+        // something left that the editor may ask for again.
         Assert.Equal(2, capabilities.GetProperty("textDocumentSync").GetProperty("change").GetInt32());
         Assert.Contains(capabilities.GetProperty("hoverProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+        var completion = capabilities.GetProperty("completionProvider");
+        Assert.Equal(ArazorSession.CompletionTriggers, completion.GetProperty("triggerCharacters").EnumerateArray().Select(item => item.GetString()));
+        Assert.True(completion.GetProperty("resolveProvider").GetBoolean());
 
         editor.Notify("initialized", new { });
 
@@ -317,9 +321,44 @@ public sealed class WireTests
         var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
         Assert.Equal(JsonValueKind.Null, hover.ValueKind);
 
+        // Completion is answered where a directive is being written, types or no types: each one whole, with
+        // the place its text goes.
+        editor.Notify("textDocument/didChange", new
+        {
+            textDocument = new { uri = new Uri(path).AbsoluteUri, version = 2 },
+            contentChanges = new[] { new { text = "<StackPanel>\n    <TextBlock @\n</StackPanel>\n" } },
+        });
+        // The change is looked at first: what is wrong with it is published before anything is asked about it.
+        var changed = await editor.NextAsync("textDocument/publishDiagnostics", published => published.GetProperty("version").GetInt32() == 2);
+        Assert.Equal(new Uri(path).AbsoluteUri, changed.GetProperty("uri").GetString());
+        var items = await editor.RequestAsync("textDocument/completion", new { textDocument = Document(path), position = new { line = 1, character = 16 } });
+        var offered = items.EnumerateArray().ToArray();
+        Assert.Equal(new[] { "@autofocus", "@content", "@ref", "@slot" }, offered.Select(item => item.GetProperty("label").GetString()));
+        var directive = offered[1];
+        Assert.Equal(14, directive.GetProperty("kind").GetInt32());
+        Assert.Equal("markdown", directive.GetProperty("documentation").GetProperty("kind").GetString());
+        Assert.Contains("@content", directive.GetProperty("documentation").GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, directive.GetProperty("insertTextFormat").GetInt32());
+        var edit = directive.GetProperty("textEdit");
+        Assert.Equal("@content=\"$1\"$0", edit.GetProperty("newText").GetString());
+        // In place of the "@" typed so far, from it up to the cursor.
+        Assert.Equal((1, 15, 1, 16), At(edit.GetProperty("range")));
+        // The directive takes a value from a list: once it is written, the editor is to run this, which asks for the list.
+        var command = directive.GetProperty("command");
+        Assert.Equal(ArazorSession.SuggestValueCommand, command.GetProperty("command").GetString());
+        // A flag takes no value: there is nothing to ask for once it is written.
+        Assert.False(offered[0].TryGetProperty("command", out _));
+
+        // Asked about an item again, the editor gets the same item.
+        var resolved = await editor.RequestAsync("completionItem/resolve", directive);
+        Assert.Equal("@content", resolved.GetProperty("label").GetString());
+
         // A request for something the server does not do is an error, not silence.
-        var unsupported = await editor.RequestRawAsync("textDocument/completion", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
+        var unsupported = await editor.RequestRawAsync("textDocument/rename", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
         Assert.Equal(-32601, unsupported.GetProperty("error").GetProperty("code").GetInt32());
+
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
 
         await editor.RequestAsync("shutdown", new { });
         editor.Notify("exit", null);

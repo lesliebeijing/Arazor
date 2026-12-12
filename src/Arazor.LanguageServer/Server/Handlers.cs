@@ -80,6 +80,53 @@ public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
 }
 
 /// <summary>
+/// What can be written where the cursor is. Nothing is worked out here: the item the session gives is said in the
+/// words of the protocol, with the place its text goes as an edit.
+/// </summary>
+public sealed class CompletionHandler(ArazorSession session) : CompletionHandlerBase
+{
+    public override async Task<Document.CompletionList> Handle(CompletionParams request, CancellationToken cancellationToken)
+    {
+        var items = await session.CompleteAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+        // Nothing to offer is said the way the protocol says it, with null: the editor then shows no empty list.
+        return items == null ? null! : new Document.CompletionList(items.Select(Item).ToArray());
+    }
+
+    /// <summary>An item is said whole the first time: asked about again, it is the same item.</summary>
+    public override Task<Document.CompletionItem> Handle(Document.CompletionItem request, CancellationToken cancellationToken) => Task.FromResult(request);
+
+    protected override CompletionRegistrationOptions CreateRegistrationOptions(CompletionCapability capability, ClientCapabilities clientCapabilities)
+        => new()
+        {
+            DocumentSelector = ArazorDocuments.Selector,
+            TriggerCharacters = new Container<string>(ArazorSession.CompletionTriggers),
+            ResolveProvider = true,
+        };
+
+    private static Document.CompletionItem Item(CompletionItem item)
+    {
+        var made = new Document.CompletionItem
+        {
+            Label = item.Label,
+            Kind = (CompletionItemKind)item.Kind,
+            Detail = item.Detail,
+            SortText = item.SortText,
+            // Said whole the first time: there is no resolve round for the rest of it.
+            Documentation = item.Documentation is { } text ? new StringOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = text }) : null!,
+            InsertTextFormat = item.Snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+            TextEdit = new TextEditOrInsertReplaceEdit(new TextEdit
+            {
+                Range = new ProtocolRange(item.Range.Start.Line, item.Range.Start.Character, item.Range.End.Line, item.Range.End.Character),
+                NewText = item.Text,
+            }),
+            // The command runs after the text is in; the extension's does what asking for completion does.
+            Command = item.Suggest ? new Command { Title = string.Empty, Name = ArazorSession.SuggestValueCommand } : null!,
+        };
+        return made;
+    }
+}
+
+/// <summary>
 /// What changed on disk. The watchers are registered with the editor: it is the one that knows what to watch
 /// (and what the user told it to leave out), for every editor alike.
 /// </summary>

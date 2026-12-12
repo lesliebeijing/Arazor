@@ -160,6 +160,7 @@ internal static class CommandLine
                 .WithServerInfo(new ServerInfo { Name = "arazor-language-server", Version = Program.Version })
                 .WithHandler<DocumentSyncHandler>()
                 .WithHandler<HoverHandler>()
+                .WithHandler<CompletionHandler>()
                 .WithHandler<WatchedFilesHandler>()
                 .WithHandler<ConfigurationHandler>()
                 .WithServices(services => services.AddSingleton(session).AddSingleton(editor))

@@ -21,6 +21,21 @@ public sealed record ServerMessage(MessageKind Kind, string Text);
 
 public sealed record HoverResult(string Markdown, TextRange Range);
 
+/// <summary>
+/// One thing that can be written where the cursor is. <see cref="Kind"/> is what the Language Server Protocol counts
+/// a completion item as (1 text … 25 type parameter), passed on to the editor as it is. <see cref="Text"/> goes in
+/// place of <see cref="Range"/>; when <see cref="Snippet"/> is true it is a snippet, whose <c>$1</c> is where the
+/// cursor is put and <c>$0</c> where it goes from there.
+/// </summary>
+public sealed record CompletionItem(string Label, int Kind, string? Detail, string? Documentation, string SortText, string Text, bool Snippet, TextRange Range)
+{
+    /// <summary>
+    /// True of an attribute written with its value, where the cursor is put inside the quotes and the value is picked
+    /// from a list: the editor asks for completion again at once, which is that list (<see cref="SuggestValueCommand"/>).
+    /// </summary>
+    public bool Suggest { get; init; }
+}
+
 public sealed class ArazorSessionOptions
 {
     /// <summary>False leaves the reporting of errors to whoever else reports them (the C# extension, for instance).</summary>
@@ -29,7 +44,7 @@ public sealed class ArazorSessionOptions
 
 /// <summary>
 /// The language service without any editor in it. The editor adapters (one per protocol) keep their open documents
-/// in step with it and get diagnostics, hovers and messages back; tests drive it as directly.
+/// in step with it and get diagnostics, hovers, completions and messages back; tests drive it as directly.
 ///
 /// Diagnostics come in two steps. The file that changed is parsed at once (a millisecond or two), so a broken
 /// tag is underlined before anything else is known. The full answer needs the project, so that attributes can be
@@ -41,6 +56,15 @@ public sealed class ArazorSession : IDisposable
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>Typed after one of these, an editor asks for completion at once rather than when asked to.</summary>
+    public static readonly IReadOnlyList<string> CompletionTriggers = new[] { "<", "@", ".", "=", "\"", "'", " " };
+
+    /// <summary>
+    /// The command an item with <see cref="CompletionItem.Suggest"/> comes with, for the editor to run once the
+    /// item is written. The editor's extension knows it by this name; it does what asking for completion does.
+    /// </summary>
+    public const string SuggestValueCommand = "arazor.suggestValue";
+
     private readonly IProjectLoader _loader;
     private readonly Action<string>? _log;
     private readonly object _gate = new();
@@ -49,6 +73,10 @@ public sealed class ArazorSession : IDisposable
     private readonly Dictionary<string, ProjectState> _projects = new(Paths.Comparison);
     private readonly HashSet<ProjectState> _dirty = new();
     private readonly SemaphoreSlim _wake = new(0);
+    // A hover and a completion read the binder, whose caches are not for two threads at once.
+    private readonly SemaphoreSlim _answers = new(1, 1);
+    /// <summary>Under <see cref="_answers"/>: what a document is answered from, one per open document.</summary>
+    private readonly Dictionary<string, Looked> _looked = new(Paths.Comparison);
     private readonly SnapshotBuilder _builder = new();
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _loop;
@@ -65,6 +93,9 @@ public sealed class ArazorSession : IDisposable
 
         /// <summary>True when something that says what the project contains changed since it was loaded.</summary>
         public bool Stale { get; set; }
+
+        /// <summary>True once the project was looked at to the end, be it what it found or none: no answer waits for it after that.</summary>
+        public bool Looked { get; set; }
         public string? Failure { get; set; }
         public bool SaidNoArazor { get; set; }
     }
@@ -136,6 +167,7 @@ public sealed class ArazorSession : IDisposable
         {
             if (!_documents.Remove(path)) return;
             project = ProjectOf(path);
+            _looked.Remove(path);
         }
         Raise(new DocumentDiagnostics(path, -1, Array.Empty<DocumentDiagnostic>()));
         if (project == null) return;
@@ -210,7 +242,58 @@ public sealed class ArazorSession : IDisposable
         MarkupSnapshot? markup;
         lock (_gate) markup = project.Markup;
         if (markup?.File(path) is not { } file || file.Source != document.Text) return null;
-        return Hover.At(markup, file, document, document.OffsetAt(position));
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return Hover.At(markup, file, document, document.OffsetAt(position));
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// What can be written at a position. It is read off the text as it is, so that it is answered in the middle of
+    /// a tag; the types are the ones the project was last bound with. The first answer for a project waits for it to
+    /// be bound, for a couple of seconds at most, as a hover does. The ones after do not wait: what a project binds
+    /// changes far more slowly than the text does, and nothing is more in the way of writing than a second's pause.
+    /// Null where no name or value is written.
+    /// </summary>
+    public async Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        DocumentText? document;
+        ProjectState? project;
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue(path, out document)) return null;
+            project = ProjectOf(path);
+        }
+        var offset = document.OffsetAt(position);
+        if (Spotter.Find(document.Text, offset) is not { } spot) return null;
+
+        MarkupSnapshot? markup = null;
+        if (project != null)
+        {
+            lock (_gate) markup = project.Markup;
+            if (markup == null && !project.Looked)
+            {
+                await WhenSettledAsync(cancellation).ConfigureAwait(false);
+                lock (_gate) markup = project.Markup;
+            }
+        }
+
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            var (file, binder, cache) = Look(path, document.Text, spot, markup);
+            return Completion.At(binder, file, cache, spot, document);
+        }
+        finally
+        {
+            _answers.Release();
+        }
     }
 
     /// <summary>Resolves when everything that was changed has been looked at, or after a couple of seconds.</summary>
@@ -233,6 +316,7 @@ public sealed class ArazorSession : IDisposable
             // The loop ends by being cancelled.
         }
         _wake.Dispose();
+        _answers.Dispose();
         _stopping.Dispose();
     }
 
@@ -310,7 +394,13 @@ public sealed class ArazorSession : IDisposable
                 {
                     try
                     {
-                        foreach (var project in batch.Projects) await RebuildAsync(project, batch.Token).ConfigureAwait(false);
+                        foreach (var project in batch.Projects)
+                        {
+                            if (await RebuildAsync(project, batch.Token).ConfigureAwait(false))
+                            {
+                                lock (_gate) project.Looked = true;
+                            }
+                        }
                     }
                     finally
                     {
@@ -354,7 +444,8 @@ public sealed class ArazorSession : IDisposable
 
     private sealed record Batch(ProjectState[] Projects, CancellationToken Token);
 
-    private async Task RebuildAsync(ProjectState state, CancellationToken cancellation)
+    /// <returns>False when the work was cancelled because something changed under it: the next batch looks again.</returns>
+    private async Task<bool> RebuildAsync(ProjectState state, CancellationToken cancellation)
     {
         var snapshot = state.Snapshot;
         if (snapshot == null || state.Stale)
@@ -367,7 +458,7 @@ public sealed class ArazorSession : IDisposable
             }
             catch (OperationCanceledException)
             {
-                return;
+                return false;
             }
             catch (Exception ex)
             {
@@ -403,7 +494,7 @@ public sealed class ArazorSession : IDisposable
             {
                 // Nothing more can be said than the parse. Say that much, for every open document of the project.
                 foreach (var path in OpenDocumentsOf(state)) PublishParse(path);
-                return;
+                return true;
             }
         }
 
@@ -414,13 +505,13 @@ public sealed class ArazorSession : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return;
+            return false;
         }
         catch (Exception ex)
         {
             Log("Building a snapshot of " + state.Path + " failed:" + Environment.NewLine + ex);
             Raise(new ServerMessage(MessageKind.Error, "Arazor：分析工程时出错：" + ex.Message));
-            return;
+            return true;
         }
         lock (_gate) state.Markup = markup;
 
@@ -431,6 +522,43 @@ public sealed class ArazorSession : IDisposable
                 " 的引用里没有 Arazor.Runtime（工程还没有 restore，或者没有引用 Arazor 的包）。只能检查语法。"));
         }
         foreach (var path in OpenDocumentsOf(state)) Publish(markup, path);
+        return true;
+    }
+
+    /// <summary>
+    /// Under <see cref="_answers"/>: the file and the binder to answer for the text of a document, made again when the
+    /// project was bound anew or when the directives of the file changed. The binder is the project's, with the
+    /// declaration of this file made from the text the editor has: of a file, only what lies before its first tag
+    /// says what a name means, and that part is read even while the tag is half written.
+    /// </summary>
+    private (ArzFile File, ArzBinder? Binder, CompletionCache Cache) Look(string path, string text, Spot spot, MarkupSnapshot? markup)
+    {
+        var preamble = text.Substring(0, spot.PreambleEnd);
+        if (!_looked.TryGetValue(path, out var looked) || !ReferenceEquals(looked.Snapshot, markup) || looked.Preamble != preamble)
+        {
+            looked = new Looked { Snapshot = markup, Preamble = preamble };
+            if (markup?.Compilation.Binder is { } bound)
+            {
+                var rootNamespace = markup.Project.Options.RootNamespace;
+                var file = ArzFile.Parse(path, preamble + "<X />", rootNamespace);
+                // A preamble that does not read as far as a comment not closed still has what every file has.
+                if (file.Document == null) file = ArzFile.Parse(path, "<X />", rootNamespace);
+                looked.File = file;
+                looked.Binder = bound.WithDeclaration(new Emitter(file, file.Document!).BuildDeclarations());
+            }
+            _looked[path] = looked;
+        }
+        return (looked.File, looked.Binder, looked.Cache);
+    }
+
+    /// <summary>What a document was last answered from; the file and the binder are null where there are no types.</summary>
+    private sealed class Looked
+    {
+        public MarkupSnapshot? Snapshot;
+        public string Preamble = string.Empty;
+        public ArzFile File = ArzFile.None;
+        public ArzBinder? Binder;
+        public readonly CompletionCache Cache = new();
     }
 
     private string[] OpenDocumentsOf(ProjectState state)
