@@ -172,7 +172,7 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 - **macOS arm64**：JIT 和 NativeAOT 都用 `--check-window` 自动验证（上面和 NativeAOT 一节的数字都来自这台机器）。
 - **Windows x64**：在真实的 Windows 桌面上手工运行过下载下来的 NativeAOT 包，窗口和交互都正常；`--check` / `--check-ui`
   由 GitHub Actions 在 Windows runner 上验证（可执行文件约 21 MB）。`--check-window` 还没有在 Windows 上跑过。
-- **Linux**：没有在真实窗口里验证过。只有单元测试在上面跑，它们不开窗口：由 GitHub Actions 在 ubuntu-24.04 上随工作流跑。
+- **Linux**：没有在真实窗口里验证过。只有单元测试和扩展的检查在上面跑，都不开窗口：由 GitHub Actions 在 ubuntu-24.04 上随工作流跑。
 
 ![真实窗口里的示例，Retina 2×（--check-window 留下的截图）](artifacts/arazor-window.png)
 
@@ -191,8 +191,8 @@ pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版�
 上面两个原生包的脚本，把 `Arazor.Demo-osx-arm64-aot.zip` 和 `Arazor.Demo-win-x64-aot.zip` 挂在该次运行页面的
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
 再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
-写在这次运行的标注（Notice）里。两个 job 各两分钟左右。还有一个 job 在 Linux 的 runner 上跑单元测试（不开窗口）；它目前不阻塞
-别的 job，失败了也不影响打包和发布。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
+写在这次运行的标注（Notice）里。两个 job 各两分钟左右。还有一个 job 在 Linux 的 runner 上跑单元测试和扩展的检查（都不开窗口）：
+它失败了，这次运行就算失败，发布和 Release 也都不进行。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
 GitHub Release（说明里带 SHA-256）：在仓库的 [Releases](https://github.com/lesliebeijing/Arazor/releases) 页面里（比如
 [0.1.0](https://github.com/lesliebeijing/Arazor/releases/tag/0.1.0)），不用登录就能下载，也不会过期。
 
@@ -719,7 +719,7 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
 - **平台**：macOS arm64 上本地跑过（JIT + NativeAOT），包括真实窗口（`--check-window`）。Windows x64 的 NativeAOT 包在 GitHub Actions 上
   构建并通过了不开窗口的 `--check` / `--check-ui`，也在真实的 Windows 桌面上手工运行过；`--check-window` 还没有在 Windows 上跑过；
-  Linux 上只有单元测试在 GitHub Actions 里跑过并通过（不开窗口），其余没测。
+  Linux 上只有单元测试和扩展的检查在 GitHub Actions 里跑过并通过（不开窗口），其余没测。
 
 ## 路线图
 

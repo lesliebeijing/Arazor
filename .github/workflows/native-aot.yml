@@ -230,13 +230,13 @@ jobs:
           if-no-files-found: error
 
   # The unit tests drive compiled .arazor components on the headless platform with real Skia rendering, in a window
-  # that is never shown. They had only ever been run on macOS when this job was added, so it stands alone: a
-  # failure here is to be looked at, and keeps no package from being built or published.
+  # that is never shown; the step after them starts the published language server from the extension. Both had only
+  # been run on macOS while this job stood alone, and both pass on Linux now: a failure here fails the run, and the
+  # job that publishes waits for it.
   tests:
     name: Unit tests (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -258,8 +258,9 @@ jobs:
 
   publish-nuget:
     name: NuGet publish
-    needs: [osx-arm64, win-x64, nuget]
-    # A version tag publishes, once the demo has passed its checks on both platforms and the package is verified.
+    needs: [osx-arm64, win-x64, nuget, tests]
+    # A version tag publishes, once the demo has passed its checks on both platforms, the package is verified and the
+    # unit tests have passed.
     # A manual run only asks for the API key and pushes nothing: that shows whether the trusted publisher is set
     # up right before a version is spent on finding out.
     if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
