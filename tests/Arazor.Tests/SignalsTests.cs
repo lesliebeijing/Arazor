@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Specialized;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Arazor.Runtime;
 using Xunit;
 
@@ -148,6 +150,59 @@ public sealed class SignalsTests
         // …and do not keep the (half-built) effect subscribed
         state.Value = 100;
         Assert.Equal(100, state.Peek());
+    }
+
+    [Fact]
+    public async Task An_effect_queued_again_while_its_flush_is_still_going_is_left_to_that_flush()
+    {
+        // Between two runs of an effect that queues itself again it is in the queue and runs nowhere. Another
+        // thread flushing then would take it over: what it has to say would be said there, and it would be
+        // disposed here while it runs there.
+        var state = new Signal<int>(0);
+        var runs = 0;
+        var ranOn = new List<int>();
+        var again = false;
+        var hold = false;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var scope = new ReactiveScope();
+        // Reads, and queues itself again while told to, until it has run four times (the first was on making it).
+        scope.Effect(() =>
+        {
+            _ = state.Value;
+            runs++;
+            if (!again) return;
+            ranOn.Add(Environment.CurrentManagedThreadId);
+            if (runs < 4) state.Value = runs + 1;
+        });
+        // Reads the same, and holds its thread in its run while told to: that thread's flush is still going then.
+        scope.Effect(() =>
+        {
+            _ = state.Value;
+            if (hold)
+            {
+                entered.TrySetResult();
+                release.Wait();
+            }
+        });
+
+        again = true;
+        hold = true;
+        var flushing = Task.Run(() => state.Value = 1, TestContext.Current.CancellationToken);
+        // The first effect has run and queued itself again; the thread that ran it is in the second one.
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Another thread flushes now, as any write ends in. The effect is that other flush's, and is left to it.
+        Rx.Batch(() => { });
+        Assert.Equal(2, runs);
+
+        hold = false;
+        release.Set();
+        await flushing;
+        Assert.Equal(4, runs);
+        // All of them on the thread whose flush took it.
+        Assert.Equal(3, ranOn.Count);
+        Assert.All(ranOn, thread => Assert.Equal(ranOn[0], thread));
     }
 
     [Fact]

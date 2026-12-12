@@ -168,6 +168,12 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     /// <summary>The thread running the effect body right now (0: none). One running elsewhere is left to it.</summary>
     internal volatile int RunningOn;
 
+    /// <summary>
+    /// The thread whose flush took it last (0: none). While that thread's flush is going it is left to that
+    /// thread, between two of its runs too, when it is queued and running nowhere. Guarded with the queue.
+    /// </summary>
+    internal int FlushOwner;
+
     /// <summary>Effects below a component change its controls: they only run on the UI thread.</summary>
     internal bool UiThreadBound;
 
@@ -347,6 +353,9 @@ public static class Rx
     // Shared by every thread: the queue is guarded, the nesting state is per thread.
     private static readonly object Gate = new();
     private static readonly List<Effect> Queue = new();
+
+    /// <summary>Under <see cref="Gate"/>: the threads whose flush is going and took an effect. They keep what they took.</summary>
+    private static readonly HashSet<int> FlushingThreads = new();
     [ThreadStatic] private static int _batchDepth;
     [ThreadStatic] private static bool _flushing;
     private static bool _uiFlushScheduled;
@@ -420,9 +429,11 @@ public static class Rx
     }
 
     /// <summary>
-    /// Runs the queued effects until the queue is empty, or only effects that may not run on this thread
-    /// are left (the UI thread is asked to run those). One effect that throws does not keep the rest of
-    /// its round from running, nor leave them queued: all of them run, then the first error is raised.
+    /// Runs the queued effects until there is nothing left it may run (the UI thread is asked to run what only
+    /// it may). One effect that throws does not keep the rest of its round from running, nor leave them queued:
+    /// all of them run, then the first error is raised.
+    /// An effect is this flush's from the moment it takes the effect until it has nothing left to run: no other
+    /// thread runs the effect in between, so what it has to say is said here, where it was queued.
     /// </summary>
     private static void Flush()
     {
@@ -463,20 +474,33 @@ public static class Rx
         finally
         {
             _flushing = false;
+            // However the flush ended it is done: what it took is anyone's again when queued. (Its last look at
+            // the queue let go already; this is for an end in between.)
+            lock (Gate) LetGo();
         }
         if (first is not null) ExceptionDispatchInfo.Capture(first).Throw();
     }
 
+    /// <summary>Under <see cref="Gate"/>: this thread's flush is done, and what it took is anyone's again when queued.</summary>
+    private static void LetGo() => FlushingThreads.Remove(Environment.CurrentManagedThreadId);
+
     /// <summary>
     /// Takes the effects queued for this thread to run, in order. The effects of components wait for the
-    /// UI thread when this is not it, and an effect that is running on another thread is left to it.
+    /// UI thread when this is not it, an effect that is running on another thread is left to it, and so is
+    /// one that another thread's flush took and is not done with. What is taken is this flush's from then,
+    /// until a look here finds nothing for it: it lets go in that same look, so that an effect queued after
+    /// it is found free.
     /// </summary>
     private static Effect[] TakeBatch(out bool askUiThread)
     {
         askUiThread = false;
         lock (Gate)
         {
-            if (Queue.Count == 0) return Array.Empty<Effect>();
+            if (Queue.Count == 0)
+            {
+                LetGo();
+                return Array.Empty<Effect>();
+            }
 
             var forComponents = false;
             foreach (var effect in Queue)
@@ -495,7 +519,12 @@ public static class Rx
             {
                 var all = Queue.ToArray();
                 Queue.Clear();
-                foreach (var effect in all) effect.Queued = false;
+                foreach (var effect in all)
+                {
+                    effect.Queued = false;
+                    effect.FlushOwner = thread;
+                }
+                FlushingThreads.Add(thread);
                 return all;
             }
 
@@ -505,10 +534,13 @@ public static class Rx
                 var effect = Queue[i];
                 if (!MayRunHere(effect, here, thread)) continue;
                 effect.Queued = false;
+                effect.FlushOwner = thread;
                 mine.Add(effect);
                 Queue.RemoveAt(i);
             }
             mine.Reverse();
+            if (mine.Count == 0) LetGo();
+            else FlushingThreads.Add(thread);
 
             if (!here && Queue.Count > 0 && !_uiFlushScheduled)
             {
@@ -522,6 +554,8 @@ public static class Rx
     private static bool MayRunHere(Effect effect, bool uiThreadHere, int thread)
     {
         if (!uiThreadHere && effect.UiThreadBound) return false;
+        // Between two of its runs an effect is queued and runs nowhere: it is its flush's thread's all the same.
+        if (effect.FlushOwner != thread && FlushingThreads.Contains(effect.FlushOwner)) return false;
         return effect.RunningOn == 0 || effect.RunningOn == thread;
     }
 

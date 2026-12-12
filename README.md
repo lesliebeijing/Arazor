@@ -89,7 +89,7 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 300 个测试：13 个响应式核心 + 23 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 218 个语言服务
+dotnet test  tests/Arazor.Tests                  # 301 个测试：14 个响应式核心 + 23 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 218 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -691,7 +691,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 
 **状态可以在任何线程上写。** 组件的 effect（绑定、`[Effect]`）会改控件，所以只在 UI 线程上运行：别的线程写了状态，
 它们等 UI 线程来跑，不需要自己 `Dispatcher.UIThread.Post`。不带组件的普通 `ReactiveScope` 没有控件，它的 effect
-仍在写它的那个线程上、写入返回之前同步运行（控制台程序和单元测试就是这样用的）。两点要留意：`ReactiveList`
+仍在写它的那个线程上、写入返回之前同步运行（控制台程序和单元测试就是这样用的）；只有另一个线程正在跑这个 effect、
+或正在跑同一轮里其它 effect 的时候例外：写入不等它，由那个线程接着把它跑完。两点要留意：`ReactiveList`
 内部加锁，别的线程读到的总是一致的内容，但多个操作连在一起时的一致性要自己保证；`CollectionChanged` /
 `PropertyChanged` 事件仍在写入线程上触发，订阅它们时不要直接改控件。
 
