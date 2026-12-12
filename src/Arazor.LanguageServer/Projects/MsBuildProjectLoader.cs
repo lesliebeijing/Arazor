@@ -22,12 +22,14 @@ public sealed class MsBuildProjectLoader : IProjectLoader
 {
     private static readonly Regex ErrorLine = new(@"(?im)^.*\b(?:error|错误)\s+([A-Z]+\d+)\s*:\s*(.+?)\s*$", RegexOptions.Compiled);
 
-    // What the compiler is given, as a design-time build works it out: nothing is compiled and no analyzer runs.
+    // What the compiler is given, as a design-time build works it out: nothing is compiled and no analyzer runs. The
+    // analyzers are listed all the same, for the source generators among them.
     private static readonly string[] CompilerInputs =
     {
         "-target:Compile", "-p:DesignTimeBuild=true", "-p:SkipCompilerExecution=true", "-p:SkipAnalyzers=true",
-        "-getItem:Compile;ReferencePath;AdditionalFiles",
-        "-getProperty:LangVersion;DefineConstants;Nullable;RootNamespace;TargetFramework",
+        "-getItem:Compile;ReferencePath;AdditionalFiles;Analyzer;EditorConfigFiles",
+        "-getProperty:LangVersion;DefineConstants;Nullable;RootNamespace;TargetFramework;" +
+        "NoWarn;WarningsAsErrors;WarningsNotAsErrors;TreatWarningsAsErrors;WarningLevel;GenerateDocumentationFile",
     };
 
     // A design-time build of a project whose packages changed still "succeeds", without them and without a word.
@@ -110,15 +112,28 @@ public sealed class MsBuildProjectLoader : IProjectLoader
         string Full(string path) => Path.GetFullPath(path, directory);
         var references = output.Items("ReferencePath").Select(Full).Distinct(Paths.Comparison).ToList();
         var sources = output.Items("Compile").Select(Full).Distinct(Paths.Comparison).ToList();
-        var markup = output.Items("AdditionalFiles").Select(Full)
-            .Where(path => path.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase)).Distinct(Paths.Comparison).ToList();
+        var additional = output.Items("AdditionalFiles").Select(Full).Distinct(Paths.Comparison).ToList();
+        var markup = additional.Where(path => path.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase)).ToList();
+        var analyzers = output.Items("Analyzer").Select(Full).Distinct(Paths.Comparison).ToList();
+        var editorConfigs = output.Items("EditorConfigFiles").Select(Full).Distinct(Paths.Comparison).ToList();
 
         var properties = output.Properties;
-        var defines = properties.GetValueOrDefault("DefineConstants", string.Empty)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries).Select(define => define.Trim()).Where(define => define.Length > 0).ToList();
+        IReadOnlyList<string> List(string name)
+            => properties.GetValueOrDefault(name, string.Empty).Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(item => item.Trim()).Where(item => item.Length > 0).ToList();
+        bool Flag(string name) => string.Equals(properties.GetValueOrDefault(name, string.Empty).Trim(), "true", StringComparison.OrdinalIgnoreCase);
         var options = new ProjectOptions(properties.GetValueOrDefault("RootNamespace", string.Empty),
-            properties.GetValueOrDefault("LangVersion", "latest"), properties.GetValueOrDefault("Nullable", "enable"), defines);
-        return new ProjectLoadResult(new ProjectSnapshot(projectPath, references, sources, markup, options), null, warning.Length == 0 ? null : warning);
+            properties.GetValueOrDefault("LangVersion", "latest"), properties.GetValueOrDefault("Nullable", "enable"), List("DefineConstants"))
+        {
+            NoWarn = List("NoWarn"),
+            WarningsAsErrors = List("WarningsAsErrors"),
+            WarningsNotAsErrors = List("WarningsNotAsErrors"),
+            TreatWarningsAsErrors = Flag("TreatWarningsAsErrors"),
+            WarningLevel = int.TryParse(properties.GetValueOrDefault("WarningLevel", string.Empty), out var level) ? level : 4,
+            DocumentationFile = Flag("GenerateDocumentationFile"),
+        };
+        return new ProjectLoadResult(new ProjectSnapshot(projectPath, references, sources, markup, options, analyzers, additional, editorConfigs), null,
+            warning.Length == 0 ? null : warning);
     }
 
     private static bool NeedsRestore(string projectPath)

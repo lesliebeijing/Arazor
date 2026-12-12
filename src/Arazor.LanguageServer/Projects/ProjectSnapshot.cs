@@ -3,24 +3,51 @@ using System.Collections.Generic;
 
 namespace Arazor.LanguageServer.Projects;
 
-/// <summary>The compiler options that change how a .arazor file is read.</summary>
-public sealed record ProjectOptions(string RootNamespace, string LangVersion, string Nullable, IReadOnlyList<string> Defines);
+/// <summary>
+/// The compiler options that change how a .arazor file is read, and what the C# compiler is to make of its own
+/// warnings in the project: the switches the build passes, in the words of its properties.
+/// </summary>
+public sealed record ProjectOptions(string RootNamespace, string LangVersion, string Nullable, IReadOnlyList<string> Defines)
+{
+    /// <summary>The warnings the project silences (NoWarn), each code on its own.</summary>
+    public IReadOnlyList<string> NoWarn { get; init; } = Array.Empty<string>();
+
+    /// <summary>Warnings the build fails on though the compiler counts them warnings (WarningsAsErrors), each code on its own.</summary>
+    public IReadOnlyList<string> WarningsAsErrors { get; init; } = Array.Empty<string>();
+
+    /// <summary>Warnings taken out of <see cref="WarningsAsErrors"/> (WarningsNotAsErrors), each code on its own.</summary>
+    public IReadOnlyList<string> WarningsNotAsErrors { get; init; } = Array.Empty<string>();
+
+    /// <summary>True when every warning fails the build (TreatWarningsAsErrors).</summary>
+    public bool TreatWarningsAsErrors { get; init; }
+
+    /// <summary>How much the compiler warns (WarningLevel); 4 when the project says nothing.</summary>
+    public int WarningLevel { get; init; } = 4;
+
+    /// <summary>True when the build makes an XML documentation file, which has the compiler warn of undocumented public members.</summary>
+    public bool DocumentationFile { get; init; }
+}
 
 /// <summary>
 /// What the build of one project hands to the compiler: the assemblies it references, the C# files it compiles,
-/// the .arazor files the generator is given, and the options in between. As the build sees them, because they
-/// come from the build of the project itself (a design-time one).
+/// the .arazor files the generator is given, the other files it is given (the source generators'), the analyzers and
+/// source generators that run in it, the analyzer configuration files, and the options in between. As the build sees
+/// them, because they come from the build of the project itself (a design-time one).
 /// </summary>
 public sealed class ProjectSnapshot
 {
     public ProjectSnapshot(string path, IReadOnlyList<string> references, IReadOnlyList<string> sources,
-        IReadOnlyList<string> markupFiles, ProjectOptions options)
+        IReadOnlyList<string> markupFiles, ProjectOptions options, IReadOnlyList<string>? analyzers = null,
+        IReadOnlyList<string>? additionalFiles = null, IReadOnlyList<string>? editorConfigs = null)
     {
         Path = path;
         References = references;
         Sources = sources;
         MarkupFiles = markupFiles;
         Options = options;
+        Analyzers = analyzers ?? Array.Empty<string>();
+        AdditionalFiles = additionalFiles ?? Array.Empty<string>();
+        EditorConfigFiles = editorConfigs ?? Array.Empty<string>();
     }
 
     /// <summary>Full path of the project file.</summary>
@@ -36,6 +63,15 @@ public sealed class ProjectSnapshot
 
     /// <summary>Full paths of the .arazor files the project hands to the generator.</summary>
     public IReadOnlyList<string> MarkupFiles { get; }
+
+    /// <summary>Full paths of the analyzers and source generators that run in the build, Arazor's generator among them.</summary>
+    public IReadOnlyList<string> Analyzers { get; }
+
+    /// <summary>Full paths of every additional file the build hands the compiler, the .arazor files included.</summary>
+    public IReadOnlyList<string> AdditionalFiles { get; }
+
+    /// <summary>Full paths of the .editorconfig files the build hands the compiler: the project's own, and the one the SDK makes in obj with what MSBuild says (build_property.*).</summary>
+    public IReadOnlyList<string> EditorConfigFiles { get; }
 
     public ProjectOptions Options { get; }
 

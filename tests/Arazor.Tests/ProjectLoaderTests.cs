@@ -41,17 +41,31 @@ public sealed class ProjectLoaderTests
         Assert.Contains(project.MarkupFiles, path => Path.GetFileName(path) == "VirtualList.arazor");
         Assert.Equal("Arazor.Demo", project.Options.RootNamespace);
         Assert.Contains("NET10_0", project.Options.Defines);
+        // The generators that run in the build, Arazor's among them; what the SDK tells them is an .editorconfig in obj.
+        Assert.Contains(project.Analyzers, path => Path.GetFileName(path) == "Arazor.Generator.dll");
+        Assert.Contains(project.Analyzers, path => Path.GetFileName(path) == "Avalonia.Generators.dll");
+        Assert.Contains(project.EditorConfigFiles, path => Path.GetFileName(path).EndsWith("MSBuildEditorConfig.editorconfig", StringComparison.Ordinal));
+        Assert.Contains(project.AdditionalFiles, path => Path.GetFileName(path) == "VirtualList.arazor");
+        // And what the build has the compiler do with warnings (as the SDK lists them, twice over).
+        Assert.Equal(["1701", "1702", "1701", "1702", "8002"], project.Options.NoWarn);
+        Assert.Equal(["NU1605", "SYSLIB0011"], project.Options.WarningsAsErrors);
+        Assert.Equal(10, project.Options.WarningLevel);
     }
 
     [Fact]
     public async Task Nothing_is_wrong_with_the_arazor_files_of_the_demo_project()
     {
         var loaded = await new MsBuildProjectLoader().LoadAsync(DemoProject, TestContext.Current.CancellationToken);
-        var snapshot = new SnapshotBuilder().Build(loaded.Project!, new Dictionary<string, string>(), TestContext.Current.CancellationToken);
+        var snapshot = new SnapshotBuilder().Build(loaded.Project!, new Dictionary<string, string>(), TestContext.Current.CancellationToken, everything: true);
 
         Assert.True(snapshot.ArazorReferenced);
         Assert.Equal(10, snapshot.Files.Count);
         Assert.All(snapshot.Compilation.Outputs, output => Assert.Empty(output.Diagnostics));
+        // The C# compiler was asked about every one of them, with the project's own generators run as the build runs
+        // them: it had nothing to say either.
+        Assert.Null(snapshot.CSharp.NotAsked);
+        Assert.Equal(10, snapshot.CSharp.Diagnostics.Count);
+        Assert.All(snapshot.Compilation.Outputs, output => Assert.Empty(snapshot.CSharpOf(output.File.Path)));
     }
 
     [Fact]

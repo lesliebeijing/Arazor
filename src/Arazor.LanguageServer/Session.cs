@@ -9,8 +9,11 @@ using Arazor.LanguageServer.Projects;
 
 namespace Arazor.LanguageServer;
 
-/// <summary>One thing wrong with a document, and the part of the document it belongs to.</summary>
-public sealed record DocumentDiagnostic(string Id, string Message, TextRange Range);
+/// <summary>
+/// One thing wrong with a document, and the part of the document it belongs to. What Arazor finds in the file is
+/// an error; what the C# compiler finds in the class made of it is an error or a warning, as the build has it.
+/// </summary>
+public sealed record DocumentDiagnostic(string Id, string Message, TextRange Range, MessageKind Severity = MessageKind.Error);
 
 public sealed record DocumentDiagnostics(string Path, int Version, IReadOnlyList<DocumentDiagnostic> Diagnostics);
 
@@ -48,8 +51,9 @@ public sealed class ArazorSessionOptions
 ///
 /// Diagnostics come in two steps. The file that changed is parsed at once (a millisecond or two), so a broken
 /// tag is underlined before anything else is known. The full answer needs the project, so that attributes can be
-/// checked against real types: it arrives when the snapshot of the project has been made again, and covers every
-/// open document of the project, because one file's change may be about another file's component.
+/// checked against real types, and so that the C# the user wrote can be compiled with them: it arrives when the
+/// snapshot of the project has been made again, and covers every open document of the project, because one file's
+/// change may be about another file's component.
 /// </summary>
 public sealed class ArazorSession : IDisposable
 {
@@ -98,6 +102,9 @@ public sealed class ArazorSession : IDisposable
         public bool Looked { get; set; }
         public string? Failure { get; set; }
         public bool SaidNoArazor { get; set; }
+
+        /// <summary>The last reason given for not asking the C# compiler about the project: another is told, the same one is not again.</summary>
+        public string? SaidCSharpSilent { get; set; }
     }
 
     public event Action<DocumentDiagnostics>? Diagnostics;
@@ -331,6 +338,9 @@ public sealed class ArazorSession : IDisposable
 
     private static string Normalize(string path) => Path.GetFullPath(path);
 
+    /// <summary>The line a reason is given on: what follows is the detail of the moment.</summary>
+    private static string Headline(string why) => why.Split('\n')[0].TrimEnd('\r');
+
     private static bool IsProjectInput(string path)
     {
         var name = Path.GetFileName(path);
@@ -487,6 +497,7 @@ public sealed class ArazorSession : IDisposable
                 {
                     state.Failure = null;
                     state.SaidNoArazor = false;
+                    state.SaidCSharpSilent = null;
                     if (loaded.Warning != null) Raise(new ServerMessage(MessageKind.Warning, "Arazor：" + loaded.Warning));
                 }
             }
@@ -520,6 +531,19 @@ public sealed class ArazorSession : IDisposable
             state.SaidNoArazor = true;
             Raise(new ServerMessage(MessageKind.Warning, "Arazor：工程 " + Path.GetFileName(state.Path) +
                 " 的引用里没有 Arazor.Runtime（工程还没有 restore，或者没有引用 Arazor 的包）。只能检查语法。"));
+        }
+        // Why the C# of the .arazor files was not checked, when it was not: told by its first line, so that one
+        // whose details change from one round to the next is told once.
+        if (markup.CSharp.NotAsked is { } notAsked && state.SaidCSharpSilent != Headline(notAsked))
+        {
+            state.SaidCSharpSilent = Headline(notAsked);
+            Raise(new ServerMessage(MessageKind.Warning, "Arazor：" + notAsked));
+            Log("The C# of the .arazor files was not checked: " + notAsked.Replace(Environment.NewLine, " "));
+        }
+        if (markup.CSharp.GeneratorsMilliseconds + markup.CSharp.AskingMilliseconds >= 20)
+        {
+            Log("C# diagnostics of " + markup.CSharp.Diagnostics.Count + " .arazor files in " + markup.CSharp.AskingMilliseconds +
+                " ms (the project's source generators: " + markup.CSharp.GeneratorsMilliseconds + " ms)");
         }
         foreach (var path in OpenDocumentsOf(state)) Publish(markup, path);
         return true;
@@ -589,10 +613,20 @@ public sealed class ArazorSession : IDisposable
         Raise(ToDiagnostics(open.Document, path, ArzFile.Parse(path, open.Document.Text, open.RootNamespace).Diagnostics));
     }
 
+    /// <summary>
+    /// What Arazor found in the file and what the C# compiler found in the class made of it, in one answer: told
+    /// apart, nothing would blink between the one and the other on every change.
+    /// </summary>
     private void Publish(MarkupSnapshot markup, string path)
     {
         if (OpenDocument(path) is not { } open) return;
-        Raise(ToDiagnostics(open.Document, path, markup.Output(path)?.Diagnostics ?? Array.Empty<ArzDiagnostic>()));
+        var document = open.Document;
+        var diagnostics = (markup.Output(path)?.Diagnostics ?? Array.Empty<ArzDiagnostic>())
+            .Select(diagnostic => new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, Ranges.Of(document, diagnostic.Offset))).ToList();
+        // The compiler says exactly which characters it is about.
+        diagnostics.AddRange(markup.CSharpOf(path).Select(diagnostic =>
+            new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, document.RangeOf(diagnostic.Offset, diagnostic.Length), diagnostic.Kind)));
+        Raise(new DocumentDiagnostics(path, document.Version, diagnostics));
     }
 
     private static DocumentDiagnostics ToDiagnostics(DocumentText document, string path, IReadOnlyList<ArzDiagnostic> diagnostics)

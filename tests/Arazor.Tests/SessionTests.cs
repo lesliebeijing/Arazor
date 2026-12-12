@@ -203,7 +203,7 @@ public sealed class SessionTests : IDisposable
     public async Task Changes_are_applied_where_the_editor_says_they_are()
     {
         using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/List.arazor"));
-        editor.Open("Views/List.arazor", "<ListBox ItemsSource=\"@Rows\" />\n");
+        editor.Open("Views/List.arazor", "<ListBox ItemsSource=\"@Rows\" />\n\n@code {\n    public int[] Rows { get; } = new[] { 1, 2 };\n}\n");
         await editor.SettleAsync();
         Assert.Empty(editor.Last("Views/List.arazor").Diagnostics);
 

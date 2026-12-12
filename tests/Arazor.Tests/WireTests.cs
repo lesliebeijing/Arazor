@@ -417,6 +417,54 @@ public sealed class WireTests
         Assert.Single((await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics)).GetProperty("diagnostics").EnumerateArray());
     }
 
+    /// <summary>The folder of the solution: up from where the tests run until it is found.</summary>
+    private static string Repo()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Arazor.slnx"))) return directory.FullName;
+        }
+        throw new FileNotFoundException("Arazor.slnx", AppContext.BaseDirectory);
+    }
+
+    [Fact]
+    public async Task What_the_C_sharp_compiler_says_of_a_file_is_published_as_the_compiler_says_it()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // A file of the demo project, as an editor has it: the project is loaded for it, as it is for anyone.
+        var uri = new Uri(Path.Combine(Repo(), "demo", "Arazor.Demo", "Components", "Card.arazor")).AbsoluteUri;
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri, languageId = "arazor", version = 1, text = "<TextBlock Text=\"@nosuch\" />\n" } });
+        var published = await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+        var error = Assert.Single(published.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal(uri, published.GetProperty("uri").GetString());
+        Assert.Equal("CS0103", error.GetProperty("code").GetString());
+        Assert.Equal("Arazor", error.GetProperty("source").GetString());
+        Assert.Equal(1, error.GetProperty("severity").GetInt32());
+        Assert.Equal((0, 18, 0, 24), At(error.GetProperty("range")));
+
+        // A warning is 2 to the protocol, as it is to the compiler.
+        editor.Notify("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 2 },
+            contentChanges = new[] { new { text = "<TextBlock />\n\n@code {\n    [System.Obsolete] public void Old() { }\n    public void New() { Old(); }\n}\n" } },
+        });
+        published = await editor.NextAsync("textDocument/publishDiagnostics", published => published.GetProperty("version").GetInt32() == 2 && HasDiagnostics(published));
+        var warning = Assert.Single(published.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("CS0612", warning.GetProperty("code").GetString());
+        Assert.Equal(2, warning.GetProperty("severity").GetInt32());
+        Assert.Equal((4, 24, 4, 29), At(warning.GetProperty("range")));
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
+    }
+
     [Fact]
     public async Task An_editor_that_goes_away_takes_the_server_with_it()
     {

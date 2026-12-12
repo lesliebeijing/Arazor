@@ -51,7 +51,9 @@ internal static class CommandLine
 {
     /// <summary>
     /// <c>--stdio</c> (the default) serves the protocol on stdin / stdout.
-    /// <c>--check</c> prints what is wrong with every .arazor file of a project, as <c>file(line,col): error ARZ0006: …</c>.
+    /// <c>--check</c> prints what is wrong with every .arazor file of a project, as the compiler prints its errors:
+    /// <c>file(line,col): error ARZ0006: …</c> for what Arazor finds in a file, <c>file(line,col): error CS0103: …</c>
+    /// for what the C# compiler finds in the code the user wrote in it.
     /// </summary>
     public static async Task<int> RunAsync(string[] args)
     {
@@ -116,8 +118,10 @@ internal static class CommandLine
             return 2;
         }
 
-        var snapshot = new SnapshotBuilder().Build(loaded.Project, new Dictionary<string, string>(), CancellationToken.None);
+        // Every .arazor file of the project is asked about, open in an editor or not.
+        var snapshot = new SnapshotBuilder().Build(loaded.Project, new Dictionary<string, string>(), CancellationToken.None, everything: true);
         var errors = 0;
+        var warnings = 0;
         foreach (var output in snapshot.Compilation.Outputs.OrderBy(output => output.File.Path, StringComparer.Ordinal))
         {
             var document = DocumentText.Create(output.File.Source);
@@ -127,8 +131,21 @@ internal static class CommandLine
                 Console.WriteLine(output.File.Path + "(" + (start.Line + 1) + "," + (start.Character + 1) + "): error " + diagnostic.Id + ": " + diagnostic.Message);
                 errors++;
             }
+            // What the C# compiler says of the class made of the file, in the words of the file.
+            foreach (var diagnostic in snapshot.CSharpOf(output.File.Path))
+            {
+                var start = document.RangeOf(diagnostic.Offset, diagnostic.Length).Start;
+                var warning = diagnostic.Kind == MessageKind.Warning;
+                Console.WriteLine(output.File.Path + "(" + (start.Line + 1) + "," + (start.Character + 1) + "): " + (warning ? "warning" : "error") + " " +
+                                 diagnostic.Id + ": " + diagnostic.Message);
+                if (warning) warnings++;
+                else errors++;
+            }
         }
-        Console.WriteLine("Arazor: " + snapshot.Compilation.Outputs.Count + " 个 .arazor 文件，" + (errors == 0 ? "没有发现问题。" : errors + " 个问题。"));
+        Console.WriteLine("Arazor: " + snapshot.Compilation.Outputs.Count + " 个 .arazor 文件，" + (errors == 0 && warnings == 0 ? "没有发现问题。" : errors + " 个错误，" + warnings + " 个警告。"));
+        // Not a problem of the project: that the C# in the files was not looked at at all, and a build is to say what it would.
+        if (!snapshot.ArazorReferenced) Console.Error.WriteLine("Arazor: 工程的引用里没有 Arazor.Runtime，.arazor 里的 C# 没有检查。");
+        if (snapshot.CSharp.NotAsked is { } notAsked) Console.Error.WriteLine("Arazor: " + notAsked.Replace(Environment.NewLine, " "));
         return errors == 0 ? 0 : 1;
     }
 
@@ -207,7 +224,12 @@ internal static class CommandLine
             Diagnostics = new Container<Diagnostic>(diagnostics.Diagnostics.Select(diagnostic => new Diagnostic
             {
                 Range = new ProtocolRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character),
-                Severity = DiagnosticSeverity.Error,
+                Severity = diagnostic.Severity switch
+                {
+                    MessageKind.Warning => DiagnosticSeverity.Warning,
+                    MessageKind.Info => DiagnosticSeverity.Information,
+                    _ => DiagnosticSeverity.Error,
+                },
                 Code = new DiagnosticCode(diagnostic.Id),
                 Source = "Arazor",
                 Message = diagnostic.Message,
