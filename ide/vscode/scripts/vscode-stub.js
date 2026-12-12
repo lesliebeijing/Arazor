@@ -47,6 +47,23 @@ function createEditor() {
       Object.assign(this, { contents, range });
     }
   }
+  // Counted from 0 under the names the protocol counts from 1.
+  const CompletionItemKind = {
+    Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6, Interface: 7, Module: 8, Property: 9, Unit: 10,
+    Value: 11, Enum: 12, Keyword: 13, Snippet: 14, Color: 15, File: 16, Reference: 17, Folder: 18, EnumMember: 19, Constant: 20, Struct: 21,
+    Event: 22, Operator: 23, TypeParameter: 24,
+  };
+  class CompletionItem {
+    constructor(label, kind) {
+      Object.assign(this, { label, kind, detail: undefined, documentation: undefined, sortText: undefined, range: undefined, insertText: undefined });
+    }
+  }
+  // Text the editor inserts as a snippet: "$1" is where it puts the cursor, "$0" where it goes from there.
+  class SnippetString {
+    constructor(value) {
+      this.value = value;
+    }
+  }
   class MarkdownString {
     constructor(value) {
       this.value = value;
@@ -71,7 +88,9 @@ function createEditor() {
     output: '', // the output channel
     watchers: [], // file watchers made, in order
     commands: new Map(),
+    asked: [], // what the extension asked of the editor itself, in order
     hoverProvider: null,
+    completionProvider: null, // { selector, provider, triggerCharacters }
     status: { text: '', shown: false },
   };
   // A message with buttons is a question: it is answered by `choose` on what was shown.
@@ -88,6 +107,9 @@ function createEditor() {
     Diagnostic,
     DiagnosticSeverity,
     Hover,
+    CompletionItem,
+    CompletionItemKind,
+    SnippetString,
     MarkdownString,
     RelativePattern,
     Uri: { file: uriOf, parse: uriFrom },
@@ -101,6 +123,10 @@ function createEditor() {
       }),
       registerHoverProvider: (selector, provider) => {
         state.hoverProvider = { selector, provider };
+        return { dispose() {} };
+      },
+      registerCompletionItemProvider: (selector, provider, ...triggerCharacters) => {
+        state.completionProvider = { selector, provider, triggerCharacters };
         return { dispose() {} };
       },
     },
@@ -155,6 +181,10 @@ function createEditor() {
       registerCommand: (name, handler) => {
         state.commands.set(name, handler);
         return { dispose() {} };
+      },
+      executeCommand: (name, ...args) => {
+        state.asked.push({ name, args });
+        return Promise.resolve(undefined);
       },
     },
   };

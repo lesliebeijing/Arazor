@@ -339,6 +339,134 @@ step('hover is asked of the server, and shown as it answered', async () => {
   check(state.hoverProvider.selector.language === 'arazor', 'for Arazor documents');
 });
 
+// --- completion ---
+
+// What the editor is asked after typing `next`: the document becomes it, the cursor is at its end (or at `cursor`),
+// and what the extension offers there comes back. The document stays as typed for the next ask.
+const theDocument = () => state.documents.find((one) => one.uri.toString() === uri);
+const spot = (source, offset) => {
+  const before = source.slice(0, offset);
+  return { line: before.split('\n').length - 1, character: offset - (before.lastIndexOf('\n') + 1) };
+};
+const over = (source, from, to) => ({ start: spot(source, from), end: spot(source, to) });
+// A token as the editor hands one to a provider, with the way of the editor's to say the answer is not waited for.
+const asking = () => {
+  const listeners = [];
+  return {
+    token: { isCancellationRequested: false, onCancellationRequested: (listener) => (listeners.push(listener), { dispose() {} }) },
+    giveUp: () => listeners.forEach((listener) => listener()),
+  };
+};
+async function typed(next, cursor = next.length) {
+  change(next, theDocument().version + 1, [{ text: next }]);
+  const at = spot(next, cursor);
+  const offered = await state.completionProvider.provider.provideCompletionItems(theDocument(), new editor.api.Position(at.line, at.character), asking().token);
+  return offered;
+}
+
+step('completion: a tag begun is offered the tags of the project and of Avalonia', async () => {
+  const source = '<StackPanel>\n    <Lis';
+  const offered = await typed(source);
+  check(state.completionProvider.selector.language === 'arazor', 'for Arazor documents');
+  check(JSON.stringify(state.completionProvider.triggerCharacters) === JSON.stringify(manifest.contributes.languages[0].completionProvider.triggerCharacters), 'asking at once after the characters the manifest names');
+  check(manifest.contributes.configurationDefaults === undefined, "without changing the editor's own settings for the language");
+  const listBox = offered.find((item) => item.label === 'ListBox');
+  check(listBox !== undefined && listBox.kind === editor.api.CompletionItemKind.Class, 'ListBox, as a class');
+  check(listBox.insertText instanceof editor.api.SnippetString && listBox.insertText.value === 'ListBox>$0</ListBox>', 'it comes as a pair, the cursor to go between the two');
+  check(listBox.command === undefined, 'and nothing is asked for after it');
+  check(same(listBox.range, over(source, source.indexOf('Lis'), source.length)), 'in place of what is typed of the name');
+  check(listBox.documentation instanceof editor.api.MarkdownString && listBox.documentation.value.includes('class Avalonia.Controls.ListBox'), 'with what it is');
+  const asked = sent('textDocument/completion').at(-1).params;
+  check(asked.textDocument.uri === uri && asked.position.line === 1 && asked.position.character === 8, 'asked of the server for the document, where the cursor is');
+
+  // A "<" and nothing of a name yet: everything there is.
+  const all = await typed('<StackPanel>\n    <ListBox />\n    <');
+  const counter = all.find((item) => item.label === 'Counter');
+  check(counter !== undefined && counter.detail === 'Counter.arazor', "the project's own component is offered too, with the file it comes from");
+  const control = all.find((item) => item.label === 'ListBox');
+  check(all.indexOf(counter) < all.indexOf(control) && counter.sortText < control.sortText, "the project's components before Avalonia's controls");
+  check(all.every((item) => item.label !== 'TopLevel' && item.label !== 'AdornerLayer' && item.label !== 'ArazorHost'), 'not what cannot be a tag');
+});
+
+step('completion: in a tag come the attributes, and the directives where the build takes them', async () => {
+  let source = '<StackPanel>\n    <ListBox Height="10" ';
+  let offered = await typed(source);
+  check(offered.find((item) => item.label === 'Height') === undefined, 'what is written already is not offered again');
+  check(offered.some((item) => item.label === 'Width'), 'another property is');
+  check(offered.every((item) => item.label !== 'Bounds' && item.label !== 'Parent'), 'not what has no setter to assign');
+
+  source = '<StackPanel>\n    <ListBox Height="10" W';
+  offered = await typed(source);
+  const width = offered.find((item) => item.label === 'Width');
+  check(width !== undefined && width.kind === editor.api.CompletionItemKind.Property, 'Width, as a property');
+  check(width.insertText instanceof editor.api.SnippetString && width.insertText.value === 'Width="$1"$0', 'an attribute comes with its value, the cursor to go inside it');
+  check(width.command === undefined, 'a size is typed into it: nothing is asked for after it');
+  check(same(width.range, over(source, source.indexOf(' W') + 1, source.length)), 'in place of what is typed of the name');
+  check(width.documentation instanceof editor.api.MarkdownString && width.documentation.value.includes('double Width { get; set; }'), 'with the property behind it');
+  check(offered.every((item) => item.label !== 'Bounds' && item.label !== 'Parent'), 'not what has no setter to assign');
+
+  // What asks for a list: the command the editor runs once the item is in, which asks the editor for its list where the cursor is.
+  source = '<StackPanel>\n    <ListBox Height="10" HorizontalAlig';
+  offered = await typed(source);
+  const alignment = offered.find((item) => item.label === 'HorizontalAlignment');
+  check(alignment?.command?.command === 'arazor.suggestValue', "an attribute whose value is picked from a list asks for the list once it's in");
+  const suggest = state.commands.get('arazor.suggestValue');
+  check(typeof suggest === 'function', 'the command is one the extension answers');
+  const askedBefore = state.asked.length;
+  suggest();
+  await new Promise((done) => setTimeout(done, 20));
+  check(state.asked.length === askedBefore + 1 && state.asked.at(-1).name === 'editor.action.triggerSuggest', "it asks the editor for its list, a moment after the item is in");
+  // Asked with nothing of Arazor's to show, the editor shows words of the document instead: so it is asked only where there is a list.
+  check((await typed('<StackPanel>\n    <ListBox Height="10" Name')).find((item) => item.label === 'Name')?.command === undefined, 'not for an attribute whose value is written, not picked');
+
+  source = '<StackPanel>\n    <ListBox @';
+  offered = await typed(source);
+  const labels = offered.map((item) => item.label);
+  check(['@ref', '@template', '@onDoubleTapped', '@bind'].every((label) => labels.includes(label)), 'the directives, the events, and the binding of the control');
+  check(!labels.includes('@key') && !labels.includes('@slot'), 'not where the build does not take them');
+  check(offered.find((item) => item.label === '@autofocus').insertText === '@autofocus', 'a flag without a value');
+  check(offered.find((item) => item.label === '@autofocus').command === undefined, 'and so nothing asked for after it');
+  check(offered.find((item) => item.label === '@content')?.command?.command === 'arazor.suggestValue', 'a directive whose value is one of a list asks for the list too');
+  check(offered.find((item) => item.label === '@onDoubleTapped')?.command === undefined, 'not one whose value is a handler, written');
+  check(offered.find((item) => item.label === '@onDoubleTapped').kind === editor.api.CompletionItemKind.Event, 'an event, as an event');
+
+  source = '<StackPanel>\n    <ListBox Grid.';
+  offered = await typed(source);
+  check(offered.some((item) => item.label === 'Grid.Row') && offered.every((item) => item.label.startsWith('Grid.')), 'after "Grid." the attached properties of Grid, written with it');
+});
+
+step('completion: in the value of an attribute comes what a literal of its type can be', async () => {
+  let source = '<StackPanel>\n    <ListBox HorizontalAlignment="C';
+  let offered = await typed(source);
+  const center = offered.find((item) => item.label === 'Center');
+  check(center !== undefined && center.kind === editor.api.CompletionItemKind.EnumMember, 'Center, as a member of the enum');
+  check(center.insertText === 'Center', 'the value alone, between quotes that are typed already');
+  check(same(center.range, over(source, source.indexOf('"C') + 1, source.length)), 'in place of what is typed of the value');
+
+  source = '<StackPanel>\n    <ListBox HorizontalAlignment=';
+  offered = await typed(source);
+  check(offered.find((item) => item.label === 'Center')?.insertText === '"Center"', 'the quotes come with it when they are not typed yet');
+});
+
+step('completion: nothing is offered where nothing is written, and giving up is told to the server', async () => {
+  check((await typed('<StackPanel />\n\n@code {\n    int x = ')) === null, 'not in @code');
+  check((await typed('<StackPanel>\n    剩余 ')) === null, 'not in text');
+  check((await typed('<StackPanel>\n</StackPanel>', 13)) === null, 'not in a closing tag');
+
+  // Typing on: the editor gives up waiting for the answer, and the server is told to give up computing it.
+  const source = '<StackPanel>\n    <Lis';
+  change(source, theDocument().version + 1, [{ text: source }]);
+  const ask = asking();
+  const at = spot(source, source.length);
+  const answer = state.completionProvider.provider.provideCompletionItems(theDocument(), new editor.api.Position(at.line, at.character), ask.token);
+  ask.giveUp();
+  check((await answer) === null, 'a request given up on comes back as nothing');
+  await until('the server to be told to give up', () => sent('$/cancelRequest').length === 1);
+
+  // The document is left as the checks after this one have it.
+  change(text, theDocument().version + 1, [{ text }]);
+});
+
 step('a file that changed on disk is told to the server in one piece', async () => {
   const program = path.join(root, 'demo', 'Arazor.Demo', 'Program.cs');
   const file = editor.api.Uri.file(program);

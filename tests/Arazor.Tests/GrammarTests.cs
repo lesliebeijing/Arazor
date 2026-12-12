@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Arazor.Generator;
+using Arazor.LanguageServer;
 using Arazor.LanguageServer.Server;
 using Xunit;
 
@@ -108,6 +109,10 @@ public sealed class GrammarTests
         Assert.NotEmpty(settings);
         Assert.All(settings, setting => Assert.StartsWith(Settings.Section + ".", setting, StringComparison.Ordinal));
         Assert.Contains(Settings.Section + ".diagnostics", settings);
+
+        // Typed after one of these, the editor asks for completion at once: the same ones the server is told to.
+        var triggers = contributes.GetProperty("languages")[0].GetProperty("completionProvider").GetProperty("triggerCharacters").EnumerateArray();
+        Assert.Equal(ArazorSession.CompletionTriggers, triggers.Select(item => item.GetString()));
     }
 
     [Fact]

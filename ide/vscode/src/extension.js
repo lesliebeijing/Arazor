@@ -1,8 +1,8 @@
 'use strict';
 
 // The Arazor extension. It starts the language server that comes with it, keeps the server in step with the
-// editor's documents and settings, and shows what the server says: diagnostics, hover, messages, progress.
-// The protocol itself is in lsp-client.js.
+// editor's documents and settings, and shows what the server says: diagnostics, hover, completion, messages,
+// progress. The protocol itself is in lsp-client.js.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,8 +16,19 @@ const { LanguageClient } = require('./lsp-client');
 const LANGUAGE = 'arazor';
 const SETTINGS = 'arazor';
 const RESTART = '重启语言服务';
+// Run once an attribute is written with its value: the list of what the value can be opens at the cursor, which is
+// between the quotes then. The server sends the name with the item (SuggestValueCommand in Session.cs).
+const SUGGEST_VALUE = 'arazor.suggestValue';
 // The runtime the server is built for: the first digit of its target framework.
 const RUNTIME_MAJOR = 10;
+// Typed after one of these, the editor asks for completion at once (on top of asking at the start of a word).
+// The manifest says the same for the language, and the server says the same to the editor; tests hold the three together.
+const TRIGGERS = ['<', '@', '.', '=', '"', "'", ' '];
+// What the protocol counts a completion item as, by number from 1; the editor counts the same names from 0.
+const LSP_KINDS = [
+  'Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value',
+  'Enum', 'Keyword', 'Snippet', 'Color', 'File', 'Reference', 'Folder', 'EnumMember', 'Constant', 'Struct', 'Event', 'Operator', 'TypeParameter',
+];
 
 const run = promisify(execFile);
 
@@ -47,6 +58,7 @@ function activate(context) {
     status,
     output,
     vscode.languages.registerHoverProvider({ language: LANGUAGE }, { provideHover }),
+    vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems }, ...TRIGGERS),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument(changed),
     vscode.workspace.onDidCloseTextDocument(closed),
@@ -54,6 +66,7 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration(configurationChanged),
     vscode.workspace.onDidChangeWorkspaceFolders(foldersChanged),
     vscode.commands.registerCommand('arazor.restartLanguageServer', restart),
+    vscode.commands.registerCommand(SUGGEST_VALUE, suggestValue),
   );
   return start();
 }
@@ -124,6 +137,9 @@ async function start() {
           synchronization: { didSave: true },
           publishDiagnostics: { versionSupport: true },
           hover: { contentFormat: ['markdown', 'plaintext'] },
+          completion: {
+            completionItem: { documentationFormat: ['markdown', 'plaintext'] },
+          },
         },
         window: { workDoneProgress: true },
       },
@@ -289,6 +305,42 @@ async function provideHover(document, position) {
   const markdown = contents.map((content) => (typeof content === 'string' ? content : content.value)).join('\n\n');
   const range = result.range ? document.validateRange(editorRange(result.range)) : undefined;
   return new vscode.Hover(new vscode.MarkdownString(markdown), range);
+}
+
+// What can be written where the cursor is. The token of the request goes along: typing on makes the editor give
+// up waiting for the answer, and the server is told to give up computing it.
+async function provideCompletionItems(document, position, token) {
+  if (!client || !isArazor(document)) return null;
+  let result;
+  try {
+    result = await client.request('textDocument/completion', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
+  } catch {
+    return null; // No answer is no list; why is in the output of the extension.
+  }
+  // Nothing offered is said with null, as a provider that has nothing says it: the editor then shows no empty list.
+  const offered = Array.isArray(result) ? result : result?.items;
+  if (!offered || offered.length === 0) return null;
+  return offered.map((from) => {
+    const item = new vscode.CompletionItem(from.label, vscode.CompletionItemKind[LSP_KINDS[from.kind - 1]] ?? vscode.CompletionItemKind.Text);
+    if (from.detail) item.detail = from.detail;
+    if (typeof from.documentation?.value === 'string') item.documentation = new vscode.MarkdownString(from.documentation.value);
+    if (from.sortText) item.sortText = from.sortText;
+    // The place the text goes is said by the server, so that the editor replaces what was typed of the name
+    // (and filters by it) and nothing else: a "$1" in the text is where the editor puts the cursor next.
+    const range = from.textEdit?.range;
+    if (range) item.range = editorRange(range);
+    const text = from.textEdit?.newText ?? from.insertText ?? from.label;
+    item.insertText = from.insertTextFormat === 2 ? new vscode.SnippetString(text) : text;
+    // The server says with the item that what comes next is a choice: an attribute, whose value can be picked.
+    if (from.command?.command === SUGGEST_VALUE) item.command = { title: '', command: SUGGEST_VALUE };
+    return item;
+  });
+}
+
+// Asks the editor for its list where the cursor is. A moment later: by then the item is in, and the cursor is where
+// the item puts it.
+function suggestValue() {
+  setTimeout(() => vscode.commands.executeCommand('editor.action.triggerSuggest'), 0);
 }
 
 // What goes to the server is plain JSON, made here: the editor's own Position and Range turn into something
