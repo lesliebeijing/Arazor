@@ -308,6 +308,55 @@ step('an edit of several changes reaches the server as the editor gives it', asy
   await until('the diagnostics of version 5', () => shown().length === 0 && publishes().at(-1)?.version === 5 && publishes().at(-1).diagnostics.length === 0);
 });
 
+// --- what the C# compiler says of the C# written in the file ---
+
+const offsetOf = (source, piece) => {
+  const offset = source.indexOf(piece);
+  if (offset < 0) throw new Error(`${piece} is not in the text of the check`);
+  return offset;
+};
+// The first publication of a version that says something of the C# compiler: its code starts with "CS".
+const compilersWord = (version) => publishes().find((params) => params.version === version && params.diagnostics.some((diagnostic) => diagnostic.code.startsWith('CS')));
+
+step('a name that is not there in @code shows as CS0103, over the name and nothing else', async () => {
+  const next = text.replace('public ListBox? List { get; set; }', 'public ListBox? List { get; set; } = Nowhere;');
+  change(next, 6, [{ text: next }]);
+  const arrived = await until('CS0103 for version 6', () => publishes().find((params) => params.version === 6 && params.diagnostics.some((diagnostic) => diagnostic.code === 'CS0103')));
+  const diagnostic = arrived.diagnostics.find((diagnostic) => diagnostic.code === 'CS0103');
+  const name = offsetOf(next, 'Nowhere');
+  check(diagnostic.severity === 1 && diagnostic.source === 'Arazor', "an error, and the server's: the compiler's word is passed on under its name");
+  check(same(diagnostic.range, over(next, name, name + 'Nowhere'.length)), 'over the name, and nothing else');
+  const inEditor = shown().find((diagnostic) => diagnostic.code === 'CS0103');
+  check(inEditor?.severity === editor.api.DiagnosticSeverity.Error && same(inEditor.range, over(next, name, name + 'Nowhere'.length)), 'shown in the editor as an error, over the name');
+  check(arrived.diagnostics.length === 1, 'and nothing else is said of it');
+});
+
+step('an expression of the wrong type shows as an error over the expression', async () => {
+  const next = text.replace('IsChecked="@row.Done"', 'IsChecked="@row.Title"');
+  change(next, 7, [{ text: next }]);
+  const arrived = await until("the compiler's word for version 7", () => compilersWord(7));
+  const diagnostic = arrived.diagnostics.find((diagnostic) => diagnostic.code.startsWith('CS'));
+  const expression = offsetOf(next, '@row.Title') + 1;
+  check(diagnostic.severity === 1, 'an error');
+  check(same(diagnostic.range, over(next, expression, expression + 'row.Title'.length)), 'over the expression, from its first character: not the "@", not the quotes');
+});
+
+step('a warning of the compiler comes as a warning', async () => {
+  const next = text.replace('@code {\n', '@code {\n    [System.Obsolete] public void Old() { }\n    public void Call() { Old(); }\n');
+  change(next, 8, [{ text: next }]);
+  const arrived = await until('CS0612 for version 8', () => compilersWord(8));
+  const call = offsetOf(next, 'Old();');
+  const diagnostic = arrived.diagnostics.find((diagnostic) => diagnostic.code === 'CS0612');
+  check(diagnostic.severity === 2 && same(diagnostic.range, over(next, call, call + 'Old()'.length)), 'a warning, over the call');
+  check(shown().find((shown) => shown.code === 'CS0612')?.severity === editor.api.DiagnosticSeverity.Warning, 'shown in the editor as a warning, not as an error');
+  check(arrived.diagnostics.length === 1, 'and nothing else is said of it');
+});
+
+step('and it is all taken away when the C# is as it was', async () => {
+  change(text, 9, [{ text }]);
+  await until('the diagnostics of version 9', () => shown().length === 0 && publishes().at(-1)?.version === 9 && publishes().at(-1).diagnostics.length === 0);
+});
+
 step('diagnostics of a version that is not open any more are not shown', async () => {
   const version = state.documents.find((document) => document.uri.toString() === uri).version;
   // Said straight to what the client does with a notification of the server, as if it had been on its way

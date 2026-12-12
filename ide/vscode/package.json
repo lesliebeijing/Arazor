@@ -2,7 +2,7 @@
   "name": "arazor",
   "displayName": "Arazor",
   "description": "Arazor in VS Code: syntax highlighting, diagnostics, hover and completion for .arazor files, answered from the project's own build.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "lesliebeijing",
   "license": "MIT",
   "repository": {
@@ -61,7 +61,7 @@
         "arazor.diagnostics": {
           "type": "boolean",
           "default": true,
-          "description": "Show what is wrong with a .arazor file while it is edited (ARZ diagnostics). Turn off to leave that to whoever else reports them, the C# extension for instance."
+          "description": "Show what is wrong with a .arazor file while it is edited: what Arazor finds in it (ARZ diagnostics), and what the C# compiler finds in the C# written in it (errors and warnings, as the build has them). Turn off to leave that to whoever else reports them, the C# extension for instance."
         },
         "arazor.dotnetPath": {
           "type": "string",
