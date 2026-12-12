@@ -40,16 +40,21 @@ internal enum ArzKind
 /// </summary>
 internal sealed class ArzDeclaration
 {
-    public ArzDeclaration(ArzFile file, string className, string source, int position)
+    public ArzDeclaration(ArzFile file, string className, string ns, string source, int position)
     {
         File = file;
         ClassName = className;
+        Namespace = ns;
         Source = source;
         Position = position;
     }
 
     public ArzFile File { get; }
     public string ClassName { get; }
+
+    /// <summary>Namespace of the generated class, as written (<c>namespace X.Y</c>).</summary>
+    public string Namespace { get; }
+
     public string Source { get; }
 
     /// <summary>Offset just inside the class body: template names are resolved as if written here (namespace + usings in scope).</summary>
@@ -95,6 +100,12 @@ internal sealed class ArzMember
 
     /// <summary>The read-only <c>Classes</c> collection: names are appended instead of assigned.</summary>
     public bool IsClasses;
+
+    /// <summary>The property itself, for what an editor can say about it (null for an attached property).</summary>
+    public IPropertySymbol? Symbol;
+
+    /// <summary>The static <c>Set…</c> method behind an attached property.</summary>
+    public IMethodSymbol? AttachedSetter;
 }
 
 /// <summary>
@@ -383,6 +394,7 @@ internal sealed class ArzBinder
                         IsAttached = true,
                         Owner = owner.ToDisplayString(Fq),
                         PropertyKey = PropertyKeyOf(owner, shortName),
+                        AttachedSetter = setter,
                     };
                 }
                 error = "类型 '" + owner.ToDisplayString() + "' 上没有附加属性 '" + shortName + "'（缺少 static Set" + shortName + " 方法）";
@@ -399,13 +411,24 @@ internal sealed class ArzBinder
         }
         // Classes has no setter: XAML appends to it, and so does Arazor (one Classes.Add per name).
         if (property.SetMethod == null && _classes != null && Same(WithoutNull(property.Type), _classes))
-            return new ArzMember { Name = name, Type = property.Type, IsClasses = true };
+            return new ArzMember { Name = name, Type = property.Type, IsClasses = true, Symbol = property };
         var set = property.SetMethod;
         if (set == null) error = "属性 '" + name + "' 是只读的";
         else if (set.IsInitOnly) error = "属性 '" + name + "' 只能在初始化时设置";
         else if (!IsAccessible(set.DeclaredAccessibility)) error = "属性 '" + name + "' 的 setter 不可访问";
         if (error != null) return null;
-        return new ArzMember { Name = name, Type = property.Type, PropertyKey = PropertyKeyOf(property) };
+        return new ArzMember { Name = name, Type = property.Type, PropertyKey = PropertyKeyOf(property), Symbol = property };
+    }
+
+    /// <summary>The .arazor file a component type is generated from, when it is one of the files of this run.</summary>
+    public ArzDeclaration? DeclarationOf(INamedTypeSymbol type)
+    {
+        var ns = type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString();
+        foreach (var declaration in _declarations.Values)
+        {
+            if (declaration.ClassName == type.Name && declaration.Namespace == ns) return declaration;
+        }
+        return null;
     }
 
     /// <summary>True for string-typed members: dynamic values get <c>ToText(...)</c> so numbers and enums render.</summary>

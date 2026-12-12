@@ -216,7 +216,7 @@ internal sealed class Emitter
         L("");
         L("protected override " + Ctrl + " Build() => throw new global::System.NotSupportedException();");
         CloseClass();
-        return new ArzDeclaration(_file, _className, _sb.ToString(), position);
+        return new ArzDeclaration(_file, _className, _ns, _sb.ToString(), position);
     }
 
     public (string HintName, string Source) Build(ArzBinder? binder)
@@ -345,9 +345,17 @@ internal sealed class Emitter
         {
             var directory = System.IO.Path.GetDirectoryName(_file.Path);
             var projectDirectory = directory;
-            while (projectDirectory != null && !System.IO.Directory.EnumerateFiles(projectDirectory, "*.csproj").Any())
+            // In a build the folder is there; a file that is only looked at (an editor's copy) may name one that is not.
+            try
             {
-                projectDirectory = System.IO.Path.GetDirectoryName(projectDirectory);
+                while (projectDirectory != null && !System.IO.Directory.EnumerateFiles(projectDirectory, "*.csproj").Any())
+                {
+                    projectDirectory = System.IO.Path.GetDirectoryName(projectDirectory);
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                projectDirectory = null;
             }
             var relative = projectDirectory != null && directory != null && directory.StartsWith(projectDirectory, StringComparison.Ordinal)
                 ? directory.Substring(projectDirectory.Length).TrimStart('/', '\\')
@@ -1159,13 +1167,10 @@ internal sealed class Emitter
             string? slotName = null;
             if (child is ArzElement childElement)
             {
-                for (var i = childElement.Attributes.Count - 1; i >= 0; i--)
+                // Only read here, not taken out: what the document contains stays what the file says.
+                foreach (var attribute in childElement.Attributes)
                 {
-                    if (childElement.Attributes[i] is ArzDirectiveAttribute { Kind: "slot" } slot)
-                    {
-                        slotName = slot.Value;
-                        childElement.Attributes.RemoveAt(i);
-                    }
+                    if (attribute is ArzDirectiveAttribute { Kind: "slot" } slot) slotName = slot.Value;
                 }
             }
             if (slotName == null)

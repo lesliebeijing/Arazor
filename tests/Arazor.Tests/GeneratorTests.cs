@@ -21,22 +21,25 @@ public sealed class GeneratorTests
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text, Encoding.UTF8);
     }
 
-    private static readonly CSharpParseOptions ParseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+    internal static readonly CSharpParseOptions ParseOptions = new CSharpParseOptions(LanguageVersion.Latest);
     private static MetadataReference[]? _references;
 
     /// <summary>
     /// What a real build sees: the shared framework the host runs on (facades included, otherwise the base types of
     /// Avalonia types cannot be resolved and an enum is not even recognised as one) plus the real Avalonia / Arazor.Runtime assemblies.
     /// </summary>
-    private static MetadataReference[] References()
+    internal static MetadataReference[] References()
+        => _references ??= ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+
+    /// <summary>The same assemblies by path, for a compilation that is made somewhere else.</summary>
+    internal static string[] ReferencePaths()
     {
-        if (_references != null) return _references;
-        var list = new List<MetadataReference>();
+        var paths = new List<string>();
         foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"))
         {
             var name = Path.GetFileName(file);
             if (name.StartsWith("System", StringComparison.OrdinalIgnoreCase) || name is "netstandard.dll" or "mscorlib.dll" or "WindowsBase.dll")
-                list.Add(MetadataReference.CreateFromFile(file));
+                paths.Add(file);
         }
         foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
         {
@@ -44,10 +47,10 @@ public sealed class GeneratorTests
             if (name == "Arazor.Runtime.dll" || name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("SkiaSharp", StringComparison.OrdinalIgnoreCase) || name.StartsWith("HarfBuzzSharp", StringComparison.OrdinalIgnoreCase))
             {
-                list.Add(MetadataReference.CreateFromFile(file));
+                paths.Add(file);
             }
         }
-        return _references = list.ToArray();
+        return paths.ToArray();
     }
 
     private static (string Generated, Diagnostic[] Diagnostics) Run(bool withReferences, params (string Path, string Source)[] files)
@@ -56,7 +59,7 @@ public sealed class GeneratorTests
         return (string.Concat(result.Results[0].GeneratedSources.Select(sourceTree => sourceTree.SourceText.ToString())), result.Diagnostics.ToArray());
     }
 
-    private static (CSharpCompilation Compilation, GeneratorDriverRunResult Result) RunDriver(MetadataReference[] references, params (string Path, string Source)[] files)
+    internal static (CSharpCompilation Compilation, GeneratorDriverRunResult Result) RunDriver(MetadataReference[] references, params (string Path, string Source)[] files)
     {
         var generator = new ArazorGenerator();
         var compilation = CSharpCompilation.Create("ArazorGeneratorTest",

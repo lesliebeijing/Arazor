@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -42,49 +41,11 @@ public sealed class ArazorGenerator : IIncrementalGenerator
 
     private static void Generate(SourceProductionContext context, ImmutableArray<ArzFile> files, Compilation compilation)
     {
-        var pending = new List<Emitter>();
-        var declarations = new List<ArzDeclaration>();
-        foreach (var file in files)
+        foreach (var output in ArzCompiler.Run(files, compilation).Outputs)
         {
-            if (file.IsNone) continue;
-            Report(context, file, file.Diagnostics);
-            if (file.Document == null) continue;
-            try
-            {
-                var emitter = new Emitter(file, file.Document);
-                declarations.Add(emitter.BuildDeclarations());
-                pending.Add(emitter);
-            }
-            catch (Exception ex)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(Descriptor("ARZ0999"), LocationOf(file, 0), "Arazor 生成器内部错误: " + ex.Message));
-            }
+            Report(context, output.File, output.Diagnostics);
+            if (output.HintName != null) context.AddSource(output.HintName, SourceText.From(output.Source!, Encoding.UTF8));
         }
-
-        var binder = ArzBinder.Create(compilation, declarations);
-        foreach (var emitter in pending)
-        {
-            try
-            {
-                Emit(context, emitter, binder);
-            }
-            catch (Exception ex)
-            {
-                // Type information is best-effort: retry without it so one unexpected type never blocks the build.
-                try { Emit(context, emitter, null); }
-                catch { /* reported below */ }
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Descriptor("ARZ0999"), LocationOf(emitter.File, 0), "Arazor 生成器内部错误（已回退到无类型模式）: " + ex.Message));
-            }
-        }
-    }
-
-    private static void Emit(SourceProductionContext context, Emitter emitter, ArzBinder? binder)
-    {
-        var file = emitter.File;
-        var (hintName, source) = emitter.Build(binder);
-        Report(context, file, emitter.Diagnostics);
-        context.AddSource(hintName, SourceText.From(source, Encoding.UTF8));
     }
 
     private static void Report(SourceProductionContext context, ArzFile file, IReadOnlyList<ArzDiagnostic> diagnostics)
