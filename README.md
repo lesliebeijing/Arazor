@@ -603,10 +603,21 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
   （属性名、标签名、`@if` 这类关键字）。
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明。
+- **补全**（标记这一层，写到一半就有）：
+  - `<` 后面是工程里的组件和 Avalonia 的控件，组件排前面，右边标出来自哪个 `.arazor`。标签还没闭合时接受一个，出来的是成对的一对，
+    光标在中间。
+  - 标签里空格之后是这个元素能写的属性（已写过的不再出现）、`@on` 开头的事件、`@bind` `@content` `@ref` `@autofocus` 这类指令属性；
+    写了 `Grid.` 之后是它的附加属性。接受一个带值的属性，名字和一对引号一起出来，光标在引号里；值填完按 Tab 跳到引号后面。
+  - 属性的值是一个固定的列表时——枚举成员、`True` / `False`、画刷的名字、`@content` `@bind:event` `@slot` 的取值——写完属性名列表就
+    出来了；`="` 之后也出。
+
+  给的都是构建接受的，会报 ARZ 的不给：组件上没有 `@bind`，`@key` 只在 `@foreach` 的根元素上，`@slot` 只在组件里，`@template` 只在
+  `ItemsControl` 上。标记没写完也能用：光标在哪是从文本本身看出来的，不看解析结果。
 
 它报的就是构建会报的：语言服务用你自己的 `dotnet` 对文件所在的工程做一次设计时求值（和构建用的是同一套 SDK、MSBuild、targets），
 拿到引用和源文件，再走和编译期相同的解析与绑定。每次改动后把工程里的 `.arazor` 重新绑定一遍：示例的 10 个组件约 20 ms
-（第一次约 0.5 秒），100 个组件约 100 ms。
+（第一次约 0.5 秒），100 个组件约 100 ms。补全不用等这次重新绑定（只有工程还没加载完的第一次等，最多 2 秒）：`<` 之后整列标签
+第一次几十毫秒，之后 1 毫秒以内。
 
 **安装**：扩展还没有发布到扩展市场，先从仓库打包（需要 .NET 10 SDK 和 Node.js）：
 
@@ -618,7 +629,7 @@ sh ide/vscode/scripts/build.sh      # 发布语言服务、打包成 dist/arazor
 
 | 设置 | 默认 | 作用 |
 |---|---|---|
-| `arazor.diagnostics` | `true` | 边写边出诊断。关掉只剩语法着色和悬停——比如 C# 扩展已经把同一批 ARZ 诊断报了出来。 |
+| `arazor.diagnostics` | `true` | 边写边出诊断。关掉只剩语法着色、悬停和补全——比如 C# 扩展已经把同一批 ARZ 诊断报了出来。 |
 | `arazor.dotnetPath` | 空 | 用来启动语言服务、并由它去询问工程的 `dotnet`。留空先找 PATH 上的，再找默认安装位置，取第一个带 .NET 10 及以上运行时的。 |
 | `arazor.log` | `false` | 把语言服务的日志写进扩展的全局存储目录；排障用。 |
 
@@ -635,7 +646,9 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 - 只加载 `.arazor` 所在的那一个工程；它引用的其它工程用的是已生成的程序集，所以要先 build 过。
 - 服务端的 Roslyn 固定在 4.12.0，SDK 里的编译器更新之后，语言服务不认识更新的 C# 语法。
 - 文件有致命的解析错误（引号没闭合之类）时，只剩那一条诊断。
-- `@code` 和表达式里的 C# 不报诊断；没有补全、跳转、重命名。
+- `@code` 和表达式里的 C# 不报诊断，也没有补全、跳转、重命名。
+- 补全只到标记这一层：标签名、属性名、固定的属性值。表达式里的 C#（`@(...)`、`@名字`）、`@code` 里的成员、标签外面的 `@if` /
+  `@foreach` 这类块都还没有；附加属性要写出 `Grid.` 才有。
 - `.arazor` 不在任何工程里时只做语法诊断，并提示一次。
 
 扩展自己的说明（构建、检查、F5 调试）在 [`ide/vscode/README.md`](ide/vscode/README.md)。
@@ -717,6 +730,7 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）。
   语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动约 20 ms，100 个组件约 100 ms；更大的工程还没有量过。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
+- **IDE 的补全只到标记这一层**：标签名、属性名、固定的属性值；表达式和 `@code` 里的 C# 既不补全也不报诊断（见[IDE 支持](#ide-支持)）。
 - **平台**：macOS arm64 上本地跑过（JIT + NativeAOT），包括真实窗口（`--check-window`）。Windows x64 的 NativeAOT 包在 GitHub Actions 上
   构建并通过了不开窗口的 `--check` / `--check-ui`，也在真实的 Windows 桌面上手工运行过；`--check-window` 还没有在 Windows 上跑过；
   Linux 上只有单元测试和扩展的检查在 GitHub Actions 里跑过并通过（不开窗口），其余没测。
@@ -726,8 +740,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 1. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
 2. `TextBlock` 内联元素（`<Bold>` `<Run>`）。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
-4. IDE：VS Code 里已有语法着色、诊断和悬停（见[IDE 支持](#ide-支持)）。接下来是补全、跳转、`@code` 里的 C# 诊断、重命名，
-   然后 Rider 和 Visual Studio 接同一个语言服务，发布扩展，热重载。
+4. IDE：VS Code 里已有语法着色、诊断、悬停和标记这一层的补全（见[IDE 支持](#ide-支持)）。接下来是表达式和 `@code` 里的 C# 补全、跳转、
+   `@code` 里的 C# 诊断、重命名，然后 Rider 和 Visual Studio 接同一个语言服务，发布扩展，热重载。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
