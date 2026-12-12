@@ -1,0 +1,43 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // What F5 runs before it: the server the extension in this repository starts is the one published here.
+      "label": "Arazor: publish the language server",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["publish", "src/Arazor.LanguageServer", "-c", "Debug", "-o", "ide/vscode/server", "--nologo", "-v:q"],
+      "problemMatchers": ["$msCompile"],
+      "group": "build",
+      "presentation": { "reveal": "silent", "clear": true }
+    },
+    {
+      // The extension as the editor would load it, with the server published above: node is needed.
+      "label": "Arazor: check the extension",
+      "type": "process",
+      "command": "node",
+      "args": ["ide/vscode/scripts/check-extension.mjs"],
+      "problemMatchers": [],
+      "presentation": { "reveal": "always", "clear": true }
+    },
+    {
+      // The grammar with the editor's own tokenizer, on the demo and on the samples.
+      "label": "Arazor: check the grammar",
+      "type": "process",
+      "command": "node",
+      "args": ["ide/vscode/scripts/check-grammar.mjs"],
+      "problemMatchers": [],
+      "presentation": { "reveal": "always", "clear": true }
+    },
+    {
+      // The .vsix in dist/, unpacked and checked again as it is in the package. Needs sh, as on macOS and Linux.
+      "label": "Arazor: pack the extension",
+      "type": "process",
+      "command": "sh",
+      "args": ["ide/vscode/scripts/build.sh"],
+      "problemMatchers": [],
+      "group": "build",
+      "presentation": { "reveal": "always", "clear": true }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# What goes into the .vsix: the extension's own files and the published language server.
+scripts/**
+.vscodeignore
+**/*.vsix
+**/node_modules/**
+.textmate/**

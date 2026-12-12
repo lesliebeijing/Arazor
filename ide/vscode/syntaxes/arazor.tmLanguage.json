@@ -1,0 +1,455 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Arazor",
+  "scopeName": "source.arazor",
+  "comment": "Markup of a .arazor file. The C# in it (conditions, expressions, the @code block) is colored by the C# grammar that comes with the editor: its rules are included from here. Regions that hold C# carry the source.cs scope, which tells the editor they are C# (see embeddedLanguages in package.json).",
+  "patterns": [
+    { "include": "#markup" }
+  ],
+  "repository": {
+
+    "markup": {
+      "comment": "What a file is made of at the top level, and between two tags.",
+      "patterns": [
+        { "include": "#razor-comment" },
+        { "include": "#html-comment" },
+        { "include": "#escape" },
+        { "include": "#file-directive" },
+        { "include": "#code-block" },
+        { "include": "#control-block" },
+        { "include": "#explicit-expression" },
+        { "include": "#implicit-expression" },
+        { "include": "#closing-tag" },
+        { "include": "#tag" },
+        { "include": "#entity" }
+      ]
+    },
+
+    "content": {
+      "comment": "What there is between the braces of @if / @foreach / @switch: markup, and no file-level directive.",
+      "patterns": [
+        { "include": "#razor-comment" },
+        { "include": "#html-comment" },
+        { "include": "#escape" },
+        { "include": "#control-block" },
+        { "include": "#explicit-expression" },
+        { "include": "#implicit-expression" },
+        { "include": "#closing-tag" },
+        { "include": "#tag" },
+        { "include": "#entity" }
+      ]
+    },
+
+    "razor-comment": {
+      "name": "comment.block.arazor",
+      "begin": "@\\*",
+      "end": "\\*@"
+    },
+
+    "html-comment": {
+      "name": "comment.block.html",
+      "begin": "<!--",
+      "end": "-->"
+    },
+
+    "escape": {
+      "comment": "@@ is a literal @.",
+      "match": "@@",
+      "name": "constant.character.escape.arazor"
+    },
+
+    "entity": {
+      "match": "&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);",
+      "name": "constant.character.entity.arazor"
+    },
+
+    "file-directive": {
+      "comment": "@using, @namespace and @accessibility, before the root element.",
+      "begin": "(@)(using|namespace|accessibility)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.other.directive.$2.arazor" }
+      },
+      "end": "(?=;|$)",
+      "patterns": [
+        { "include": "source.cs#storage-modifier" },
+        { "include": "source.cs#type" },
+        { "match": "[A-Za-z_][A-Za-z0-9_]*", "name": "entity.name.type.namespace.cs" },
+        { "match": "=", "name": "keyword.operator.assignment.cs" }
+      ]
+    },
+
+    "code-block": {
+      "comment": "@code { ... }: the members of the class, in C#.",
+      "begin": "(@)(code)\\b\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.other.code.arazor" },
+        "3": { "name": "punctuation.section.block.begin.arazor" }
+      },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "contentName": "source.cs meta.embedded.block.arazor",
+      "patterns": [
+        { "include": "source.cs#class-or-struct-members" }
+      ]
+    },
+
+    "control-block": {
+      "patterns": [
+        { "include": "#if-block" },
+        { "include": "#foreach-block" },
+        { "include": "#switch-block" }
+      ]
+    },
+
+    "if-block": {
+      "comment": "@if, its branches, and the else / else if between them: one context for the whole chain. It ends at the first thing on a line that is neither else nor a brace, so that else is found on the next line too.",
+      "begin": "(@)(if)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.conditional.if.cs" }
+      },
+      "end": "^(\\s*)(?!@?else\\b|\\{)(?=\\S)",
+      "patterns": [
+        { "include": "#else-part" },
+        { "include": "#condition" },
+        { "include": "#branch" },
+        { "include": "#content" }
+      ]
+    },
+
+    "foreach-block": {
+      "begin": "(@)(foreach)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.loop.foreach.cs" }
+      },
+      "end": "^(\\s*)(?!@?else\\b|\\{)(?=\\S)",
+      "patterns": [
+        { "include": "#condition" },
+        { "include": "#branch" },
+        { "include": "#content" }
+      ]
+    },
+
+    "switch-block": {
+      "begin": "(@)(switch)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.conditional.switch.cs" }
+      },
+      "end": "^(\\s*)(?!@?else\\b|\\{)(?=\\S)",
+      "patterns": [
+        { "include": "#condition" },
+        { "include": "#switch-branch" },
+        { "include": "#switch-content" }
+      ]
+    },
+
+    "else-part": {
+      "match": "(@)?(else)\\b(?:\\s+(if)\\b)?",
+      "captures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.else.cs" },
+        "3": { "name": "keyword.control.conditional.if.cs" }
+      }
+    },
+
+    "condition": {
+      "comment": "The ( ... ) after if / else if / foreach / switch: a C# expression, or the var item in items of a foreach.",
+      "begin": "(\\()",
+      "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.cs" } },
+      "end": "(\\))",
+      "endCaptures": { "0": { "name": "punctuation.section.parens.end.cs" } },
+      "contentName": "source.cs meta.embedded.line.arazor",
+      "patterns": [
+        { "match": "(?<!\\.)\\b(in)\\b", "name": "keyword.control.loop.in.cs" },
+        { "match": "(?<!\\.)\\b(var)\\b", "name": "keyword.var.cs" },
+        { "include": "source.cs#expression" }
+      ]
+    },
+
+    "branch": {
+      "comment": "The { ... } of one branch.",
+      "begin": "(\\{)",
+      "beginCaptures": { "0": { "name": "punctuation.section.block.begin.arazor" } },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "patterns": [
+        { "include": "#content" }
+      ]
+    },
+
+    "switch-branch": {
+      "comment": "The { ... } of a switch: markup between the labels, and break between the branches.",
+      "begin": "(\\{)",
+      "beginCaptures": { "0": { "name": "punctuation.section.block.begin.arazor" } },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "patterns": [
+        { "include": "#switch-content" }
+      ]
+    },
+
+    "switch-content": {
+      "patterns": [
+        { "include": "#content" },
+        { "include": "source.cs#switch-label" },
+        { "include": "source.cs#break-or-continue-statement" },
+        { "match": ";", "name": "punctuation.terminator.cs" }
+      ]
+    },
+
+    "explicit-expression": {
+      "comment": "@( ... ): any C# expression. The parens in it are balanced by the C# grammar's own rule for a parenthesized expression.",
+      "begin": "(?<![\\p{L}\\p{N}_$-])(@)(\\()",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "punctuation.section.parens.begin.arazor" }
+      },
+      "end": "(\\))",
+      "endCaptures": { "1": { "name": "punctuation.section.parens.end.arazor" } },
+      "contentName": "source.cs meta.embedded.line.arazor",
+      "patterns": [
+        { "include": "source.cs#expression" }
+      ]
+    },
+
+    "implicit-expression": {
+      "comment": "@Name, @item.Title, @Rows.Count, @Get(x): an identifier, and what follows it in dots and argument lists. It ends where none of those goes on (a dot that is not a member access is the end, as in a sentence). An @ inside an email address is not a transition.",
+      "begin": "(?<![\\p{L}\\p{N}_$-])(@)(?=[\\p{L}_])",
+      "beginCaptures": { "1": { "name": "punctuation.definition.transition.arazor" } },
+      "end": "(?=$|[^.?:(\\[\\p{L}\\p{N}_]|\\.(?![\\p{L}_])|\\?(?![.\\p{L}_])|::(?![\\p{L}_]))",
+      "contentName": "source.cs meta.embedded.line.arazor",
+      "patterns": [
+        { "include": "source.cs#expression" }
+      ]
+    },
+
+    "tag": {
+      "comment": "<Name ... >: a control or a component, to the end of its attributes.",
+      "begin": "(<)([A-Za-z_][A-Za-z0-9_]*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.arazor" },
+        "2": { "name": "entity.name.tag.arazor" }
+      },
+      "end": "(/?>)",
+      "endCaptures": { "0": { "name": "punctuation.definition.tag.end.arazor" } },
+      "patterns": [
+        { "include": "#code-directive-attribute" },
+        { "include": "#name-directive-attribute" },
+        { "include": "#any-directive-attribute" },
+        { "include": "#attribute" }
+      ]
+    },
+
+    "closing-tag": {
+      "match": "(</)([A-Za-z_][A-Za-z0-9_]*)(\\s*>)",
+      "captures": {
+        "1": { "name": "punctuation.definition.tag.begin.arazor" },
+        "2": { "name": "entity.name.tag.arazor" },
+        "3": { "name": "punctuation.definition.tag.end.arazor" }
+      }
+    },
+
+    "attribute": {
+      "comment": "Name=\"value\": a property, an attached property (Grid.Row) or an event.",
+      "begin": "([A-Za-z_][-A-Za-z0-9_.]*)",
+      "beginCaptures": { "1": { "name": "entity.other.attribute-name.arazor" } },
+      "end": "(?=\\s+@?[A-Za-z_][-A-Za-z0-9_.:]*)|(?=\\s*[/?>])|(?=$)",
+      "patterns": [
+        { "include": "#attribute-value" }
+      ]
+    },
+
+    "code-directive-attribute": {
+      "comment": "@onclick=\"Add\", @onPointerPressed=\"Released\", @bind=\"Tab\", @bind-Text=\"_draft\", @key=\"item.Id\", @ref=\"List\": what comes after the = is C#, quotes or not.",
+      "begin": "(@)(on[A-Za-z0-9_]+|bind(?:-[A-Za-z_][A-Za-z0-9_]*)?|key|ref)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.directive.arazor" }
+      },
+      "end": "(?=\\s+@?[A-Za-z_][-A-Za-z0-9_.:]*)|(?=\\s*[/?>])|(?=$)",
+      "patterns": [
+        { "include": "#code-value" },
+        { "include": "#attribute-value" }
+      ]
+    },
+
+    "name-directive-attribute": {
+      "comment": "@bind:event=\"TextChanged\", @slot=\"Header\", @content=\"Items\", @template=\"row\", @autofocus: the value names something.",
+      "begin": "(@)(bind:event|slot|content|template|autofocus)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.directive.arazor" }
+      },
+      "end": "(?=\\s+@?[A-Za-z_][-A-Za-z0-9_.:]*)|(?=\\s*[/?>])|(?=$)",
+      "patterns": [
+        { "include": "#attribute-value" }
+      ]
+    },
+
+    "any-directive-attribute": {
+      "comment": "Any other attribute that starts with @: still one of Arazor's, in the same color.",
+      "begin": "(@)([A-Za-z_][A-Za-z0-9_]*(?:[-:][A-Za-z_][A-Za-z0-9_]*)*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.control.directive.arazor" }
+      },
+      "end": "(?=\\s+@?[A-Za-z_][-A-Za-z0-9_.:]*)|(?=\\s*[/?>])|(?=$)",
+      "patterns": [
+        { "include": "#attribute-value" }
+      ]
+    },
+
+    "attribute-value": {
+      "comment": "A literal (colored as a string), with C# in it where there is a transition: Text=\"left @Count right\".",
+      "patterns": [
+        {
+          "begin": "(=)\\s*(\")",
+          "beginCaptures": {
+            "1": { "name": "punctuation.separator.key-value.arazor" },
+            "2": { "name": "punctuation.definition.string.begin.arazor" }
+          },
+          "end": "(\")",
+          "endCaptures": { "1": { "name": "punctuation.definition.string.end.arazor" } },
+          "contentName": "string.quoted.double.arazor",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#escape" }
+          ]
+        },
+        {
+          "begin": "(=)\\s*(')",
+          "beginCaptures": {
+            "1": { "name": "punctuation.separator.key-value.arazor" },
+            "2": { "name": "punctuation.definition.string.begin.arazor" }
+          },
+          "end": "(')",
+          "endCaptures": { "1": { "name": "punctuation.definition.string.end.arazor" } },
+          "contentName": "string.quoted.single.arazor",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" },
+            { "include": "#escape" }
+          ]
+        },
+        {
+          "begin": "(=)\\s*(?=[^\\s\"'/>])",
+          "beginCaptures": { "1": { "name": "punctuation.separator.key-value.arazor" } },
+          "end": "(?=\\s|/?>|$)",
+          "contentName": "string.unquoted.arazor",
+          "patterns": [
+            { "include": "#explicit-expression" },
+            { "include": "#implicit-expression" }
+          ]
+        }
+      ]
+    },
+
+    "code-value": {
+      "comment": "A value that is C# from its first character: the handler of an event, the target of a binding. Colored as C#, between its quotes.",
+      "patterns": [
+        {
+          "begin": "(=)\\s*(\")",
+          "beginCaptures": {
+            "1": { "name": "punctuation.separator.key-value.arazor" },
+            "2": { "name": "punctuation.definition.string.begin.arazor" }
+          },
+          "end": "(\")",
+          "endCaptures": { "1": { "name": "punctuation.definition.string.end.arazor" } },
+          "contentName": "source.cs meta.embedded.line.arazor",
+          "patterns": [
+            { "include": "#cs" }
+          ]
+        },
+        {
+          "begin": "(=)\\s*(')",
+          "beginCaptures": {
+            "1": { "name": "punctuation.separator.key-value.arazor" },
+            "2": { "name": "punctuation.definition.string.begin.arazor" }
+          },
+          "end": "(')",
+          "endCaptures": { "1": { "name": "punctuation.definition.string.end.arazor" } },
+          "contentName": "source.cs meta.embedded.line.arazor",
+          "patterns": [
+            { "include": "#cs" }
+          ]
+        },
+        {
+          "begin": "(=)\\s*(?=[^\\s\"'/>])",
+          "beginCaptures": { "1": { "name": "punctuation.separator.key-value.arazor" } },
+          "end": "(?=\\s|/?>|$)",
+          "contentName": "source.cs meta.embedded.line.arazor",
+          "patterns": [
+            { "include": "#cs" }
+          ]
+        }
+      ]
+    },
+
+    "cs": {
+      "comment": "C# between the quotes of a value. Literals, names and operators are the C# grammar's own rules, each closed on its own; brackets are balanced here. The C# grammar's rules for what goes on between brackets (a lambda, an invocation) end at a comma or a closing bracket of C#, and would run on past the end of the value.",
+      "patterns": [
+        { "include": "#cs-parens" },
+        { "include": "#cs-brackets" },
+        { "include": "#cs-braces" },
+        { "include": "source.cs#interpolated-string" },
+        { "include": "source.cs#verbatim-interpolated-string" },
+        { "include": "source.cs#verbatim-string-literal" },
+        { "include": "source.cs#raw-interpolated-string" },
+        { "include": "source.cs#raw-string-literal" },
+        { "include": "source.cs#string-literal" },
+        { "include": "source.cs#char-literal" },
+        { "include": "source.cs#numeric-literal" },
+        { "include": "source.cs#boolean-literal" },
+        { "include": "source.cs#null-literal" },
+        { "include": "source.cs#type-builtin" },
+        { "include": "source.cs#storage-modifier" },
+        { "include": "source.cs#await-expression" },
+        { "match": "(?<!\\.)\\b(var)\\b", "name": "keyword.var.cs" },
+        { "match": "(?<!\\.)\\b(if|else|for|foreach|while|do|switch|return|throw|try|catch|finally|lock|yield|break|continue|goto)\\b", "name": "keyword.control.$1.cs" },
+        { "match": "(?<!\\.)\\b(this|base|new|is|as|in|out|ref|typeof|nameof|default|and|or|not|when|using)\\b", "name": "keyword.other.$1.cs" },
+        { "match": "@?[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()", "name": "entity.name.function.cs" },
+        { "match": "@?[\\p{L}_][\\p{L}\\p{N}_]*", "name": "variable.other.readwrite.cs" },
+        { "match": "<<=|>>=|\\?\\?=|=>|==|!=|<=|>=|&&|\\|\\||\\?\\?|\\?\\.|\\+\\+|--|<<|>>|[-+*/%&|^!~?:<>=]", "name": "keyword.operator.cs" },
+        { "match": "::", "name": "punctuation.accessor.double-colon.cs" },
+        { "include": "source.cs#punctuation-accessor" },
+        { "include": "source.cs#punctuation-comma" },
+        { "include": "source.cs#punctuation-semicolon" }
+      ]
+    },
+
+    "cs-parens": {
+      "begin": "(\\()",
+      "beginCaptures": { "0": { "name": "punctuation.parenthesis.open.cs" } },
+      "end": "(\\))",
+      "endCaptures": { "0": { "name": "punctuation.parenthesis.close.cs" } },
+      "patterns": [
+        { "include": "#cs" }
+      ]
+    },
+
+    "cs-brackets": {
+      "begin": "(\\[)",
+      "beginCaptures": { "0": { "name": "punctuation.squarebracket.open.cs" } },
+      "end": "(\\])",
+      "endCaptures": { "0": { "name": "punctuation.squarebracket.close.cs" } },
+      "patterns": [
+        { "include": "#cs" }
+      ]
+    },
+
+    "cs-braces": {
+      "begin": "(\\{)",
+      "beginCaptures": { "0": { "name": "punctuation.curlybrace.open.cs" } },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.curlybrace.close.cs" } },
+      "patterns": [
+        { "include": "#cs" }
+      ]
+    }
+  }
+}

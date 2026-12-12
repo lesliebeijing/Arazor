@@ -1,0 +1,57 @@
+<StackPanel>
+    @if (Count < 0) {
+        <TextBlock Text="负数" />
+    } else if (Count == 0) {
+        <TextBlock Text="零" />
+    } else {
+        <TextBlock Text="正数 @(Count)" />
+    }
+
+    @if (Items.Count > 0)
+    {
+        <TextBlock Text="Allman" />
+    }
+    else if (Items.Any())
+    {
+        <TextBlock Text="x" />
+    }
+    else
+    {
+        <TextBlock Text="y" />
+    }
+    <TextBlock Text="after" />
+
+    @foreach (var item in Items) {
+        <CheckBox @key="item.Id" Content="@item.Title" @onclick="() => Picked = item.Id" />
+        @foreach (var nested in item.Children) {
+            <TextBlock Text="@nested.Title" />
+        }
+    }
+
+    @switch (Level)
+    {
+        case 0:
+            <TextBlock Text="低" />
+            break;
+        case 1:
+        case 2:
+            <TextBlock Text="中" />
+            break;
+        default:
+            <TextBlock Text="高" />
+            break;
+    }
+    <Button Content="end" @onclick="() => Count++" />
+</StackPanel>
+
+@code {
+    public sealed record Item(int Id, string Title, List<Item> Children);
+
+    [State] private int Count { get; set; } = 1;
+
+    [State] private int Level { get; set; } = 1;
+
+    [State] private int Picked { get; set; }
+
+    private List<Item> Items { get; } = [new(1, "一", []), new(2, "二", [new(3, "二之一", [])])];
+}

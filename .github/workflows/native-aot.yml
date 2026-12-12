@@ -249,6 +249,13 @@ jobs:
       - name: Test
         run: dotnet test tests/Arazor.Tests
 
+      # The extension with the language server as it is published for it, started for real on a document of the
+      # demo project, with a stand-in for the editor: beyond the SDK it needs the node that is on the runner.
+      - name: The extension
+        run: |
+          sh ide/vscode/scripts/build.sh --no-pack
+          node ide/vscode/scripts/check-extension.mjs
+
   publish-nuget:
     name: NuGet publish
     needs: [osx-arm64, win-x64, nuget]

@@ -1,0 +1,489 @@
+#!/usr/bin/env node
+
+// Checks the extension with the real language server, outside the editor.
+//
+// The extension is loaded the way the editor loads it, with a stand-in for the editor's API
+// (vscode-stub.js). The server it starts is the one build.sh put in server/, and the document it is given is
+// a real one from the demo project, so the server really asks dotnet about that project. What goes between the
+// two is looked at as well: that what the server sent is what the editor would have been shown, and not only
+// what was kept of it.
+//
+//   node ide/vscode/scripts/check-extension.mjs                       the extension in this repository
+//   node ide/vscode/scripts/check-extension.mjs --extension <folder>  the extension in another folder: the
+//                                                                 extension/ of an unpacked .vsix
+//
+// Leaves with 1 when a check fails, saying what was sent, received and shown up to then. Nothing is installed.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../../..'); // the repository, whatever extension is checked
+const args = process.argv.slice(2);
+const option = (name) => {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const value = args[at + 1];
+  args.splice(at, 2);
+  return value;
+};
+const extensionRoot = option('--extension') ?? path.resolve(here, '..');
+const server = path.join(extensionRoot, 'server', 'Arazor.LanguageServer.dll');
+// Where the documents are: in a project of the demo, so that the server finds that project and what it refers to.
+const where = path.join(root, 'demo', 'Arazor.Demo', 'Components');
+const sample = path.join(where, 'VirtualList.arazor');
+const other = path.join(where, 'Counter.arazor');
+const RESTART = '重启语言服务';
+
+if (!fs.existsSync(server)) {
+  console.error(`There is no language server in ${extensionRoot}: run sh ide/vscode/scripts/build.sh first.`);
+  process.exit(1);
+}
+// What the extension is made of, as the editor goes by the manifest to find it. Not all of it is run below
+// (the grammar and the language configuration are the editor's own), so it is looked for here.
+const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+const parts = [manifest.main, manifest.contributes.languages[0].configuration, manifest.contributes.grammars[0].path];
+const missing = parts.filter((part) => !fs.existsSync(path.join(extensionRoot, part.replace(/^\.\//, ''))));
+if (missing.length > 0) {
+  console.error(`The manifest of ${extensionRoot} points at what is not there: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+// The extension asks for the editor's API by name: it is given the stand-in.
+const stub = require('./vscode-stub.js');
+const editor = stub.createEditor();
+Object.assign(stub, editor.api); // What `require('vscode')` hands out is this same object.
+const Module = require('node:module');
+const resolveFile = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  return request === 'vscode' ? require.resolve('./vscode-stub.js') : resolveFile.call(this, request, ...rest);
+};
+
+// What goes over the wire, both ways. Looked at from where the client hands a message over and takes one: the
+// client of the extension being checked.
+const { LanguageClient } = require(path.join(extensionRoot, 'src', 'lsp-client.js'));
+const wire = { sent: [], received: [], clients: [], offences: [] };
+const tap = (name, after) => {
+  const original = LanguageClient.prototype[name];
+  LanguageClient.prototype[name] = function (...args) {
+    const result = original.apply(this, args);
+    after.call(this, args);
+    return result;
+  };
+};
+tap('_send', ([message]) => {
+  wire.sent.push(message);
+  wire.offences.push(...offences(message));
+});
+tap('_dispatch', ([message]) => wire.received.push(message));
+tap('start', function () {
+  if (!wire.clients.includes(this)) wire.clients.push(this);
+});
+
+// What the protocol asks of what is sent: a position is an object with a line and a character, a range one with
+// a start and an end. An editor's own Range is four numbers to JSON, and a server that gets four numbers where
+// it asked for a range drops the message, and says nothing to anyone.
+function offences(message) {
+  const found = [];
+  const place = (value) => typeof value?.line === 'number' && typeof value?.character === 'number';
+  const named = ['position', 'start', 'end', 'range'];
+  const look = (value, key, where) => {
+    if (Array.isArray(value)) {
+      if (named.includes(key)) found.push(`${where}: its ${key} is ${JSON.stringify(value)}`);
+      else value.forEach((item, index) => look(item, key, `${where}[${index}]`));
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+    if ((key === 'position' || key === 'start' || key === 'end') && !place(value)) found.push(`${where}: its ${key} is ${JSON.stringify(value)}`);
+    if (key === 'range' && !(place(value.start) && place(value.end))) found.push(`${where}: its ${key} is ${JSON.stringify(value)}`);
+    for (const [name, child] of Object.entries(value)) look(child, name, where);
+  };
+  // As it goes over the wire, which is what the server sees: an object's toJSON is what it makes of it.
+  look(JSON.parse(JSON.stringify(message.params ?? null)), '', message.method ?? `the answer to ${message.id}`);
+  return found;
+}
+
+const extension = require(path.join(extensionRoot, 'src', 'extension.js'));
+const state = editor.state;
+const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'arazor-check-'));
+const context = { extensionPath: extensionRoot, globalStorageUri: { fsPath: storage }, subscriptions: [] };
+
+// What is in the documents is the check's own: the files on disk are the user's to change.
+const text = `@using Arazor.Demo.Models
+
+<StackPanel Spacing="6">
+    <TextBlock Text="十万行，只有看得见的几行有控件。" />
+    <ListBox @ref="List" ItemsSource="@Rows" @template="row" Height="300">
+        <CheckBox IsChecked="@row.Done" Content="@row.Title" />
+    </ListBox>
+</StackPanel>
+
+@code {
+    public ListBox? List { get; set; }
+
+    public ReactiveList<TodoItem> Rows { get; } = new();
+}
+`;
+const uri = editor.api.Uri.file(sample).toString();
+const uriOfOther = editor.api.Uri.file(other).toString();
+const position = (offset) => {
+  const before = text.slice(0, offset);
+  return { line: before.split('\n').length - 1, character: offset - (before.lastIndexOf('\n') + 1) };
+};
+const at = (needle) => {
+  const offset = needle.startsWith('<') ? text.indexOf(needle, text.indexOf('<StackPanel')) : text.indexOf(needle);
+  if (offset < 0) throw new Error(`${needle} is not in the text of the check`);
+  return offset;
+};
+const range = (from, to) => ({ start: position(from), end: position(to) });
+// The same as the editor hands them out: a Position and a Range of its own.
+const place = (offset) => new editor.api.Position(position(offset).line, position(offset).character);
+const span = (from, to) => new editor.api.Range(position(from).line, position(from).character, position(to).line, position(to).character);
+// Two ranges are the same whether told as the editor tells them (four numbers) or as the protocol does.
+const flat = (value) => (Array.isArray(value) ? value : [value.start.line, value.start.character, value.end.line, value.end.character]);
+const same = (a, b) => JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+let checks = 0;
+function check(condition, what) {
+  checks++;
+  if (!condition) throw new Error(what);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sent = (method) => wire.sent.filter((message) => message.method === method);
+const received = (method) => wire.received.filter((message) => message.method === method);
+const publishes = (of = uri) => received('textDocument/publishDiagnostics').map((message) => message.params).filter((params) => params.uri === of);
+const shown = () => state.diagnostics.get(uri) ?? [];
+const current = () => wire.clients.at(-1);
+const live = () => state.watchers.filter((watcher) => !watcher.disposed);
+const patterns = () => received('client/registerCapability').at(-1).params.registrations[0].registerOptions.watchers.length;
+
+async function until(what, found, timeout = 120_000) {
+  const deadline = Date.now() + timeout;
+  do {
+    // Nothing will come of a message the server could not read: say that, not that nothing came.
+    if (wire.offences.length > 0) throw new Error(`sent what the protocol does not take: ${wire.offences[0]}`);
+    const hit = found();
+    if (hit) return hit;
+    await sleep(20);
+  } while (Date.now() < deadline);
+  throw new Error(`Waited ${timeout / 1000} s for ${what}.`);
+}
+
+// A document as the editor hands them over: opened, changed, closed. The changes of a change are the editor's
+// own Ranges, as an edit hands them out.
+function open(document) {
+  state.documents.push(document);
+  editor.fire('open', document);
+}
+function change(next, version, contentChanges) {
+  const document = stub.document(sample, next, 'arazor', version);
+  state.documents[state.documents.findIndex((one) => one.uri.toString() === uri)] = document;
+  editor.fire('change', { document, contentChanges });
+}
+function configure(setting, value) {
+  state.configuration[setting] = value;
+  editor.fire('configuration', { affectsConfiguration: (section) => section === 'arazor' || section.startsWith('arazor.') });
+}
+
+const steps = [];
+const step = (name, run) => steps.push({ name, run });
+
+step('the server is started, and told what the editor can do', async () => {
+  state.configuration['arazor.log'] = true;
+  // The document is opened while the server is still starting, the way the editor brings back what was open
+  // when its window is reloaded: it is told of once, by the event or once the server is there.
+  const starting = extension.activate(context);
+  open(stub.document(sample, text, 'arazor', 1));
+  await starting;
+  const [initialize] = sent('initialize');
+  check(initialize !== undefined, 'the server was asked to start');
+  const params = initialize.params;
+  check(params.rootUri === null, 'the server works out the project of a file from where the file is');
+  check(params.initializationOptions?.arazor?.diagnostics === true, 'the settings were carried at start');
+  check(params.capabilities?.textDocument?.publishDiagnostics?.versionSupport === true, 'diagnostics come with the version of the document');
+  check(params.capabilities?.textDocument?.synchronization?.didSave === true, 'the editor tells of a save');
+  check(params.capabilities?.workspace?.didChangeWatchedFiles?.dynamicRegistration === true, 'the editor watches what the server asks for');
+  const answer = wire.received.find((message) => message.id === initialize.id);
+  check(answer && !answer.error && answer.result?.capabilities, 'the server answered');
+  check(sent('initialized').length === 1, 'the server was told that the editor is ready');
+  check(sent('textDocument/didOpen').length === 1, 'the document opened while the server was starting is told of once');
+  check(alive(current()._process.pid), 'the server is a process that is running');
+  check(fs.existsSync(path.join(storage, 'arazor-language-server.log')), 'the log is kept where the setting says');
+  check(fs.readFileSync(path.join(storage, 'arazor-language-server.log'), 'utf8').includes('Arazor language server '), 'and says what was started');
+});
+
+step('the server has the editor watch the files it cares about', async () => {
+  const asking = await until('the server to ask for file watchers', () => received('client/registerCapability')[0]);
+  const registrations = asking.params.registrations.filter((registration) => registration.method === 'workspace/didChangeWatchedFiles');
+  check(registrations.length === 1, 'one registration for watching files');
+  const watchers = registrations[0].registerOptions.watchers;
+  const glob = (watcher) => (typeof watcher.globPattern === 'string' ? watcher.globPattern : watcher.globPattern?.pattern);
+  check(['**/*.cs', '**/*.arazor', '**/*.csproj'].every((pattern) => watchers.some((watcher) => glob(watcher) === pattern)), 'sources, components and project files are watched');
+  check(watchers.every((watcher) => watcher.kind === 7), 'for being made, changed and deleted');
+  await until('the watchers to be made', () => state.watchers.length >= watchers.length);
+  check(state.watchers.length === watchers.length, 'a watcher for each pattern');
+  check(state.watchers.every((watcher) => watcher.pattern instanceof editor.api.RelativePattern && watcher.pattern.base === state.folders[0].uri), 'each in the folder that is open');
+  check(state.watchers.every((watcher) => watcher.created && watcher.changed && watcher.deleted), 'each listening for all three');
+  check(wire.sent.some((message) => message.id === asking.id && message.result === null), 'the request was answered');
+});
+
+step('a document that is opened reaches the server, and what is wrong with it comes back', async () => {
+  const before = publishes(uriOfOther).length;
+  open(stub.document(other, text, 'arazor', 1));
+  await until('diagnostics for it', () => publishes(uriOfOther).length > before);
+  const opened = sent('textDocument/didOpen').find((message) => message.params.textDocument.uri === uriOfOther).params.textDocument;
+  check(opened.languageId === 'arazor', 'told of as an Arazor document at where it is');
+  check(opened.version === 1 && opened.text === text, 'with its version and all of its text');
+  check(sent('textDocument/didOpen').length === 2, 'and each document once');
+  // The project behind them, loaded for real, then the whole of it looked at.
+  await until('the project to be in the log', () => /Loaded Arazor\.Demo\.csproj in \d+ ms: \d+ C# files, \d+ \.arazor files, \d+ references/.test(fs.readFileSync(path.join(storage, 'arazor-language-server.log'), 'utf8')));
+  await until('what the whole project says of both', () => publishes().length >= 2 && publishes(uriOfOther).length >= 2);
+  await until('the loading to be over', () => !state.status.shown);
+  check(shown().length === 0 && (state.diagnostics.get(uriOfOther) ?? []).length === 0, 'nothing is wrong with the documents as they are');
+});
+
+const attribute = at('ItemsSource=');
+step('a change that breaks an attribute shows as ARZ0006, over the attribute', async () => {
+  change(text.slice(0, attribute + 11) + '1' + text.slice(attribute + 11), 2, [{ range: span(attribute + 11, attribute + 11), rangeLength: 0, text: '1' }]);
+  const arrived = await until('ARZ0006 for version 2', () => publishes().find((params) => params.version === 2 && params.diagnostics.some((diagnostic) => diagnostic.code === 'ARZ0006')));
+  const change_ = sent('textDocument/didChange').at(-1).params;
+  check(change_.textDocument.version === 2 && change_.contentChanges.length === 1, 'the change was sent, with the new version');
+  check(same(change_.contentChanges[0].range, range(attribute + 11, attribute + 11)) && change_.contentChanges[0].text === '1', 'as it was made, its range where the protocol wants it');
+  const diagnostic = arrived.diagnostics.find((diagnostic) => diagnostic.code === 'ARZ0006');
+  check(same(diagnostic.range, range(attribute, attribute + 12)) && diagnostic.severity === 1, 'where the attribute is, as an error');
+  const inEditor = shown().find((diagnostic) => diagnostic.code === 'ARZ0006');
+  check(inEditor !== undefined && inEditor.severity === editor.api.DiagnosticSeverity.Error, 'shown in the editor as an error');
+  check(same(inEditor.range, range(attribute, attribute + 12)), 'over the attribute in the editor');
+  check(typeof inEditor.source === 'string' && inEditor.source !== '' && inEditor.code === 'ARZ0006', 'saying who reports it, and its code');
+});
+
+step('a setting that changed is followed', async () => {
+  const before = publishes().length;
+  configure('arazor.diagnostics', false);
+  await until('the server to be told', () => sent('workspace/didChangeConfiguration').some((message) => message.params.settings.arazor.diagnostics === false));
+  await until('what was shown to go away', () => shown().length === 0 && publishes().slice(before).some((params) => params.diagnostics.length === 0));
+  check(publishes().at(-1).version === 2, 'taken back for the version that is open');
+  configure('arazor.diagnostics', true);
+  await until('ARZ0006 to come back', () => shown().some((diagnostic) => diagnostic.code === 'ARZ0006'));
+});
+
+step('a change that fixes it takes the diagnostic away', async () => {
+  change(text, 3, [{ range: span(attribute + 11, attribute + 12), rangeLength: 1, text: '' }]);
+  await until('the diagnostics of version 3', () => shown().length === 0 && publishes().at(-1)?.version === 3 && publishes().at(-1).diagnostics.length === 0);
+  check(sent('textDocument/didChange').at(-1).params.contentChanges[0].text === '', 'the change was sent as it was made');
+});
+
+const height = at('Height=');
+step('an edit of several changes reaches the server as the editor gives it', async () => {
+  // The editor gives the changes of one edit from the end of the document, each where it was before the edit.
+  // Taken in another order, the second one would land a character off.
+  const broken = text.slice(0, attribute + 11) + '1' + text.slice(attribute + 11, height + 6) + 'X' + text.slice(height + 6);
+  change(broken, 4, [
+    { range: span(height + 6, height + 6), rangeLength: 0, text: 'X' },
+    { range: span(attribute + 11, attribute + 11), rangeLength: 0, text: '1' },
+  ]);
+  const arrived = await until('both attributes found wrong in version 4', () => publishes().find((params) => params.version === 4 && params.diagnostics.filter((diagnostic) => diagnostic.code === 'ARZ0006').length >= 2));
+  const codeOver = (from, to) => arrived.diagnostics.find((diagnostic) => same(diagnostic.range, range(from, to)))?.code;
+  check(codeOver(attribute, attribute + 12) === 'ARZ0006', 'ItemsSource1: the first change, where it was made');
+  // After it, on the same line, the second one is a character further than it was.
+  check(codeOver(height + 1, height + 8) === 'ARZ0006', 'HeightX: the second one too, not a character off');
+  // Undone the same way: where the two are now.
+  change(text, 5, [
+    { range: span(height + 7, height + 8), rangeLength: 1, text: '' },
+    { range: span(attribute + 11, attribute + 12), rangeLength: 1, text: '' },
+  ]);
+  await until('the diagnostics of version 5', () => shown().length === 0 && publishes().at(-1)?.version === 5 && publishes().at(-1).diagnostics.length === 0);
+});
+
+step('diagnostics of a version that is not open any more are not shown', async () => {
+  const version = state.documents.find((document) => document.uri.toString() === uri).version;
+  // Said straight to what the client does with a notification of the server, as if it had been on its way
+  // from the server while the last character was typed.
+  const stale = publishes().find((params) => params.diagnostics.length > 0);
+  current()._handlers.get('notification:textDocument/publishDiagnostics')({ ...stale, version: version - 1 });
+  await sleep(50);
+  check(shown().length === 0, 'kept from the editor: the next ones are on their way');
+  current()._handlers.get('notification:textDocument/publishDiagnostics')({ ...stale, version });
+  check(shown().length === stale.diagnostics.length, 'those of the version that is open are shown');
+  current()._handlers.get('notification:textDocument/publishDiagnostics')({ uri, version, diagnostics: [] });
+  check(shown().length === 0, 'and an empty list takes them away');
+});
+
+step('hover is asked of the server, and shown as it answered', async () => {
+  const provider = state.hoverProvider.provider;
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  const tag = await provider.provideHover(document, place(at('<ListBox') + 3));
+  check(tag !== null && tag.contents.value.includes('class Avalonia.Controls.ListBox'), 'the tag: the type it is');
+  check(same(tag.range, range(at('<ListBox') + 1, at('<ListBox') + 8)), 'over the name of the tag');
+  const property = await provider.provideHover(document, place(at('ItemsSource=')));
+  check(property !== null && property.contents.value.includes('ItemsSource { get; set; }'), 'the attribute: the property behind it');
+  check(same(property.range, range(attribute, attribute + 11)), 'over the attribute');
+  const directive = await provider.provideHover(document, place(at('@template') + 1));
+  check(directive !== null && directive.contents.value.includes('行模板'), 'the directive: what it does');
+  check(same(directive.range, range(at('@template'), at('@template') + 9)), 'over the directive');
+  check((await provider.provideHover(document, place(at('十万行')))) === null, 'nothing on text');
+  check(sent('textDocument/hover').length === 4, 'each asked of the server');
+  check(state.hoverProvider.selector.language === 'arazor', 'for Arazor documents');
+});
+
+step('a file that changed on disk is told to the server in one piece', async () => {
+  const program = path.join(root, 'demo', 'Arazor.Demo', 'Program.cs');
+  const file = editor.api.Uri.file(program);
+  const fileUri = file.toString();
+  const before = sent('workspace/didChangeWatchedFiles').length;
+  for (const watcher of live()) watcher.changed(file);
+  const told = await until('the server to be told', () => sent('workspace/didChangeWatchedFiles')[before]);
+  check(told.params.changes.length === live().length && told.params.changes.every((change) => change.uri === fileUri && change.type === 2), 'once for each watcher, as a change');
+});
+
+step('a setting the server is started with makes it start again', async () => {
+  const first = current();
+  const firstPid = first._process.pid;
+  const toldBefore = publishes().length;
+  configure('arazor.dotnetPath', first._args[3]);
+  await until('the server to be started again', () => wire.clients.length === 2 && publishes().length > toldBefore);
+  check(!alive(firstPid), 'the one before is gone');
+  check(sent('shutdown').length === 1 && sent('exit').length === 1, 'shut down the way the protocol says');
+  check(sent('textDocument/didOpen').filter((message) => message.params.textDocument.uri === uri).length === 2, 'the document that is open was opened again');
+  check(sent('initialize').at(-1).params.initializationOptions.arazor.diagnostics === true, 'with the settings as they are now');
+  await until('the files to be watched again', () => received('client/registerCapability').length === 2 && live().length >= patterns());
+  check(live().length === patterns(), 'by new watchers: the old ones were let go');
+});
+
+step('a server that dies is said, and can be started again from the message', async () => {
+  const dead = current();
+  const pid = dead._process.pid;
+  process.kill(pid, 'SIGKILL');
+  const message = await until('the editor to be told', () => state.shown.find((shown) => shown.buttons.includes(RESTART)));
+  check(message.type === 'error' && message.text.includes('SIGKILL'), 'an error, saying how it ended');
+  check(state.diagnostics.size === 0, 'what it had said is taken back');
+  check(live().length === 0, 'the watchers are let go');
+  const toldBefore = publishes().length;
+  message.choose(RESTART);
+  await until('the server to be started again', () => wire.clients.length === 3 && publishes().length > toldBefore);
+  check(state.diagnostics.has(uri) && shown().length === 0, 'the documents are looked at again');
+  await until('the files to be watched again', () => received('client/registerCapability').length === 3 && live().length === patterns());
+  check(state.status.shown === false, 'and nothing is left spinning in the status bar');
+});
+
+step('a server that cannot start says why, in a line', async () => {
+  const clientsBefore = wire.clients.length;
+  const toldBefore = publishes().length;
+  // The log the server is asked to keep cannot be: in its place is a folder.
+  const log = path.join(storage, 'arazor-language-server.log');
+  fs.rmSync(log, { force: true });
+  fs.mkdirSync(log);
+  await state.commands.get('arazor.restartLanguageServer')();
+  const message = await until('the editor to be told', () => state.shown.find((shown) => shown.text.includes('退出了（代码 2）')));
+  check(message.type === 'error' && message.buttons.includes(RESTART), 'an error, with the way to start it again');
+  check(/ [A-Za-z.]*Exception: /.test(message.text), 'with what ails the server, in a line');
+  check(!message.text.includes('\n') && !message.text.includes('   at '), 'and not how it got there');
+  fs.rmdirSync(log);
+  message.choose(RESTART);
+  await until('the server to be started again', () => wire.clients.length === clientsBefore + 2 && publishes().length > toldBefore);
+  check(fs.statSync(log).isFile() && fs.statSync(log).size > 3, 'the log is kept again');
+});
+
+step('a setting the server is started with starts a server that is not running', async () => {
+  process.kill(current()._process.pid, 'SIGKILL');
+  await until('the editor to be told', () => state.shown.filter((shown) => shown.text.includes('SIGKILL')).length === 2);
+  // The message is left alone: the log turned off is what starts the server again, without it.
+  const clientsBefore = wire.clients.length;
+  configure('arazor.log', false);
+  await until('the server to be started', () => wire.clients.length === clientsBefore + 1 && live().length === patterns());
+  check(!current()._args.includes('--log'), 'started as the settings say now');
+  configure('arazor.log', true);
+  await until('the server to be started with a log again', () => wire.clients.length === clientsBefore + 2 && live().length === patterns());
+  check(current()._args.includes('--log'), 'and again as the settings say after that');
+});
+
+step('a document that is closed is forgotten', async () => {
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  state.documents.splice(state.documents.indexOf(document), 1);
+  editor.fire('close', document);
+  check(!state.diagnostics.has(uri), 'its diagnostics are taken away');
+  check(sent('textDocument/didClose').length === 1 && sent('textDocument/didClose')[0].params.textDocument.uri === uri, 'and the server is told, once');
+});
+
+step('stopping the extension stops the server', async () => {
+  const pid = current()._process.pid;
+  const shutdowns = sent('shutdown').length;
+  await extension.deactivate();
+  check(sent('shutdown').length === shutdowns + 1 && sent('exit').at(-1) !== undefined, 'shut down the way the protocol says');
+  check(!alive(pid), 'and the process is gone');
+  check(live().length === 0, 'the watchers are let go');
+  // Twice killed, once kept from starting: no other error was shown.
+  const errors = state.shown.filter((shown) => shown.type === 'error');
+  check(errors.length === 3 && errors.filter((error) => error.text.includes('SIGKILL')).length === 2 && errors.filter((error) => error.text.includes('代码 2')).length === 1, 'nothing went wrong that was not made to');
+});
+
+function report() {
+  const count = (messages) => {
+    const counts = new Map();
+    for (const message of messages) {
+      const key = message.method ?? (message.error ? `error ${message.error.code}: ${message.error.message}` : `answer ${message.id}`);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts].map(([key, times]) => (times > 1 ? `${key} ×${times}` : key)).join(', ');
+  };
+  const last = publishes().at(-1);
+  const publications = publishes().map((params) => `  version ${params.version}: ${params.diagnostics.length} diagnostics`).join('\n');
+  const said = (last?.diagnostics ?? []).map((diagnostic) => `  ${diagnostic.code} ${diagnostic.range.start.line}:${diagnostic.range.start.character}-${diagnostic.range.end.line}:${diagnostic.range.end.character} ${diagnostic.message}`);
+  return [
+    '',
+    `Sent to the server: ${count(wire.sent)}`,
+    `Received from the server: ${count(wire.received)}`,
+    `Published for the document:`,
+    publications,
+    `The last of them, in full:`,
+    ...said,
+    'Shown in the window:',
+    ...state.shown.map((shown) => `  ${shown.type}: ${shown.text}`),
+    'The output of the extension:',
+    state.output.trim(),
+    '',
+  ].join('\n');
+}
+
+const started = Date.now();
+let failed;
+try {
+  for (const { name, run } of steps) {
+    const begin = Date.now();
+    try {
+      await run();
+      // Whatever else went well, nothing was sent in a shape the protocol does not take.
+      check(wire.offences.length === 0, `sent as the protocol asks: ${wire.offences[0]}`);
+      console.log(`ok    ${name} (${Date.now() - begin} ms)`);
+    } catch (error) {
+      console.log(`FAILED ${name}: ${error.message}`);
+      throw error;
+    }
+  }
+} catch (error) {
+  failed = error;
+} finally {
+  await extension.deactivate().catch(() => {});
+  for (const client of wire.clients) if (alive(client._process.pid)) client._process.kill('SIGKILL');
+  fs.rmSync(storage, { recursive: true, force: true });
+}
+
+if (failed) {
+  console.log(report());
+  console.log(`\n${checks - 1} checks passed before "${failed.message}".`);
+  process.exit(1);
+}
+console.log(`\n${checks} checks passed in ${((Date.now() - started) / 1000).toFixed(1)} s.`);

@@ -1,0 +1,58 @@
+# Arazor for VS Code
+
+`.arazor` 在 VS Code 里的支持：语法着色、诊断、悬停。能做什么、设置、限制见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」。
+
+## 这个目录里有什么
+
+| | |
+|---|---|
+| `syntaxes/arazor.tmLanguage.json` | 语法着色（TextMate）。标记、指令属性和属性值是这里自己的规则；其中的 C# 引用编辑器内置的 C# 语法（`source.cs#…`），`package.json` 里的 `embeddedLanguages` 再把标了 `source.cs` 的区域当成 C#。 |
+| `language-configuration.json` | 括号、自动闭合（包括 `@*` → `*@`）、缩进。 |
+| `src/extension.js` | 扩展入口：启动语言服务，让文档、设置、磁盘上的文件跟着编辑器走，把诊断、悬停、消息、进度接到窗口上。 |
+| `src/lsp-client.js` | LSP 客户端，不依赖任何 npm 包：stdio 分帧、请求、通知、取消。 |
+| `package.json` | 扩展的清单：语言、语法、设置、命令。 |
+| `server/` | 发布出来的语言服务（`dotnet Arazor.LanguageServer.dll --stdio`）。`scripts/build.sh` 生成，不入库。 |
+| `scripts/` | 构建、两个检查、三个语法样例。不进 vsix。 |
+
+语言服务本体在仓库的 `src/Arazor.LanguageServer/`，和编译期走的是同一段解析与绑定（`src/Arazor.Generator/` 里的 `ArzCompiler`）。
+
+## 构建和检查
+
+```bash
+sh ide/vscode/scripts/build.sh              # 发布语言服务（Release）→ 打包 dist/arazor-vscode-<版本>.vsix → 把包解开检查一遍
+sh ide/vscode/scripts/build.sh --no-pack    # 只发布：F5 和两个检查用的是这个
+```
+
+打包之后 `build.sh` 会把 vsix 解开，对解出来的那一份跑 `check-extension.mjs`（`--extension <文件夹>`）：装到别人机器上的是包里的
+文件，不是仓库里的，所以检查的也是包里的。`.vscodeignore` 漏了什么，在这里、在任何人安装之前就露出来。两个检查也可以自己跑：
+
+```bash
+node ide/vscode/scripts/check-extension.mjs    # 扩展和真实发布的语言服务，对着示例工程
+node ide/vscode/scripts/check-grammar.mjs      # 语法，用 VS Code 自己的着色引擎
+node ide/vscode/scripts/check-grammar.mjs --tokens "@foreach"   # 再打印含有这段文字的行里，每一段被叫作什么
+```
+
+**`check-extension.mjs`** 不把扩展装进 VS Code。它用 `scripts/vscode-stub.js` 顶替 `vscode` 模块，像编辑器那样加载扩展入口、
+把文档交给它，然后两头都看：扩展发给服务端的是不是编辑器给它的，服务端发回来的是不是到了编辑器该显示的地方。
+从启动、注册文件监听、打开文档、改动后出 ARZ0006、一次改多处、设置开关、悬停、服务端死掉和重启，到关闭、退出，一路走到底。
+替身守着编辑器的一个特点：它的 `Range` 变成 JSON 时是四个数的数组，`Position` 是对象。发出去的每条消息都按协议的形状核对过
+——曾有一处把 `Range` 原样放进了消息，服务端读不了、丢掉了它，打字于是没有任何反应，而这个检查当时没看出来。
+文档里的内容是检查自带的，示例工程里的文件随便改。
+
+**`check-grammar.mjs`** 给示例工程的每个 `.arazor` 和 `scripts/samples/` 里的三个样例逐行着色，看三件事：文件结束时有没有停在
+某条规则里（那之后整篇的颜色都是错的）、C# 语法有没有说哪一段是 invalid、`@code` 块有没有被 C# 里的一个 `}` 提前结束。
+它需要编辑器内置的 C# 语法文件：会去 VS Code 的安装目录里找，找不到就 `--csharp <csharp.tmLanguage.json>` 指一个。
+第一次运行会把 `vscode-textmate` 和 `vscode-oniguruma` 装进 `.textmate/`（不入库）。
+
+不用运行就能看的在 `dotnet test` 里（`GrammarTests`）：每条正则都能编译、capture 只引用存在的分组、引用的规则都在
+（内置 C# 语法的那部分在没装 VS Code 的机器上跳过）、清单和服务端说的是同一种语言和设置、样例本身没有解析错误。
+
+## F5 调试
+
+用 VS Code 打开仓库根目录，按 F5（配置在 `.vscode/launch.json`）：先把语言服务发布到 `ide/vscode/server`，再开一个
+Extension Development Host 并打开示例的 `VirtualList.arazor`。扩展的输出在那个窗口的「输出 → Arazor」；
+打开设置 `arazor.log` 还能看到服务端自己的日志。
+
+## 发布
+
+还没有发布到扩展市场。`build.sh` 打出的 vsix 可以在扩展面板里「… → 从 VSIX 安装」。

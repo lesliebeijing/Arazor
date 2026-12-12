@@ -1,0 +1,22 @@
+@using Arazor.Demo.Models
+@namespace Arazor.Demo.Components;
+
+<StackPanel>
+    <TextBlock Text="x" />
+    <TextBlock Text="a > b, x / y" />
+    文字 @Title 邮箱 a@b.com @@ 结束
+    剩余 @Remaining 项，句号@Title.
+    @(Remaining > 0 ? Remaining.ToString("N0") + " 项" : "没有")
+    @* a comment with <TextBlock Text="a tag" /> and { braces } in it *@
+    <!-- a comment in HTML, with @Title and <tags> in it -->
+    <TextBox Text="@Title" PlaceholderText="写 @(Remaining + 1) 次" />
+    <Slider Minimum="0" Maximum="@Max" Value="@Max" />
+</StackPanel>
+
+@code {
+    [State] private string Title { get; set; } = "Arazor";
+
+    [State] private int Remaining { get; set; } = 3;
+
+    [State] private double Max { get; set; } = 12.5;
+}

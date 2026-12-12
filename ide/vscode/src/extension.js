@@ -1,0 +1,421 @@
+'use strict';
+
+// The Arazor extension. It starts the language server that comes with it, keeps the server in step with the
+// editor's documents and settings, and shows what the server says: diagnostics, hover, messages, progress.
+// The protocol itself is in lsp-client.js.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const vscode = require('vscode');
+const { LanguageClient } = require('./lsp-client');
+
+const LANGUAGE = 'arazor';
+const SETTINGS = 'arazor';
+const RESTART = '重启语言服务';
+// The runtime the server is built for: the first digit of its target framework.
+const RUNTIME_MAJOR = 10;
+
+const run = promisify(execFile);
+
+let extension;
+let diagnostics;
+let status;
+let output;
+
+let client = null; // the server that is running
+let generation = 0; // which start is the current one
+let startedWith = {}; // the settings the server was started with
+let stopping = false;
+let stderrTail = ''; // the last of what the server said on its error output, for when it goes
+const registrations = new Map(); // id of a registration of file watching → what it asked to watch
+const watchers = new Map(); // id of a registration → the file watchers made for it
+const told = new Set(); // the documents the server that is running was told of, each once
+let diskChanges = [];
+let diskTimer = null;
+
+function activate(context) {
+  extension = context;
+  diagnostics = vscode.languages.createDiagnosticCollection(LANGUAGE);
+  status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  output = vscode.window.createOutputChannel('Arazor');
+  context.subscriptions.push(
+    diagnostics,
+    status,
+    output,
+    vscode.languages.registerHoverProvider({ language: LANGUAGE }, { provideHover }),
+    vscode.workspace.onDidOpenTextDocument(opened),
+    vscode.workspace.onDidChangeTextDocument(changed),
+    vscode.workspace.onDidCloseTextDocument(closed),
+    vscode.workspace.onDidSaveTextDocument(saved),
+    vscode.workspace.onDidChangeConfiguration(configurationChanged),
+    vscode.workspace.onDidChangeWorkspaceFolders(foldersChanged),
+    vscode.commands.registerCommand('arazor.restartLanguageServer', restart),
+  );
+  return start();
+}
+
+async function deactivate() {
+  await stop();
+}
+
+// --- the server ---
+
+async function start() {
+  const mine = ++generation;
+  stopping = false;
+  const settings = vscode.workspace.getConfiguration(SETTINGS);
+  startedWith = { dotnetPath: settings.get('dotnetPath') || '', log: settings.get('log') };
+
+  const dotnet = await findDotnet(startedWith.dotnetPath);
+  if (mine !== generation) return;
+  const server = path.join(extension.extensionPath, 'server', 'Arazor.LanguageServer.dll');
+  if (!fs.existsSync(server)) {
+    await vscode.window.showErrorMessage(
+      'Arazor：扩展目录里没有语言服务（server/Arazor.LanguageServer.dll）。在仓库里运行 sh ide/vscode/scripts/build.sh 重新打包，或者重新安装扩展。');
+    return;
+  }
+  const args = [server, '--stdio', '--dotnet', dotnet];
+  if (startedWith.log) {
+    const folder = extension.globalStorageUri.fsPath;
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      args.push('--log', path.join(folder, 'arazor-language-server.log'));
+    } catch (error) {
+      // A log is for when something does not work; it is no reason for the rest not to.
+      output.appendLine(`The log cannot be kept in ${folder}: ${error.message}`);
+    }
+  }
+
+  const current = new LanguageClient({ command: dotnet, args, log: (line) => output.appendLine(`[${new Date().toLocaleTimeString()}] ${line}`) });
+  told.clear();
+  client = current;
+  stderrTail = '';
+  current.onNotification('textDocument/publishDiagnostics', publish);
+  current.onNotification('window/showMessage', ({ type, message }) => show(type, message));
+  current.onRequest('window/showMessageRequest', ({ type, message, actions }) =>
+    show(type, message, (actions ?? []).map((action) => action.title)).then((chosen) => (actions ?? []).find((action) => action.title === chosen) ?? null));
+  current.onRequest('workspace/configuration', ({ items }) => items.map(() => ({ diagnostics: diagnosticsWanted() })));
+  current.onRequest('window/workDoneProgress/create', () => null);
+  current.onRequest('client/registerCapability', register);
+  current.onRequest('client/unregisterCapability', unregister);
+  current.onNotification('$/progress', progress);
+  current.on('stderr', (text) => {
+    output.append(text);
+    stderrTail = (stderrTail + text).slice(-4000);
+  });
+  current.on('exit', (how) => gone(mine, how));
+
+  try {
+    await current.start({
+      processId: process.pid,
+      // The server works out the project of a file from where the file is; it makes nothing of the folders.
+      rootUri: null,
+      capabilities: {
+        workspace: {
+          configuration: true,
+          didChangeConfiguration: { dynamicRegistration: false },
+          didChangeWatchedFiles: { dynamicRegistration: true },
+        },
+        textDocument: {
+          synchronization: { didSave: true },
+          publishDiagnostics: { versionSupport: true },
+          hover: { contentFormat: ['markdown', 'plaintext'] },
+        },
+        window: { workDoneProgress: true },
+      },
+      initializationOptions: { arazor: { diagnostics: diagnosticsWanted() } },
+      workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => ({ uri: folder.uri.toString(), name: folder.name })),
+    });
+  } catch (error) {
+    // Said by `gone`, which runs for a server that does not start too.
+    output.appendLine(`The language server did not start: ${error.message}`);
+    return;
+  }
+  if (mine !== generation) {
+    await current.stop();
+    return;
+  }
+  // A document that was open before the server was started, or that was opened while it was starting, is told of
+  // here unless the event did: a document is opened for the server once.
+  for (const document of vscode.workspace.textDocuments) {
+    if (!told.has(uriOf(document))) opened(document);
+  }
+}
+
+async function restart() {
+  await stop();
+  await start();
+}
+
+// Stops the server that is running, to have another or none. What it said stays until the next one says.
+async function stop() {
+  const current = client;
+  client = null;
+  stopping = true;
+  generation++;
+  forgetWatchers();
+  hideProgress();
+  if (current) await current.stop();
+}
+
+function gone(mine, how) {
+  if (mine !== generation) return; // a server that was replaced or stopped on purpose
+  client = null;
+  forgetWatchers();
+  hideProgress();
+  diagnostics.clear();
+  if (stopping) return;
+  const why = how.error
+    ? `没有启动：${how.error.message}`
+    : how.signal
+      ? `被信号 ${how.signal} 结束了`
+      : `退出了（代码 ${how.code}）`;
+  const detail = lastWords(stderrTail);
+  output.appendLine(`The language server ${why}.${detail ? `${detail}\n` : ''}`);
+  vscode.window.showErrorMessage(`Arazor：语言服务${why}，在它重启之前 .arazor 文件只有语法着色。${detail}`, RESTART).then((chosen) => {
+    if (chosen === RESTART) restart();
+  });
+}
+
+// What the server said last, in a line: a crash says what ails it in the first line of the last thing it
+// printed, the lines after being how it got there.
+function lastWords(stderr) {
+  const last = stderr.trim().split(/\r?\n\s*\r?\n/).at(-1).trim();
+  return last ? ` ${last.split(/\r?\n/)[0].trim()}` : '';
+}
+
+// The dotnet to run the server with, and for it to ask about projects: the one that is set, else the first
+// found that has the runtime the server is built for. The one on the PATH is tried first, then the places
+// dotnet is installed by default (the editor may be started without the PATH a shell has).
+async function findDotnet(configured) {
+  if (configured) return configured;
+  const usual = process.platform === 'win32'
+    ? [
+        path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'dotnet', 'dotnet.exe'),
+        path.join(process.env['LOCALAPPDATA'] || '', 'Microsoft', 'dotnet', 'dotnet.exe'),
+      ].filter((candidate) => path.isAbsolute(candidate))
+    : ['/usr/local/share/dotnet/dotnet', '/usr/share/dotnet/dotnet', '/usr/lib/dotnet/dotnet', path.join(os.homedir(), '.dotnet', 'dotnet')];
+  for (const candidate of ['dotnet', ...usual]) {
+    if (candidate !== 'dotnet' && !fs.existsSync(candidate)) continue;
+    if (await hasRuntime(candidate)) return candidate;
+  }
+  // None found with the runtime: the one on the PATH then, and the server says what is missing.
+  return 'dotnet';
+}
+
+async function hasRuntime(dotnet) {
+  try {
+    const { stdout } = await run(dotnet, ['--list-runtimes'], { timeout: 10000, windowsHide: true });
+    return stdout.split(/\r?\n/).some((line) => {
+      const version = /^Microsoft\.NETCore\.App (\d+)\./.exec(line);
+      return version !== null && Number(version[1]) >= RUNTIME_MAJOR;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function diagnosticsWanted() {
+  return vscode.workspace.getConfiguration(SETTINGS).get('diagnostics') !== false;
+}
+
+function configurationChanged(event) {
+  if (!event.affectsConfiguration(SETTINGS)) return;
+  const settings = vscode.workspace.getConfiguration(SETTINGS);
+  if (startedWith.dotnetPath !== (settings.get('dotnetPath') || '') || startedWith.log !== settings.get('log')) {
+    // The server is started with these: one that is running is started again, and one that is not is started.
+    // (Fixing the dotnet after the server could not start is done here, not with the command.)
+    if (client) restart();
+    else start();
+    return;
+  }
+  // What the editor has is pushed; the server takes it from the notification.
+  if (client) client.notify('workspace/didChangeConfiguration', { settings: { arazor: { diagnostics: diagnosticsWanted() } } });
+}
+
+// --- documents ---
+
+function isArazor(document) {
+  return document.languageId === LANGUAGE && document.uri.scheme === 'file';
+}
+
+function uriOf(document) {
+  return document.uri.toString();
+}
+
+function opened(document) {
+  if (client && isArazor(document)) {
+    told.add(uriOf(document));
+    client.notify('textDocument/didOpen', { textDocument: { uri: uriOf(document), languageId: document.languageId, version: document.version, text: document.getText() } });
+  }
+}
+
+function changed(event) {
+  if (!client || !isArazor(event.document)) return;
+  // In the order they are to be applied, which is the order the editor gives them in: from the end of the
+  // document, each where it was before the edit. A change without a range is the whole text.
+  client.notify('textDocument/didChange', {
+    textDocument: { uri: uriOf(event.document), version: event.document.version },
+    contentChanges: event.contentChanges.map((change) => ({ range: where(change.range), text: change.text })),
+  });
+}
+
+function closed(document) {
+  if (!isArazor(document)) return;
+  told.delete(uriOf(document));
+  diagnostics.delete(document.uri);
+  if (client) client.notify('textDocument/didClose', { textDocument: { uri: uriOf(document) } });
+}
+
+function saved(document) {
+  // Saving puts on disk what the server reads once the document is closed. It needs no text with it.
+  if (client && isArazor(document)) client.notify('textDocument/didSave', { textDocument: { uri: uriOf(document) } });
+}
+
+async function provideHover(document, position) {
+  if (!client || !isArazor(document)) return null;
+  let result;
+  try {
+    result = await client.request('textDocument/hover', { textDocument: { uri: uriOf(document) }, position: at(position) });
+  } catch {
+    return null; // No answer is no hover; why is in the output of the extension.
+  }
+  if (!result || !result.contents) return null;
+  const contents = [result.contents].flat();
+  const markdown = contents.map((content) => (typeof content === 'string' ? content : content.value)).join('\n\n');
+  const range = result.range ? document.validateRange(editorRange(result.range)) : undefined;
+  return new vscode.Hover(new vscode.MarkdownString(markdown), range);
+}
+
+// What goes to the server is plain JSON, made here: the editor's own Position and Range turn into something
+// else to JSON (a Position into an object, a Range into an array of four numbers), and the protocol wants an
+// object with a line and a character, and one with a start and an end.
+
+function at(position) {
+  return { line: position.line, character: position.character };
+}
+
+function where(range) {
+  return range ? { start: at(range.start), end: at(range.end) } : undefined;
+}
+
+// And what comes from the server is made into what the editor shows.
+function editorRange(from) {
+  return from ? new vscode.Range(from.start.line, from.start.character, from.end.line, from.end.character) : undefined;
+}
+
+function publish(params) {
+  const open = vscode.workspace.textDocuments.find((document) => uriOf(document) === params.uri);
+  // Diagnostics of a version that is not in the editor any more are not shown: the next ones are on their way.
+  if (open && typeof params.version === 'number' && open.version !== params.version) return;
+  diagnostics.set(
+    vscode.Uri.parse(params.uri),
+    (params.diagnostics ?? []).map((from) => {
+      const diagnostic = new vscode.Diagnostic(
+        editorRange(from.range) ?? new vscode.Range(0, 0, 0, 0),
+        from.message,
+        from.severity === 2 ? vscode.DiagnosticSeverity.Warning : from.severity === 3 ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Error,
+      );
+      diagnostic.source = from.source;
+      diagnostic.code = from.code && typeof from.code === 'object' ? from.code.value : from.code;
+      return diagnostic;
+    }),
+  );
+}
+
+// --- files on disk ---
+
+// The server does not watch files: it asks the editor to watch what matters to it. The editor knows what to
+// watch (and what the user told it to leave out).
+function register(params) {
+  for (const registration of params.registrations ?? []) {
+    if (registration.method !== 'workspace/didChangeWatchedFiles') continue;
+    const options = registration.registerOptions.watchers ?? [];
+    registrations.set(registration.id, options);
+    watchers.set(registration.id, watch(options));
+  }
+  return null;
+}
+
+function unregister(params) {
+  for (const registration of params.unregisterations ?? []) {
+    for (const watcher of watchers.get(registration.id) ?? []) watcher.dispose();
+    watchers.delete(registration.id);
+    registrations.delete(registration.id);
+  }
+  return null;
+}
+
+function foldersChanged() {
+  // A watcher is of one folder: folders that came are watched by watching everything again.
+  for (const list of watchers.values()) for (const watcher of list) watcher.dispose();
+  watchers.clear();
+  for (const [id, options] of registrations) watchers.set(id, watch(options));
+}
+
+function watch(options) {
+  const created = [];
+  // With no folder open, the pattern is taken as it is.
+  const folders = vscode.workspace.workspaceFolders?.map((folder) => folder.uri) ?? [undefined];
+  for (const option of options) {
+    const pattern = typeof option.globPattern === 'string' ? option.globPattern : option.globPattern?.pattern;
+    if (!pattern) continue;
+    const kind = option.kind ?? 7; // created, changed and deleted
+    for (const folder of folders) {
+      const watcher = folder
+        ? vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, pattern))
+        : vscode.workspace.createFileSystemWatcher(pattern);
+      if (kind & 1) watcher.onDidCreate((uri) => changedOnDisk(uri, 1));
+      if (kind & 2) watcher.onDidChange((uri) => changedOnDisk(uri, 2));
+      if (kind & 4) watcher.onDidDelete((uri) => changedOnDisk(uri, 3));
+      created.push(watcher);
+    }
+  }
+  return created;
+}
+
+function forgetWatchers() {
+  for (const list of watchers.values()) for (const watcher of list) watcher.dispose();
+  watchers.clear();
+  registrations.clear();
+}
+
+// What changed on disk is told in one piece: a build touches many files at once.
+function changedOnDisk(uri, type) {
+  diskChanges.push({ uri: uri.toString(), type });
+  if (diskTimer !== null) return;
+  diskTimer = setTimeout(() => {
+    diskTimer = null;
+    const changes = diskChanges;
+    diskChanges = [];
+    if (client) client.notify('workspace/didChangeWatchedFiles', { changes });
+  }, 100);
+}
+
+// --- what the server shows in the window ---
+
+function show(type, message, buttons) {
+  const showIt = type === 1 ? vscode.window.showErrorMessage : type === 2 ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+  return showIt(message, ...(buttons ?? []));
+}
+
+function progress(params) {
+  if (params.token !== 'arazor-progress') return;
+  if (params.value?.kind === 'begin' && params.value.title) {
+    status.text = `$(sync~spin) ${params.value.title}`;
+    status.show();
+  } else if (params.value?.kind === 'end') {
+    hideProgress();
+  }
+}
+
+function hideProgress() {
+  status.hide();
+  status.text = '';
+}
+
+module.exports = { activate, deactivate };

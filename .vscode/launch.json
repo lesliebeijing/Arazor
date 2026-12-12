@@ -1,0 +1,18 @@
+{
+  // F5 starts the extension in a second window of the editor (an Extension Development Host), with the language
+  // server freshly published into ide/vscode/server by the task before it. What the extension writes goes to
+  // that window's Output → "Arazor"; turn on arazor.log there for the server's own log.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Arazor: the extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/ide/vscode",
+        "${workspaceFolder}/demo/Arazor.Demo/Components/VirtualList.arazor"
+      ],
+      "preLaunchTask": "Arazor: publish the language server"
+    }
+  ]
+}

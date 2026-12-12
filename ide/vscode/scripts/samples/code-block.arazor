@@ -1,0 +1,27 @@
+@using System.Text
+
+<StackPanel Spacing="4">
+    <TextBlock Text="@Describe(_items)" />
+    <Button Content="加一个" @onclick='() => _items.Add(new Item { Name = $"第 {_items.Count + 1} 个" })' />
+    <Button Content="清空" @onclick='() => { _items.Clear(); Status = "空"; }' />
+</StackPanel>
+
+@code {
+    private sealed class Item
+    {
+        public string Name { get; set; } = "";
+
+        public override string ToString() => $"Item {{ {Name} }}";
+    }
+
+    private readonly List<Item> _items = new() { new Item { Name = "第一个" } };
+
+    [State] private string Status { get; set; } = "";
+
+    private string Describe(List<Item> items) => items.Count switch
+    {
+        0 => "没有",
+        1 => items[0].Name,
+        _ => string.Join("、", items.Select(item => item.Name)),
+    };
+}

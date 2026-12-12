@@ -1,0 +1,82 @@
+{
+  "name": "arazor",
+  "displayName": "Arazor",
+  "description": "Arazor in VS Code: syntax highlighting, diagnostics and hover for .arazor files, answered from the project's own build.",
+  "version": "0.5.0",
+  "publisher": "lesliebeijing",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lesliebeijing/Arazor",
+    "directory": "ide/vscode"
+  },
+  "engines": {
+    "vscode": "^1.92.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "arazor",
+    "avalonia",
+    "razor",
+    "c#",
+    "nativeaot"
+  ],
+  "activationEvents": [
+    "onLanguage:arazor"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "arazor",
+        "aliases": [
+          "Arazor"
+        ],
+        "extensions": [
+          ".arazor"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "arazor",
+        "scopeName": "source.arazor",
+        "path": "./syntaxes/arazor.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.cs": "csharp"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Arazor",
+      "properties": {
+        "arazor.diagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show what is wrong with a .arazor file while it is edited (ARZ diagnostics). Turn off to leave that to whoever else reports them, the C# extension for instance."
+        },
+        "arazor.dotnetPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The `dotnet` to run the language server with, and to ask about your projects. Leave empty to look for it: on the PATH first, then where it is usually installed."
+        },
+        "arazor.log": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep a log of the language server, in the extension's global storage folder. For when something does not work; it costs a little on every change."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "arazor.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "Arazor"
+      }
+    ]
+  }
+}
