@@ -16,6 +16,30 @@ internal sealed class ArzText : ArzNode
 internal sealed class ArzExpression : ArzNode
 {
     public string Code = "";
+
+    /// <summary>Where <see cref="Code"/> starts in the file: it is the file's own text, character for character.</summary>
+    public int CodeOffset = -1;
+}
+
+/// <summary>
+/// A piece of the user's C# as the generated file has it: the characters [<see cref="Start"/>, <see cref="Start"/> +
+/// <see cref="Length"/>) of the generated text are the <see cref="Length"/> characters the .arazor file has from
+/// <see cref="Source"/> on. What the compiler says about them is thus said about an exact place in the file.
+/// </summary>
+internal readonly struct ArzFragment
+{
+    public ArzFragment(int start, int length, int source)
+    {
+        Start = start;
+        Length = length;
+        Source = source;
+    }
+
+    public int Start { get; }
+
+    public int Length { get; }
+
+    public int Source { get; }
 }
 
 internal abstract class ArzAttribute
@@ -33,12 +57,21 @@ internal sealed class ArzBoundAttribute : ArzAttribute
 {
     /// <summary>C# expression (already merged into a concatenation for mixed literal/expression values).</summary>
     public string Code = "";
+
+    /// <summary>
+    /// What the value was made of. The code of an expression part is the file's text from <c>CodeOffset</c> on; the
+    /// merged <see cref="Code"/> of several parts is not (quotes and plus signs were added), its parts are.
+    /// </summary>
+    public IReadOnlyList<ArzPart> Parts = Array.Empty<ArzPart>();
 }
 
 internal sealed class ArzEventAttribute : ArzAttribute
 {
     public string Event = "";
     public string Handler = "";
+
+    /// <summary>Where <see cref="Handler"/> starts in the file, or -1 when the handler is not the file's own text.</summary>
+    public int HandlerOffset = -1;
 }
 
 internal sealed class ArzBindAttribute : ArzAttribute
@@ -46,6 +79,9 @@ internal sealed class ArzBindAttribute : ArzAttribute
     public string? Property;
     public string Target = "";
     public string? EventOverride;
+
+    /// <summary>Where <see cref="Target"/> starts in the file, or -1 when the target is not the file's own text.</summary>
+    public int TargetOffset = -1;
 }
 
 internal sealed class ArzDirectiveAttribute : ArzAttribute
@@ -53,6 +89,9 @@ internal sealed class ArzDirectiveAttribute : ArzAttribute
     /// <summary>key | ref | slot | content | template | autofocus (the last one is a flag and has no value)</summary>
     public string Kind = "";
     public string Value = "";
+
+    /// <summary>Where <see cref="Value"/> starts in the file, or -1 when the value is not the file's own text.</summary>
+    public int ValueOffset = -1;
 }
 
 internal sealed class ArzElement : ArzNode
@@ -65,6 +104,9 @@ internal sealed class ArzElement : ArzNode
 internal sealed class ArzBranch
 {
     public string? Condition;
+
+    /// <summary>Where <see cref="Condition"/> starts in the file. -1 for the condition of an @switch branch: that one is made here, from its case tests.</summary>
+    public int ConditionOffset = -1;
     public List<ArzNode> Children = new List<ArzNode>();
     public int Offset;
 }
@@ -79,6 +121,12 @@ internal sealed class ArzForeach : ArzNode
     public string ItemName = "";
     public string ItemsCode = "";
     public string? KeyCode;
+
+    /// <summary>Where <see cref="ItemsCode"/> starts in the file.</summary>
+    public int ItemsOffset = -1;
+
+    /// <summary>Where <see cref="KeyCode"/> starts in the file.</summary>
+    public int KeyOffset = -1;
     public List<ArzNode> Children = new List<ArzNode>();
 }
 

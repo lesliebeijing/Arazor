@@ -11,11 +11,15 @@ internal readonly struct ArzPart
     public readonly string Text;
     public readonly int Offset;
 
-    public ArzPart(bool isExpr, string text, int offset)
+    /// <summary>Of an expression part: where its text starts in the file, character for character. -1 of the others.</summary>
+    public readonly int CodeOffset;
+
+    public ArzPart(bool isExpr, string text, int offset, int codeOffset = -1)
     {
         IsExpr = isExpr;
         Text = text;
         Offset = offset;
+        CodeOffset = codeOffset;
     }
 }
 
@@ -285,12 +289,13 @@ internal sealed class ArzParser
                 var start = _i;
                 var end = ArzLex.ScanAtExpression(_s, _i);
                 if (end < 0) throw Fail("表达式没有闭合", start);
-                var code = next == '('
-                    ? _s.Substring(start + 2, end - start - 3).Trim()
-                    : _s.Substring(start + 1, end - start - 1);
+                // @( … ) is trimmed; @expression is taken as far as it reads, nothing is cut off it.
+                var (code, codeOffset) = next == '('
+                    ? Trimmed(_s.Substring(start + 2, end - start - 3), start + 2)
+                    : (_s.Substring(start + 1, end - start - 1), start + 1);
                 if (code.Length == 0) throw Fail("@() 中是空表达式", start);
                 _i = end;
-                return new ArzExpression { Code = code, Offset = start };
+                return new ArzExpression { Code = code, Offset = start, CodeOffset = codeOffset };
             }
         }
 
@@ -334,16 +339,24 @@ internal sealed class ArzParser
         return new ArzText { Value = ArzLex.DecodeEntities(builder.ToString()), Offset = start };
     }
 
-    private string ReadParenthesized()
+    /// <summary>The text without the whitespace around it, and where what is left starts.</summary>
+    private static (string Text, int Offset) Trimmed(string raw, int offset)
+    {
+        var text = raw.Trim();
+        return (text, offset + (raw.Length - raw.TrimStart().Length));
+    }
+
+    /// <returns>What is between the parentheses, without the whitespace around it, and where it starts in the file.</returns>
+    private (string Text, int Offset) ReadParenthesized()
     {
         SkipWs();
         if (Cur != '(') throw Fail("此处需要 '(条件)'");
         var end = CsLex.SkipBalanced(_s, _i, '(', ')');
         if (end < 0) throw Fail("括号没有闭合", _i);
-        var text = _s.Substring(_i + 1, end - _i - 2).Trim();
+        var (text, offset) = Trimmed(_s.Substring(_i + 1, end - _i - 2), _i + 1);
         if (text.Length == 0) throw Fail("() 中是空表达式", _i);
         _i = end;
-        return text;
+        return (text, offset);
     }
 
     private List<ArzNode> ReadBlock()
@@ -363,9 +376,10 @@ internal sealed class ArzParser
     {
         var start = _i;
         _i += 3;
+        var (condition, conditionOffset) = ReadParenthesized();
         var branches = new List<ArzBranch>
         {
-            new ArzBranch { Condition = ReadParenthesized(), Children = ReadBlock(), Offset = start },
+            new ArzBranch { Condition = condition, ConditionOffset = conditionOffset, Children = ReadBlock(), Offset = start },
         };
 
         while (true)
@@ -384,7 +398,8 @@ internal sealed class ArzParser
             if (MatchKeywordAt("if", _i))
             {
                 _i += 2;
-                branches.Add(new ArzBranch { Condition = ReadParenthesized(), Children = ReadBlock(), Offset = branchStart });
+                var (elseCondition, elseOffset) = ReadParenthesized();
+                branches.Add(new ArzBranch { Condition = elseCondition, ConditionOffset = elseOffset, Children = ReadBlock(), Offset = branchStart });
                 continue;
             }
             branches.Add(new ArzBranch { Condition = null, Children = ReadBlock(), Offset = branchStart });
@@ -398,11 +413,12 @@ internal sealed class ArzParser
     {
         var start = _i;
         _i += 8;
-        var header = ReadParenthesized();
-        var split = SplitForeachHeader(header, start);
+        var (header, headerOffset) = ReadParenthesized();
+        var split = SplitForeachHeader(header, start, headerOffset);
         var children = ReadBlock();
 
         string? key = null;
+        var keyOffset = -1;
         foreach (var child in children)
         {
             if (child is not ArzElement element) continue;
@@ -411,15 +427,19 @@ internal sealed class ArzParser
                 if (element.Attributes[i] is ArzDirectiveAttribute { Kind: "key" } keyAttribute)
                 {
                     key = keyAttribute.Value;
+                    keyOffset = keyAttribute.ValueOffset;
                     element.Attributes.RemoveAt(i);
                 }
             }
         }
 
-        return new ArzForeach { ItemName = split.item, ItemsCode = split.items, KeyCode = key, Children = children, Offset = start };
+        return new ArzForeach
+        {
+            ItemName = split.item, ItemsCode = split.items, ItemsOffset = split.itemsOffset, KeyCode = key, KeyOffset = keyOffset, Children = children, Offset = start,
+        };
     }
 
-    private (string item, string items) SplitForeachHeader(string header, int offset)
+    private (string item, string items, int itemsOffset) SplitForeachHeader(string header, int offset, int headerOffset)
     {
         var depth = 0;
         var inIndex = -1;
@@ -441,21 +461,21 @@ internal sealed class ArzParser
             throw Fail($"@foreach 头部格式不对：'({header})'，应为 '@foreach (var item in items)'", offset);
 
         var declaration = header.Substring(0, inIndex).Trim();
-        var items = header.Substring(inIndex + 2).Trim();
+        var (items, itemsOffset) = Trimmed(header.Substring(inIndex + 2), headerOffset + inIndex + 2);
         if (items.Length == 0) throw Fail("@foreach 的集合表达式为空", offset);
 
         var parts = declaration.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
         var itemName = parts.Length > 0 ? parts[parts.Length - 1] : string.Empty;
         if (itemName.Length == 0 || !ArzLex.IsIdentStart(itemName[0]))
             throw Fail($"@foreach 的循环变量必须是简单标识符：'({header})'", offset);
-        return (itemName, items);
+        return (itemName, items, itemsOffset);
     }
 
     private ArzIf ParseSwitch()
     {
         var start = _i;
         _i += 7;
-        var subject = ReadParenthesized();
+        var (subject, _) = ReadParenthesized();
         SkipWs();
         if (Cur != '{') throw Fail("@switch (...) 后面需要 '{'", start);
         _i++;
@@ -598,6 +618,7 @@ internal sealed class ArzParser
 
             SkipWs();
             string? value = null;
+            var valueOffset = -1;
             if (Cur == '=')
             {
                 _i++;
@@ -606,6 +627,7 @@ internal sealed class ArzParser
                 if (quote == '"' || quote == '\'')
                 {
                     _i++;
+                    valueOffset = _i;
                     value = ScanAttributeValue(quote, attrStart);
                 }
                 else
@@ -613,6 +635,7 @@ internal sealed class ArzParser
                     var valueStart = _i;
                     while (_i < _n && !char.IsWhiteSpace(Cur) && Cur != '>' && !(Cur == '/' && Peek(1) == '>')) _i++;
                     value = _s.Substring(valueStart, _i - valueStart);
+                    valueOffset = valueStart;
                 }
             }
 
@@ -622,7 +645,7 @@ internal sealed class ArzParser
                 continue;
             }
 
-            var attribute = Classify(name, value, attrStart);
+            var attribute = Classify(name, value, attrStart, valueOffset);
             if (attribute != null) attributes.Add(attribute);
         }
 
@@ -668,7 +691,8 @@ internal sealed class ArzParser
         throw Fail("属性值缺少结束引号", attrStart);
     }
 
-    private ArzAttribute? Classify(string name, string? value, int offset)
+    /// <param name="valueOffset">Where the value starts in the file, for the C# in it to be found again (-1 without a value).</param>
+    private ArzAttribute? Classify(string name, string? value, int offset, int valueOffset)
     {
         var required = value?.Trim() ?? string.Empty;
 
@@ -680,17 +704,22 @@ internal sealed class ArzParser
             {
                 if (required.Length == 0) throw Fail($"事件属性 {name} 需要一个处理程序表达式", offset);
                 var eventName = body.Substring(2);
+                var (handler, handlerOffset) = CodeOf(value, valueOffset);
                 return new ArzEventAttribute
                 {
                     Name = name,
                     Event = char.ToUpperInvariant(eventName[0]) + eventName.Substring(1),
-                    Handler = StripAt(required),
+                    Handler = handler,
+                    HandlerOffset = handlerOffset,
                     Offset = offset,
                 };
             }
 
             if (body == "bind")
-                return new ArzBindAttribute { Name = name, Property = null, Target = StripAt(required), Offset = offset };
+            {
+                var (target, targetOffset) = CodeOf(value, valueOffset);
+                return new ArzBindAttribute { Name = name, Property = null, Target = target, TargetOffset = targetOffset, Offset = offset };
+            }
 
             if (body.StartsWith("bind-", StringComparison.Ordinal))
             {
@@ -700,7 +729,8 @@ internal sealed class ArzParser
                     _diagnostics.Add(new ArzDiagnostic("ARZ0002", $"@bind- 后面需要属性名，例如 @bind-Text=\"Draft\"", offset));
                     return null;
                 }
-                return new ArzBindAttribute { Name = name, Property = property, Target = StripAt(required), Offset = offset };
+                var (target, targetOffset) = CodeOf(value, valueOffset);
+                return new ArzBindAttribute { Name = name, Property = property, Target = target, TargetOffset = targetOffset, Offset = offset };
             }
 
             if (body == "autofocus")
@@ -717,7 +747,8 @@ internal sealed class ArzParser
             if (body == "key" || body == "ref" || body == "slot" || body == "content" || body == "template")
             {
                 if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
-                return new ArzDirectiveAttribute { Name = name, Kind = body, Value = StripAt(required), Offset = offset };
+                var (code, codeOffset) = CodeOf(value, valueOffset);
+                return new ArzDirectiveAttribute { Name = name, Kind = body, Value = code, ValueOffset = codeOffset, Offset = offset };
             }
 
             throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
@@ -726,7 +757,7 @@ internal sealed class ArzParser
         if (value == null)
             return new ArzLiteralAttribute { Name = name, Value = "true", Offset = offset };
 
-        var parts = SplitValue(value, offset);
+        var parts = SplitValue(value, valueOffset);
         var expressionCount = 0;
         foreach (var part in parts) if (part.IsExpr) expressionCount++;
         if (expressionCount == 0)
@@ -736,19 +767,22 @@ internal sealed class ArzParser
             return new ArzLiteralAttribute { Name = name, Value = text.ToString(), Offset = offset };
         }
         if (parts.Count == 1)
-            return new ArzBoundAttribute { Name = name, Code = parts[0].Text, Offset = offset };
-        return new ArzBoundAttribute { Name = name, Code = ArzCode.Concat(parts), Offset = offset };
+            return new ArzBoundAttribute { Name = name, Code = parts[0].Text, Parts = parts, Offset = offset };
+        return new ArzBoundAttribute { Name = name, Code = ArzCode.Concat(parts), Parts = parts, Offset = offset };
     }
 
-    private static string StripAt(string value)
+    /// <summary>The C# of an attribute value, without the <c>@</c> that makes it code, and where it starts in the file.</summary>
+    private static (string Code, int Offset) CodeOf(string? value, int valueOffset)
     {
-        var text = value.Trim();
+        if (value == null) return (string.Empty, -1);
+        var (text, at) = Trimmed(value, valueOffset);
         if (text.StartsWith("@(", StringComparison.Ordinal) && text.EndsWith(")", StringComparison.Ordinal))
-            return text.Substring(2, text.Length - 3).Trim();
-        if (text.StartsWith("@", StringComparison.Ordinal)) return text.Substring(1).Trim();
-        return text;
+            return Trimmed(text.Substring(2, text.Length - 3), at + 2);
+        if (text.StartsWith("@", StringComparison.Ordinal)) return Trimmed(text.Substring(1), at + 1);
+        return (text, at);
     }
 
+    /// <param name="baseOffset">Where <paramref name="raw"/> starts in the file: the expression parts are its text from there on.</param>
     private static List<ArzPart> SplitValue(string raw, int baseOffset)
     {
         var parts = new List<ArzPart>();
@@ -780,10 +814,10 @@ internal sealed class ArzParser
                     if (end > i)
                     {
                         Flush(i);
-                        var code = raw[i + 1] == '('
-                            ? raw.Substring(i + 2, end - i - 3).Trim()
-                            : raw.Substring(i + 1, end - i - 1);
-                        parts.Add(new ArzPart(true, code, baseOffset + i));
+                        var (code, codeOffset) = raw[i + 1] == '('
+                            ? Trimmed(raw.Substring(i + 2, end - i - 3), baseOffset + i + 2)
+                            : (raw.Substring(i + 1, end - i - 1), baseOffset + i + 1);
+                        parts.Add(new ArzPart(true, code, baseOffset + i, codeOffset));
                         i = end;
                         builderStart = i;
                         continue;

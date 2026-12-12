@@ -11,12 +11,15 @@ namespace Arazor.Generator;
 /// </summary>
 internal sealed class ArzOutput
 {
-    public ArzOutput(ArzFile file, string? hintName, string? source, IReadOnlyList<ArzDiagnostic> diagnostics)
+    public ArzOutput(ArzFile file, string? hintName, string? source, IReadOnlyList<ArzDiagnostic> diagnostics,
+        IReadOnlyList<ArzFragment>? fragments = null, bool codeBroken = false)
     {
         File = file;
         HintName = hintName;
         Source = source;
         Diagnostics = diagnostics;
+        Fragments = fragments ?? Array.Empty<ArzFragment>();
+        CodeBroken = codeBroken;
     }
 
     public ArzFile File { get; }
@@ -27,6 +30,36 @@ internal sealed class ArzOutput
     public string? Source { get; }
 
     public IReadOnlyList<ArzDiagnostic> Diagnostics { get; }
+
+    /// <summary>
+    /// Where in <see cref="Source"/> the C# the user wrote is, with where each piece comes from in the file: what a
+    /// compiler says of those characters is said of an exact place in the .arazor file.
+    /// </summary>
+    public IReadOnlyList<ArzFragment> Fragments { get; }
+
+    /// <summary>
+    /// True when the C# inside <c>@code</c> did not read as C#. It is in the generated text as it was written, so the
+    /// compiler says what is wrong with it, and it is all that is on the map: the template refers to members that
+    /// were not emitted, so what the compiler says of the template is not worth passing on.
+    /// </summary>
+    public bool CodeBroken { get; }
+}
+
+/// <summary>What emitting one .arazor file made.</summary>
+internal sealed class ArzEmission
+{
+    public ArzEmission(string hintName, string source, IReadOnlyList<ArzFragment> fragments, bool codeBroken)
+    {
+        HintName = hintName;
+        Source = source;
+        Fragments = fragments;
+        CodeBroken = codeBroken;
+    }
+
+    public string HintName { get; }
+    public string Source { get; }
+    public IReadOnlyList<ArzFragment> Fragments { get; }
+    public bool CodeBroken { get; }
 }
 
 /// <summary>All the files of one run, with the binder that resolved them.</summary>
@@ -84,11 +117,10 @@ internal static class ArzCompiler
             var file = emitter.File;
             // What the parser found first, as the build reports it, then what emitting found.
             var diagnostics = file.Diagnostics.ToList();
-            string hintName;
-            string source;
+            ArzEmission emission;
             try
             {
-                (hintName, source) = emitter.Build(binder);
+                emission = emitter.Build(binder);
                 diagnostics.AddRange(emitter.Diagnostics);
             }
             catch (Exception ex)
@@ -96,7 +128,7 @@ internal static class ArzCompiler
                 // Type information is best-effort: retry without it so one unexpected type never blocks the build.
                 try
                 {
-                    (hintName, source) = emitter.Build(null);
+                    emission = emitter.Build(null);
                     diagnostics.AddRange(emitter.Diagnostics);
                 }
                 catch
@@ -107,7 +139,7 @@ internal static class ArzCompiler
                 }
                 With(diagnostics, "Arazor 生成器内部错误（已回退到无类型模式）: " + ex.Message);
             }
-            outputs.Add(new ArzOutput(file, hintName, source, diagnostics));
+            outputs.Add(new ArzOutput(file, emission.HintName, emission.Source, diagnostics, emission.Fragments, emission.CodeBroken));
         }
         return new ArzCompilation(outputs, binder);
     }

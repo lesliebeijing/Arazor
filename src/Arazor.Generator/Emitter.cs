@@ -175,13 +175,15 @@ internal sealed class Emitter
     private readonly StringBuilder _sb = new StringBuilder();
     private readonly int[] _lineStarts;
     private readonly List<ArzDiagnostic> _diagnostics = new List<ArzDiagnostic>();
-    private readonly List<string> _effects = new List<string>();
+    private readonly List<(string Name, int Offset)> _effects = new List<(string Name, int Offset)>();
+    private readonly List<ArzFragment> _fragments = new List<ArzFragment>();
     private readonly Dictionary<string, Regex> _varPatterns = new Dictionary<string, Regex>(StringComparer.Ordinal);
     private ArzBinder? _binder;
     private bool _mapping;
     private bool _mappedStale;
     private int _mappedLine = -1;
     private int _counter;
+    private bool _codeBroken;
 
     public Emitter(ArzFile file, ArzDocument doc)
     {
@@ -219,7 +221,8 @@ internal sealed class Emitter
         return new ArzDeclaration(_file, _className, _ns, _sb.ToString(), position);
     }
 
-    public (string HintName, string Source) Build(ArzBinder? binder)
+    /// <returns>The class, and where in it the C# the user wrote is (<see cref="ArzEmission.Fragments"/>).</returns>
+    public ArzEmission Build(ArzBinder? binder)
     {
         _binder = binder;
         _mapping = true;
@@ -228,6 +231,8 @@ internal sealed class Emitter
         _counter = 0;
         _diagnostics.Clear();
         _effects.Clear();
+        _fragments.Clear();
+        _codeBroken = false;
         _sb.Clear();
         AppendClassHead();
         EmitMembers();
@@ -236,7 +241,7 @@ internal sealed class Emitter
 
         // Stable across processes, so generated-file identities (and IDE state) do not churn between builds.
         var hash = StableHash(_file.Path);
-        return (_className + "." + hash + ".g.cs", _sb.ToString());
+        return new ArzEmission(_className + "." + hash + ".g.cs", _sb.ToString(), _fragments, _codeBroken);
     }
 
     private void AppendClassHead()
@@ -330,10 +335,88 @@ internal sealed class Emitter
 
     private void L(string text)
     {
-        _sb.Append("    ").Append(text).Append('\n');
+        _sb.Append("    ");
+        if (_mapping && text.IndexOf(MarkFrom) >= 0) Written(text);
+        else _sb.Append(text);
+        _sb.Append('\n');
         // The next generated line is no longer at the mapped position; a further statement needs a new #line.
         if (_mapping && _mappedLine >= 0) _mappedStale = true;
     }
+
+    // --- where the user's C# is ---
+    //
+    // The user's C# goes into the generated text as the file has it. A language server that compiles the generated
+    // text wants to know, for what the compiler says there, which characters of the .arazor file were meant. So each
+    // piece is written down as it is written: which characters of the generated text, and where they come from.
+
+    /// <summary>What a piece of the user's C# is wrapped in while a statement is being built. Nothing in C# code is ever one of these.</summary>
+    private const char MarkFrom = '\u0001';
+    private const char MarkCode = '\u0002';
+    private const char MarkTo = '\u0003';
+    private static readonly char[] Marks = { MarkFrom, MarkCode, MarkTo };
+
+    /// <summary>
+    /// A piece of the user's C# for a statement, with where it starts in the .arazor file. What comes out is what
+    /// went in, between marks that <see cref="L(string)"/> takes out again when it writes the piece down. A piece that
+    /// has a mark in it, or that is not the file's own text from <paramref name="at"/> on, goes as it is; so does
+    /// everything after the C# inside <c>@code</c> was found not to read as C# (<see cref="_codeBroken"/>).
+    /// </summary>
+    private string U(string code, int at)
+    {
+        if (!_mapping || _codeBroken || code.Length == 0 || code.IndexOfAny(Marks) >= 0 || !IsFileText(code, at)) return code;
+        return MarkFrom + at.ToString(CultureInfo.InvariantCulture) + MarkCode + code + MarkTo;
+    }
+
+    /// <summary>True when the file has exactly this text from this offset on.</summary>
+    private bool IsFileText(string code, int at)
+        => at >= 0 && at <= _file.Source.Length - code.Length && string.CompareOrdinal(_file.Source, at, code, 0, code.Length) == 0;
+
+    /// <summary>Copies a statement to the buffer, taking the marks out and writing down what they held.</summary>
+    private void Written(string text)
+    {
+        var i = 0;
+        while (i < text.Length)
+        {
+            var from = text.IndexOf(MarkFrom, i);
+            if (from < 0) break;
+            _sb.Append(text, i, from - i);
+            var code = text.IndexOf(MarkCode, from + 1);
+            var to = code < 0 ? -1 : text.IndexOf(MarkTo, code + 1);
+            // A mark without the rest of its pair is not one of ours: it is left out, and nothing is known of what follows.
+            if (code < 0 || to < 0)
+            {
+                i = from + 1;
+                continue;
+            }
+            int at;
+            if (int.TryParse(text.Substring(from + 1, code - from - 1), NumberStyles.None, CultureInfo.InvariantCulture, out at))
+                _fragments.Add(new ArzFragment(_sb.Length, to - code - 1, at));
+            _sb.Append(text, code + 1, to - code - 1);
+            i = to + 1;
+        }
+        if (i < text.Length) _sb.Append(text, i, text.Length - i);
+    }
+
+    /// <summary>A piece of the user's C# that goes in as the file has it, marks or no marks: a member of <c>@code</c>.</summary>
+    private void Verbatim(string text, int at)
+    {
+        if (_mapping && IsFileText(text, at)) _fragments.Add(new ArzFragment(_sb.Length, text.Length, at));
+        _sb.Append(text);
+    }
+
+    /// <summary>Where a node of the C# inside <c>@code</c> starts in the .arazor file.</summary>
+    private int At(SyntaxNode node) => _doc.CodeOffset + node.SpanStart - WrapperPrefix.Length;
+
+    /// <summary>Where a token of the C# inside <c>@code</c> starts in the .arazor file.</summary>
+    private int At(SyntaxToken token) => _doc.CodeOffset + token.SpanStart - WrapperPrefix.Length;
+
+    /// <summary>The expression of a value of mixed text and <c>@expressions</c>, each expression marked with where it was written.</summary>
+    private string Concat(IReadOnlyList<ArzPart> parts)
+        => ArzCode.Concat(parts.Select(part => part.IsExpr ? new ArzPart(true, U(part.Text, part.CodeOffset), part.Offset) : part).ToList());
+
+    /// <summary>The expression of a bound attribute, marked with where it was written.</summary>
+    private string Tracked(ArzBoundAttribute bound)
+        => bound.Parts.Count == 1 ? U(bound.Parts[0].Text, bound.Parts[0].CodeOffset) : Concat(bound.Parts);
 
     private string Id(string prefix) => prefix + (_counter++).ToString(CultureInfo.InvariantCulture);
 
@@ -443,7 +526,10 @@ internal sealed class Emitter
             // Broken C# inside @code: emit it as-is so the compiler reports the real errors at their .arazor lines.
             Unmap();
             Map(_doc.CodeOffset);
-            _sb.Append(_doc.Code);
+            Verbatim(_doc.Code, _doc.CodeOffset);
+            // From here on nothing is written down: the template is emitted as ever, but refers to members that
+            // are not there, so what the compiler says of it is not worth passing on.
+            _codeBroken = true;
             if (!_doc.Code.EndsWith("\n", StringComparison.Ordinal)) _sb.Append('\n');
             Unmap();
             return;
@@ -470,7 +556,7 @@ internal sealed class Emitter
         Unmap();
         Map(MemberOffset(member));
         var text = member.GetLeadingTrivia().ToFullString() + member.WithoutTrivia().ToString();
-        _sb.Append(text);
+        Verbatim(text, MemberOffset(member));
         if (!text.EndsWith("\n", StringComparison.Ordinal)) _sb.Append('\n');
         _mappedStale = true;
     }
@@ -511,16 +597,20 @@ internal sealed class Emitter
         var name = variable.Identifier.ValueText;
         var access = KeepModifiers(field.Modifiers);
         if (access.Length == 0) access = "private";
-        var initializer = variable.Initializer?.Value.ToString() ?? "default(" + type + ")";
+        var initializerSyntax = variable.Initializer?.Value;
+        var initializer = initializerSyntax?.ToString() ?? "default(" + type + ")";
         var readOnly = field.Modifiers.Any(m => m.IsKind(SyntaxKind.ReadOnlyKeyword));
         var signal = SignalPrefix + name;
+        var typeHere = U(type, At(typeSyntax));
+        var nameHere = U(name, At(variable.Identifier));
+        var initializerHere = initializerSyntax == null ? initializer : U(initializer, At(initializerSyntax));
 
         Unmap();
         _sb.Append(LeadingTrivia(field));
         var attributes = CarryAttributes(member);
-        L(access + " readonly " + Rt + ".Signal<" + type + "> " + signal + " = new(" + initializer + ");");
+        L(access + " readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ");");
         L(attributes.Length > 0 ? attributes + " " : string.Empty);
-        L(access + " " + type + " " + name + " { get => " + signal + ".Value;" + (readOnly ? string.Empty : " set => " + signal + ".Value = value;") + " }");
+        L(access + " " + typeHere + " " + nameHere + " { get => " + signal + ".Value;" + (readOnly ? string.Empty : " set => " + signal + ".Value = value;") + " }");
     }
 
     /// <summary>[State] / [Param] on an auto-property: same name and accessibility, backed by a signal.</summary>
@@ -548,18 +638,22 @@ internal sealed class Emitter
         var name = property.Identifier.ValueText;
         var modifiers = KeepModifiers(property.Modifiers);
         if (modifiers.Length == 0) modifiers = "public";
-        var initializer = property.Initializer?.Value.ToString() ?? "default(" + type + ")";
+        var initializerSyntax = property.Initializer?.Value;
+        var initializer = initializerSyntax?.ToString() ?? "default(" + type + ")";
         var signal = SignalPrefix + name;
         var get = accessors!.Accessors.First(a => a.Keyword.IsKind(SyntaxKind.GetKeyword));
         var set = accessors.Accessors.FirstOrDefault(a => a.Keyword.IsKind(SyntaxKind.SetKeyword) || a.Keyword.IsKind(SyntaxKind.InitKeyword));
+        var typeHere = U(type, At(property.Type));
+        var nameHere = U(name, At(property.Identifier));
+        var initializerHere = initializerSyntax == null ? initializer : U(initializer, At(initializerSyntax));
 
         Unmap();
         _sb.Append(LeadingTrivia(property));
         var attributes = CarryAttributes(member);
-        L("private readonly " + Rt + ".Signal<" + type + "> " + signal + " = new(" + initializer + ");");
+        L("private readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ");");
 
         var getModifiers = KeepModifiers(get.Modifiers);
-        var text = (attributes.Length > 0 ? attributes + " " : string.Empty) + modifiers + " " + type + " " + name +
+        var text = (attributes.Length > 0 ? attributes + " " : string.Empty) + modifiers + " " + typeHere + " " + nameHere +
                    " { " + (getModifiers.Length > 0 ? getModifiers + " " : string.Empty) + "get => " + signal + ".Value;";
         if (set != null)
         {
@@ -582,14 +676,16 @@ internal sealed class Emitter
         var modifiers = KeepModifiers(property.Modifiers);
         if (modifiers.Length == 0) modifiers = "public";
 
+        var expression = property.ExpressionBody?.Expression;
+        var blockBody = property.AccessorList?.Accessors.FirstOrDefault()?.Body;
         string body;
-        if (property.ExpressionBody != null)
+        if (expression != null)
         {
-            body = "(" + property.ExpressionBody.Expression.ToString() + ")";
+            body = "(" + U(expression.ToString(), At(expression)) + ")";
         }
-        else if (property.AccessorList?.Accessors.FirstOrDefault()?.Body is BlockSyntax block)
+        else if (blockBody != null)
         {
-            body = block.ToString();
+            body = U(blockBody.ToString(), At(blockBody));
         }
         else
         {
@@ -597,15 +693,17 @@ internal sealed class Emitter
             EmitVerbatim(member);
             return;
         }
+        var typeHere = U(type, At(property.Type));
+        var nameHere = U(name, At(property.Identifier));
 
         // Created on first read rather than in a field initializer (the body may touch other instance state) and
         // owned by the component scope, so it stops observing its sources when the component is disposed.
         Unmap();
         _sb.Append(LeadingTrivia(property));
         var attributes = CarryAttributes(member);
-        L("private " + Rt + ".Computed<" + type + ">? __d_" + name + ";");
+        L("private " + Rt + ".Computed<" + typeHere + ">? __d_" + name + ";");
         Map(MemberOffset(member));
-        L(attributes + (attributes.Length > 0 ? " " : string.Empty) + modifiers + " " + type + " " + name +
+        L(attributes + (attributes.Length > 0 ? " " : string.Empty) + modifiers + " " + typeHere + " " + nameHere +
           " => (__d_" + name + " ??= this.Scope.Own(new " + Rt + ".Computed<" + type + ">(() => " + body + "))).Value;");
     }
 
@@ -615,7 +713,7 @@ internal sealed class Emitter
         if (member is MethodDeclarationSyntax { ParameterList.Parameters.Count: 0 } method)
         {
             EmitVerbatim(member);
-            _effects.Add(method.Identifier.ValueText);
+            _effects.Add((method.Identifier.ValueText, At(method.Identifier)));
             return;
         }
         Warn("ARZ0004", "[Effect] 必须用于无参数的方法（void Observe() { ... }）", MemberOffset(member));
@@ -635,7 +733,7 @@ internal sealed class Emitter
         {
             var root = EmitElement(_doc.Root, new Ctx { Scope = "__s0" });
             Unmap();
-            foreach (var effect in _effects) L("__s0.Effect(" + effect + ");");
+            foreach (var effect in _effects) L("__s0.Effect(" + U(effect.Name, effect.Offset) + ");");
             L("return " + root + ";");
         }
         else
@@ -765,12 +863,14 @@ internal sealed class Emitter
     /// <summary>
     /// A function of the enclosing row's item: an @if condition, the source of a nested @foreach. The item is a
     /// plain object, so the function reads the row's version first: that is what makes it run again once the item changed.
+    /// <paramref name="code"/> is what is read to find out whether it is about the item; <paramref name="tracked"/> is
+    /// what goes in, the same code with the places it was written at.
     /// </summary>
-    private string FollowsItem(Ctx ctx, string code)
+    private string FollowsItem(Ctx ctx, string code, string tracked)
     {
         return ctx.Item != null && UsesVar(code, ctx.Item)
-            ? "() => { _ = " + ctx.ItemVer + ".Value; return (" + code + "); }"
-            : "() => (" + code + ")";
+            ? "() => { _ = " + ctx.ItemVer + ".Value; return (" + tracked + "); }"
+            : "() => (" + tracked + ")";
     }
 
     private bool UsesVar(string code, string name)
@@ -875,7 +975,7 @@ internal sealed class Emitter
             else if (attribute is ArzDirectiveAttribute { Kind: "ref" } reference)
             {
                 Map(reference.Offset);
-                L(reference.Value + " = " + v + ";");
+                L(U(reference.Value, reference.ValueOffset) + " = " + v + ";");
             }
             else if (attribute is ArzDirectiveAttribute { Kind: "autofocus" })
             {
@@ -928,6 +1028,7 @@ internal sealed class Emitter
 
     private string? BoundStatement(TagInfo tag, string v, ArzBoundAttribute bound, Ctx ctx)
     {
+        var tracked = Tracked(bound);
         if (tag.Resolved)
         {
             var member = _binder!.ResolveProperty(_file, tag.Semantic!, bound.Name, out var error);
@@ -937,12 +1038,12 @@ internal sealed class Emitter
                 return null;
             }
             // Classes="a @expr": the names are replaced on every change (a "a b" string or any sequence of names).
-            if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + bound.Code + ")");
+            if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + tracked + ")");
             // Numbers, enums, … render as text on string-typed properties.
-            var value = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + bound.Code + ")" : bound.Code;
+            var value = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
             return Effect(ctx, bound.Code, Assign(v, member, value));
         }
-        var fallback = tag.Kind != ArzKind.Component && IsTextProperty(bound.Name) ? Rt + ".ArazorRuntime.ToText(" + bound.Code + ")" : bound.Code;
+        var fallback = tag.Kind != ArzKind.Component && IsTextProperty(bound.Name) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
         return Effect(ctx, bound.Code, SyntacticAssign(v, bound.Name, fallback));
     }
 
@@ -975,6 +1076,7 @@ internal sealed class Emitter
     private void EmitEvent(TagInfo tag, string v, ArzEventAttribute evt)
     {
         var form = ClassifyHandler(evt.Handler);
+        var handler = U(evt.Handler, evt.HandlerOffset);
         if (tag.Kind == ArzKind.Component)
         {
             var target = evt.Event;
@@ -991,8 +1093,8 @@ internal sealed class Emitter
 
             Map(evt.Offset);
             L(form == HandlerForm.Statements
-                ? v + "." + target + " = () => { " + evt.Handler + "; };"
-                : v + "." + target + " = " + evt.Handler + ";");
+                ? v + "." + target + " = () => { " + handler + "; };"
+                : v + "." + target + " = " + handler + ";");
             return;
         }
 
@@ -1006,7 +1108,7 @@ internal sealed class Emitter
             Warn("ARZ0002", "事件 Lambda 最多 2 个参数：(sender, args)、(args) 或 ()", evt.Offset);
         }
         Map(evt.Offset);
-        L(v + "." + evt.Event + " += (__arzSender, __arzArgs) => " + Handler(evt.Handler, form) + ";");
+        L(v + "." + evt.Event + " += (__arzSender, __arzArgs) => " + Handler(handler, form) + ";");
     }
 
     private void EmitBind(TagInfo tag, string v, ArzBindAttribute bind, Ctx ctx)
@@ -1058,17 +1160,18 @@ internal sealed class Emitter
         }
 
         var nullableBoolean = member != null ? ArzBinder.IsNullableBoolean(member) : property == "IsChecked";
+        var target = U(bind.Target, bind.TargetOffset);
         Map(bind.Offset);
-        L(Effect(ctx, bind.Target, v + "." + property + " = " + bind.Target));
+        L(Effect(ctx, bind.Target, v + "." + property + " = " + target));
         Map(bind.Offset);
         var read = v + "." + property + (nullableBoolean ? " == true" : string.Empty);
         if (eventName != null)
         {
-            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + bind.Target + " = " + read + "; };");
+            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + target + " = " + read + "; };");
         }
         else
         {
-            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + bind.Target + " = " + read + "; } };");
+            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + target + " = " + read + "; } };");
         }
     }
 
@@ -1161,7 +1264,7 @@ internal sealed class Emitter
         Unmap();
         L("var " + templateVariable + " = " + Rt + ".ArazorRuntime.ItemTemplate(" + ctx.Scope + ", " + v + ",");
         Map(source.Offset);
-        L(FollowsItem(ctx, source.Code) + ",");
+        L(FollowsItem(ctx, source.Code, Tracked(source)) + ",");
         Unmap();
         L("(" + scope + ", " + version + ", " + name + ") =>");
         L("{");
@@ -1284,7 +1387,7 @@ internal sealed class Emitter
                     text = new TextUnit { Offset = node.Offset };
                     units.Add(text);
                 }
-                text.Parts.Add(new ArzPart(true, expression.Code, node.Offset));
+                text.Parts.Add(new ArzPart(true, expression.Code, node.Offset, expression.CodeOffset));
             }
         }
         return units;
@@ -1326,8 +1429,11 @@ internal sealed class Emitter
             return;
         }
         Map(text.Parts[0].Offset);
-        L(Effect(ctx, text.Expression, target + "." + property + " = " + text.Expression));
+        L(Effect(ctx, text.Expression, target + "." + property + " = " + Tracked(text)));
     }
+
+    /// <summary>The expression of text with <c>@expressions</c> in it, each one marked with where it was written.</summary>
+    private string Tracked(TextUnit text) => Concat(text.Parts);
 
     private void EmitUnits(List<ArzNode> nodes, Ctx ctx, string parent, Place place, string property)
     {
@@ -1386,7 +1492,7 @@ internal sealed class Emitter
             L(node + ".Bind(" + host + ");");
             AddTo(parent, host, place, ctx);
             Map(text.Parts[0].Offset);
-            L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + text.Expression + ")"));
+            L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
         }
         else if (text != null)
         {
@@ -1417,7 +1523,7 @@ internal sealed class Emitter
         else if (text != null && text.IsSingleExpr)
         {
             Map(text.Parts[0].Offset);
-            L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + text.Expression + ")"));
+            L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
         }
         else if (text != null && stringsAllowed)
         {
@@ -1461,7 +1567,7 @@ internal sealed class Emitter
             var scope = Id("__s");
             var accum = Id("__r");
             Map(branch.Offset);
-            var when = branch.Condition == null ? "null" : FollowsItem(ctx, branch.Condition);
+            var when = branch.Condition == null ? "null" : FollowsItem(ctx, branch.Condition, U(branch.Condition, branch.ConditionOffset));
             L("new " + Rt + ".IfSlot.Branch(" + when + ", " + scope + " =>");
             Unmap();
             L("{");
@@ -1489,7 +1595,7 @@ internal sealed class Emitter
         Unmap();
         L("var " + slot + " = " + Rt + ".Slots.ForEach(" + ctx.Scope + ", " + ctx.List + ", " + childNode + ",");
         Map(node.Offset);
-        L(FollowsItem(ctx, node.ItemsCode) + ",");
+        L(FollowsItem(ctx, node.ItemsCode, U(node.ItemsCode, node.ItemsOffset)) + ",");
         Unmap();
         L("(" + scope + ", " + version + ", " + node.ItemName + ") =>");
         L("{");
@@ -1502,7 +1608,7 @@ internal sealed class Emitter
         if (node.KeyCode != null)
         {
             Map(node.Offset);
-            L(node.ItemName + " => (" + node.KeyCode + "));");
+            L(node.ItemName + " => (" + U(node.KeyCode, node.KeyOffset) + "));");
         }
         else
         {
