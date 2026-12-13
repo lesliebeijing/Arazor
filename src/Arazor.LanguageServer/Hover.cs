@@ -15,16 +15,13 @@ namespace Arazor.LanguageServer;
 /// </summary>
 internal static class Hover
 {
-    /// <summary>The tag or the attribute the offset is in.</summary>
-    private readonly record struct Site(ArzElement Element, ArzAttribute? Attribute, int Offset, int Length);
-
     public static HoverResult? At(MarkupSnapshot markup, ArzFile file, DocumentText document, int offset)
     {
         if (file.Document?.Root is not { } root) return null;
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
 
-        if (Find(root, offset) is not { } site)
+        if (Site.Find(root, offset) is not { } site)
         {
             // "@key" and "@bind:event" are not attributes of the document; they are still worth a word.
             var word = WordAt(document.Text, offset);
@@ -49,29 +46,6 @@ internal static class Hover
         if (text == null) return null;
         return new HoverResult(text, document.RangeOf(site.Offset, site.Length));
     }
-
-    private static Site? Find(ArzNode node, int offset)
-    {
-        if (node is not ArzElement element) return Block(node, offset);
-
-        // The name of a tag: "<Button". Closing tags are not in the document and get no hover.
-        var name = element.Offset + 1;
-        if (offset >= element.Offset && offset < name + element.Tag.Length) return new Site(element, null, name, element.Tag.Length);
-        foreach (var attribute in element.Attributes)
-        {
-            if (offset >= attribute.Offset && offset < attribute.Offset + attribute.Name.Length) return new Site(element, attribute, attribute.Offset, attribute.Name.Length);
-        }
-        return Block(element, offset);
-    }
-
-    private static Site? Block(ArzNode node, int offset) => node switch
-    {
-        ArzElement element => element.Children.Select(child => Find(child, offset)).FirstOrDefault(found => found != null),
-        ArzIf ifNode => ifNode.Branches.Select(branch => branch.Children.Select(child => Find(child, offset)).FirstOrDefault(found => found != null))
-            .FirstOrDefault(found => found != null),
-        ArzForeach foreachNode => foreachNode.Children.Select(child => Find(child, offset)).FirstOrDefault(found => found != null),
-        _ => null,
-    };
 
     private static string? Attribute(MarkupSnapshot markup, ArzFile file, ArzElement element, ArzAttribute attribute, ArzTag? tag)
     {
@@ -140,10 +114,8 @@ internal static class Hover
         if (offset >= text.Length) return (-1, string.Empty);
         var start = offset;
         var end = offset + 1;
-        while (start > 0 && IsName(text[start - 1])) start--;
-        while (end < text.Length && IsName(text[end])) end++;
+        while (start > 0 && Site.IsName(text[start - 1])) start--;
+        while (end < text.Length && Site.IsName(text[end])) end++;
         return (start, text.Substring(start, end - start));
     }
-
-    private static bool IsName(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '@' || c == '-' || c == ':';
 }

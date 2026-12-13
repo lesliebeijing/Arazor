@@ -284,18 +284,19 @@ public sealed class CSharpDiagnosticsTests : IDisposable
     // --- the other source generators of the project ---
 
     /// <summary>A source generator as a package brings one: an assembly, with Roslyn to run on. Compiled here, from its C#.</summary>
-    private string Generator(string name, string source)
+    internal static string Generator(string directory, string name, string source)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Select(file => MetadataReference.CreateFromFile(file));
         var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var output = File.Create(Full(name + ".dll"));
+        using var output = File.Create(Path.Combine(directory, name + ".dll"));
         var made = compilation.Emit(output);
         Assert.True(made.Success, string.Join(Environment.NewLine, made.Diagnostics));
-        return Full(name + ".dll");
+        return Path.Combine(directory, name + ".dll");
     }
 
-    private const string Maker = """
+    /// <summary>One that makes a class, as the simplest package generator does.</summary>
+    internal const string Maker = """
         using Microsoft.CodeAnalysis;
 
         [Generator]
@@ -312,7 +313,7 @@ public sealed class CSharpDiagnosticsTests : IDisposable
     public void What_another_source_generator_makes_is_there_for_the_C_sharp_of_a_file_to_be_checked_against()
     {
         Write("Views/Page.arazor", "<TextBlock Tag=\"@MadeByGenerator.Made\" />\n");
-        var generator = Generator("Maker", Maker);
+        var generator = Generator(_root, "Maker", Maker);
 
         var project = Project(Options(), [generator], null, null, "Views/Page.arazor");
         Assert.Null(Check(project).CSharp.NotAsked);
@@ -356,7 +357,7 @@ public sealed class CSharpDiagnosticsTests : IDisposable
         var configuration = Full("Views/obj/App.GeneratedMSBuildEditorConfig.editorconfig");
         Write("Views/obj/App.GeneratedMSBuildEditorConfig.editorconfig",
             "is_global = true\nbuild_property.RootNamespace = App\n\n[*.txt]\nbuild_metadata.Test.Value = no\n\n[*thing.txt]\nbuild_metadata.Test.Value = yes\n");
-        var generator = Generator("Reader", Reader);
+        var generator = Generator(_root, "Reader", Reader);
 
         string[] Said(string[]? additionalFiles, string[]? editorConfigs)
             => [.. Check(Project(Options(), [generator], additionalFiles, editorConfigs, "Views/Page.arazor")).CSharpOf(Full("Views/Page.arazor")).Select(diagnostic => diagnostic.Id)];
@@ -389,7 +390,7 @@ public sealed class CSharpDiagnosticsTests : IDisposable
     [Fact]
     public async Task When_a_generator_fails_while_it_runs_nothing_is_said_and_it_is_named()
     {
-        var generator = Generator("Thrower", """
+        var generator = Generator(_root, "Thrower", """
             using System;
             using Microsoft.CodeAnalysis;
 

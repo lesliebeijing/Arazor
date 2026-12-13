@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using Newtonsoft.Json.Linq;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -76,6 +77,30 @@ public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
     }
 
     protected override HoverRegistrationOptions CreateRegistrationOptions(HoverCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector };
+}
+
+/// <summary>
+/// Where what the cursor is on is declared. Nothing is worked out here either: what the session gives is said where
+/// the protocol says it is.
+/// </summary>
+public sealed class DefinitionHandler(ArazorSession session) : DefinitionHandlerBase
+{
+    public override async Task<LocationOrLocationLinks?> Handle(DefinitionParams request, CancellationToken cancellationToken)
+    {
+        var places = await session.DefinitionAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+        // Nothing to go to is said the way the protocol says it, with null: the editor then says so itself.
+        if (places == null) return null;
+        return new LocationOrLocationLinks(places.Select(place => new LocationOrLocationLink(Place(place))));
+    }
+
+    private static Location Place(DefinitionPlace place) => new()
+    {
+        Uri = DocumentUri.FromFileSystemPath(place.Path),
+        Range = new ProtocolRange(place.Range.Start.Line, place.Range.Start.Character, place.Range.End.Line, place.Range.End.Character),
+    };
+
+    protected override DefinitionRegistrationOptions CreateRegistrationOptions(DefinitionCapability capability, ClientCapabilities clientCapabilities)
         => new() { DocumentSelector = ArazorDocuments.Selector };
 }
 

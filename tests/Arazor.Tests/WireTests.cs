@@ -294,10 +294,11 @@ public sealed class WireTests
 
         Assert.Equal("arazor-language-server", initialized.GetProperty("serverInfo").GetProperty("name").GetString());
         var capabilities = initialized.GetProperty("capabilities");
-        // Incremental sync (2), a hover provider, and completion: said to be asked for after these characters, with
-        // something left that the editor may ask for again.
+        // Incremental sync (2), a hover provider, where a name is declared, and completion: said to be asked for after
+        // these characters, with something left that the editor may ask for again.
         Assert.Equal(2, capabilities.GetProperty("textDocumentSync").GetProperty("change").GetInt32());
         Assert.Contains(capabilities.GetProperty("hoverProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+        Assert.Contains(capabilities.GetProperty("definitionProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
         var completion = capabilities.GetProperty("completionProvider");
         Assert.Equal(ArazorSession.CompletionTriggers, completion.GetProperty("triggerCharacters").EnumerateArray().Select(item => item.GetString()));
         Assert.True(completion.GetProperty("resolveProvider").GetBoolean());
@@ -320,6 +321,9 @@ public sealed class WireTests
         // No project around this file, so no types: nothing to hover, and an honest null.
         var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
         Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+        // Nor anywhere to go to.
+        var definition = await editor.RequestAsync("textDocument/definition", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
+        Assert.Equal(JsonValueKind.Null, definition.ValueKind);
 
         // Completion is answered where a directive is being written, types or no types: each one whole, with
         // the place its text goes.
@@ -456,6 +460,61 @@ public sealed class WireTests
         Assert.Equal("CS0612", warning.GetProperty("code").GetString());
         Assert.Equal(2, warning.GetProperty("severity").GetInt32());
         Assert.Equal((4, 24, 4, 29), At(warning.GetProperty("range")));
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
+    }
+
+    [Fact]
+    public async Task Where_a_name_is_declared_is_answered_with_the_place_as_the_protocol_says_it()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // A file of the demo project, as an editor has it. What is wrong in it is published once the project is loaded,
+        // which is when there is anything to answer from.
+        var components = Path.Combine(Repo(), "demo", "Arazor.Demo", "Components");
+        var card = Path.Combine(components, "Card.arazor");
+        var counter = Path.Combine(components, "Counter.arazor");
+        const string text = "<StackPanel>\n    <Counter Title=\"@Title\" Noisy=\"@nope\" />\n</StackPanel>\n\n@code {\n    [Param] public string Title { get; set; }\n}\n";
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri = new Uri(card).AbsoluteUri, languageId = "arazor", version = 1, text } });
+        await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+
+        // The cursor on a piece of the text, so many characters into it.
+        object Cursor(string piece, int into = 0)
+        {
+            var at = DocumentText.Create(text).PositionAt(text.IndexOf(piece, StringComparison.Ordinal) + into);
+            return new { line = at.Line, character = at.Character };
+        }
+        async Task<(string Uri, (int, int, int, int) Range)[]> Where(object position)
+        {
+            var answered = await editor.RequestAsync("textDocument/definition", new { textDocument = Document(card), position });
+            // One place is a location, as the protocol allows a single one to be said without a list around it.
+            var places = answered.ValueKind == JsonValueKind.Array ? answered.EnumerateArray().ToArray() : answered.ValueKind == JsonValueKind.Null ? [] : [answered];
+            return [.. places.Select(place => (place.GetProperty("uri").GetString()!, At(place.GetProperty("range"))))];
+        }
+        // Where a name is written in a declaration, as an editor counts lines and characters.
+        (int, int, int, int) Declared(string file, string declaration, string name)
+        {
+            var at = file.IndexOf(declaration, StringComparison.Ordinal);
+            Assert.True(at >= 0, declaration + " is not in the file");
+            at += declaration.IndexOf(name, StringComparison.Ordinal);
+            var range = DocumentText.Create(file).RangeOf(at, name.Length);
+            return (range.Start.Line, range.Start.Character, range.End.Line, range.End.Character);
+        }
+
+        Assert.Equal([(new Uri(counter).AbsoluteUri, (0, 0, 0, 0))], await Where(Cursor("<Counter", 1)));
+        var counterText = File.ReadAllText(counter);
+        Assert.Equal([(new Uri(counter).AbsoluteUri, Declared(counterText, "public string Title", "Title"))], await Where(Cursor("Title=\"@Title\"")));
+        // What the file's own C# names: where the file declares it, in the file the editor has.
+        Assert.Equal([(new Uri(card).AbsoluteUri, Declared(text, "public string Title", "Title"))], await Where(Cursor("\"@Title\"", 2)));
+        // A control of Avalonia's is in no file to go to.
+        Assert.Empty(await Where(Cursor("<StackPanel", 1)));
 
         await editor.RequestAsync("shutdown", new { });
         editor.Notify("exit", null);

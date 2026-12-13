@@ -139,6 +139,9 @@ public sealed class SessionTests : IDisposable
         public Task<HoverResult?> HoverAsync(string path, int line, int character)
             => Session.HoverAsync(PathOf(path), new TextPosition(line, character), TestContext.Current.CancellationToken);
 
+        public Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position)
+            => Session.DefinitionAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
         public Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position)
             => Session.CompleteAsync(PathOf(path), position, TestContext.Current.CancellationToken);
 

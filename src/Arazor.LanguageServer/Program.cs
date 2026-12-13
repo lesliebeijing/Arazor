@@ -177,6 +177,7 @@ internal static class CommandLine
                 .WithServerInfo(new ServerInfo { Name = "arazor-language-server", Version = Program.Version })
                 .WithHandler<DocumentSyncHandler>()
                 .WithHandler<HoverHandler>()
+                .WithHandler<DefinitionHandler>()
                 .WithHandler<CompletionHandler>()
                 .WithHandler<WatchedFilesHandler>()
                 .WithHandler<ConfigurationHandler>()

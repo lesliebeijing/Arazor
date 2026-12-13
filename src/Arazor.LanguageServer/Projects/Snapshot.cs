@@ -26,20 +26,24 @@ internal readonly record struct SourceDiagnostic(string Id, string Message, int 
 
 /// <summary>
 /// What asking the C# compiler came to for a project: what it said of each .arazor file that was asked about, or
-/// why it was not asked.
+/// why it was not asked. With what it was asked about, for whatever else is read off the same compilation (where
+/// a name is declared, for an editor that is asked to go there): the compilation, and the tree made of each file.
+/// Both are null when it was not asked.
 /// </summary>
 internal sealed record CSharpAnswer(IReadOnlyDictionary<string, IReadOnlyList<SourceDiagnostic>> Diagnostics, string? NotAsked,
-    long GeneratorsMilliseconds, long AskingMilliseconds)
+    long GeneratorsMilliseconds, long AskingMilliseconds, Compilation? Compiled, IReadOnlyDictionary<string, SyntaxTree> Trees)
 {
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<SourceDiagnostic>> Nothing = new Dictionary<string, IReadOnlyList<SourceDiagnostic>>();
+    private static readonly IReadOnlyDictionary<string, SyntaxTree> NoTrees = new Dictionary<string, SyntaxTree>();
 
-    public static CSharpAnswer Silent(string? why) => new(Nothing, why, 0, 0);
+    public static CSharpAnswer Silent(string? why) => new(Nothing, why, 0, 0, null, NoTrees);
 }
 
 /// <summary>Every .arazor file of one project, compiled together the way the build compiles them.</summary>
 internal sealed class MarkupSnapshot
 {
     private readonly Dictionary<string, ArzFile> _byPath;
+    private readonly Dictionary<SyntaxTree, ArzOutput> _outputOfTree = new();
 
     public MarkupSnapshot(ProjectSnapshot project, IReadOnlyList<ArzFile> files, ArzCompilation compilation, Compilation userCompilation, CSharpAnswer csharp)
     {
@@ -49,6 +53,10 @@ internal sealed class MarkupSnapshot
         UserCompilation = userCompilation;
         CSharp = csharp;
         _byPath = files.ToDictionary(file => file.Path, Paths.Comparison);
+        foreach (var output in compilation.Outputs)
+        {
+            if (csharp.Trees.TryGetValue(output.File.Path, out var tree)) _outputOfTree[tree] = output;
+        }
     }
 
     public ProjectSnapshot Project { get; }
@@ -69,6 +77,18 @@ internal sealed class MarkupSnapshot
     public ArzFile? File(string path) => _byPath.TryGetValue(path, out var file) ? file : null;
 
     public ArzOutput? Output(string path) => Compilation.Outputs.FirstOrDefault(output => Paths.Comparison.Equals(output.File.Path, path));
+
+    /// <summary>
+    /// The compilation the C# of the .arazor files was checked in: the project's C#, what its other source generators
+    /// make, and the class made of each .arazor file. Null when they were not (<see cref="CSharp.NotAsked"/> says why).
+    /// </summary>
+    public Compilation? Compiled => CSharp.Compiled;
+
+    /// <summary>The tree the class of a .arazor file was made into in <see cref="Compiled"/>, or null.</summary>
+    public SyntaxTree? TreeOf(string path) => CSharp.Trees.TryGetValue(path, out var tree) ? tree : null;
+
+    /// <summary>The .arazor file a tree of <see cref="Compiled"/> was made of, or null for any other tree.</summary>
+    public ArzOutput? OutputOf(SyntaxTree tree) => _outputOfTree.TryGetValue(tree, out var output) ? output : null;
 
     public IReadOnlyList<SourceDiagnostic> CSharpOf(string path)
         => CSharp.Diagnostics.TryGetValue(path, out var diagnostics) ? diagnostics : Array.Empty<SourceDiagnostic>();
@@ -343,7 +363,7 @@ internal sealed class CSharpCheck
             if (output.Source == null || (wantedPaths != null && !wantedPaths.Contains(output.File.Path))) continue;
             diagnostics[output.File.Path] = Of(output, ours[output.File.Path], compiled);
         }
-        return new CSharpAnswer(diagnostics, null, generators, watch.ElapsedMilliseconds);
+        return new CSharpAnswer(diagnostics, null, generators, watch.ElapsedMilliseconds, compiled, ours);
     }
 
     private static IReadOnlyList<SourceDiagnostic> Of(ArzOutput output, SyntaxTree tree, Compilation compiled)

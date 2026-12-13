@@ -47,7 +47,7 @@ public sealed class ArazorSessionOptions
 
 /// <summary>
 /// The language service without any editor in it. The editor adapters (one per protocol) keep their open documents
-/// in step with it and get diagnostics, hovers, completions and messages back; tests drive it as directly.
+/// in step with it and get diagnostics, hovers, completions, definitions and messages back; tests drive it as directly.
 ///
 /// Diagnostics come in two steps. The file that changed is parsed at once (a millisecond or two), so a broken
 /// tag is underlined before anything else is known. The full answer needs the project, so that attributes can be
@@ -77,7 +77,7 @@ public sealed class ArazorSession : IDisposable
     private readonly Dictionary<string, ProjectState> _projects = new(Paths.Comparison);
     private readonly HashSet<ProjectState> _dirty = new();
     private readonly SemaphoreSlim _wake = new(0);
-    // A hover and a completion read the binder, whose caches are not for two threads at once.
+    // A hover, a completion and a definition read the binder, whose caches are not for two threads at once.
     private readonly SemaphoreSlim _answers = new(1, 1);
     /// <summary>Under <see cref="_answers"/>: what a document is answered from, one per open document.</summary>
     private readonly Dictionary<string, Looked> _looked = new(Paths.Comparison);
@@ -234,6 +234,44 @@ public sealed class ArazorSession : IDisposable
     public async Task<HoverResult?> HoverAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
+        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return Hover.At(looked.Markup, looked.File, looked.Document, looked.Document.OffsetAt(position));
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// Where what is at a position is declared, in the project's own files. Null where nothing is said: no project,
+    /// nothing found there (it is declared in a referenced assembly, say), or the document changed since it was looked at.
+    /// </summary>
+    public async Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return Definition.At(looked.Markup, looked.File, looked.Document, looked.Document.OffsetAt(position));
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// What a document is answered from, once everything that was changed has been looked at: the snapshot of its
+    /// project and the document as the snapshot has it. Null where there is none: no project, or the document changed
+    /// since (the next round looks at it).
+    /// </summary>
+    private async Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, CancellationToken cancellation)
+    {
         DocumentText? document = null;
         ProjectState? project;
         lock (_gate)
@@ -249,15 +287,7 @@ public sealed class ArazorSession : IDisposable
         MarkupSnapshot? markup;
         lock (_gate) markup = project.Markup;
         if (markup?.File(path) is not { } file || file.Source != document.Text) return null;
-        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
-        try
-        {
-            return Hover.At(markup, file, document, document.OffsetAt(position));
-        }
-        finally
-        {
-            _answers.Release();
-        }
+        return (markup, file, document);
     }
 
     /// <summary>
