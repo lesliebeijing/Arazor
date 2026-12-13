@@ -1,0 +1,29 @@
+ide/vscode/README.md
+  s_ea5405a2f568e8::t_2e435521098616 72-82
+  s_ea5405a2f568e8::t_bfc3dd4684bde8 83-84
+  s_ea5405a2f568e8::t_cd57a5fb5ce0c3 12,38,64-67
+  s_ea5405a2f568e8::t_5e4307fd740d43 3,11,85
+README.md
+  s_ea5405a2f568e8::t_f54d897489b4fb 615-623,627-630,633-639
+  s_ea5405a2f568e8::t_4500222c54f432 684,687-688,690-694
+  s_ea5405a2f568e8::t_6497ebad12d372 631,778-779,789-790
+  s_ea5405a2f568e8::t_cd57a5fb5ce0c3 624-626
+  s_ea5405a2f568e8::t_dec07259656fa3 648-649
+  s_ea5405a2f568e8::t_9aaa35def1b368 92,632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "839c0876d95977e0e08de39a269a3eea25ddc35d",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
