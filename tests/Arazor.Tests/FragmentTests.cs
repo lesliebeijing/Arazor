@@ -130,17 +130,35 @@ public sealed class FragmentTests
     }
 
     [Fact]
-    public void The_condition_of_a_switch_branch_is_made_here_and_is_not_on_the_map()
+    public void What_a_switch_is_on_and_what_its_cases_are_on_are_on_the_map()
     {
-        const string source = "<StackPanel>\n    @switch (Kind) {\n        case 1: <TextBlock Text=\"一\" />\n    }\n</StackPanel>\n\n@code { public int Kind { get; set; } }\n";
+        const string source = "<StackPanel>\n    @switch ( Kind ) {\n        case 1: <TextBlock Text=\"一\" />\n            break;\n        case 2:\n        case Days.Monday: <Button />\n            break;\n        default: <CheckBox />\n    }\n</StackPanel>\n\n@code { public int Kind { get; set; } }\n";
 
         var output = Emit(source, true);
 
-        var lowered = output.Source!.IndexOf("(Kind) == (1)", StringComparison.Ordinal);
-        Assert.True(lowered >= 0, output.Source);
-        Assert.False(IsWritten(output, lowered + 1, "Kind".Length));
-        // The member it is about is: the C# of @code goes in as it was written.
+        // A branch is what stands between two "break"s: its condition is its cases, each compared with the subject.
+        // "one" and "two" are where each condition begins, its parenthesis around it not counted.
+        var one = output.Source!.IndexOf("((Kind) == (1))", StringComparison.Ordinal) + 1;
+        var two = output.Source.IndexOf("((Kind) == (2) || (Kind) == (Days.Monday))", StringComparison.Ordinal) + 1;
+        Assert.True(one > 0 && two > 0, output.Source);
+        // The subject is in a condition as many times as there are constants, each time where it was written; each
+        // constant is where it was written, without the "case" and the ":".
+        Assert.Equal(source.IndexOf("Kind )", StringComparison.Ordinal), WrittenAt(output, one + "(".Length, "Kind".Length));
+        Assert.Equal(source.IndexOf("case 1:", StringComparison.Ordinal) + "case ".Length, WrittenAt(output, one + "(Kind) == (".Length, 1));
+        Assert.Equal(source.IndexOf("case 2:", StringComparison.Ordinal) + "case ".Length, WrittenAt(output, two + "(Kind) == (".Length, 1));
+        Assert.Equal(source.IndexOf("Kind )", StringComparison.Ordinal), WrittenAt(output, two + "(Kind) == (2) || (".Length, "Kind".Length));
+        Assert.Equal(source.IndexOf("Days.Monday:", StringComparison.Ordinal), WrittenAt(output, two + "(Kind) == (2) || (Kind) == (".Length, "Days.Monday".Length));
+        // The member all of it is about: the C# of @code goes in as it was written.
         var member = output.Source.IndexOf("public int Kind { get; set; }", StringComparison.Ordinal);
         Assert.True(IsWritten(output, member, "public int Kind { get; set; }".Length));
+        // Nothing else of it is: not "default", which is Arazor's.
+        Assert.DoesNotContain(output.Fragments, fragment => source.AsSpan(fragment.Source, fragment.Length).SequenceEqual("default"));
+    }
+
+    /// <summary>Where in the file the piece of the generated text at [start, start + length) was written, it being one piece of the user's.</summary>
+    private static int WrittenAt(ArzOutput output, int start, int length)
+    {
+        var fragment = output.Fragments.Single(piece => piece.Start <= start && start + length <= piece.Start + piece.Length);
+        return fragment.Source + start - fragment.Start;
     }
 }

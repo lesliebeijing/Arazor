@@ -99,14 +99,40 @@ internal sealed class ArzElement : ArzNode
     public string Tag = "";
     public List<ArzAttribute> Attributes = new List<ArzAttribute>();
     public List<ArzNode> Children = new List<ArzNode>();
+
+    /// <summary>
+    /// Where the name in the closing tag is written ("<c>Counter</c>" in "<c>&lt;/Counter&gt;</c>"), or -1 when the element closes
+    /// itself. It is the name that is there, even where it is not the one the start tag has (ARZ0003 says so).
+    /// </summary>
+    public int CloseOffset = -1;
+}
+
+/// <summary>A constant that a "case" of an <c>@switch</c> is on, and where it is written in the file.</summary>
+internal readonly struct ArzCase
+{
+    public ArzCase(string text, int offset)
+    {
+        Text = text;
+        Offset = offset;
+    }
+
+    public string Text { get; }
+
+    public int Offset { get; }
 }
 
 internal sealed class ArzBranch
 {
     public string? Condition;
 
-    /// <summary>Where <see cref="Condition"/> starts in the file. -1 for the condition of an @switch branch: that one is made here, from its case tests.</summary>
+    /// <summary>
+    /// Where <see cref="Condition"/> starts in the file. -1 for the condition of an @switch branch: that one is made here, out of
+    /// <see cref="Tests"/> and the subject, each of which is where the user wrote it.
+    /// </summary>
     public int ConditionOffset = -1;
+
+    /// <summary>The constants of the "case" labels a branch of an @switch begins with. Empty everywhere else.</summary>
+    public List<ArzCase> Tests = new List<ArzCase>();
     public List<ArzNode> Children = new List<ArzNode>();
     public int Offset;
 }
@@ -114,6 +140,11 @@ internal sealed class ArzBranch
 internal sealed class ArzIf : ArzNode
 {
     public List<ArzBranch> Branches = new List<ArzBranch>();
+
+    /// <summary>What an @switch is on ("Tab" in "<c>@switch (Tab)</c>"), and where it is written. Null for an @if.</summary>
+    public string? Subject;
+
+    public int SubjectOffset = -1;
 }
 
 internal sealed class ArzForeach : ArzNode

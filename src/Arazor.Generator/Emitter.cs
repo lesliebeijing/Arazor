@@ -422,7 +422,7 @@ internal sealed class Emitter
 
     private void Warn(string id, string message, int offset) => _diagnostics.Add(new ArzDiagnostic(id, message, offset));
 
-    private static string ToIdentifier(string name)
+    internal static string ToIdentifier(string name)
     {
         var builder = new StringBuilder();
         foreach (var c in name)
@@ -881,6 +881,19 @@ internal sealed class Emitter
             _varPatterns[name] = pattern;
         }
         return pattern.IsMatch(code);
+    }
+
+    /// <summary>
+    /// The condition of a branch as it goes in, with where the user wrote it: a condition of an <c>@if</c> whole, or, of a branch
+    /// of an <c>@switch</c>, what it is made of — the subject and each constant of its cases, each where it was written.
+    /// </summary>
+    private string Tracked(ArzIf ifNode, ArzBranch branch)
+    {
+        if (branch.ConditionOffset >= 0 && branch.Condition is { } whole) return U(whole, branch.ConditionOffset);
+        // What is not known where it was written goes as it is.
+        var subject = ifNode.Subject;
+        if (subject == null || branch.Tests.Count == 0) return branch.Condition ?? string.Empty;
+        return string.Join(" || ", branch.Tests.Select(test => "(" + U(subject, ifNode.SubjectOffset) + ") == (" + U(test.Text, test.Offset) + ")"));
     }
 
     private static HandlerForm ClassifyHandler(string handler)
@@ -1567,7 +1580,7 @@ internal sealed class Emitter
             var scope = Id("__s");
             var accum = Id("__r");
             Map(branch.Offset);
-            var when = branch.Condition == null ? "null" : FollowsItem(ctx, branch.Condition, U(branch.Condition, branch.ConditionOffset));
+            var when = branch.Condition == null ? "null" : FollowsItem(ctx, branch.Condition, Tracked(node, branch));
             L("new " + Rt + ".IfSlot.Branch(" + when + ", " + scope + " =>");
             Unmap();
             L("{");

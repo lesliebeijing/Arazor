@@ -475,13 +475,13 @@ internal sealed class ArzParser
     {
         var start = _i;
         _i += 7;
-        var (subject, _) = ReadParenthesized();
+        var (subject, subjectOffset) = ReadParenthesized();
         SkipWs();
         if (Cur != '{') throw Fail("@switch (...) 后面需要 '{'", start);
         _i++;
 
         var branches = new List<ArzBranch>();
-        var tests = new List<string>();
+        var tests = new List<ArzCase>();
         var isDefault = false;
         var branchOffset = _i;
         bool Stop() => AtWord("case") || AtWord("default") || AtWord("break") || Cur == '}';
@@ -521,19 +521,20 @@ internal sealed class ArzParser
             var children = ParseChildren(Stop);
             var condition = isDefault
                 ? null
-                : string.Join(" || ", tests.Select(t => "(" + subject + ") == (" + t + ")"));
+                : string.Join(" || ", tests.Select(test => "(" + subject + ") == (" + test.Text + ")"));
             if (tests.Count == 0 && !isDefault)
                 throw Fail("@switch 内必须是 'case 常量:' 或 'default:'", _i);
-            branches.Add(new ArzBranch { Condition = condition, Children = children, Offset = branchOffset });
-            tests.Clear();
+            branches.Add(new ArzBranch { Condition = condition, Children = children, Offset = branchOffset, Tests = tests });
+            tests = [];
             isDefault = false;
             branchOffset = _i;
         }
 
-        return new ArzIf { Branches = branches, Offset = start };
+        return new ArzIf { Branches = branches, Offset = start, Subject = subject, SubjectOffset = subjectOffset };
     }
 
-    private string ReadCaseTest()
+    /// <returns>The constant a "case" is on, and where it starts in the file.</returns>
+    private ArzCase ReadCaseTest()
     {
         SkipWs();
         var start = _i;
@@ -546,10 +547,10 @@ internal sealed class ArzParser
             else if (CsLex.SkipLiteral(_s, _i) is var end && end > _i) { _i = end; continue; }
             else if (c == ':' && depth == 0)
             {
-                var text = _s.Substring(start, _i - start).Trim();
+                var (text, offset) = Trimmed(_s.Substring(start, _i - start), start);
                 if (text.Length == 0) throw Fail("'case' 后面需要常量表达式", start);
                 _i++;
-                return text;
+                return new ArzCase(text, offset);
             }
             _i++;
         }
@@ -569,13 +570,14 @@ internal sealed class ArzParser
 
         var selfClosing = ParseAttributes(tag, start, out var attributes);
         var children = new List<ArzNode>();
+        var closeStart = -1;
 
         if (!selfClosing)
         {
             children = ParseChildren(() => At("</"));
             if (!At("</")) throw Fail($"标签 <{tag}> 没有闭合", start);
             _i += 2;
-            var closeStart = _i;
+            closeStart = _i;
             while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++;
             var closeTag = _s.Substring(closeStart, _i - closeStart);
             SkipWs();
@@ -585,7 +587,7 @@ internal sealed class ArzParser
                 _diagnostics.Add(new ArzDiagnostic("ARZ0003", $"闭合标签不匹配：期望 </{tag}>，实际是 </{closeTag}>", closeStart));
         }
 
-        return new ArzElement { Tag = tag, Attributes = attributes, Children = children, Offset = start };
+        return new ArzElement { Tag = tag, Attributes = attributes, Children = children, Offset = start, CloseOffset = closeStart };
     }
 
     private bool ParseAttributes(string tag, int elementStart, out List<ArzAttribute> attributes)

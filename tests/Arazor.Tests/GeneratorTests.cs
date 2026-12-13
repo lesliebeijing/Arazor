@@ -583,6 +583,29 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void An_element_says_where_the_name_in_its_closing_tag_is()
+    {
+        const string source = "<StackPanel>\n    <Button Content=\"ok\" />\n    <Card Title=\"x\">\n        <TextBlock Text=\"y\" />\n    </Card>\n    <Echo />\n</StackPanel>\n";
+
+        var root = ArzFile.Parse("/src/Host.arazor", source, null).Document!.Root!;
+        var elements = root.Children.OfType<ArzElement>().ToList();
+
+        Assert.Equal(["Button", "Card", "Echo"], elements.Select(element => element.Tag));
+        // Right after the "</"; -1 where the element closes itself.
+        Assert.Equal(-1, elements[0].CloseOffset);
+        Assert.Equal(source.IndexOf("</Card>", StringComparison.Ordinal) + 2, elements[1].CloseOffset);
+        Assert.Equal(-1, elements[2].CloseOffset);
+        Assert.Equal(source.IndexOf("</StackPanel>", StringComparison.Ordinal) + 2, root.CloseOffset);
+
+        // A closing tag that is not the one the start tag asks for is where it is too, and is said of.
+        const string mismatched = "<StackPanel>\n    <Echo>\n        x\n    </Ech0>\n</StackPanel>\n";
+        var file = ArzFile.Parse("/src/Bad.arazor", mismatched, null);
+        var echo = file.Document!.Root!.Children.OfType<ArzElement>().Single();
+        Assert.Equal(mismatched.IndexOf("</Ech0", StringComparison.Ordinal) + 2, echo.CloseOffset);
+        Assert.Contains(file.Diagnostics, diagnostic => diagnostic.Id == "ARZ0003");
+    }
+
+    [Fact]
     public void Falls_back_to_name_tables_without_type_information()
     {
         const string source = """

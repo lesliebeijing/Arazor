@@ -440,6 +440,9 @@ internal sealed class ArzBinder
         return null;
     }
 
+    /// <summary>The class shell the .arazor file is made into, when it is one of the files of this run.</summary>
+    public ArzDeclaration? DeclarationOf(ArzFile file) => _declarations.TryGetValue(file, out var declaration) ? declaration : null;
+
     /// <summary>True for string-typed members: dynamic values get <c>ToText(...)</c> so numbers and enums render.</summary>
     public static bool IsText(ArzMember member) => WithoutNull(member.Type).SpecialType == SpecialType.System_String;
 
@@ -542,6 +545,31 @@ internal sealed class ArzBinder
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// The controls that can be written as a tag and are not in scope where the file is (<see cref="TagsInScope"/>): every one
+    /// the project references, whatever namespace it is in. Left out is what the file sees by that name already, the tag being
+    /// that one. For an editor, which offers them with the <c>@using</c> line that brings them in scope.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> TagsOutOfScope(ArzFile file)
+    {
+        var within = _compilation.Assembly;
+        var seen = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        var found = new List<INamedTypeSymbol>();
+        foreach (var assembly in _compilation.SourceModule.ReferencedAssemblySymbols.Append(_compilation.Assembly)) Collect(assembly.GlobalNamespace);
+        return found;
+
+        void Collect(INamespaceSymbol ns)
+        {
+            foreach (var type in ns.GetTypeMembers())
+            {
+                if (seen.Contains(type) || !CanBeTag(type, within) || ResolveTag(file, type.Name).Type != null) continue;
+                seen.Add(type);
+                found.Add(type);
+            }
+            foreach (var child in ns.GetNamespaceMembers()) Collect(child);
+        }
     }
 
     private bool CanBeTag(INamedTypeSymbol type, IAssemblySymbol within)
