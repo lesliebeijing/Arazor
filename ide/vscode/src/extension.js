@@ -1,8 +1,8 @@
 'use strict';
 
 // The Arazor extension. It starts the language server that comes with it, keeps the server in step with the
-// editor's documents and settings, and shows what the server says: diagnostics, hover, completion, messages,
-// progress. The protocol itself is in lsp-client.js.
+// editor's documents and settings, and shows what the server says: diagnostics, hover, completion, where a name
+// is declared, messages, progress. The protocol itself is in lsp-client.js.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -58,6 +58,7 @@ function activate(context) {
     status,
     output,
     vscode.languages.registerHoverProvider({ language: LANGUAGE }, { provideHover }),
+    vscode.languages.registerDefinitionProvider({ language: LANGUAGE }, { provideDefinition }),
     vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems }, ...TRIGGERS),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument(changed),
@@ -335,6 +336,21 @@ async function provideCompletionItems(document, position, token) {
     if (from.command?.command === SUGGEST_VALUE) item.command = { title: '', command: SUGGEST_VALUE };
     return item;
   });
+}
+
+// Where what is at a position is declared, for F12 and Ctrl+click. The server says one place as a location and
+// several as a list of them, as the protocol allows both; the editor takes either from a provider.
+async function provideDefinition(document, position) {
+  if (!client || !isArazor(document)) return null;
+  let result;
+  try {
+    result = await client.request('textDocument/definition', { textDocument: { uri: uriOf(document) }, position: at(position) });
+  } catch {
+    return null; // Nowhere to go is nowhere to go; why is in the output of the extension.
+  }
+  const places = (Array.isArray(result) ? result : [result]).filter((from) => from?.uri && from.range);
+  if (places.length === 0) return null; // As a provider that has nothing says it: the editor then says so itself.
+  return places.map((from) => new vscode.Location(vscode.Uri.parse(from.uri), editorRange(from.range)));
 }
 
 // Asks the editor for its list where the cursor is. A moment later: by then the item is in, and the cursor is where

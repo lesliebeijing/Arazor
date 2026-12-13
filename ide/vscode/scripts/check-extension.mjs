@@ -388,6 +388,39 @@ step('hover is asked of the server, and shown as it answered', async () => {
   check(state.hoverProvider.selector.language === 'arazor', 'for Arazor documents');
 });
 
+step('where a name is declared is asked of the server, and given to the editor as it answered', async () => {
+  const provider = state.definitionProvider.provider;
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  // The last time a name is in a piece of text ("List" in "ListBox? List" is the second time).
+  const named = (source, piece, name) => offsetOf(source, piece) + piece.lastIndexOf(name);
+  // A name of the file's own C#: where the file declares it.
+  const own = await provider.provideDefinition(document, place(named(text, '@ref="List"', 'List')));
+  check(own?.length === 1 && own[0] instanceof editor.api.Location, "the field that @ref names: one place, a Location of the editor's");
+  check(own[0].uri.toString() === uri && same(own[0].range, range(named(text, 'ListBox? List', 'List'), named(text, 'ListBox? List', 'List') + 4)),
+    'in this document, over where it is declared');
+  // The row of a @template: where the directive names it.
+  const row = await provider.provideDefinition(document, place(named(text, '@row.Title', 'row')));
+  check(row?.length === 1 && same(row[0].range, range(named(text, '@template="row"', 'row'), named(text, '@template="row"', 'row') + 3)),
+    'the row of a @template: where the directive names it');
+  // What is declared in a referenced assembly is nowhere to go to: said with null, as a provider with nothing says it.
+  check((await provider.provideDefinition(document, place(at('<ListBox') + 3))) === null, 'nothing for what is declared in a referenced assembly');
+  check(sent('textDocument/definition').length === 3, 'each asked of the server');
+  check(state.definitionProvider.selector.language === 'arazor', 'for Arazor documents');
+
+  // The tag of a component: its file, from its first line.
+  const next = text.replace('    <TextBlock Text="十万行', '    <Counter />\n    <TextBlock Text="十万行');
+  const looked = (version) => shown().length === 0 && publishes().at(-1)?.version === version && publishes().at(-1).diagnostics.length === 0;
+  change(next, document.version + 1, [{ text: next }]);
+  await until('the document with the component in it to be looked at', () => looked(document.version + 1));
+  const component = await provider.provideDefinition(theDocument(), place(offsetOf(next, '<Counter') + 1));
+  check(component?.length === 1 && component[0].uri.toString() === uriOfOther, 'the tag of a component: its file');
+  check(same(component[0].range, range(0, 0)), 'from its first line');
+  check(sent('textDocument/definition').length === 4, 'asked of the server too');
+  // Back to what the steps after are written against.
+  change(text, document.version + 2, [{ text }]);
+  await until('the document as it was to be looked at', () => looked(document.version + 2));
+});
+
 // --- completion ---
 
 // What the editor is asked after typing `next`: the document becomes it, the cursor is at its end (or at `cursor`),

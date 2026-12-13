@@ -47,6 +47,11 @@ function createEditor() {
       Object.assign(this, { contents, range });
     }
   }
+  class Location {
+    constructor(uri, range) {
+      Object.assign(this, { uri, range });
+    }
+  }
   // Counted from 0 under the names the protocol counts from 1.
   const CompletionItemKind = {
     Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6, Interface: 7, Module: 8, Property: 9, Unit: 10,
@@ -90,6 +95,7 @@ function createEditor() {
     commands: new Map(),
     asked: [], // what the extension asked of the editor itself, in order
     hoverProvider: null,
+    definitionProvider: null,
     completionProvider: null, // { selector, provider, triggerCharacters }
     status: { text: '', shown: false },
   };
@@ -107,6 +113,7 @@ function createEditor() {
     Diagnostic,
     DiagnosticSeverity,
     Hover,
+    Location,
     CompletionItem,
     CompletionItemKind,
     SnippetString,
@@ -123,6 +130,10 @@ function createEditor() {
       }),
       registerHoverProvider: (selector, provider) => {
         state.hoverProvider = { selector, provider };
+        return { dispose() {} };
+      },
+      registerDefinitionProvider: (selector, provider) => {
+        state.definitionProvider = { selector, provider };
         return { dispose() {} };
       },
       registerCompletionItemProvider: (selector, provider, ...triggerCharacters) => {
