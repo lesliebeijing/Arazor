@@ -261,11 +261,17 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 ### 文件结构
 
 ```razor
-@using Arazor.Demo.Models          @* 可选：只影响本文件的 C# *@
-@namespace Arazor.Demo.Features    @* 可选：默认是 RootNamespace + 文件夹 *@
-@accessibility internal            @* 可选：生成类的可见性，默认 public *@
+@* 可选：只影响本文件的 C# *@
+@using Arazor.Demo.Models
 
-<StackPanel> …模板… </StackPanel>  @* 必须是单个根元素 *@
+@* 可选：默认是 RootNamespace + 文件夹 *@
+@namespace Arazor.Demo.Features
+
+@* 可选：生成类的可见性，默认 public *@
+@accessibility internal
+
+@* 必须是单个根元素 *@
+<StackPanel> …模板… </StackPanel>
 
 @code {
     // 普通的 C# 类成员
@@ -273,6 +279,8 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 ```
 
 - `@@` 转义字面量 `@`；`@* … *@` 是 Razor 注释；HTML 实体（`&quot;` `&amp;` …）会被解码。
+- 指令（`@using` `@namespace` `@accessibility`）的内容读到行尾为止：同一行后面再写 `@* … *@`，注释会被当成指令内容的一部分。
+  注释写在上一行。
 - 模板里的 C# 出错时，编译器错误会通过 `#line` 指回 `.arazor` 的原始行列。
 - Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
 
