@@ -38,6 +38,9 @@ const where = path.join(root, 'demo', 'Arazor.Demo', 'Components');
 const sample = path.join(where, 'VirtualList.arazor');
 const other = path.join(where, 'Counter.arazor');
 const RESTART = '重启语言服务';
+// The scheme of the documents the server provides (extension.js says the same), and the language the extension gives them.
+const METADATA = 'arazor-metadata';
+const METADATA_LANGUAGE = 'arazor-csharp';
 
 if (!fs.existsSync(server)) {
   console.error(`There is no language server in ${extensionRoot}: run sh ide/vscode/scripts/build.sh first.`);
@@ -46,10 +49,53 @@ if (!fs.existsSync(server)) {
 // What the extension is made of, as the editor goes by the manifest to find it. Not all of it is run below
 // (the grammar and the language configuration are the editor's own), so it is looked for here.
 const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
-const parts = [manifest.main, manifest.contributes.languages[0].configuration, manifest.contributes.grammars[0].path];
+const languages = manifest.contributes.languages;
+const grammars = manifest.contributes.grammars;
+const parts = [manifest.main, ...languages.map((language) => language.configuration), ...grammars.map((grammar) => grammar.path), 'licenses/ICSharpCode.Decompiler.txt'];
 const missing = parts.filter((part) => !fs.existsSync(path.join(extensionRoot, part.replace(/^\.\//, ''))));
 if (missing.length > 0) {
   console.error(`The manifest of ${extensionRoot} points at what is not there: ${missing.join(', ')}`);
+  process.exit(1);
+}
+// The language the extension gives the documents the server provides is its own, colored with the C# the editor has:
+// not the C# files' language itself, which an extension for C# files would take an interest in a document with no
+// file behind it. The editor gives it by the name — wherever a name is "… [something].cs", and no file is named so by
+// the extension — so that it is never changed from the extension: what is changed there, the editor changes back from
+// the name as soon as it makes the document anew, and the two going back and forth has the C# extension take each anew.
+// The editor's pattern for the names the server gives these. In it "*" is anything but a slash, "[…]" a class of
+// characters; in a class "[[]" and "[]]" are a bracket, a bracket on its own opening or closing it — and one closed with
+// nothing in it, as a "]" outside a class makes, leaves the pattern matching nothing, with nothing said.
+const own = languages.find((language) => language.id === METADATA_LANGUAGE);
+const provided = grammars.find((grammar) => grammar.language === METADATA_LANGUAGE);
+const NAMED = '*[[]*[]].cs';
+if (!provided || own?.extensions !== undefined || JSON.stringify(own?.filenamePatterns) !== JSON.stringify([NAMED])) {
+  console.error(`The manifest of ${extensionRoot} does not say of the language ${METADATA_LANGUAGE} what it is for: its own, for documents named "… [something].cs", and for no file.`);
+  process.exit(1);
+}
+// What the editor's pattern comes to for a name, as far as this pattern goes; the editor's own reading of it is seen
+// when the extension is tried in the editor.
+function asNamed(pattern) {
+  let expression = '^';
+  let opened = -1;
+  for (const letter of pattern) {
+    if (letter === '*' && opened < 0) expression += '[^/]*';
+    else if (opened < 0 && letter === '[') {
+      opened = expression.length;
+      expression += '[';
+    } else if (opened >= 0 && letter === ']' && expression.length > opened + 1) {
+      opened = -1;
+      expression += ']';
+    } else {
+      if (letter === ']' && opened < 0) throw new Error(`"${pattern}": a bracket on its own, which is an empty class`);
+      expression += letter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  if (opened >= 0) throw new Error(`"${pattern}": a class left open`);
+  return new RegExp(`${expression}$`);
+}
+const providedGrammar = JSON.parse(fs.readFileSync(path.join(extensionRoot, provided.path), 'utf8'));
+if (!providedGrammar.patterns?.some((pattern) => pattern.include === 'source.cs')) {
+  console.error(`The grammar of ${METADATA_LANGUAGE} in ${extensionRoot} does not color C#.`);
   process.exit(1);
 }
 
@@ -146,6 +192,13 @@ const span = (from, to) => new editor.api.Range(position(from).line, position(fr
 // Two ranges are the same whether told as the editor tells them (four numbers) or as the protocol does.
 const flat = (value) => (Array.isArray(value) ? value : [value.start.line, value.start.character, value.end.line, value.end.character]);
 const same = (a, b) => JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+// The text edits an edit of the editor's has for a document, by its address as the editor writes it: null for none.
+const editsFor = (edit, address) => edit.entries().find(([where]) => where.toString() === address)?.[1] ?? null;
+// Where an offset of some other text than the document's is, as a position.
+const positionIn = (source, offset) => {
+  const before = source.slice(0, offset);
+  return { line: before.split('\n').length - 1, character: offset - (before.lastIndexOf('\n') + 1) };
+};
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -200,6 +253,64 @@ function configure(setting, value) {
 
 const steps = [];
 const step = (name, run) => steps.push({ name, run });
+
+// A server of the check's own, slow to say what it can do (as one is that asks dotnet about a project): it takes
+// what it is told and says what came, in the order it came. The server of the extension takes no notice of anything
+// told to it before it answered what it can do — drops it, without a word — which is why the order matters.
+const SLOW_SERVER = `
+let buffer = Buffer.alloc(0);
+const seen = [];
+process.stdin.on('data', (chunk) => {
+  buffer = Buffer.concat([buffer, chunk]);
+  while (true) {
+    const at = buffer.indexOf('\\r\\n\\r\\n');
+    if (at < 0) return;
+    const length = Number(/Content-Length:\\s*(\\d+)/i.exec(buffer.latin1Slice(0, at))[1]);
+    if (buffer.length < at + 4 + length) return;
+    const message = JSON.parse(buffer.toString('utf8', at + 4, at + 4 + length));
+    buffer = buffer.subarray(at + 4 + length);
+    take(message);
+  }
+});
+const answer = (message) => {
+  const body = Buffer.from(JSON.stringify(message));
+  process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n');
+  process.stdout.write(body);
+};
+function take(message) {
+  seen.push(message.method ?? 'the answer to ' + message.id);
+  if (message.method === 'initialize') setTimeout(() => answer({ jsonrpc: '2.0', id: message.id, result: { capabilities: {} } }), 400);
+  else if (message.method === 'shutdown') answer({ jsonrpc: '2.0', id: message.id, result: null });
+  else if (message.method === 'exit') {
+    process.stderr.write('seen ' + JSON.stringify(seen) + '\\n');
+    process.exit(0);
+  }
+}
+`;
+
+step('what is told to the server while it is starting waits for it to be ready, first told first sent', async () => {
+  // The client as the extension has it, in a copy of its own: what goes over the wire of the extension's server is
+  // looked at elsewhere, and this is not that.
+  const file = require.resolve(path.join(extensionRoot, 'src', 'lsp-client.js'));
+  const held = require.cache[file];
+  delete require.cache[file];
+  const { LanguageClient: Fresh } = require(file);
+  require.cache[file] = held;
+  const told = [];
+  const slow = new Fresh({ command: process.execPath, args: ['-e', SLOW_SERVER] });
+  slow.on('stderr', (text) => {
+    for (const found of text.toString().matchAll(/seen (.*)\n/g)) told.push(...JSON.parse(found[1]));
+  });
+  const starting = slow.start({ processId: process.pid, rootUri: null, capabilities: {} });
+  // Told at once, the server still saying what it can do: a document opened while the extension is starting — the
+  // editor brings back what was open when its window was reloaded — and a change made in it right after.
+  slow.notify('textDocument/didOpen', { textDocument: { uri: 'file:///opened-while-starting.arazor', languageId: 'arazor', version: 1, text: '<StackPanel />' } });
+  slow.notify('textDocument/didChange', { textDocument: { uri: 'file:///opened-while-starting.arazor', version: 2 }, contentChanges: [{ text: '<Border />' }] });
+  await starting;
+  await slow.stop();
+  check(JSON.stringify(told) === JSON.stringify(['initialize', 'initialized', 'textDocument/didOpen', 'textDocument/didChange', 'shutdown', 'exit']),
+    'asked what it can do, told the editor is ready, then what was told while it was saying, in that order', JSON.stringify(told));
+});
 
 step('the server is started, and told what the editor can do', async () => {
   state.configuration['arazor.log'] = true;
@@ -277,9 +388,15 @@ step('a document that is opened reaches the server, and what is wrong with it co
   check(opened.languageId === 'arazor', 'told of as an Arazor document at where it is');
   check(opened.version === 1 && opened.text === text, 'with its version and all of its text');
   check(sent('textDocument/didOpen').length === 2, 'and each document once');
-  // The project behind them, loaded for real, then the whole of it looked at.
+  // The project behind them, loaded for real, then the whole of it looked at. That is asked for without depending on
+  // how far the loading got by the time the document was opened — while it was going on, the document gets the parse
+  // and then the whole; once it is done, the whole only: the document is changed (to what it already says), which
+  // has the project looked at again with both documents in it, once it is loaded.
   await until('the project to be in the log', () => /Loaded Arazor\.Demo\.csproj in \d+ ms: \d+ C# files, \d+ \.arazor files, \d+ references/.test(fs.readFileSync(path.join(storage, 'arazor-language-server.log'), 'utf8')));
-  await until('what the whole project says of both', () => publishes().length >= 2 && publishes(uriOfOther).length >= 2);
+  const beforeAgain = publishes().length;
+  state.documents[state.documents.findIndex((one) => one.uri.toString() === uriOfOther)] = stub.document(other, text, 'arazor', 2);
+  editor.fire('change', { document: state.documents.find((one) => one.uri.toString() === uriOfOther), contentChanges: [{ text }] });
+  await until('what the whole project says of both', () => publishes().length > beforeAgain && publishes(uriOfOther).some((params) => params.version === 2));
   await until('the loading to be over', () => !state.status.shown);
   check(shown().length === 0 && (state.diagnostics.get(uriOfOther) ?? []).length === 0, 'nothing is wrong with the documents as they are');
 });
@@ -415,6 +532,11 @@ step('hover is asked of the server, and shown as it answered', async () => {
   check((await provider.provideHover(document, place(at('十万行')))) === null, 'nothing on text');
   check(sent('textDocument/hover').length === 4, 'each asked of the server');
   check(state.hoverProvider.selector.language === 'arazor', 'for Arazor documents');
+
+  // A name in a @using line of the file: which namespace it is and where it is from, over the name.
+  const importedAt = offsetOf(text, '@using Arazor.Demo.Models') + '@using '.length;
+  const imported = await provider.provideHover(document, place(importedAt + 'Arazor.D'.length));
+  check(imported instanceof editor.api.Hover && /\*\*namespace\*\* `Arazor\.Demo`/.test(imported.contents.value) && same(imported.range, range(importedAt, importedAt + 'Arazor.Demo'.length)), 'a name in a @using line: the namespace it is, over the name', imported?.contents?.value);
 });
 
 step('where a name is declared is asked of the server, and given to the editor as it answered', async () => {
@@ -431,8 +553,8 @@ step('where a name is declared is asked of the server, and given to the editor a
   const row = await provider.provideDefinition(document, place(named(text, '@row.Title', 'row')));
   check(row?.length === 1 && same(row[0].range, range(named(text, '@template="row"', 'row'), named(text, '@template="row"', 'row') + 3)),
     'the row of a @template: where the directive names it');
-  // What is declared in a referenced assembly is nowhere to go to: said with null, as a provider with nothing says it.
-  check((await provider.provideDefinition(document, place(at('<ListBox') + 3))) === null, 'nothing for what is declared in a referenced assembly');
+  // Nothing on text: said with null, as a provider with nothing says it.
+  check((await provider.provideDefinition(document, place(at('十万行')))) === null, 'nothing for text');
   check(sent('textDocument/definition').length === 3, 'each asked of the server');
   check(state.definitionProvider.selector.language === 'arazor', 'for Arazor documents');
 
@@ -450,6 +572,155 @@ step('where a name is declared is asked of the server, and given to the editor a
   await until('the document as it was to be looked at', () => looked(document.version + 2));
 });
 
+step('a definition in a referenced assembly lands in a document the server provides, read-only and colored as C#', async () => {
+  const provider = state.definitionProvider.provider;
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  // The place is said by its address: a file of the server's own scheme, which the extension answers for.
+  const places = await provider.provideDefinition(document, place(at('<ListBox') + 3));
+  check(places?.length === 1 && places[0] instanceof editor.api.Location, "a control of Avalonia's: one place, a Location of the editor's");
+  const { uri: address, range: there } = places[0];
+  check(address.scheme === METADATA && decodeURIComponent(address.path) === '/ListBox [Avalonia.Controls].cs', `in a document of the server's, named for what is in it (${address.toString()})`);
+  check(there.start.line > 0 && there.start.line === there.end.line && there.end.character > there.start.character, 'where its name is in it, on one line');
+
+  // The editor asks for such a document as for a file: what it is, then what is in it.
+  const files = state.fileSystemProviders.get(METADATA);
+  check(files !== undefined && files.options.isReadonly instanceof editor.api.MarkdownString && files.options.isReadonly.value.includes('反编译'), 'the extension gives the documents of that scheme, read-only, saying why');
+  const asked = sent('arazor/metadata').length;
+  const what = await files.provider.stat(address);
+  const source = (await files.provider.readFile(address)).toString('utf8');
+  check(what.type === editor.api.FileType.File && what.size === Buffer.byteLength(source, 'utf8'), 'a file, of the length of what is in it');
+  const lines = source.split('\n');
+  check(lines[there.start.line].trimStart().startsWith('public class ListBox'), 'with the C# it was decompiled to, the name on the line the place is on');
+  check(lines[there.start.line].slice(there.start.character, there.end.character) === 'ListBox', 'and at the characters the place is at');
+  check(sent('arazor/metadata').length === asked + 1 && sent('arazor/metadata').at(-1).params.uri === address.toString(), 'asked of the server once, by the address the server gave');
+  check((await files.provider.readFile(address)).toString('utf8') === source && sent('arazor/metadata').length === asked + 1, 'and kept: asked again by the editor, the server is not asked again');
+
+  // What would change one is refused, each way the editor could ask: the editor does not let it come to that, and
+  // it is said here that it would not go if it did. (The editor takes a provider only whole: the stand-in asks for
+  // each of them when it is registered, as the editor does.)
+  for (const [name, argument] of [['createDirectory', [address]], ['writeFile', [address, Buffer.from('x')]], ['delete', [address]], ['rename', [address, editor.api.Uri.parse(address + '.other')]]]) {
+    const error = await files.provider[name](...argument).then(() => null, (caught) => caught);
+    check(error instanceof editor.api.FileSystemError && error.code === 'NoPermissions', `${name} is refused, with the error the editor has for that`);
+  }
+  check(files.provider.watch(address, { recursive: false, excludes: [] }) instanceof editor.api.Disposable, 'nothing is watched, and watching is answered');
+  let changed = 0;
+  files.provider.onDidChangeFile(() => changed++);
+  check(changed === 0, 'nothing of what the server provides is said to change');
+
+  // The editor puts such a document in the extension's language by its name: the manifest asks for its own wherever a
+  // name is "… [something].cs", the shape this has. The extension changes the language of nothing — of such a document
+  // opened as anything else too, which a setting of the editor's could bring: changed, the editor would change it back
+  // from the name as soon as it made the document anew, and the C# extension would take each new one.
+  check(asNamed(NAMED).test(decodeURIComponent(address.path).slice(1)), `named as the manifest asks for the language (${decodeURIComponent(address.path)})`);
+  const set = state.languagesSet.length;
+  for (const languageId of [METADATA_LANGUAGE, 'csharp']) {
+    const opened = stub.document('ListBox [Avalonia.Controls].cs', source, languageId, 1, address.toString());
+    editor.fire('open', opened);
+    check(opened.languageId === languageId && state.languagesSet.length === set, `opened as ${languageId}, left as it is`);
+  }
+});
+
+step('a question the server cannot answer is nothing to show and a line in the output; one given up on is told to the server', async () => {
+  // A question that goes wrong other than by the server refusing it — made to happen where the client hands the
+  // question over, as it does when the server goes while a question is in flight.
+  const document = theDocument();
+  const method = 'textDocument/hover';
+  const request = LanguageClient.prototype.request;
+  LanguageClient.prototype.request = function (name, params, token) {
+    return name === method ? Promise.reject(new Error(`The language server is not running (${name}).`)) : request.call(this, name, params, token);
+  };
+  try {
+    check((await state.hoverProvider.provider.provideHover(document, place(at('<ListBox') + 3))) === null, 'a hover that cannot be answered is no hover');
+  } finally {
+    LanguageClient.prototype.request = request;
+  }
+  check(state.output.includes(`The language server is not running (${method}).`), 'and why is a line in the output of the extension');
+
+  // Given up on by the editor: the server is told so for each kind of question, and nothing is said of it here —
+  // nothing went wrong.
+  const onTheList = place(at('<ListBox') + 3);
+  const onList = place(offsetOf(text, '@ref="List"') + '@ref="List"'.lastIndexOf('List')); // the [State] List, where it is written
+  const questions = [
+    ['hover', (token) => state.hoverProvider.provider.provideHover(document, onTheList, token)],
+    ['definition', (token) => state.definitionProvider.provider.provideDefinition(document, onTheList, token)],
+    ['references', (token) => state.referenceProvider.provider.provideReferences(document, onTheList, { includeDeclaration: true }, token)],
+    ['document highlight', (token) => state.highlightProvider.provider.provideDocumentHighlights(document, onTheList, token)],
+    ['rename', (token) => state.renameProvider.provider.prepareRename(document, onList, token)],
+    ['what a renaming comes to', (token) => state.renameProvider.provider.provideRenameEdits(document, onList, 'Names', token)],
+  ];
+  for (const [kind, question] of questions) {
+    const lines = state.output.split('\n').length;
+    const cancellations = sent('$/cancelRequest').length;
+    const ask = asking();
+    const answer = question(ask.token);
+    ask.giveUp();
+    check((await answer) === null, `${kind}: a question given up on comes back as nothing`);
+    await until(`the server to be told to give up on ${kind}`, () => sent('$/cancelRequest').length === cancellations + 1);
+    check(state.output.split('\n').length === lines, `${kind}: and nothing is said of it in the output`);
+  }
+});
+
+step('where else a name is written is asked of the server, and given to the editor as it answered', async () => {
+  const provider = state.referenceProvider.provider;
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  // The last time a name is in a piece of text.
+  const named = (source, piece, name) => offsetOf(source, piece) + piece.lastIndexOf(name);
+  const atList = named(text, '@ref="List"', 'List');
+
+  // With the declaration, as the editor asks with the view's setting: where the file declares it, and where it writes it.
+  // The rest of the project may write it too, in C#: those files are the demo's own, so only the places of this
+  // file are told apart from the others.
+  const both = await provider.provideReferences(document, place(atList), { includeDeclaration: true });
+  const declared = named(text, 'ListBox? List', 'List');
+  const here = (places) => places.filter((place) => place.uri.toString() === uri);
+  check(both?.length >= 2 && both.every((place) => place instanceof editor.api.Location), "places, each a Location of the editor's");
+  // In the order of the file: where it writes it, in the markup, then where it declares it, in @code.
+  check(here(both).length === 2 && same(here(both)[0].range, range(atList, atList + 4)), 'where the file writes it');
+  check(same(here(both)[1].range, range(declared, declared + 4)), 'and where it declares it');
+  check(both.every((place) => place.uri.scheme === 'file'), 'all of them in files');
+  check(sent('textDocument/references').at(-1).params.context.includeDeclaration === true, 'asked of the server with that setting');
+
+  // Without it: the places it is written only.
+  const written = await provider.provideReferences(document, place(atList), { includeDeclaration: false });
+  check(written?.length === both.length - 1 && here(written).length === 1 && same(here(written)[0].range, range(atList, atList + 4)), 'without the declaration, when the editor asks without it');
+  check(sent('textDocument/references').at(-1).params.context.includeDeclaration === false, 'asked of the server as the editor asks');
+
+  // A member of a type the project declares in C#: its declaration in the .cs file is among the places, as a file on disk.
+  const title = await provider.provideReferences(document, place(named(text, '@row.Title', 'Title')), { includeDeclaration: true });
+  const todo = path.join(root, 'demo', 'Arazor.Demo', 'Models', 'TodoItem.cs');
+  const declaration = fs.readFileSync(todo, 'utf8');
+  const atDeclaration = declaration.indexOf('public string Title') + 'public string '.length;
+  const there = positionIn(declaration, atDeclaration);
+  check(title.some((place) => place.uri.fsPath === todo && same(place.range, { start: there, end: positionIn(declaration, atDeclaration + 5) })), 'a member of a type of the project: where the .cs file declares it is among the places');
+  check(title.every((place) => place.uri.scheme === 'file'), 'all of them in files');
+
+  // Nothing where nothing is named: said with null, as a provider that has nothing says it.
+  check((await provider.provideReferences(document, place(at('十万行')), { includeDeclaration: true })) === null, 'nothing for text');
+  check(state.referenceProvider.selector.language === 'arazor', 'for Arazor documents');
+});
+
+step('the places of a name in its own file are marked while the cursor is on it', async () => {
+  const provider = state.highlightProvider.provider;
+  const document = state.documents.find((one) => one.uri.toString() === uri);
+  const named = (source, piece, name) => offsetOf(source, piece) + piece.lastIndexOf(name);
+  const atList = named(text, '@ref="List"', 'List');
+  const declared = named(text, 'ListBox? List', 'List');
+
+  const marks = await provider.provideDocumentHighlights(document, place(atList));
+  const read = editor.api.DocumentHighlightKind.Read;
+  check(marks?.length === 2 && marks.every((mark) => mark instanceof editor.api.DocumentHighlight && mark.kind === read), 'where the file declares it and where it writes it, as marks that read the name');
+  check(same(marks[0].range, range(atList, atList + 4)) && same(marks[1].range, range(declared, declared + 4)), 'in the order of the file');
+  check(sent('textDocument/documentHighlight').at(-1).params.textDocument.uri === uri, 'asked of the server for the document');
+
+  // The row of a @template: where the directive names it, and each place the file uses it.
+  const row = await provider.provideDocumentHighlights(document, place(named(text, '@row.Title', 'row')));
+  const used = ['@template="row"', '@row.Done', '@row.Title'].map((piece) => range(named(text, piece, 'row'), named(text, piece, 'row') + 3));
+  check(row?.length === 3 && row.every((mark) => mark.kind === read), 'the row of a @template: three places, each a mark that reads the name');
+  check(row.every((mark, index) => same(mark.range, used[index])), 'where the directive names it, and where it is used, in the order of the file');
+  check((await provider.provideDocumentHighlights(document, place(at('十万行')))) === null, 'nothing for text');
+  check(state.highlightProvider.selector.language === 'arazor', 'for Arazor documents');
+});
+
 // --- completion ---
 
 // What the editor is asked after typing `next`: the document becomes it, the cursor is at its end (or at `cursor`),
@@ -460,12 +731,14 @@ const spot = (source, offset) => {
   return { line: before.split('\n').length - 1, character: offset - (before.lastIndexOf('\n') + 1) };
 };
 const over = (source, from, to) => ({ start: spot(source, from), end: spot(source, to) });
-// A token as the editor hands one to a provider, with the way of the editor's to say the answer is not waited for.
+// A token as the editor hands one to a provider, with the way of the editor's to say the answer is not waited for:
+// said first, then whoever listens is told.
 const asking = () => {
   const listeners = [];
+  const token = { isCancellationRequested: false, onCancellationRequested: (listener) => (listeners.push(listener), { dispose() {} }) };
   return {
-    token: { isCancellationRequested: false, onCancellationRequested: (listener) => (listeners.push(listener), { dispose() {} }) },
-    giveUp: () => listeners.forEach((listener) => listener()),
+    token,
+    giveUp: () => (token.isCancellationRequested = true, listeners.forEach((listener) => listener())),
   };
 };
 async function typed(next, cursor = next.length) {
@@ -651,6 +924,143 @@ step('completion: the C# written in @code is offered what means there, and nothi
   change(text, theDocument().version + 1, [{ text }]);
 });
 
+step('completion: what needs a @using line to mean anything comes with it', async () => {
+  // A control whose namespace no file sees: offered as a tag once three letters are typed, behind the tags in scope,
+  // with the line that brings it in scope at the top of the file, which has none.
+  const tag = '<StackPanel>\n    <Ell';
+  let offered = await typed(tag);
+  const ellipse = offered.find((item) => item.label === 'Ellipse');
+  check(ellipse !== undefined && ellipse.detail === 'Avalonia.Controls.Shapes' && ellipse.kind === editor.api.CompletionItemKind.Class, 'a control of a namespace no file sees, told by where it is');
+  check(ellipse.insertText.value === 'Ellipse>$0</Ellipse>' && same(ellipse.range, over(tag, tag.length - 3, tag.length)), 'as a tag begun is: a pair, in place of the letters typed');
+  const line = ellipse.additionalTextEdits;
+  check(Array.isArray(line) && line.length === 1 && line[0] instanceof editor.api.TextEdit && line[0].newText === '@using Avalonia.Controls.Shapes\n' && same(line[0].range, range(0, 0)),
+    'with the @using line, at the top of the file');
+  // Behind the tags in scope: among what the same letters begin, one that is in scope comes first, and needs nothing.
+  const both = await typed('<StackPanel>\n    <Con');
+  const inside = both.find((item) => item.label === 'ContentControl');
+  const outside = both.find((item) => item.label === 'ContentPresenter');
+  check(inside !== undefined && outside?.detail === 'Avalonia.Controls.Presenters', 'the same letters begin a tag in scope and one outside');
+  check(both.indexOf(outside) > both.indexOf(inside) && outside.additionalTextEdits?.length === 1, 'the one from outside comes behind');
+  check(inside.additionalTextEdits === undefined, 'the one in scope needs nothing');
+
+  // Less than three letters: nothing from outside, the list being long.
+  const few = await typed('<StackPanel>\n    <Li');
+  check(few?.some((item) => item.label === 'ListBox') && few.every((item) => item.label !== 'Line' && item.additionalTextEdits === undefined), 'not until three letters are typed');
+
+  // A type that is not in scope, where the C# is written.
+  const expression = '<StackPanel>\n    <TextBlock Text="@Stri';
+  offered = await typed(expression);
+  const builder = offered.find((item) => item.label === 'StringBuilder');
+  check(builder !== undefined && builder.detail === 'System.Text.StringBuilder' && builder.insertText === 'StringBuilder', 'a type that is not in scope, told by where it is');
+  check(builder.additionalTextEdits?.length === 1 && builder.additionalTextEdits[0].newText === '@using System.Text\n' && same(builder.additionalTextEdits[0].range, range(0, 0)), 'with the @using line');
+  check(offered.indexOf(builder) > offered.findLastIndex((item) => !item.additionalTextEdits), 'behind everything that is in scope');
+  check(offered.find((item) => item.label === 'string')?.additionalTextEdits === undefined, 'and nothing of the kind with what is in scope');
+
+  // Behind the last @using of a file that has them, ended as its lines are.
+  const usings = '@using Arazor.Demo.Models\n@using System.Linq\n\n<StackPanel>\n    <TextBlock Text="@Stri';
+  offered = await typed(usings);
+  const second = offered.find((item) => item.label === 'StringBuilder');
+  const behind = offsetOf(usings, '@using System.Linq') + '@using System.Linq'.length + 1;
+  check(second.additionalTextEdits?.length === 1 && second.additionalTextEdits[0].newText === '@using System.Text\n' && same(second.additionalTextEdits[0].range, over(usings, behind, behind)), 'behind the last @using of the file, on its own line');
+  // And once the namespace is in scope, it is offered as any type in scope is, with nothing else.
+  offered = await typed('@using System.Text\n\n<StackPanel>\n    <TextBlock Text="@Stri');
+  check(offered.find((item) => item.label === 'StringBuilder')?.additionalTextEdits === undefined, 'nothing of the kind once the namespace is in scope');
+
+  // On a @using line itself: the namespaces, behind the keyword, and one part of the name at a time.
+  offered = await typed('@using ');
+  check(offered.find((item) => item.label === 'System')?.insertText === 'System' && offered.some((item) => item.label === 'Arazor'), 'the namespaces, behind the keyword');
+  offered = await typed('@using Sys');
+  check(offered?.length === 1 && offered[0].label === 'System', 'what the letters typed begin, and nothing else');
+  // The part being written is what an item goes in place of, whole.
+  let source = '@using System.Te';
+  offered = await typed(source);
+  const typed_ = offsetOf(source, 'System.Te') + 'System.'.length;
+  check(offered?.length === 1 && offered[0].label === 'Text' && offered[0].insertText === 'Text' && same(offered[0].range, over(source, typed_, typed_ + 2)), 'the next part of the name, in place of what is typed of it');
+  // A line is ended with a ";" where the file's lines are: written with the part when the name ends with it, and put
+  // behind the name otherwise.
+  source = '@using System.Te;\n';
+  const closed = await typed(source, source.length - 2);
+  check(closed?.length === 1 && closed[0].label === 'Text' && closed[0].insertText === 'Text' && closed[0].additionalTextEdits === undefined, 'and is left as it is where the line has its ";" already');
+  source = '@using System;\n@using System.Te';
+  offered = await typed(source);
+  const part = offered.find((item) => item.label === 'Text');
+  check(part?.insertText === 'Text;' && same(part.range, over(source, offsetOf(source, 'System.Te') + 'System.'.length, source.length)) && part.additionalTextEdits === undefined,
+    'a ";" is written with the name where the file\'s lines end with one');
+  source = '@using System;\n@using System.Text';
+  const whole = offsetOf(source, 'System.Text');
+  offered = await typed(source, whole + 3);
+  const system = offered.find((item) => item.label === 'System');
+  check(system?.insertText === 'System' && same(system.range, over(source, whole, whole + 'System'.length)), 'a part in the middle of the name, in place of the whole part, of which some is typed');
+  check(system?.additionalTextEdits?.length === 1 && same(system.additionalTextEdits[0].range, over(source, source.length, source.length)) && system.additionalTextEdits[0].newText === ';',
+    'with the ";" behind the name, where the line has none');
+
+  // The document is left as the checks after this one have it.
+  change(text, theDocument().version + 1, [{ text }]);
+});
+
+step('renaming: what is to be renamed is asked first, and what it comes to is given to the editor as an edit', async () => {
+  const provider = state.renameProvider.provider;
+  const document = theDocument();
+  // The last time a name is in a piece of text.
+  const named = (source, piece, name) => offsetOf(source, piece) + piece.lastIndexOf(name);
+  const atList = named(text, '@ref="List"', 'List');
+  const declared = named(text, 'ListBox? List', 'List');
+  // What a provider says by throwing, as the editor shows it.
+  const failure = (promise) => promise.then(() => null, (error) => error);
+
+  // A name of the file's own C#: the range the editor puts its box around, and the name to edit.
+  // By the name the editor asks it by when F2 is pressed (not the word under the cursor): said by the stand-in to be asked at all.
+  check(state.renameProvider.supportsResolving === true, 'asked by the editor what is to be renamed, as a provider that can say is');
+  const spot = await provider.prepareRename(document, place(atList), asking().token);
+  check(spot !== null && same(spot.range, range(atList, atList + 4)) && spot.placeholder === 'List', 'the range of the name, and the name');
+  const asked = sent('textDocument/prepareRename').at(-1).params;
+  check(asked.textDocument.uri === uri && asked.position.line === position(atList).line && asked.position.character === position(atList).character, 'asked of the server, for the document and where the cursor is');
+  // Nothing where nothing is named.
+  check((await provider.prepareRename(document, place(at('十万行')), asking().token)) === null, 'nothing to rename on text');
+
+  // A name an assembly declares is not to be renamed: said by an error that says why, which the editor shows where
+  // the cursor is.
+  const refused = await failure(provider.prepareRename(document, place(at('<ListBox') + 3), asking().token));
+  check(refused instanceof Error && refused.message.startsWith('“ListBox” 是引用的程序集里的名字'), `refused with why, as the server said it (${refused?.message})`);
+  check(refused.message === wire.received.filter((message) => message.error && message.method === undefined).at(-1).error.message, 'the reason alone, without the name of the request');
+
+  // What renaming it comes to: the edits in the document the editor has, as the editor's own text edits.
+  const edit = await provider.provideRenameEdits(document, place(atList), 'Names');
+  // The rest of the project may write it too, in C#: those files are the demo's own, so the places of this file are
+  // told apart from the others, which come by where they are on disk.
+  // By its address: what the editor has open under that address is edited, and nothing is told of it by the document itself.
+  check(edit instanceof editor.api.WorkspaceEdit && editsFor(edit, uri) !== null && edit.entries().every(([where]) => where.scheme === 'file'), "an edit of the editor's, with the document the editor has open among its entries, by its address");
+  const edits = editsFor(edit, uri);
+  check(edits.length === 2 && edits.every((one) => one instanceof editor.api.TextEdit && one.newText === 'Names'), 'the declaration and the use');
+  check(same(edits[0].range, range(atList, atList + 4)) && same(edits[1].range, range(declared, declared + 4)), 'in the order of the file');
+  check(sent('textDocument/rename').at(-1).params.newName === 'Names', 'asked of the server with the new name');
+
+  // A name that may not take the new one: refused before anything is changed, with why.
+  for (const [name, why] of [['Rows', '已经有一个叫 Rows 的成员'], ['1x', '不是合法的 C# 名字'], ['class', '是 C# 的关键字']]) {
+    const error = await failure(provider.provideRenameEdits(document, place(atList), name));
+    check(error instanceof Error && error.message.includes(why), `"${name}" is refused, saying why (${error?.message})`);
+  }
+  check(state.output.includes('已经有一个叫 Rows 的成员') && state.output.includes('是 C# 的关键字'), 'and each is a line in the output of the extension');
+
+  // A component is named as its file is: its tags everywhere, and its file with them.
+  const next = text.replace('    <TextBlock Text="十万行', '    <Counter />\n    <TextBlock Text="十万行');
+  const looked = (version) => shown().length === 0 && publishes().at(-1)?.version === version && publishes().at(-1).diagnostics.length === 0;
+  change(next, document.version + 1, [{ text: next }]);
+  await until('the document with the component in it to be looked at', () => looked(document.version + 1));
+  const component = await provider.provideRenameEdits(theDocument(), place(offsetOf(next, '<Counter') + 1), 'Tally');
+  const here = component ? editsFor(component, uri) : null;
+  check(here?.length === 1 && here[0].newText === 'Tally' && same(here[0].range, over(next, offsetOf(next, '<Counter') + 1, offsetOf(next, '<Counter') + 8)), 'the tag in the document the editor has');
+  const main = component ? editsFor(component, editor.api.Uri.file(path.join(where, 'MainView.arazor')).toString()) : null;
+  check(main !== null && main.length >= 1 && main.every((one) => one.newText === 'Tally'), 'the tag in a file that is not open, by where it is on disk');
+  const renamed = component.renames;
+  check(renamed.length === 1 && renamed[0][0].toString() === uriOfOther && renamed[0][1].fsPath === path.join(where, 'Tally.arazor'), 'and its file, named as its tags are');
+  check(state.renameProvider.selector.language === 'arazor', 'for Arazor documents');
+
+  // Back to what the steps after are written against.
+  change(text, theDocument().version + 1, [{ text }]);
+  await until('the document as it was to be looked at', () => looked(theDocument().version));
+});
+
 step('completion: nothing is offered where nothing is written, and giving up is told to the server', async () => {
   check((await typed('<StackPanel>\n    剩余 ')) === null, 'not in text');
   check((await typed('<StackPanel>\n</StackPanel>', 13)) === null, 'not in a closing tag');
@@ -658,12 +1068,13 @@ step('completion: nothing is offered where nothing is written, and giving up is 
   // Typing on: the editor gives up waiting for the answer, and the server is told to give up computing it.
   const source = '<StackPanel>\n    <Lis';
   change(source, theDocument().version + 1, [{ text: source }]);
+  const cancellations = sent('$/cancelRequest').length;
   const ask = asking();
   const at = spot(source, source.length);
   const answer = state.completionProvider.provider.provideCompletionItems(theDocument(), new editor.api.Position(at.line, at.character), ask.token);
   ask.giveUp();
   check((await answer) === null, 'a request given up on comes back as nothing');
-  await until('the server to be told to give up', () => sent('$/cancelRequest').length === 1);
+  await until('the server to be told to give up', () => sent('$/cancelRequest').length === cancellations + 1);
 
   // The document is left as the checks after this one have it.
   change(text, theDocument().version + 1, [{ text }]);
@@ -740,12 +1151,115 @@ step('a setting the server is started with starts a server that is not running',
   check(current()._args.includes('--log'), 'and again as the settings say after that');
 });
 
+step('a .arazor file renamed in the editor renames the tags of its component with it', async () => {
+  // The file is the editor's to rename: the extension asks what the server says it comes to, and hands the edits back
+  // to the editor to make around the renaming. Nothing is renamed in fact here — the files are the user's — so the
+  // server is told of the file under its old name again after.
+  const before = sent('workspace/willRenameFiles').length;
+  const from = editor.api.Uri.file(other);
+  const to = editor.api.Uri.file(path.join(where, 'Tally.arazor'));
+  editor.fireWaiting('willRename', { files: [{ oldUri: from, newUri: to }] });
+  const [edit] = await editor.settled();
+  check(sent('workspace/willRenameFiles').length === before + 1 && sent('workspace/willRenameFiles').at(-1).params.files[0].oldUri === uriOfOther && sent('workspace/willRenameFiles').at(-1).params.files[0].newUri === from.toString().replace('Counter.arazor', 'Tally.arazor'),
+    'asked of the server, for the file and its new name');
+  check(edit instanceof editor.api.WorkspaceEdit && edit.entries().length >= 1, 'what it comes to is handed to the editor as an edit');
+  const main = editsFor(edit, editor.api.Uri.file(path.join(where, 'MainView.arazor')).toString());
+  check(main !== null && main.length === 1 && main[0].newText === 'Tally', 'the tag of the component in the file that writes it');
+  check(edit.renames.length === 0, 'the file itself is not said to be renamed: the editor is renaming it');
+
+  // A file that is not a .arazor one is not asked about.
+  const program = editor.api.Uri.file(path.join(root, 'demo', 'Arazor.Demo', 'Program.cs'));
+  editor.fireWaiting('willRename', { files: [{ oldUri: program, newUri: editor.api.Uri.file(path.join(root, 'demo', 'Arazor.Demo', 'Program2.cs')) }] });
+  await editor.settled();
+  check(sent('workspace/willRenameFiles').length === before + 1, 'a file of another kind is not asked about');
+
+  // As the file is still where it was, the server is told it was renamed back.
+  editor.fireWaiting('willRename', { files: [{ oldUri: to, newUri: from }] });
+  await editor.settled();
+  check(sent('workspace/willRenameFiles').at(-1).params.files[0].newUri === uriOfOther, 'and back');
+});
+
+step('a file renamed in the editor saves what it changed with it, where nothing was unsaved', async () => {
+  // The editor makes the edits said to come with a renaming without saving them, and says the files renamed when it
+  // has. What had nothing unsaved in it is saved by the extension then — as the editor saves what its renaming from
+  // an editor changes — and what had something unsaved in it is left, with the renaming in it.
+  const from = editor.api.Uri.file(other);
+  const to = editor.api.Uri.file(path.join(where, 'Tally.arazor'));
+  const program = editor.api.Uri.file(path.join(root, 'demo', 'Arazor.Demo', 'Program.cs'));
+  const files = { main: path.join(where, 'MainView.arazor'), check: path.join(root, 'demo', 'Arazor.Demo', 'WindowCheck.cs') };
+  const addressOf = (file) => editor.api.Uri.file(file).toString();
+  const saved = (file) => state.saved.filter((one) => one === addressOf(file)).length;
+  // The editor's making of what was said: a document it is in that was not loaded is loaded for it, and each is
+  // unsaved after.
+  const made = (edit) => {
+    for (const [target] of edit.entries()) {
+      const there = state.documents.find((one) => one.uri.toString() === target.toString());
+      const document = there ?? stub.document(target.fsPath, fs.readFileSync(target.fsPath, 'utf8'), target.path.endsWith('.cs') ? 'csharp' : 'arazor');
+      if (there === undefined) open(document);
+      document.isDirty = true;
+    }
+  };
+  // Asked of the extension what the renaming comes to, as the editor asks; the editor's making of it is left
+  // unsaved, as the editor leaves it.
+  const asked = async (oldUri, newUri) => {
+    editor.fireWaiting('willRename', { files: [{ oldUri, newUri }] });
+    const [edit] = await editor.settled();
+    made(edit);
+  };
+  const renamed = (filesRenamed) => editor.fire('didRename', { files: filesRenamed });
+  const mainDocument = stub.document(files.main, fs.readFileSync(files.main, 'utf8'), 'arazor', 5);
+  open(mainDocument);
+
+  // Nothing unsaved anywhere: the file that was open, and the one loaded for the edit, are both saved.
+  await asked(from, to);
+  const checkDocument = state.documents.find((one) => one.uri.fsPath === files.check);
+  renamed([{ oldUri: from, newUri: to }]);
+  await until('what was clean to be saved', () => saved(files.main) === 1 && saved(files.check) === 1, 5_000);
+  check(checkDocument !== undefined && !checkDocument.isDirty && !mainDocument.isDirty, 'what had nothing unsaved in it is saved: the file that was open, and the one loaded for the edit');
+  check(sent('textDocument/didSave').at(-1)?.params.textDocument.uri === addressOf(files.main), 'and the server is told of the saving, as of any');
+
+  // Something unsaved already in the file that was open: that one is left as it is, with the renaming in it.
+  mainDocument.isDirty = true;
+  // (Asked the same way again: nothing is renamed in fact, so the file is where it was for the server too.)
+  await asked(from, to);
+  renamed([{ oldUri: from, newUri: to }]);
+  await until('the one with nothing unsaved to be saved', () => saved(files.check) === 2, 5_000);
+  await sleep(50);
+  check(mainDocument.isDirty && !checkDocument.isDirty && saved(files.main) === 1, 'and what had something unsaved in it is left, with the renaming in it');
+
+  // Unless the user has said that nothing is to be saved with a renaming.
+  state.configuration['files.refactoring.autoSave'] = false;
+  mainDocument.isDirty = false;
+  await asked(from, to);
+  renamed([{ oldUri: from, newUri: to }]);
+  await sleep(50);
+  check(mainDocument.isDirty && checkDocument.isDirty && saved(files.main) === 1 && saved(files.check) === 2, 'nothing is saved when the settings say so');
+  delete state.configuration['files.refactoring.autoSave'];
+
+  // The renaming of other files is not taken for the one said: only what the editor renames as was asked.
+  mainDocument.isDirty = false;
+  checkDocument.isDirty = false;
+  await asked(from, to);
+  renamed([{ oldUri: program, newUri: editor.api.Uri.file(path.join(root, 'demo', 'Arazor.Demo', 'Program2.cs')) }]);
+  await sleep(50);
+  check(mainDocument.isDirty && checkDocument.isDirty && saved(files.main) === 1 && saved(files.check) === 2, 'a renaming of other files saves nothing');
+
+  // What was opened for this is closed; the file is still where it was, so the server is asked of it as it was.
+  mainDocument.isDirty = false;
+  checkDocument.isDirty = false;
+  for (const document of [mainDocument, checkDocument]) {
+    state.documents.splice(state.documents.indexOf(document), 1);
+    editor.fire('close', document);
+  }
+});
+
 step('a document that is closed is forgotten', async () => {
   const document = state.documents.find((one) => one.uri.toString() === uri);
   state.documents.splice(state.documents.indexOf(document), 1);
+  const closes = sent('textDocument/didClose').length;
   editor.fire('close', document);
   check(!state.diagnostics.has(uri), 'its diagnostics are taken away');
-  check(sent('textDocument/didClose').length === 1 && sent('textDocument/didClose')[0].params.textDocument.uri === uri, 'and the server is told, once');
+  check(sent('textDocument/didClose').length === closes + 1 && sent('textDocument/didClose').at(-1).params.textDocument.uri === uri, 'and the server is told, once');
 });
 
 step('stopping the extension stops the server', async () => {
@@ -778,6 +1292,7 @@ function report() {
     `Received from the server: ${count(wire.received)}`,
     `Published for the document:`,
     publications,
+    ...[...received('textDocument/publishDiagnostics').filter((message) => message.params.uri !== uri)].map((message) => `  for ${message.params.uri}: version ${message.params.version}: ${message.params.diagnostics.length} diagnostics`),
     `The last of them, in full:`,
     ...said,
     'Shown in the window:',

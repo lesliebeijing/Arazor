@@ -14,6 +14,14 @@ function createEditor() {
   const fire = (name, ...args) => {
     for (const handler of listeners.get(name) ?? []) handler(...args);
   };
+  // An event the editor waits on: what the handlers hand in with `waitUntil` is waited for by `settled`. The token that
+  // comes with such an event is one the editor gives up on when the user does; nothing here does.
+  let waiting = [];
+  const neverGivenUp = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) };
+  const fireWaiting = (name, arg) => {
+    waiting = [];
+    for (const handler of listeners.get(name) ?? []) handler({ ...arg, waitUntil: (thenable) => waiting.push(thenable), token: neverGivenUp });
+  };
 
   // As the editor hands them out, to JSON included: a Position becomes an object, a Range becomes four numbers.
   // That is what bit once: a Range put into a message as it was reached the server as an array, where the
@@ -52,6 +60,78 @@ function createEditor() {
       Object.assign(this, { uri, range });
     }
   }
+  class DocumentHighlight {
+    constructor(range, kind) {
+      Object.assign(this, { range, kind });
+    }
+  }
+  // Counted from 0: text, read, written.
+  const DocumentHighlightKind = { Text: 0, Read: 1, Write: 2 };
+  class TextEdit {
+    constructor(range, newText) {
+      Object.assign(this, { range, newText });
+    }
+  }
+  // Whether what is given is an address and not a document: the editor's edit takes the address of a document, and a
+  // document given in its place is kept under no address at all — nothing of the edit comes to any file, and nothing
+  // is said.
+  const isAddress = (given) => typeof given?.scheme === 'string' && typeof given?.path === 'string' && typeof given?.fsPath === 'string' && typeof given?.toString === 'function' && typeof given?.getText !== 'function';
+  // What an extension would have the editor change: the text edits of documents, and files renamed. It is not made
+  // here — the files on disk are the user's — only kept, for a check to look at.
+  class WorkspaceEdit {
+    constructor() {
+      this.kept = []; // [address, edits] for a document, { rename: [from, to] } for a file
+    }
+    set(address, edits) {
+      if (!isAddress(address)) throw new TypeError(`WorkspaceEdit.set takes the address of a document (a Uri), not ${address === null ? 'null' : typeof address?.getText === 'function' ? 'a document' : typeof address}`);
+      if (!Array.isArray(edits) || edits.some((edit) => !(edit instanceof TextEdit))) throw new TypeError('WorkspaceEdit.set takes text edits of the editor\'s (TextEdit)');
+      this.kept.push([address, edits]);
+    }
+    renameFile(from, to) {
+      if (!isAddress(from) || !isAddress(to)) throw new TypeError('WorkspaceEdit.renameFile takes addresses (Uri)');
+      this.kept.push({ rename: [from, to] });
+    }
+    // The documents it edits, with their edits. The files it renames the editor's edit tells of nowhere: they are
+    // kept apart in `renames` for a check to look at.
+    entries() {
+      return this.kept.filter((one) => Array.isArray(one));
+    }
+    get renames() {
+      return this.kept.filter((one) => !Array.isArray(one)).map((one) => one.rename);
+    }
+    get size() {
+      return this.kept.length;
+    }
+  }
+  const FileType = { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 };
+  // An error of the file system's with its code: an extension refuses by one, the editor shows one.
+  class FileSystemError extends Error {
+    constructor(message, code) {
+      super(message);
+      this.name = 'FileSystemError';
+      this.code = code;
+    }
+    static NoPermissions(message) {
+      return new FileSystemError(message ?? 'No permissions', 'NoPermissions');
+    }
+  }
+  class Disposable {
+    constructor(call) {
+      this.call = call;
+    }
+    dispose() {
+      this.call?.();
+    }
+  }
+  class EventEmitter {
+    constructor() {
+      this.listeners = new Set();
+      this.event = (listener) => (this.listeners.add(listener), new Disposable(() => this.listeners.delete(listener)));
+    }
+    fire(argument) {
+      for (const listener of this.listeners) listener(argument);
+    }
+  }
   // Counted from 0 under the names the protocol counts from 1.
   const CompletionItemKind = {
     Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6, Interface: 7, Module: 8, Property: 9, Unit: 10,
@@ -60,7 +140,7 @@ function createEditor() {
   };
   class CompletionItem {
     constructor(label, kind) {
-      Object.assign(this, { label, kind, detail: undefined, documentation: undefined, sortText: undefined, range: undefined, insertText: undefined });
+      Object.assign(this, { label, kind, detail: undefined, documentation: undefined, sortText: undefined, range: undefined, insertText: undefined, additionalTextEdits: undefined });
     }
   }
   // Text the editor inserts as a snippet: "$1" is where it puts the cursor, "$0" where it goes from there.
@@ -80,9 +160,33 @@ function createEditor() {
     }
   }
   // A file's URI as the editor has it: the same string whether it was made from the path or parsed back
-  // from what the server sent, because what is shown for a document is kept under that string.
-  const uriOf = (path) => ({ scheme: 'file', fsPath: path, toString: () => `file://${encodeURI(path)}` });
-  const uriFrom = (value) => ({ scheme: 'file', fsPath: decodeURIComponent(value.replace(/^file:\/\/[^/]*/, '')), toString: () => value });
+  // from what the server sent, because what is shown for a document is kept under that string. A URI of another
+  // scheme — a document the extension provides — keeps its scheme, and says where it is as a path too.
+  const uriOf = (path) => ({ scheme: 'file', path, fsPath: path, toString: () => `file://${encodeURI(path)}` });
+  const uriFrom = (value) => {
+    const parts = /^([a-z][a-z0-9+.-]*):(?:\/\/[^/?#]*)?([^?#]*)(\?[^#]*)?(?:#.*)?$/i.exec(value) ?? [];
+    const path = decodeURIComponent(parts[2] ?? '');
+    return { scheme: parts[1] ?? 'file', path, fsPath: path.replace(/^\/([a-z]:)/i, '$1'), toString: () => value };
+  };
+
+  // As the editor does: a provider is asked through the names the editor has for what its kind gives, the first of
+  // them always. A method of another name ("provideRenameRange" for a rename) is never asked for, and never says
+  // anything: that is refused here, where it is seen.
+  const ASKED = {
+    hover: ['provideHover'],
+    definition: ['provideDefinition'],
+    reference: ['provideReferences'],
+    'document highlight': ['provideDocumentHighlights'],
+    rename: ['provideRenameEdits', 'prepareRename'],
+    completion: ['provideCompletionItems', 'resolveCompletionItem'],
+  };
+  function taken(kind, selector, provider) {
+    const names = ASKED[kind];
+    if (typeof provider?.[names[0]] !== 'function') throw new TypeError(`A ${kind} provider gives ${names[0]}.`);
+    const neverAsked = Object.keys(provider).filter((name) => /^(provide|resolve|prepare)/.test(name) && typeof provider[name] === 'function' && !names.includes(name));
+    if (neverAsked.length > 0) throw new TypeError(`The editor asks a ${kind} provider through ${names.join(', ')}, and never through ${neverAsked.join(', ')}: what those would say is never said.`);
+    return { selector, provider };
+  }
 
   const state = {
     configuration: { 'arazor.diagnostics': true, 'arazor.dotnetPath': '', 'arazor.log': false },
@@ -96,8 +200,21 @@ function createEditor() {
     asked: [], // what the extension asked of the editor itself, in order
     hoverProvider: null,
     definitionProvider: null,
+    referenceProvider: null,
+    highlightProvider: null,
+    renameProvider: null,
     completionProvider: null, // { selector, provider, triggerCharacters }
+    fileSystemProviders: new Map(), // scheme → { provider, options }
+    languagesSet: [], // the documents whose language the extension set, as { document, languageId }
+    saved: [], // the addresses of the documents saved, in order
     status: { text: '', shown: false },
+  };
+  // What saving a document comes to, in the editor made: it belongs to that editor's documents, and is told of there.
+  saving = async (document) => {
+    document.isDirty = false;
+    state.saved.push(document.uri.toString());
+    fire('save', document);
+    return true;
   };
   // A message with buttons is a question: it is answered by `choose` on what was shown.
   const message = (type) => (text, ...buttons) => {
@@ -114,6 +231,14 @@ function createEditor() {
     DiagnosticSeverity,
     Hover,
     Location,
+    DocumentHighlight,
+    DocumentHighlightKind,
+    TextEdit,
+    WorkspaceEdit,
+    FileType,
+    FileSystemError,
+    Disposable,
+    EventEmitter,
     CompletionItem,
     CompletionItemKind,
     SnippetString,
@@ -129,16 +254,35 @@ function createEditor() {
         dispose() {},
       }),
       registerHoverProvider: (selector, provider) => {
-        state.hoverProvider = { selector, provider };
+        state.hoverProvider = taken('hover', selector, provider);
         return { dispose() {} };
       },
       registerDefinitionProvider: (selector, provider) => {
-        state.definitionProvider = { selector, provider };
+        state.definitionProvider = taken('definition', selector, provider);
         return { dispose() {} };
       },
       registerCompletionItemProvider: (selector, provider, ...triggerCharacters) => {
-        state.completionProvider = { selector, provider, triggerCharacters };
+        state.completionProvider = { ...taken('completion', selector, provider), triggerCharacters };
         return { dispose() {} };
+      },
+      registerReferenceProvider: (selector, provider) => {
+        state.referenceProvider = taken('reference', selector, provider);
+        return { dispose() {} };
+      },
+      registerDocumentHighlightProvider: (selector, provider) => {
+        state.highlightProvider = taken('document highlight', selector, provider);
+        return { dispose() {} };
+      },
+      registerRenameProvider: (selector, provider) => {
+        const taken_ = taken('rename', selector, provider);
+        // Whether the editor asks the provider what is to be renamed: it does through "prepareRename", and without
+        // that its box holds the word under the cursor instead, whatever the file says of the name.
+        state.renameProvider = { ...taken_, supportsResolving: typeof provider.prepareRename === 'function' };
+        return { dispose() {} };
+      },
+      setTextDocumentLanguage: async (document, languageId) => {
+        state.languagesSet.push({ document, languageId });
+        document.languageId = languageId;
       },
     },
     window: {
@@ -178,6 +322,20 @@ function createEditor() {
       onDidSaveTextDocument: on('save'),
       onDidChangeConfiguration: on('configuration'),
       onDidChangeWorkspaceFolders: on('folders'),
+      onWillRenameFiles: on('willRename'),
+      onDidRenameFiles: on('didRename'),
+      registerFileSystemProvider: (scheme, provider, options = {}) => {
+        // As the editor does, before the provider is taken: it asks for each of these, read-only or not, and an
+        // extension that lacks one is not activated at all. What a provider says changed is listened to from then on.
+        if (!provider) throw new Error('MISSING provider');
+        for (const name of ['watch', 'stat', 'readDirectory', 'createDirectory', 'readFile', 'writeFile', 'delete', 'rename']) {
+          if (typeof provider[name] !== 'function') throw new Error(`Provider does NOT implement ${name}`);
+        }
+        if (state.fileSystemProviders.has(scheme)) throw new Error(`a provider for the scheme '${scheme}' is already registered`);
+        const listening = provider.onDidChangeFile(() => {});
+        state.fileSystemProviders.set(scheme, { provider, options });
+        return new Disposable(() => (listening.dispose(), state.fileSystemProviders.delete(scheme)));
+      },
       createFileSystemWatcher: (pattern) => {
         const watcher = { pattern, disposed: false, created: null, changed: null, deleted: null };
         watcher.onDidCreate = (handler) => (watcher.created = handler);
@@ -199,17 +357,32 @@ function createEditor() {
       },
     },
   };
-  return { api, state, fire };
+  return { api, state, fire, fireWaiting, settled: () => Promise.all(waiting) };
 }
 
-// A document as the editor hands them to an extension.
-function document(path, text, languageId = 'arazor', version = 1) {
+// A document as the editor hands them to an extension. One of another scheme than a file's — a document an
+// extension provides — comes by `address`. Whether anything unsaved is in it is `isDirty`, as the editor says; a
+// check sets it as the editor does when it makes an edit.
+let saving = async () => false;
+
+function document(path, text, languageId = 'arazor', version = 1, address = undefined) {
   return {
-    uri: { scheme: 'file', fsPath: path, toString: () => `file://${encodeURI(path)}` },
+    uri: address === undefined ? { scheme: 'file', path, fsPath: path, toString: () => `file://${encodeURI(path)}` } : {
+      scheme: address.slice(0, address.indexOf(':')),
+      path: decodeURIComponent(/^([a-z][a-z0-9+.-]*):(?:\/\/[^/?#]*)?([^?#]*)(\?[^#]*)?$/i.exec(address)?.[2] ?? ''),
+      fsPath: path,
+      toString: () => address,
+    },
     languageId,
     version,
     getText: () => text,
     validateRange: (range) => range,
+    isDirty: false,
+    // As the editor does: what is unsaved is written and the extension is told of it; of a document with nothing
+    // unsaved nothing is written, and nothing is said.
+    save() {
+      return this.isDirty ? saving(this) : Promise.resolve(false);
+    },
   };
 }
 

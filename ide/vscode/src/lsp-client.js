@@ -18,6 +18,7 @@ class RequestError extends Error {
     super(`${method} failed: ${message}`);
     this.name = 'RequestError';
     this.code = code;
+    this.reason = message; // what the server said, without the name of the request
     this.data = data;
   }
 }
@@ -37,7 +38,7 @@ class LanguageClient extends EventEmitter {
     this._exited = false;
     this._exit = new Promise((resolve) => (this._resolveExit = resolve));
     // Resolved once the server was told the editor is ready, or once there is no server to tell; nothing is asked
-    // of it before that.
+    // of it, and nothing is told to it, before that.
     this._ready = new Promise((resolve) => (this._resolveReady = resolve));
     this._isReady = false;
   }
@@ -53,7 +54,9 @@ class LanguageClient extends EventEmitter {
     this._process.on('exit', (code, signal) => this._gone({ code, signal }));
 
     const capabilities = await this._sendRequest('initialize', initialize);
-    this.notify('initialized', {});
+    // Said right here: what was told while the server was starting waits for the editor to be said ready, and goes
+    // after this.
+    this._send({ jsonrpc: '2.0', method: 'initialized', params: {} });
     this._isReady = true;
     this._resolveReady();
     return capabilities;
@@ -62,8 +65,8 @@ class LanguageClient extends EventEmitter {
   // Asks the server something. Rejects when the server answers with an error, when it is gone, or when the
   // request is cancelled (the server is told so).
   //
-  // Nothing is asked before the server was told the editor is ready: asked before that, the server puts the
-  // question off — and never answers it. The editor does ask as soon as the extension is active, which is before
+  // Nothing is asked before the server was told the editor is ready: asked before that, the server answers that
+  // it was not asked in the right order. The editor does ask as soon as the extension is active, which is before
   // the server is up: the question waits here instead.
   request(method, params, token) {
     if (this._exited) return Promise.reject(new Error(`The language server is not running (${method}).`));
@@ -91,9 +94,17 @@ class LanguageClient extends EventEmitter {
   }
 
   // Tells the server something. Nothing comes back.
+  //
+  // Nothing is told before the server was told the editor is ready either: told before that, the server drops it
+  // and says nothing — a document opened while the server is starting would not be open, and nothing of what is
+  // asked about it comes back. What is told early waits here, first in, first out.
   notify(method, params) {
     if (this._exited) return;
-    this._send({ jsonrpc: '2.0', method, params });
+    const send = () => {
+      if (!this._exited) this._send({ jsonrpc: '2.0', method, params });
+    };
+    if (this._isReady) send();
+    else this._ready.then(send);
   }
 
   // For a request of the server's: `handler(params)` answers it (a value, or a promise of one).

@@ -2,7 +2,9 @@
 
 // The Arazor extension. It starts the language server that comes with it, keeps the server in step with the
 // editor's documents and settings, and shows what the server says: diagnostics, hover, completion, where a name
-// is declared, messages, progress. The protocol itself is in lsp-client.js.
+// is declared and where else it is written, what renaming it comes to, messages, progress. And it gives the
+// editor the documents the server says a definition is in when it is in a referenced assembly. The protocol
+// itself is in lsp-client.js.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -11,7 +13,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const vscode = require('vscode');
-const { LanguageClient } = require('./lsp-client');
+const { LanguageClient, RequestError } = require('./lsp-client');
 
 const LANGUAGE = 'arazor';
 const SETTINGS = 'arazor';
@@ -21,6 +23,12 @@ const RESTART = '重启语言服务';
 const SUGGEST_VALUE = 'arazor.suggestValue';
 // The runtime the server is built for: the first digit of its target framework.
 const RUNTIME_MAJOR = 10;
+// The scheme of the documents the server provides: the decompiled C# of what is declared in a referenced assembly,
+// where a definition lands. They are read-only, and in the editor's own language for them (the manifest's), which no
+// extension for C# files takes an interest in — a document with no file behind it would only trouble one.
+const METADATA = 'arazor-metadata';
+// What the protocol counts a document highlight as, by number: text, read, written. The editor counts the same names from 0.
+const HIGHLIGHT_KINDS = [undefined, 'Text', 'Read', 'Write'];
 // Typed after one of these, the editor asks for completion at once (on top of asking at the start of a word).
 // The manifest says the same for the language, and the server says the same to the editor; tests hold the three together.
 const TRIGGERS = ['<', '@', '.', '=', '"', "'", ' '];
@@ -48,8 +56,12 @@ let stderrTail = ''; // the last of what the server said on its error output, fo
 const registrations = new Map(); // id of a registration of file watching → what it asked to watch
 const watchers = new Map(); // id of a registration → the file watchers made for it
 const told = new Set(); // the documents the server that is running was told of, each once
+// What the last renaming of files said to change with them, and what of it had nothing unsaved when said. Kept until
+// the editor says the renaming is done.
+let withTheRenaming = null;
 // An item of the editor → the item of C# the server sent it for, to ask what it is about when the editor shows it.
 const described = new WeakMap();
+const decompiled = new Map(); // the address of a document the server provides → its text, the last few asked for
 let diskChanges = [];
 let diskTimer = null;
 
@@ -64,8 +76,19 @@ function activate(context) {
     output,
     vscode.languages.registerHoverProvider({ language: LANGUAGE }, { provideHover }),
     vscode.languages.registerDefinitionProvider({ language: LANGUAGE }, { provideDefinition }),
+    vscode.languages.registerReferenceProvider({ language: LANGUAGE }, { provideReferences }),
+    vscode.languages.registerDocumentHighlightProvider({ language: LANGUAGE }, { provideDocumentHighlights }),
+    // The editor asks what is to be renamed through `prepareRename`, and what it comes to through
+    // `provideRenameEdits`: a method of another name is never asked for, and never says anything.
+    vscode.languages.registerRenameProvider({ language: LANGUAGE }, { prepareRename, provideRenameEdits }),
     vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems, resolveCompletionItem }, ...TRIGGERS),
+    vscode.workspace.registerFileSystemProvider(METADATA, decompiledFiles, {
+      // Said by the editor where it says a document cannot be edited.
+      isReadonly: new vscode.MarkdownString('这是从引用的程序集里**反编译**出来的代码，不是源码，只读。'),
+    }),
     vscode.workspace.onDidOpenTextDocument(opened),
+    vscode.workspace.onWillRenameFiles(renaming),
+    vscode.workspace.onDidRenameFiles(renamedWithTheFiles),
     vscode.workspace.onDidChangeTextDocument(changed),
     vscode.workspace.onDidCloseTextDocument(closed),
     vscode.workspace.onDidSaveTextDocument(saved),
@@ -162,6 +185,9 @@ async function starting() {
           completion: {
             completionItem: { documentationFormat: ['markdown', 'plaintext'] },
           },
+          references: {},
+          documentHighlight: {},
+          rename: { prepareSupport: true },
         },
         window: { workDoneProgress: true },
       },
@@ -286,6 +312,11 @@ function uriOf(document) {
 }
 
 function opened(document) {
+  // A document the server provides (decompiled C#) is left to the editor: it says what language a document is in by
+  // the last of its name, and the manifest asks for this extension's language wherever a name is "… [something].cs" —
+  // the shape the server gives them all. Never changed from here: what an extension changes, the editor changes back
+  // from the name as soon as it makes the document anew, and the two going back and forth has the C# extension take
+  // each new one, again and again.
   if (client && isArazor(document)) {
     told.add(uriOf(document));
     client.notify('textDocument/didOpen', { textDocument: { uri: uriOf(document), languageId: document.languageId, version: document.version, text: document.getText() } });
@@ -314,16 +345,26 @@ function saved(document) {
   if (client && isArazor(document)) client.notify('textDocument/didSave', { textDocument: { uri: uriOf(document) } });
 }
 
-async function provideHover(document, position) {
+// Asks the server something, with the token of the question: given up on by the editor — the cursor moved on from
+// a hover, Escape in the renaming — the server is told to give up on it too. What the server refuses is thrown as
+// the error it sent, for who asked to give the editor the reason of. Everything else that goes wrong is null: no
+// answer is nothing to show, beyond what the editor says itself when there is no server. What went wrong, refusals
+// too, is a line in the output of the extension; a question given up on is not, nothing having gone wrong.
+async function ask(method, params, token) {
+  try {
+    return await client.request(method, params, token);
+  } catch (error) {
+    if (!token?.isCancellationRequested) output.appendLine(`[${new Date().toLocaleTimeString()}] ${error.message}`);
+    if (error instanceof RequestError) throw error;
+    return null;
+  }
+}
+
+async function provideHover(document, position, token) {
   if (!client || !isArazor(document)) return null;
   // Asked in the same turn once the server is ready, so that a token given up on right away is seen to be.
   if (!ready) await whenReady;
-  let result;
-  try {
-    result = await client.request('textDocument/hover', { textDocument: { uri: uriOf(document) }, position: at(position) });
-  } catch {
-    return null; // No answer is no hover; why is in the output of the extension.
-  }
+  const result = await ask('textDocument/hover', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
   if (!result || !result.contents) return null;
   const contents = [result.contents].flat();
   const markdown = contents.map((content) => (typeof content === 'string' ? content : content.value)).join('\n\n');
@@ -336,12 +377,7 @@ async function provideHover(document, position) {
 async function provideCompletionItems(document, position, token) {
   if (!client || !isArazor(document)) return null;
   if (!ready) await whenReady;
-  let result;
-  try {
-    result = await client.request('textDocument/completion', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
-  } catch {
-    return null; // No answer is no list; why is in the output of the extension.
-  }
+  const result = await ask('textDocument/completion', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
   // Nothing offered is said with null, as a provider that has nothing says it: the editor then shows no empty list.
   const offered = Array.isArray(result) ? result : result?.items;
   if (!offered || offered.length === 0) return null;
@@ -358,6 +394,10 @@ async function provideCompletionItems(document, position, token) {
     item.insertText = from.insertTextFormat === 2 ? new vscode.SnippetString(text) : text;
     // The server says with the item that what comes next is a choice: an attribute, whose value can be picked.
     if (from.command?.command === SUGGEST_VALUE) item.command = { title: '', command: SUGGEST_VALUE };
+    // What else choosing the item writes, elsewhere in the document: the @using line a type not in scope comes with.
+    if (Array.isArray(from.additionalTextEdits) && from.additionalTextEdits.length > 0) {
+      item.additionalTextEdits = from.additionalTextEdits.filter((edit) => edit?.range).map((edit) => new vscode.TextEdit(editorRange(edit.range), edit.newText ?? ''));
+    }
     // An item of the C# comes without what it is about, as the list is long: it says what to ask by (resolveCompletionItem).
     if (Number.isInteger(from.data?.document) && Number.isInteger(from.data?.number)) described.set(item, from);
     return item;
@@ -371,29 +411,190 @@ async function resolveCompletionItem(item, token) {
   const from = described.get(item);
   if (!client || !from) return item;
   if (!ready) await whenReady;
-  try {
-    const told = await client.request('completionItem/resolve', from, token);
-    if (typeof told?.documentation?.value === 'string') item.documentation = new vscode.MarkdownString(told.documentation.value);
-  } catch {
-    // The item as it came; why is in the output of the extension.
-  }
+  const told = await ask('completionItem/resolve', from, token);
+  if (typeof told?.documentation?.value === 'string') item.documentation = new vscode.MarkdownString(told.documentation.value);
   return item;
 }
 
 // Where what is at a position is declared, for F12 and Ctrl+click. The server says one place as a location and
 // several as a list of them, as the protocol allows both; the editor takes either from a provider.
-async function provideDefinition(document, position) {
+async function provideDefinition(document, position, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  // Worth waiting for, where the project is still being loaded: the server waits longer for this than for a hover.
+  const result = await ask('textDocument/definition', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
+  const places = (Array.isArray(result) ? result : [result]).filter((from) => from?.uri && from.range);
+  if (places.length === 0) return null; // As a provider that has nothing says it: the editor then says so itself.
+  return places.map((from) => new vscode.Location(vscode.Uri.parse(from.uri), editorRange(from.range)));
+}
+
+// Where else what is at a position is written, for Shift+F12 and for peeking at the references. Whether the
+// declaration is among them is the editor's to ask, by what the user set in the references view.
+async function provideReferences(document, position, context, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  const result = await ask('textDocument/references', {
+    textDocument: { uri: uriOf(document) }, position: at(position), context: { includeDeclaration: context.includeDeclaration === true },
+  }, token);
+  const places = (Array.isArray(result) ? result : [result]).filter((from) => from?.uri && from.range);
+  return places.length === 0 ? null : places.map((from) => new vscode.Location(vscode.Uri.parse(from.uri), editorRange(from.range)));
+}
+
+// The places of a name in its own file, marked while the cursor is on it.
+async function provideDocumentHighlights(document, position, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  const result = await ask('textDocument/documentHighlight', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
+  const marks = (Array.isArray(result) ? result : [result]).filter((from) => from?.range);
+  return marks.length === 0 ? null : marks.map((from) => new vscode.DocumentHighlight(editorRange(from.range), vscode.DocumentHighlightKind[HIGHLIGHT_KINDS[from.kind] ?? 'Text']));
+}
+
+// --- renaming ---
+
+// What would be renamed when the user asks to rename at a position: the range the name is written in, and the name
+// to edit in the editor's box. Null where nothing is named there. That a name may not be renamed the server says
+// with an error that says why, which goes to the editor as it is: the editor shows it where the cursor is.
+async function prepareRename(document, position, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  let spot;
+  try {
+    // Worth waiting for, where the project is still being loaded: the server waits longer for this than for a hover.
+    spot = await ask('textDocument/prepareRename', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
+  } catch (error) {
+    throw new Error(error.reason);
+  }
+  if (!spot?.range) return null;
+  return { range: editorRange(spot.range), placeholder: spot.placeholder };
+}
+
+// What renaming comes to: the edits in every file that writes the name, and the files renamed with it — a
+// component is named as its file is. A name that may not take the new one is refused the same way as above: the
+// editor shows why and renames nothing.
+async function provideRenameEdits(document, position, newName, token) {
   if (!client || !isArazor(document)) return null;
   if (!ready) await whenReady;
   let result;
   try {
-    result = await client.request('textDocument/definition', { textDocument: { uri: uriOf(document) }, position: at(position) });
-  } catch {
-    return null; // Nowhere to go is nowhere to go; why is in the output of the extension.
+    result = await ask('textDocument/rename', { textDocument: { uri: uriOf(document) }, position: at(position), newName }, token);
+  } catch (error) {
+    throw new Error(error.reason);
   }
-  const places = (Array.isArray(result) ? result : [result]).filter((from) => from?.uri && from.range);
-  if (places.length === 0) return null; // As a provider that has nothing says it: the editor then says so itself.
-  return places.map((from) => new vscode.Location(vscode.Uri.parse(from.uri), editorRange(from.range)));
+  const edit = workspaceEdit(result);
+  return edit === null ? null : edit;
+}
+
+// A file renamed in the editor's explorer: the tags of the component it is, and what the C# makes of it, are
+// renamed with it. The edits are handed to the editor, which makes them before it renames the file; the file itself
+// is the editor's to rename, so nothing is said of it here.
+function renaming(event) {
+  const files = event.files.filter((file) => file.oldUri.scheme === 'file' && file.oldUri.path.toLowerCase().endsWith('.arazor'));
+  if (files.length === 0 || !client) return;
+  const old = new Set(files.map((file) => file.oldUri.toString()));
+  event.waitUntil((async () => {
+    if (!ready) await whenReady;
+    // Renamed without its tags where this comes to nothing: why is in the output of the extension.
+    const result = await ask('workspace/willRenameFiles', { files: files.map((file) => ({ oldUri: file.oldUri.toString(), newUri: file.newUri.toString() })) }, event.token).catch(() => null);
+    const edit = workspaceEdit(result, (uri) => old.has(uri));
+    if (edit === null) return undefined;
+    // What comes with it is said here for when the editor has renamed: see `renamedWithTheFiles`.
+    withTheRenaming = {
+      renamed: files.map((file) => file.newUri.toString()),
+      changed: edit.entries().map(([uri]) => ({ uri, unsaved: documentAt(uri)?.isDirty === true })),
+    };
+    return edit;
+  })());
+}
+
+// The editor has renamed the files, and made the edits said to come with them first — without saving them: what it
+// saves is a renaming made from an editor. What had nothing unsaved in it is saved here, as that is; what had
+// something unsaved in it is left to the user, with the renaming in it.
+function renamedWithTheFiles(event) {
+  const said = withTheRenaming;
+  withTheRenaming = null;
+  if (said === null || !event.files.some((file) => said.renamed.includes(file.newUri.toString()))) return;
+  // Unless the user has said that nothing is to be saved for a renaming.
+  if (vscode.workspace.getConfiguration('files').get('refactoring.autoSave') === false) return;
+  for (const { uri, unsaved } of said.changed) if (!unsaved) saveChanged(uri);
+}
+
+// Saves what the editor made in a document. It is unsaved by now unless it was saved since — by the user, or by the
+// editor for one who has it save by itself — in which case nothing is done; nor is a document loaded for it, as the
+// editor loads any it makes an edit in.
+async function saveChanged(uri) {
+  const document = documentAt(uri);
+  if (document?.isDirty) await document.save().catch(() => {});
+}
+
+// The document the editor has loaded under an address; undefined where it has none.
+function documentAt(uri) {
+  return vscode.workspace.textDocuments.find((one) => one.uri.toString() === uri.toString());
+}
+
+// What the server says an edit of the workspace is — { documentChanges: [...] } — as an edit of the editor's. Each
+// change is the text edits of one document, or a file to rename; the files `leave` says are left out.
+function workspaceEdit(from, leave = () => false) {
+  const edit = new vscode.WorkspaceEdit();
+  let any = false;
+  for (const change of from?.documentChanges ?? []) {
+    if (change.kind === 'rename' && change.oldUri && change.newUri) {
+      edit.renameFile(vscode.Uri.parse(change.oldUri), vscode.Uri.parse(change.newUri));
+      any = true;
+    } else if (change.kind === undefined && change.textDocument?.uri && !leave(change.textDocument.uri)) {
+      // By its address, and by nothing else: the editor makes the edit in the text of the document it has open under
+      // that address, whatever the server was told of it, and in the file on disk of one it has not.
+      const target = vscode.Uri.parse(change.textDocument.uri);
+      edit.set(target, (change.edits ?? []).filter((from) => from?.range).map((from) => new vscode.TextEdit(editorRange(from.range), from.newText ?? '')));
+      any = true;
+    }
+  }
+  return any ? edit : null;
+}
+
+// --- the documents the server provides ---
+
+// The editor opens one by its address, as a file of the server's scheme, and asks what is in it here. Read-only:
+// the editor refuses an edit in it itself. The text is asked of the server, and kept for the last few documents —
+// the editor asks for the same one more than once (what it is, then what is in it).
+//
+// The editor takes a provider only whole: every one of these is asked for when it is registered, read-only or not, and
+// the event too. Nothing changes under the editor, so it is never raised and nothing is watched; what would change
+// something is refused, with the error the editor has for that.
+const refuses = (what) => async () => {
+  throw vscode.FileSystemError.NoPermissions(`这是反编译出来的只读文档，不能${what}。`);
+};
+const nothingChanged = new vscode.EventEmitter();
+const decompiledFiles = {
+  onDidChangeFile: nothingChanged.event,
+  watch: () => new vscode.Disposable(() => {}),
+  async stat(uri) {
+    return { type: vscode.FileType.File, ctime: 0, mtime: 0, size: Buffer.byteLength(await decompiledText(uri), 'utf8') };
+  },
+  async readFile(uri) {
+    return Buffer.from(await decompiledText(uri), 'utf8');
+  },
+  async readDirectory() {
+    return [];
+  },
+  createDirectory: refuses('新建文件夹'),
+  writeFile: refuses('写入'),
+  delete: refuses('删除'),
+  rename: refuses('重命名'),
+};
+
+async function decompiledText(uri) {
+  const address = uri.toString();
+  if (!decompiled.has(address)) {
+    let text = '';
+    // An empty document where nothing was answered; why is in the output of the extension.
+    if (client) {
+      const answer = await ask('arazor/metadata', { uri: address }).catch(() => null);
+      text = typeof answer?.text === 'string' ? answer.text : '';
+    }
+    while (decompiled.size >= 16) decompiled.delete(decompiled.keys().next().value);
+    decompiled.set(address, text);
+  }
+  return decompiled.get(address);
 }
 
 // Asks the editor for its list where the cursor is. A moment later: by then the item is in, and the cursor is where
