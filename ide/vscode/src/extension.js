@@ -38,6 +38,9 @@ let status;
 let output;
 
 let client = null; // the server that is running
+// Whether the server that is running was told of the documents the editor has open, and when it will have been.
+let ready = true;
+let whenReady = Promise.resolve();
 let generation = 0; // which start is the current one
 let startedWith = {}; // the settings the server was started with
 let stopping = false;
@@ -45,6 +48,8 @@ let stderrTail = ''; // the last of what the server said on its error output, fo
 const registrations = new Map(); // id of a registration of file watching → what it asked to watch
 const watchers = new Map(); // id of a registration → the file watchers made for it
 const told = new Set(); // the documents the server that is running was told of, each once
+// An item of the editor → the item of C# the server sent it for, to ask what it is about when the editor shows it.
+const described = new WeakMap();
 let diskChanges = [];
 let diskTimer = null;
 
@@ -59,7 +64,7 @@ function activate(context) {
     output,
     vscode.languages.registerHoverProvider({ language: LANGUAGE }, { provideHover }),
     vscode.languages.registerDefinitionProvider({ language: LANGUAGE }, { provideDefinition }),
-    vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems }, ...TRIGGERS),
+    vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems, resolveCompletionItem }, ...TRIGGERS),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument(changed),
     vscode.workspace.onDidCloseTextDocument(closed),
@@ -78,7 +83,23 @@ async function deactivate() {
 
 // --- the server ---
 
+// Starts the server, or starts it again. Nothing is asked of the server until this has been done: until it is, the
+// server does not know the documents the editor has open, and answers about none of them. The editor asks as soon
+// as the extension is active, which is while the server is still starting — those questions wait here.
 async function start() {
+  let tell;
+  ready = false;
+  whenReady = new Promise((done) => (tell = done));
+  try {
+    return await starting();
+  } finally {
+    // A server that did not start lets the questions go too: they are answered with nothing, not left waiting.
+    ready = true;
+    tell();
+  }
+}
+
+async function starting() {
   const mine = ++generation;
   stopping = false;
   const settings = vscode.workspace.getConfiguration(SETTINGS);
@@ -295,6 +316,8 @@ function saved(document) {
 
 async function provideHover(document, position) {
   if (!client || !isArazor(document)) return null;
+  // Asked in the same turn once the server is ready, so that a token given up on right away is seen to be.
+  if (!ready) await whenReady;
   let result;
   try {
     result = await client.request('textDocument/hover', { textDocument: { uri: uriOf(document) }, position: at(position) });
@@ -312,6 +335,7 @@ async function provideHover(document, position) {
 // up waiting for the answer, and the server is told to give up computing it.
 async function provideCompletionItems(document, position, token) {
   if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
   let result;
   try {
     result = await client.request('textDocument/completion', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
@@ -334,14 +358,33 @@ async function provideCompletionItems(document, position, token) {
     item.insertText = from.insertTextFormat === 2 ? new vscode.SnippetString(text) : text;
     // The server says with the item that what comes next is a choice: an attribute, whose value can be picked.
     if (from.command?.command === SUGGEST_VALUE) item.command = { title: '', command: SUGGEST_VALUE };
+    // An item of the C# comes without what it is about, as the list is long: it says what to ask by (resolveCompletionItem).
+    if (Number.isInteger(from.data?.document) && Number.isInteger(from.data?.number)) described.set(item, from);
     return item;
   });
+}
+
+// What an item of C# is about, for the details the editor shows next to its list. The list does not carry it — a
+// thousand items with their documentation — so it is asked for the one item the editor shows, by what the server
+// sent with it. An item of the markup's came whole, and is given back as it is.
+async function resolveCompletionItem(item, token) {
+  const from = described.get(item);
+  if (!client || !from) return item;
+  if (!ready) await whenReady;
+  try {
+    const told = await client.request('completionItem/resolve', from, token);
+    if (typeof told?.documentation?.value === 'string') item.documentation = new vscode.MarkdownString(told.documentation.value);
+  } catch {
+    // The item as it came; why is in the output of the extension.
+  }
+  return item;
 }
 
 // Where what is at a position is declared, for F12 and Ctrl+click. The server says one place as a location and
 // several as a list of them, as the protocol allows both; the editor takes either from a provider.
 async function provideDefinition(document, position) {
   if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
   let result;
   try {
     result = await client.request('textDocument/definition', { textDocument: { uri: uriOf(document) }, position: at(position) });

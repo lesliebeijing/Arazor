@@ -1,8 +1,8 @@
 {
   "name": "arazor",
   "displayName": "Arazor",
-  "description": "Arazor in VS Code: syntax highlighting, diagnostics, hover, completion and go to definition for .arazor files, answered from the project's own build.",
-  "version": "0.8.0",
+  "description": "Arazor in VS Code: syntax highlighting, diagnostics, hover, completion (markup and C#) and go to definition for .arazor files, answered from the project's own build.",
+  "version": "0.9.0",
   "publisher": "lesliebeijing",
   "license": "MIT",
   "repository": {

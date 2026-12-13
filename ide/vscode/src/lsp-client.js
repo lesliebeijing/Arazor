@@ -35,7 +35,11 @@ class LanguageClient extends EventEmitter {
     this._pending = new Map();
     this._handlers = new Map();
     this._exited = false;
-    this._exit = new Promise((resolve) => this._resolveExit = resolve);
+    this._exit = new Promise((resolve) => (this._resolveExit = resolve));
+    // Resolved once the server was told the editor is ready, or once there is no server to tell; nothing is asked
+    // of it before that.
+    this._ready = new Promise((resolve) => (this._resolveReady = resolve));
+    this._isReady = false;
   }
 
   // Starts the server and initializes it. Resolves with what the server said it can do.
@@ -48,14 +52,26 @@ class LanguageClient extends EventEmitter {
     this._process.on('error', (error) => this._gone({ error }));
     this._process.on('exit', (code, signal) => this._gone({ code, signal }));
 
-    const capabilities = await this.request('initialize', initialize);
+    const capabilities = await this._sendRequest('initialize', initialize);
     this.notify('initialized', {});
+    this._isReady = true;
+    this._resolveReady();
     return capabilities;
   }
 
   // Asks the server something. Rejects when the server answers with an error, when it is gone, or when the
   // request is cancelled (the server is told so).
+  //
+  // Nothing is asked before the server was told the editor is ready: asked before that, the server puts the
+  // question off — and never answers it. The editor does ask as soon as the extension is active, which is before
+  // the server is up: the question waits here instead.
   request(method, params, token) {
+    if (this._exited) return Promise.reject(new Error(`The language server is not running (${method}).`));
+    // Once the server is ready the question goes out in the same turn, so that the token is listened to from then on.
+    return this._isReady ? this._sendRequest(method, params, token) : this._ready.then(() => this._sendRequest(method, params, token));
+  }
+
+  _sendRequest(method, params, token) {
     if (this._exited) return Promise.reject(new Error(`The language server is not running (${method}).`));
     return new Promise((resolve, reject) => {
       const id = this._nextId++;
@@ -65,7 +81,8 @@ class LanguageClient extends EventEmitter {
         reject(new Error(`${method} was cancelled.`));
       };
       if (token) {
-        if (token.isCancellationRequested) return cancel();
+        // Given up on before it was even asked: nothing is sent, and it is not waited for either.
+        if (token.isCancellationRequested) return reject(new Error(`${method} was cancelled.`));
         token.onCancellationRequested(cancel);
       }
       this._pending.set(id, { method, resolve, reject });
@@ -172,6 +189,9 @@ class LanguageClient extends EventEmitter {
       : `The language server stopped before it answered`;
     for (const pending of this._pending.values()) pending.reject(new Error(`${why} ${pending.method}.`));
     this._pending.clear();
+    // What was waiting to be asked is answered by `_sendRequest` now: there is nothing to ask.
+    this._isReady = true;
+    this._resolveReady();
     this._resolveExit(how);
     this.emit('exit', how);
   }

@@ -203,11 +203,40 @@ const step = (name, run) => steps.push({ name, run });
 
 step('the server is started, and told what the editor can do', async () => {
   state.configuration['arazor.log'] = true;
+  // The editor asks as soon as the extension is active, which is while the server is still starting. Nothing is
+  // asked of the server before it was told the editor is ready: asked before that, it puts the question off and
+  // never answers it. "initialized" is held back here until the question is asked, so that it certainly is asked
+  // before the server is ready; then it is answered once the server is — waited for with a limit, so that a
+  // question that is never answered is said, not sat out.
+  let tell;
+  const told = new Promise((done) => (tell = done));
+  const notify = LanguageClient.prototype.notify;
+  LanguageClient.prototype.notify = function (method, params) {
+    return method === 'initialized' ? told.then(() => notify.call(this, method, params)) : notify.call(this, method, params);
+  };
   // The document is opened while the server is still starting, the way the editor brings back what was open
-  // when its window is reloaded: it is told of once, by the event or once the server is there.
+  // when its window was reloaded: it is told of once, by the event or once the server is there.
   const starting = extension.activate(context);
   open(stub.document(sample, text, 'arazor', 1));
+  await until('the server to be asked to start', () => sent('initialize')[0]);
+  const early = Promise.race([
+    state.completionProvider.provider.provideCompletionItems(theDocument(), new editor.api.Position(2, 8), asking().token),
+    sleep(60_000).then(() => {
+      throw new Error('The question asked while the server was starting was never answered.');
+    }),
+  ]);
+  await sleep(50);
+  check(sent('textDocument/completion').length === 0, 'nothing is asked while the server is not told yet that the editor is ready');
+  LanguageClient.prototype.notify = notify;
+  tell();
   await starting;
+  const order = wire.sent.map((message) => message.method);
+  check(order.indexOf('initialized') < order.indexOf('textDocument/completion'), 'the question goes to the server once it was told the editor is ready');
+  check(order.indexOf('textDocument/didOpen') < order.indexOf('textDocument/completion'), 'and once it was told of the document the question is about');
+  const firstList = await early;
+  // A tag's name is found through the project's types, which the server is still loading: the answer is "nothing"
+  // — an answer, which is what matters here, and what the rest of the checks ask once the project is loaded.
+  check(firstList === null || Array.isArray(firstList), 'the question asked while the server was starting was answered once it was up');
   const [initialize] = sent('initialize');
   check(initialize !== undefined, 'the server was asked to start');
   const params = initialize.params;
@@ -530,8 +559,99 @@ step('completion: in the value of an attribute comes what a literal of its type 
   check(offered.find((item) => item.label === 'Center')?.insertText === '"Center"', 'the quotes come with it when they are not typed yet');
 });
 
+step('completion: the C# written in a value is offered what means something there', async () => {
+  // The document as an editor has it while a value is being written: the markup, then the file's @code block, and
+  // the cursor in the markup, before it.
+  const head = '@using Arazor.Demo.Models\n\n';
+  const page = (markup) => head + markup + '\n\n@code {\n    public ListBox? List { get; set; }\n\n    public ReactiveList<TodoItem> Rows { get; } = new();\n}\n';
+  const writing = (markup) => typed(page(markup), (head + markup).length);
+  const cursor = (markup) => (head + markup).length;
+
+  // After an "@" in the value of an attribute: the members of the component, as the C# compiler made them of what
+  // the file says; the types in scope; the words of the language.
+  const markup = "<StackPanel>\n    <TextBlock Text=\"@";
+  let offered = await writing(markup);
+  const rows = offered.find((item) => item.label === 'Rows');
+  check(rows !== undefined && rows.kind === editor.api.CompletionItemKind.Property, 'a member of the component, as a property');
+  check(rows.detail === 'ReactiveList<TodoItem>', 'with what it holds, as the compiler says of it');
+  check(same(rows.range, over(page(markup), cursor(markup), cursor(markup))), 'in place of nothing, where the cursor is');
+  check(rows.insertText === 'Rows' && rows.command === undefined, 'the name alone, and nothing asked for after it');
+  check(offered.find((item) => item.label === 'List')?.kind === editor.api.CompletionItemKind.Property, 'another member');
+  check(offered.find((item) => item.label === 'TodoItem')?.detail === 'Arazor.Demo.Models.TodoItem', 'a type of the project, with where it comes from');
+  check(offered.find((item) => item.label === 'int')?.kind === editor.api.CompletionItemKind.Struct, 'a type of the language, by the word it is written with');
+  check(offered.find((item) => item.label === 'Int32') === undefined, 'and not by the name the runtime gives it');
+  check(offered.find((item) => item.label === 'new')?.kind === editor.api.CompletionItemKind.Keyword, 'a word of the language');
+  check(offered.every((item) => !item.label.startsWith('__')), "and nothing of what Arazor made up for the component's class");
+  const asked = sent('textDocument/completion').at(-1).params;
+  check(asked.textDocument.uri === uri && asked.position.line === 3 && asked.position.character === 22, 'asked of the server for the document, where the cursor is');
+
+  // The list does not say what each item is about: what a thousand of them with their documentation would cost.
+  // It is asked for the one the editor shows.
+  check(rows.documentation === undefined, 'the list comes without it');
+  const shown = await state.completionProvider.provider.resolveCompletionItem(rows, asking().token);
+  check(shown === rows, 'the item the editor has, told more');
+  const resolve = sent('completionItem/resolve').at(-1).params;
+  check(resolve.label === 'Rows' && Number.isInteger(resolve.data?.document) && Number.isInteger(resolve.data?.number), 'asked of the server about it, by what the server sent with it');
+  check(shown.documentation instanceof editor.api.MarkdownString && /ReactiveList<Arazor.Demo.Models.TodoItem> [\w.]*Rows \{ get; \}/.test(shown.documentation.value), 'with how it is declared, as it is in the project');
+
+  // A name typed: only what it is the beginning of, and the whole word is what the item goes in place of.
+  const begun = '<StackPanel>\n    <TextBlock Text="@Ro';
+  offered = await writing(begun);
+  // Only what it is the beginning of, whatever the case it was typed in; the whole word is what the item goes in place of.
+  check(offered.length > 0 && offered.every((item) => item.label.toLowerCase().startsWith('ro')), 'only what is the beginning of a name typed');
+  check(offered[0].label === 'Rows' && same(offered[0].range, over(page(begun), cursor(begun) - 2, cursor(begun))), 'a member of the component before the types, in place of the whole word');
+
+  // After a dot: what stands before it has.
+  offered = await writing('<StackPanel Spacing="6">\n    <TextBlock Text="@Rows.');
+  check(['Count', 'Add', 'Version'].every((label) => offered.some((item) => item.label === label)), 'after a dot, the members of what stands before it');
+  check(offered.find((item) => item.label === 'Count')?.detail === 'int', 'a property, with what it holds');
+  check(offered.find((item) => item.label === 'Add')?.detail === 'void Add(TodoItem item)', 'a method, as it is called, with the type it is made with');
+  check(offered.every((item) => !item.label.startsWith('__')), 'not what Arazor made up for it');
+
+  // In text after an "@", the same names, and a block of Arazor begins too.
+  check((await writing('<StackPanel Spacing="6">\n    @Ro')).some((item) => item.label === 'Rows'), 'a member of the component in text too');
+  offered = await writing('<StackPanel Spacing="6">\n    @');
+  const block = offered.find((item) => item.label === 'foreach');
+  check(block?.kind === editor.api.CompletionItemKind.Keyword && block.insertText instanceof editor.api.SnippetString && block.insertText.value === 'foreach (var $1 in $2) {$0}',
+    'right after an "@" in text, a block begins, with the cursor where the first thing to write is');
+
+  // An item of the markup's came whole with what it is: the server is not asked about it.
+  const before = sent('completionItem/resolve').length;
+  const listBox = (await typed('<StackPanel>\n    <Lis')).find((item) => item.label === 'ListBox');
+  check((await state.completionProvider.provider.resolveCompletionItem(listBox, asking().token)) === listBox && sent('completionItem/resolve').length === before,
+    "an item of the markup's is not asked about: it came with what it is");
+});
+
+step('completion: the C# written in @code is offered what means there, and nothing where a name is declared', async () => {
+  // A file whose markup is done, with what is being written in its @code after its members.
+  const file = (written) => '@using Arazor.Demo.Models\n\n<StackPanel />\n\n@code {\n    public ListBox? List { get; set; }\n\n    public ReactiveList<TodoItem> Rows { get; } = new();\n\n' + written;
+
+  let offered = await typed(file('private int Presses() { return '));
+  check(['Rows', 'List', 'new', 'int', 'Math'].every((label) => offered.some((item) => item.label === label)), 'in a statement: the members of the component, the words, the types');
+  check(['if', 'foreach', 'return', 'var'].every((label) => offered.some((item) => item.label === label && item.kind === editor.api.CompletionItemKind.Keyword)), 'and the words that begin a statement, where statements are written');
+
+  // After a dot in the C#: in place of nothing, behind the dot.
+  const dotted = file('private int Presses() { return Rows.');
+  offered = await typed(dotted);
+  check(['Count', 'Add', 'Version'].every((label) => offered.some((item) => item.label === label)), 'after a dot, the members of what stands before it');
+  check(same(offered.find((item) => item.label === 'Count').range, over(dotted, dotted.length, dotted.length)), 'in place of nothing, behind the dot');
+
+  // Where a type is written: the types, not the members, nor the words that begin a statement.
+  offered = await typed(file('private '));
+  check(['int', 'ListBox', 'TodoItem', 'static', 'void'].every((label) => offered.some((item) => item.label === label)), 'after the modifiers of a member: a type, or another modifier');
+  check(offered.every((item) => item.label !== 'Rows'), 'and not a member of the component');
+  check(['if', 'return'].every((label) => !offered.some((item) => item.label === label)), 'nor a word that begins a statement');
+
+  // Where a name is being declared nothing is offered for it, nor in a comment, nor in a string.
+  check((await typed(file('private int ste'))) === null, 'not for a name being declared');
+  check((await typed(file('    // '))) === null, 'not in a comment');
+  check((await typed(file('private int Presses() {\n        var s = "a'))) === null, 'not in a string');
+
+  // The document is left as the checks after this one have it.
+  change(text, theDocument().version + 1, [{ text }]);
+});
+
 step('completion: nothing is offered where nothing is written, and giving up is told to the server', async () => {
-  check((await typed('<StackPanel />\n\n@code {\n    int x = ')) === null, 'not in @code');
   check((await typed('<StackPanel>\n    剩余 ')) === null, 'not in text');
   check((await typed('<StackPanel>\n</StackPanel>', 13)) === null, 'not in a closing tag');
 
