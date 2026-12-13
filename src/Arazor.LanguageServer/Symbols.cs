@@ -88,7 +88,9 @@ internal static class SymbolText
         if (string.IsNullOrWhiteSpace(xml)) return string.Empty;
         try
         {
-            var summary = XElement.Parse("<doc>" + xml + "</doc>").Element("summary");
+            // Of what is in an assembly the compiler gives what is in the member; of what is in a file, the member around it.
+            var documentation = XElement.Parse("<doc>" + xml + "</doc>");
+            var summary = documentation.Element("summary") ?? documentation.Element("member")?.Element("summary");
             var text = Whitespace.Replace(string.Concat(summary?.Nodes().Select(Plain) ?? []), " ").Trim();
             return text.Length == 0 ? string.Empty : Escape(text);
         }

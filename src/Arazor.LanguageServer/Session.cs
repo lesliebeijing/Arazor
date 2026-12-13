@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Arazor.Generator;
 using Arazor.LanguageServer.Projects;
+using Microsoft.CodeAnalysis;
 
 namespace Arazor.LanguageServer;
 
@@ -37,6 +38,12 @@ public sealed record CompletionItem(string Label, int Kind, string? Detail, stri
     /// from a list: the editor asks for completion again at once, which is that list (<see cref="SuggestValueCommand"/>).
     /// </summary>
     public bool Suggest { get; init; }
+
+    /// <summary>
+    /// How the session knows an item of C#, for when the editor asks what it is about (<see cref="ArazorSession.DescribeCompletionAsync"/>):
+    /// the list comes without it. Null of an item that is said whole.
+    /// </summary>
+    public CompletionKey? Key { get; init; }
 }
 
 public sealed class ArazorSessionOptions
@@ -81,6 +88,8 @@ public sealed class ArazorSession : IDisposable
     private readonly SemaphoreSlim _answers = new(1, 1);
     /// <summary>Under <see cref="_answers"/>: what a document is answered from, one per open document.</summary>
     private readonly Dictionary<string, Looked> _looked = new(Paths.Comparison);
+    private readonly Dictionary<string, int> _numbers = new(Paths.Comparison); // a document → its number
+    private readonly List<string> _numbered = []; // a number → the document
     private readonly SnapshotBuilder _builder = new();
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _loop;
@@ -295,7 +304,10 @@ public sealed class ArazorSession : IDisposable
     /// a tag; the types are the ones the project was last bound with. The first answer for a project waits for it to
     /// be bound, for a couple of seconds at most, as a hover does. The ones after do not wait: what a project binds
     /// changes far more slowly than the text does, and nothing is more in the way of writing than a second's pause.
-    /// Null where no name or value is written.
+    /// A name or a value of the markup's is offered where one is written. The C# the user writes — after an "@", in
+    /// an expression, in <c>@code</c> — is offered where nothing of the markup's is (<see cref="CSharpCompletion"/>),
+    /// and needs what the C# compiler made of the project: without it nothing is offered there.
+    /// Null where nothing is written.
     /// </summary>
     public async Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
@@ -308,7 +320,8 @@ public sealed class ArazorSession : IDisposable
             project = ProjectOf(path);
         }
         var offset = document.OffsetAt(position);
-        if (Spotter.Find(document.Text, offset) is not { } spot) return null;
+        var (spot, code) = Spotter.Read(document.Text, offset);        var csharp = code != null && (spot == null || (spot.Kind == SpotKind.AttributeValue && IsCSharp(spot)));
+        if (spot == null && !csharp) return null;
 
         MarkupSnapshot? markup = null;
         if (project != null)
@@ -324,13 +337,80 @@ public sealed class ArazorSession : IDisposable
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            var (file, binder, cache) = Look(path, document.Text, spot, markup);
-            return Completion.At(binder, file, cache, spot, document);
+            if (spot != null)
+            {
+                var (file, binder, cache) = Look(path, document.Text, spot, markup);
+                var offered = Completion.At(binder, file, cache, spot, document);
+                if (offered != null || !csharp) return offered;
+            }
+            IReadOnlyList<IReadOnlyList<ISymbol>>? described = null;
+            var items = markup == null ? null : CSharpCompletion.At(markup, path, document, offset, code!, out described);            if (!_looked.TryGetValue(path, out var looked)) _looked[path] = looked = new Looked();
+            looked.Described = described;
+            return items;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Asked about a file that is being written. What cannot be said is not said; the rest is.
+            Log("Completion in " + path + " failed:" + Environment.NewLine + ex);
+            return null;
         }
         finally
         {
             _answers.Release();
         }
+    }
+
+    /// <summary>
+    /// True of the value of an attribute that is C#: an expression, which begins with an "@", or the name of something
+    /// of the project — a handler, what a binding is bound to, a key, a control that is handed to a field.
+    /// </summary>
+    private static bool IsCSharp(Spot spot)
+        => spot.Prefix.Contains('@') || spot.Attribute is string name && (name.StartsWith("@on", StringComparison.Ordinal) || name.StartsWith("@bind", StringComparison.Ordinal) || name is "@ref" or "@key");
+
+    /// <summary>
+    /// What an item of C# is about, for the editor that shows one of them: its documentation, which the list came
+    /// without. Null for an item that is not known any more, another list having been asked for since.
+    /// </summary>
+    public async Task<string?> DescribeCompletionAsync(CompletionKey key, CancellationToken cancellation = default)
+    {
+        var path = Normalize(key.Path);
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return _looked.TryGetValue(path, out var looked) && looked.Described is { } described && key.Number >= 0 && key.Number < described.Count
+                ? CSharpCompletion.Describe(described[key.Number])
+                : null;
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// The number a document is told by in what goes to the editor: a list of completion says its document in every
+    /// one of its thousand items, where the path would be said a thousand times. A document has the same number for as
+    /// long as the server runs, and no other has it.
+    /// </summary>
+    public int NumberOf(string path)
+    {
+        path = Normalize(path);
+        lock (_gate)
+        {
+            if (!_numbers.TryGetValue(path, out var number))
+            {
+                number = _numbered.Count;
+                _numbered.Add(path);
+                _numbers[path] = number;
+            }
+            return number;
+        }
+    }
+
+    /// <summary>The path a document was told by (<see cref="NumberOf"/>), or null for a number nothing was told by.</summary>
+    public string? PathOf(int number)
+    {
+        lock (_gate) return number >= 0 && number < _numbered.Count ? _numbered[number] : null;
     }
 
     /// <summary>Resolves when everything that was changed has been looked at, or after a couple of seconds.</summary>
@@ -609,6 +689,10 @@ public sealed class ArazorSession : IDisposable
     private sealed class Looked
     {
         public MarkupSnapshot? Snapshot;
+
+        /// <summary>What each item of C# of the last list offered names (<see cref="CompletionItem.Key"/>), to describe it when asked.</summary>
+        public IReadOnlyList<IReadOnlyList<ISymbol>>? Described;
+
         public string Preamble = string.Empty;
         public ArzFile File = ArzFile.None;
         public ArzBinder? Binder;

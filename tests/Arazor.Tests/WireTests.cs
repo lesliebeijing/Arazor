@@ -353,7 +353,7 @@ public sealed class WireTests
         // A flag takes no value: there is nothing to ask for once it is written.
         Assert.False(offered[0].TryGetProperty("command", out _));
 
-        // Asked about an item again, the editor gets the same item.
+        // Asked about an item of the markup's again, the editor gets the same item: it came whole.
         var resolved = await editor.RequestAsync("completionItem/resolve", directive);
         Assert.Equal("@content", resolved.GetProperty("label").GetString());
 
@@ -522,6 +522,67 @@ public sealed class WireTests
 
         static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
             range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_item_of_C_sharp_comes_with_what_to_tell_it_by_and_is_told_what_it_is_about_when_asked()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // A file of the demo project, as an editor has it. What is wrong in it is published once the project is loaded,
+        // which is when there is anything to answer from.
+        var card = Path.Combine(Repo(), "demo", "Arazor.Demo", "Components", "Card.arazor");
+        const string text = "<StackPanel>\n    <Counter Title=\"@presses\" Noisy=\"@nope\" />\n</StackPanel>\n\n@code {\n    [Param] public string Title { get; set; }\n    private int presses = 0;\n}\n";
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri = new Uri(card).AbsoluteUri, languageId = "arazor", version = 1, text } });
+        await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+
+        // The cursor so many characters into a piece of the text.
+        object Cursor(string piece, int into)
+        {
+            var at = DocumentText.Create(text).PositionAt(text.IndexOf(piece, StringComparison.Ordinal) + into);
+            return new { line = at.Line, character = at.Character };
+        }
+        async Task<JsonElement> Asked(string piece, int into, string label)
+        {
+            var items = await editor.RequestAsync("textDocument/completion", new { textDocument = Document(card), position = Cursor(piece, into) });
+            return Assert.Single(items.EnumerateArray(), item => item.GetProperty("label").GetString() == label);
+        }
+
+        // An item of the C#: the list does not carry what each one is about, which is too much to send for a thousand
+        // of them; it carries what to tell the one asked about by — the document as a number, as a list says so in
+        // every one of its items, and not by its path.
+        var presses = await Asked("@presses", 3, "presses");
+        Assert.Equal(5, presses.GetProperty("kind").GetInt32());
+        Assert.Equal("int", presses.GetProperty("detail").GetString());
+        Assert.False(presses.TryGetProperty("documentation", out _));
+        var data = presses.GetProperty("data");
+        Assert.InRange(data.GetProperty("document").GetInt32(), 0, 100000);
+        Assert.InRange(data.GetProperty("number").GetInt32(), 0, 100000);
+
+        // Asked about it, the editor gets what it is about.
+        var resolved = await editor.RequestAsync("completionItem/resolve", presses);
+        Assert.Equal("presses", resolved.GetProperty("label").GetString());
+        var documentation = resolved.GetProperty("documentation");
+        Assert.Equal("markdown", documentation.GetProperty("kind").GetString());
+        Assert.Contains("private int", documentation.GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Contains("presses", documentation.GetProperty("value").GetString(), StringComparison.Ordinal);
+
+        // Asked about one it knows nothing of, the item comes back as it went, with nothing made up about it.
+        var stranger = await editor.RequestAsync("completionItem/resolve",
+            new { label = "nowhere", kind = 5, data = new { document = 100000, number = 100000 } });
+        Assert.Equal("nowhere", stranger.GetProperty("label").GetString());
+        Assert.False(stranger.TryGetProperty("documentation", out _));
+
+        // An item of the markup's comes whole, with nothing to tell it by.
+        var counter = await Asked("<Counter", 3, "Counter");
+        Assert.Equal("markdown", counter.GetProperty("documentation").GetProperty("kind").GetString());
+        Assert.True(!counter.TryGetProperty("data", out var none) || !none.TryGetProperty("document", out _), counter.GetRawText());
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
     }
 
     [Fact]

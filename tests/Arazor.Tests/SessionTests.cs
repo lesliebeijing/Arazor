@@ -145,6 +145,8 @@ public sealed class SessionTests : IDisposable
         public Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position)
             => Session.CompleteAsync(PathOf(path), position, TestContext.Current.CancellationToken);
 
+        public Task<string?> DescribeAsync(CompletionKey key) => Session.DescribeCompletionAsync(key, TestContext.Current.CancellationToken);
+
         public void Dispose() => Session.Dispose();
     }
 

@@ -117,8 +117,19 @@ public sealed class CompletionHandler(ArazorSession session) : CompletionHandler
         return items == null ? null! : new Document.CompletionList(items.Select(Item).ToArray());
     }
 
-    /// <summary>An item is said whole the first time: asked about again, it is the same item.</summary>
-    public override Task<Document.CompletionItem> Handle(Document.CompletionItem request, CancellationToken cancellationToken) => Task.FromResult(request);
+    /// <summary>
+    /// Asked about an item again, the editor gets the same item — an item of the markup was said whole — or, for one of
+    /// C#, the item with what it is about: the list came without it, for two thousand of them would have cost.
+    /// </summary>
+    public override async Task<Document.CompletionItem> Handle(Document.CompletionItem request, CancellationToken cancellationToken)
+    {
+        // What the item came with, to be told by: the document, by its number, and its number in the list.
+        var documentation = request.Data is JObject data && data["document"] is { Type: JTokenType.Integer } document && data["number"] is { Type: JTokenType.Integer } number
+            && session.PathOf((int)document) is { } path
+            ? await session.DescribeCompletionAsync(new CompletionKey(path, (int)number), cancellationToken).ConfigureAwait(false)
+            : null;
+        return documentation == null ? request : request with { Documentation = new StringOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = documentation }) };
+    }
 
     protected override CompletionRegistrationOptions CreateRegistrationOptions(CompletionCapability capability, ClientCapabilities clientCapabilities)
         => new()
@@ -128,7 +139,7 @@ public sealed class CompletionHandler(ArazorSession session) : CompletionHandler
             ResolveProvider = true,
         };
 
-    private static Document.CompletionItem Item(CompletionItem item)
+    private Document.CompletionItem Item(CompletionItem item)
     {
         var made = new Document.CompletionItem
         {
@@ -136,8 +147,10 @@ public sealed class CompletionHandler(ArazorSession session) : CompletionHandler
             Kind = (CompletionItemKind)item.Kind,
             Detail = item.Detail,
             SortText = item.SortText,
-            // Said whole the first time: there is no resolve round for the rest of it.
+            // Said whole the first time, an item of the markup; what an item of C# is about is said when it is asked about again.
             Documentation = item.Documentation is { } text ? new StringOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = text }) : null!,
+            // The document by its number, not by its path: a list says this in every one of its thousand items.
+            Data = item.Key is { } key ? new JObject { ["document"] = session.NumberOf(key.Path), ["number"] = key.Number } : null!,
             InsertTextFormat = item.Snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
             TextEdit = new TextEditOrInsertReplaceEdit(new TextEdit
             {

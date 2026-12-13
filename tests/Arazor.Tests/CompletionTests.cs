@@ -259,6 +259,84 @@ public sealed class SpotterTests
         Assert.Equal(SpotKind.AttributeName, Spotter.Find("<StackPanel ", 1000)!.Kind);
     }
 
+    // --- where the cursor is in C#, and what closes what it leaves open ---
+
+    private static (string Text, CodePlace? Code) ReadCode(string marked)
+    {
+        var at = Cursor(marked);
+        Assert.True(at >= 0, "The text says nowhere where the cursor is.");
+        var text = marked.Remove(at, 1);
+        return (text, Spotter.Read(text, at).Code);
+    }
+
+    private static void IsCode(string marked, CodeKind kind, string closers)
+    {
+        var (text, code) = ReadCode(marked);
+        Assert.NotNull(code);
+        Assert.Equal(kind, code.Kind);
+        Assert.Equal(closers, code.Closers);
+        // Put behind the cursor — after a name put where the cursor is — what comes before it reads as a whole file.
+        var whole = text[..Cursor(marked)] + "x" + code.Closers;
+        Assert.True(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), whole, "App").Document is { Root: not null }, whole);
+    }
+
+    [Theory]
+    // In the value of an attribute: the brackets the C# leaves open, the quote, the tag, what is around it.
+    [InlineData("<StackPanel>\n    <TextBlock Text=\"@|\" />", "Value", "\"/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <TextBlock Text=\"@cou|\" />", "Value", "\"/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <Button Content=\"@(a + (b|", "Value", "))\"/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <Button Content=\"@(new[] { 1, 2|", "Value", "})\"/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <Button Content=\"@(names[0|", "Value", "])\"/></StackPanel>")]
+    // What is in a comment of the C# is not read.
+    [InlineData("<StackPanel>\n    <Button Content=\"@(a /* ( */ + (b|", "Value", "))\"/></StackPanel>")]
+    // What is in a string of it is not either.
+    [InlineData("<StackPanel>\n    @if (names.Contains(\"(x\") && (a|", "Condition", ")) {}</StackPanel>")]
+    [InlineData("<StackPanel>\n    <Button @onClick=\"Ent|", "Value", "\"/></StackPanel>")]
+    // A literal is left the same way; whether it is C# is for the one asking to say.
+    [InlineData("<StackPanel>\n    <TextBlock Text=\"Hel|\" />", "Value", "\"/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <ListBox HorizontalAlignment=Cen| />", "Value", "/></StackPanel>")]
+    [InlineData("<StackPanel>\n    <Border>\n        <TextBlock Text=\"@(a|", "Value", ")\"/></Border></StackPanel>")]
+    [InlineData("<StackPanel>\n    @foreach (var row in Rows) {\n        <TextBlock Text=\"@row.|", "Value", "\"/>}</StackPanel>")]
+    // In text, after an "@": an expression on its own, or one in brackets.
+    [InlineData("<StackPanel>\n    @cou|", "Text", "</StackPanel>")]
+    [InlineData("<StackPanel>\n    剩余 @Rows.Count| 项", "Text", "</StackPanel>")]
+    [InlineData("<StackPanel>\n    @(cou|", "Text", ")</StackPanel>")]
+    [InlineData("<StackPanel>\n    @(Rows.Count|", "Text", ")</StackPanel>")]
+    // In the condition of a block.
+    [InlineData("<StackPanel>\n    @if (a <| b) {\n        <TextBlock />\n    }", "Condition", ") {}</StackPanel>")]
+    [InlineData("<StackPanel>\n    @foreach (var i in |xs) {\n        <TextBlock />\n    }", "Condition", ") {}</StackPanel>")]
+    [InlineData("<StackPanel>\n    @switch (x|", "Condition", ") {}</StackPanel>")]
+    [InlineData("<StackPanel>\n    @if (rows.Any(r => (r.Key|", "Condition", "))) {}</StackPanel>")]
+    // In the C# of a file: the brackets of what is open there, and the block itself.
+    [InlineData("<StackPanel />\n\n@code {\n    int x = <|", "Code", "}")]
+    [InlineData("<StackPanel />\n\n@code {\n    void M() {|", "Code", "}}")]
+    [InlineData("<StackPanel />\n\n@code {\n    int x = 1;\n    if (x > 0) {\n        |", "Code", "}}")]
+    [InlineData("<StackPanel />\n\n@code {\n    var a = new[] {\n        |", "Code", "}}")]
+    [InlineData("<StackPanel />\n\n@code {\n    var s = \"{\";\n    |", "Code", "}")]
+    [InlineData("<StackPanel />\n\n@code {\n    // ( {\n    int x = <|", "Code", "}")]
+    public void Where_C_sharp_is_written_the_place_says_what_kind_it_is_and_what_closes_it(string marked, string kind, string closers)
+        => IsCode(marked, Enum.Parse<CodeKind>(kind), closers);
+
+    [Theory]
+    [InlineData("|")]
+    [InlineData("剩余 | 项")]
+    [InlineData("<StackPanel>|")]
+    [InlineData("@using Avalonia.Controls|.Shapes\n\n<StackPanel />")]
+    [InlineData("@namespace App|")]
+    [InlineData("@* 注释 | *@\n<StackPanel />")]
+    [InlineData("<StackPanel>\n    <!-- 注释 | -->\n</StackPanel>")]
+    public void Where_no_C_sharp_is_written_there_is_no_place_in_it(string marked) => Assert.Null(ReadCode(marked).Code);
+
+    [Fact]
+    public void Inside_a_string_that_is_not_closed_yet_nothing_can_be_made_of_what_comes_before_the_cursor()
+    {
+        // The brackets in the string are not open ones, but the string itself is not whole: the file as it stands
+        // does not read, and nothing is offered there — which is right, nothing is written in it but text.
+        var (text, code) = ReadCode("<StackPanel>\n    @if (names.Contains(\"(x|\") {\n    }");
+        var whole = text[..Cursor("<StackPanel>\n    @if (names.Contains(\"(x|\") {\n    }")] + "x" + code!.Closers;
+        Assert.Null(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), whole, "App").Document?.Root);
+    }
+
     [Theory]
     [InlineData("<StackPanel>\n    <Lis|")]
     [InlineData("<StackPanel>\n    <ListBox Height=\"10\" Wid|")]
@@ -591,9 +669,12 @@ public sealed class CompletionTests : IDisposable
         // C#, or a list of numbers, is not a name from a list.
         Assert.Empty(await Offered("<TextBlock Text=\"Hel|\" />"));
         Assert.Empty(await Offered("<ListBox Margin=\"16|\" />"));
-        Assert.Empty(await Offered("<Button Content=\"@Na|\" />"));
-        Assert.Empty(await Offered("<Button @onClick=\"Sa|\" />"));
-        Assert.Empty(await Offered("<ListBox @ref=\"Lis|\" />"));
+        // What is C# is offered by C#, the names the compiler knows, each with what to tell it by: not from a list.
+        var name = One(await Offered("<Button Content=\"@Na|\" />"), "Name");
+        Assert.Equal((10, "string?"), (name.Kind, name.Detail));
+        Assert.NotNull(name.Key);
+        Assert.Equal(new[] { "ListBox", "ListBoxItem" }, Labels(await Offered("<ListBox @ref=\"Lis|\" />")));
+        Assert.Empty(await Offered("<Button @onClick=\"Zzq|\" />"));
     }
 
     [Fact]
@@ -668,7 +749,9 @@ public sealed class CompletionTests : IDisposable
     {
         Assert.Empty(await Offered("<StackPanel>|"));
         Assert.Empty(await Offered("<StackPanel>\n    剩余 | 项\n</StackPanel>"));
-        Assert.Empty(await Offered("@code {\n    int x = <|"));
+        // Nor where a name is being declared in the C#, nor in a comment of it.
+        Assert.Empty(await Offered("@code {\n    int |step = 1;"));
+        Assert.Empty(await Offered("@code {\n    // |\n}"));
         Assert.Empty(await Offered("<StackPanel>\n    <ListBox Height=\"10\"| />\n</StackPanel>"));
     }
 

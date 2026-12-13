@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Arazor.Generator;
 
 namespace Arazor.LanguageServer;
@@ -16,6 +17,30 @@ internal enum SpotKind
     /// <summary>The value of an attribute, after its "=" or after its opening quote.</summary>
     AttributeValue,
 }
+
+/// <summary>Where in a file the user writes C#.</summary>
+internal enum CodeKind
+{
+    /// <summary>The value of an attribute, after its "@": an expression.</summary>
+    Value,
+
+    /// <summary>An expression in text, after its "@", or the "@" alone: an expression, or a block that begins there.</summary>
+    Text,
+
+    /// <summary>Between the parentheses of an <c>@if</c>, an <c>@else if</c>, a <c>@foreach</c>, a <c>@switch</c>: an expression.</summary>
+    Condition,
+
+    /// <summary>The <c>@code</c> block of the file: members, and statements in them.</summary>
+    Code,
+}
+
+/// <summary>
+/// Where the cursor is in the C# the user writes. <see cref="Closers"/> is what comes after it to close what is open
+/// there, from the inside out: the quote of a value, the "&gt;" of its tag, the "}" of a block, the closing tag of an
+/// element. With the text as far as the cursor and this after it, the file reads as a whole one, with the cursor in
+/// the C# that is written there (<see cref="CSharpCompletion"/>).
+/// </summary>
+internal sealed record CodePlace(CodeKind Kind, string Closers);
 
 /// <summary>
 /// Where in the markup the cursor is, read off the text as it is being written: what is not finished counts as
@@ -80,10 +105,19 @@ internal sealed record Spot
 /// </summary>
 internal static class Spotter
 {
-    public static Spot? Find(string text, int offset)
+    public static Spot? Find(string text, int offset) => Read(text, offset).Spot;
+
+    /// <summary>
+    /// Where the cursor is in a name or a value of the markup, and where it is in the C# of the file. The second is
+    /// given where the first is not (after an "@", in an expression, in <c>@code</c>), and for the value of an attribute,
+    /// which is a name from a list or an expression.
+    /// </summary>
+    public static (Spot? Spot, CodePlace? Code) Read(string text, int offset)
     {
-        if (text.Length == 0) return null;
-        return new Reading(text, Math.Clamp(offset, 0, text.Length)).Run();
+        if (text.Length == 0) return (null, null);
+        var reading = new Reading(text, Math.Clamp(offset, 0, text.Length));
+        var spot = reading.Run();
+        return (spot, reading.Place(spot));
     }
 
     private sealed class Reading
@@ -94,6 +128,8 @@ internal static class Spotter
         private int _i;
         private readonly List<Frame> _frames = new();
         private int _preamble = -1;
+        private CodeKind? _code;
+        private string _closers = string.Empty;
 
         internal Reading(string text, int offset)
         {
@@ -119,6 +155,8 @@ internal static class Spotter
 
         public Spot? Run()
         {
+            _code = null;
+            _closers = string.Empty;
             while (_i < _at)
             {
                 switch (_s[_i])
@@ -176,6 +214,68 @@ internal static class Spotter
                 }
             }
             return null;
+        }
+
+        // --- where the cursor is in C# ---
+
+        /// <summary>
+        /// Where the cursor is in the C# the user writes: in the value of an attribute (which is a name from a list
+        /// or an expression), or where <see cref="Run"/> found nothing of the markup's and <see cref="Inside"/> said C#.
+        /// Null everywhere else.
+        /// </summary>
+        internal CodePlace? Place(Spot? spot)
+        {
+            if (spot != null)
+            {
+                if (spot.Kind != SpotKind.AttributeValue) return null;
+                // The value ends where the cursor is; the tag is closed after it, and what is open around the tag.
+                return new CodePlace(CodeKind.Value, Brackets(_s, spot.Start, _at) + (spot.Quoted ? "\"" : string.Empty) + "/>" + Closed());
+            }
+            if (_code == null) return null;
+            return new CodePlace(_code.Value, _closers + Closed());
+        }
+
+        /// <summary>
+        /// The brackets the C# from <paramref name="from"/> up to <paramref name="to"/> leaves open, each with what
+        /// closes it, the innermost first: of "@(a + b", "new Row {", a body that is being written. Strings and comments
+        /// are passed over as the C# reads them.
+        /// </summary>
+        private static string Brackets(string s, int from, int to)
+        {
+            var open = new StringBuilder();
+            for (var i = from; i < to; i++)
+            {
+                switch (s[i])
+                {
+                    case '(' or '{' or '[':
+                        open.Append(s[i]);
+                        break;
+                    case ')' or '}' or ']' when open.Length > 0:
+                        open.Length--;
+                        break;
+                    // A comment ends at the end of its line, or at the end of what is read.
+                    case '/' when i + 1 < to && s[i + 1] == '/':
+                        i = s.IndexOf('\n', i) is var line && line >= 0 ? line : to;
+                        break;
+                    case '/' when i + 1 < to && s[i + 1] == '*':
+                        i = s.IndexOf("*/", i + 2, StringComparison.Ordinal) is var comment && comment >= 0 ? comment + 1 : to;
+                        break;
+                    default:
+                        if (CsLex.SkipLiteral(s, i) is var after && after > i) i = after - 1;
+                        break;
+                }
+            }
+            var closed = new StringBuilder(open.Length);
+            for (var i = open.Length - 1; i >= 0; i--) closed.Append(open[i] == '(' ? ')' : open[i] == '{' ? '}' : ']');
+            return closed.ToString();
+        }
+
+        /// <summary>What closes the elements and the blocks that are open at the cursor, from the inside out.</summary>
+        private string Closed()
+        {
+            var text = new StringBuilder();
+            for (var i = _frames.Count - 1; i >= 0; i--) text.Append(_frames[i].Element ? "</" + _frames[i].Name + ">" : "}");
+            return text.ToString();
         }
 
         // --- what is open around the cursor ---
@@ -258,12 +358,25 @@ internal static class Spotter
             if (ArzLex.IsTransitionAt(_s, _i))
             {
                 var end = ArzLex.ScanAtExpression(_s, _i);
-                if (end < 0 || Passed(end)) return Scan.Inside;
+                // "@(a + b" with the cursor in it is not closed yet: what it leaves open is closed.
+                if (end < 0 || _at < end) return Inside(CodeKind.Text, _s[_i + 1] == '(' ? Brackets(_s, _i + 2, _at) + ")" : string.Empty);
+                // Right behind the expression is where its last word is being completed.
+                if (Passed(end)) return Inside(CodeKind.Text, string.Empty);
                 _i = end;
                 return Scan.Next;
             }
+            // An "@" with the cursor right behind it: where an expression begins.
+            if (_at == _i + 1) return Inside(CodeKind.Text, string.Empty);
             _i++;
             return Scan.Next;
+        }
+
+        /// <summary>The cursor is in what was read past; in C#, when <paramref name="code"/> says which.</summary>
+        private Scan Inside(CodeKind? code, string closers)
+        {
+            _code = code;
+            _closers = closers;
+            return Scan.Inside;
         }
 
         /// <summary>
@@ -272,10 +385,11 @@ internal static class Spotter
         private Scan Block(string word, bool foreachBlock, bool switchBlock)
         {
             var j = Blank(_s, _i + 1 + word.Length);
-            if (j < _n && _s[j] == '(')
+            // Behind the "(" and before its ")": the condition, which a ")" and an empty body close.
+            if (j < _n && _s[j] == '(' && _at > j)
             {
                 var end = CsLex.SkipBalanced(_s, j, '(', ')');
-                if (end < 0 || Passed(end)) return Scan.Inside;
+                if (end < 0 || _at < end) return Inside(CodeKind.Condition, Brackets(_s, j + 1, _at) + ") {}");
                 j = Blank(_s, end);
             }
             if (Passed(j)) return Scan.Inside;
@@ -298,10 +412,10 @@ internal static class Spotter
             if (KeywordAt(_s, "if", j))
             {
                 j = Blank(_s, j + 2);
-                if (j < _n && _s[j] == '(')
+                if (j < _n && _s[j] == '(' && _at > j)
                 {
                     var end = CsLex.SkipBalanced(_s, j, '(', ')');
-                    if (end < 0 || Passed(end)) return Scan.Inside;
+                    if (end < 0 || _at < end) return Inside(CodeKind.Condition, Brackets(_s, j + 1, _at) + ") {}");
                     j = Blank(_s, end);
                 }
             }
@@ -325,7 +439,10 @@ internal static class Spotter
                 if (j < _n && _s[j] == '{')
                 {
                     var end = CsLex.SkipBalanced(_s, j, '{', '}');
-                    if (end < 0 || Passed(end)) return Scan.Inside;
+                    // Not closed yet, or the cursor is before its "}": what is written there, down to what it leaves
+                    // open (a body that is being written), is closed, and the block with it.
+                    if (end < 0 || _at < end) return Inside(CodeKind.Code, Brackets(_s, j + 1, _at) + "}");
+                    if (Passed(end)) return Scan.Inside;
                     _i = end;
                     return Scan.Next;
                 }
