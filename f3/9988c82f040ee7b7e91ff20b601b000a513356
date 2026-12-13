@@ -1,0 +1,61 @@
+ide/vscode/scripts/check-extension.mjs
+  s_ea5405a2f568e8::t_7a1d794fd27dbf 626-629,631-640,646-648
+  s_ea5405a2f568e8::t_ba6435394138cc 642
+  s_ea5405a2f568e8::t_3116302e2b6a5b 598-602
+  s_ea5405a2f568e8::t_95ccdf32800162 586
+  s_ea5405a2f568e8::t_ac7cb2d0b5d618 594
+  s_ea5405a2f568e8::t_caa1d55e2df229 237-239
+  s_ea5405a2f568e8::t_e7e767c670c866 206-207,222,224-227,233,236
+  s_ea5405a2f568e8::t_eddf708bf8c927 208-216,221,228-231,234
+  s_ea5405a2f568e8::t_cfc8cb3b00480a 223
+  s_ea5405a2f568e8::t_6a7721adc2fc01 595
+  h_b6170ff743a2db 572
+  s_ea5405a2f568e8::t_76a4cb7203c57b 608
+  s_ea5405a2f568e8::t_5e28d907a736fe 563-564,569,573,605,609-613,645
+  s_ea5405a2f568e8::t_f876ddb41ee07a 218
+  s_ea5405a2f568e8::t_572752d9448132 235
+  s_ea5405a2f568e8::t_2ed28def51ad40 565-568,577
+  s_ea5405a2f568e8::t_55e08c0d712a3e 562,570-571,574-576,578-585,587-593,596-597,603-604,606-607,614-625,630,641,643-644,649-651
+  s_ea5405a2f568e8::t_ba8e310b24bb6e 652-653
+ide/vscode/src/extension.js
+  s_ea5405a2f568e8::t_572752d9448132 41-43,91,94,97,319-320,338,373,387
+  s_ea5405a2f568e8::t_ac7cb2d0b5d618 362
+  s_ea5405a2f568e8::t_17b4c6048befe0 86-88,90,92-93,95-96,98-102,381
+  s_ea5405a2f568e8::t_686c3cc1528006 51-52,67,361,367-372,374-380
+  s_ea5405a2f568e8::t_72a045705cbc90 382
+ide/vscode/src/lsp-client.js
+  s_ea5405a2f568e8::t_8cf5147bacecfc 57
+  s_ea5405a2f568e8::t_ab0ced162dea83 193
+  s_ea5405a2f568e8::t_e273c0a7f78422 42
+  s_ea5405a2f568e8::t_d0ef98ee12ae65 70-71
+  s_ea5405a2f568e8::t_bb311385f1f47c 38,55,58,64-67,72-74,84-85
+  s_ea5405a2f568e8::t_88f69fbdd45208 39-41
+  s_ea5405a2f568e8::t_a85b960d03311c 192,194
+  s_ea5405a2f568e8::t_66c9fbfbce9d2b 69
+ide/vscode/package.json
+  s_ea5405a2f568e8::t_fb431c817fd0ba 4-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "f39988c82f040ee7b7e91ff20b601b000a513356",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_ea5405a2f568e8": 1
+      }
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
