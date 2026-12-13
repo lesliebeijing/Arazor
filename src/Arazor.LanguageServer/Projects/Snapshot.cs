@@ -90,6 +90,12 @@ internal sealed class MarkupSnapshot
     /// <summary>The .arazor file a tree of <see cref="Compiled"/> was made of, or null for any other tree.</summary>
     public ArzOutput? OutputOf(SyntaxTree tree) => _outputOfTree.TryGetValue(tree, out var output) ? output : null;
 
+    /// <summary>
+    /// The .arazor file whose class was made into a tree of that name — the name the generator gives it, "Counter.A7FB8259.g.cs"
+    /// — or null for any other tree. For a tree that is not <see cref="Compiled"/>'s own: one parsed anew from the same text.
+    /// </summary>
+    public ArzOutput? OutputNamed(string hintName) => Compilation.Outputs.FirstOrDefault(output => output.HintName == hintName);
+
     public IReadOnlyList<SourceDiagnostic> CSharpOf(string path)
         => CSharp.Diagnostics.TryGetValue(path, out var diagnostics) ? diagnostics : Array.Empty<SourceDiagnostic>();
 }

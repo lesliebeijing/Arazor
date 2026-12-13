@@ -356,7 +356,14 @@ public sealed class CSharpCompletionTests : IDisposable
         var writtenOut = await Offered(Page("@(Rows.|)"));
         Assert.Contains("Length", Labels(writtenOut));
         var condition = await Offered(Page("@if (count > 0) {\n        <TextBlock />\n    }\n    @if (cou|)"));
-        Assert.Equal(new[] { "count", "Counter" }, Labels(condition));
+        // What is in scope, and behind it — once three letters are typed — the types that are not (said of in the using tests).
+        Assert.Equal(new[] { "count", "Counter" }, Labels(condition).Take(2).ToArray());
+        Assert.StartsWith("8", condition[2].SortText, StringComparison.Ordinal);
+        // In what a case of a @switch is on, the same names.
+        var on = await Offered(Page("@switch (count) {\n        case cou|"));
+        Assert.Equal(new[] { "count", "Counter" }, Labels(on).Take(2).ToArray());
+        Assert.Empty(await Offered(Page("@switch (count) {\n        case 0:|")));
+        Assert.Empty(await Offered(Page("@switch (count) {\n        |")));
     }
 
     [Fact]

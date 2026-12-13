@@ -142,6 +142,25 @@ public sealed class SessionTests : IDisposable
         public Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position)
             => Session.DefinitionAsync(PathOf(path), position, TestContext.Current.CancellationToken);
 
+        public Task<IReadOnlyList<ReferencePlace>?> ReferencesAsync(string path, TextPosition position, bool includeDeclaration = true)
+            => Session.ReferencesAsync(PathOf(path), position, includeDeclaration, TestContext.Current.CancellationToken);
+
+        public Task<IReadOnlyList<TextRange>?> HighlightsAsync(string path, TextPosition position)
+            => Session.HighlightsAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
+        public Task<string?> MetadataTextAsync(string address) => Session.MetadataTextAsync(address, TestContext.Current.CancellationToken);
+
+        public Task<RenameSpot?> PrepareRenameAsync(string path, TextPosition position)
+            => Session.PrepareRenameAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
+        public Task<RenameEdits?> RenameAsync(string path, TextPosition position, string newName)
+            => Session.RenameAsync(PathOf(path), position, newName, TestContext.Current.CancellationToken);
+
+        public Task<RenameEdits?> FileRenamedAsync(string oldPath, string newPath)
+            => Session.FileRenamedAsync(PathOf(oldPath), PathOf(newPath), TestContext.Current.CancellationToken);
+
+        public int VersionOf(string path) => Session.VersionOf(PathOf(path));
+
         public Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position)
             => Session.CompleteAsync(PathOf(path), position, TestContext.Current.CancellationToken);
 
@@ -158,6 +177,23 @@ public sealed class SessionTests : IDisposable
         Assert.True(offset >= 0, needle + " is not in the text");
         var line = text.AsSpan(0, offset).Count('\n');
         return new TextPosition(line, offset - text.LastIndexOf('\n', offset) - 1);
+    }
+
+    /// <summary>
+    /// The exact places a name is written in a text, as an editor counts lines and characters: every time it is there as
+    /// a word of its own (not inside a longer name), in the order the text has them.
+    /// </summary>
+    internal static List<TextRange> Written(string text, string name)
+    {
+        var found = new List<TextRange>();
+        for (var at = text.IndexOf(name, StringComparison.Ordinal); at >= 0; at = text.IndexOf(name, at + 1, StringComparison.Ordinal))
+        {
+            var before = at == 0 || !(char.IsLetterOrDigit(text[at - 1]) || text[at - 1] == '_');
+            var after = at + name.Length == text.Length || !(char.IsLetterOrDigit(text[at + name.Length]) || text[at + name.Length] == '_');
+            if (before && after) found.Add(DocumentText.Create(text).RangeOf(at, name.Length));
+        }
+        Assert.NotEmpty(found);
+        return found;
     }
 
     [Fact]

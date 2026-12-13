@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Arazor.Generator;
 using Arazor.LanguageServer.Projects;
@@ -29,6 +30,9 @@ public sealed record CompletionKey(string Path, int Number);
 ///
 /// An item comes without its documentation: what a list of two thousand would cost. Each is kept, to be described
 /// when the editor asks about the one it shows (<see cref="Describe"/>).
+///
+/// A type that is not in scope is offered too, once three letters of its name are typed, and chosen is written with the
+/// <c>@using</c> line that brings it in scope (<see cref="Making.Out"/>).
 /// </summary>
 internal static class CSharpCompletion
 {
@@ -82,9 +86,10 @@ internal static class CSharpCompletion
     private static readonly (string Word, string Snippet)[] Blocks = [("if", "if ($1) {$0}"), ("foreach", "foreach (var $1 in $2) {$0}"), ("switch", "switch ($1) {$0}")];
 
     public static IReadOnlyList<CompletionItem>? At(MarkupSnapshot markup, string path, DocumentText document, int offset, CodePlace place,
-        out IReadOnlyList<IReadOnlyList<ISymbol>>? described)
+        out IReadOnlyList<IReadOnlyList<ISymbol>>? described, out IReadOnlyList<string?>? imported)
     {
         described = null;
+        imported = null;
         // Without the C# of the project compiled there is nothing to read names from.
         if (markup.Compiled is not { } compiled || markup.TreeOf(path) is not { } had || markup.Compilation.Binder is not { } binder) return null;
 
@@ -124,21 +129,64 @@ internal static class CSharpCompletion
         var token = root.FindToken(position);
 
         // The word typed so far: only the items it is the beginning of are made at all, not two thousand to keep a few.
-        var making = new Making(path, document.RangeOf(start, end - start), text.Substring(start, offset - start));
+        var making = new Making(path, document, compiled, document.RangeOf(start, end - start), text.Substring(start, offset - start));
         IEnumerable<CompletionItem?> items = start > 0 && text[start - 1] == '.'
             ? making.Members(model, token, position)
             : making.In(model, token, position, place, offset > 0 && text[offset - 1] == '@', tree, new TextSpan(fragment.Start, fragment.Length));
+        // What is written the same way is one item; two types of a name that are not in scope are told apart by where each is.
         var made = items.Where(item => item != null).Select(item => item!)
-            .OrderBy(item => item.SortText, StringComparer.Ordinal).DistinctBy(item => item.Label).ToList();
+            .OrderBy(item => item.SortText, StringComparer.Ordinal).DistinctBy(item => item.Label + " " + item.Detail).ToList();
         described = made.Count == 0 ? null : making.Described;
+        imported = made.Count == 0 ? null : making.Imported;
         return made.Count == 0 ? null : made;
     }
 
-    /// <summary>What an item of C# is about: each way there is to write it, with what its documentation says.</summary>
-    public static string Describe(IReadOnlyList<ISymbol> symbols)
-        => string.Join("\n\n", symbols.Select(symbol => symbol is INamedTypeSymbol type
+    /// <summary>
+    /// What an item of C# is about: each way there is to write it, with what its documentation says. For a type that is not
+    /// in scope, with the <c>@using</c> line that choosing the item writes (<paramref name="imported"/>).
+    /// </summary>
+    public static string Describe(IReadOnlyList<ISymbol> symbols, string? imported = null)
+    {
+        var documentation = string.Join("\n\n", symbols.Select(symbol => symbol is INamedTypeSymbol type
             ? SymbolText.Documentation(SymbolText.TypeLine(type), type)
             : SymbolText.Documentation(symbol.ToDisplayString(Declared), symbol)));
+        if (imported == null) return documentation;
+        return (documentation.Length == 0 ? string.Empty : documentation + "\n\n") + "**接受后在本文件顶部加一行** `" + imported + "`。";
+    }
+
+    // --- the types that are not in scope ---
+
+    private readonly record struct Importable(string Name, INamedTypeSymbol Type);
+
+    private static readonly ConditionalWeakTable<Compilation, Importable[]> Outside = new();
+
+    /// <summary>
+    /// The types the project can bring into scope by the name they are written with: those of every assembly it references
+    /// and its own — the assemblies reached only through a forwarded type included — as the compilation of the project's C#
+    /// has them. Made once per compilation, the first time a list asks: what the references hold is thousands, and listing
+    /// them is a few milliseconds. Left out is what only its own assembly can use, of the references.
+    /// </summary>
+    private static Importable[] NotInScope(Compilation compilation)
+        => Outside.GetValue(compilation, static compilation =>
+        {
+            var assemblies = new HashSet<IAssemblySymbol>(SymbolEqualityComparer.Default);
+            foreach (var module in compilation.Assembly.Modules)
+                foreach (var assembly in module.ReferencedAssemblySymbols) assemblies.Add(assembly);
+            assemblies.Add(compilation.Assembly);
+            var types = new List<Importable>();
+            foreach (var assembly in assemblies) Declared(assembly.GlobalNamespace, types);
+            return [.. types];
+
+            static void Declared(INamespaceSymbol ns, List<Importable> types)
+            {
+                foreach (var type in ns.GetTypeMembers())
+                {
+                    if (type.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal) || type.IsImplicitlyDeclared) continue;
+                    types.Add(new Importable(type.Name, type.OriginalDefinition));
+                }
+                foreach (var child in ns.GetNamespaceMembers()) Declared(child, types);
+            }
+        });
 
     // --- the file as the cursor leaves it ---
 
@@ -341,10 +389,10 @@ internal static class CSharpCompletion
     }
 
     /// <summary>Where a type is: "Avalonia.Controls.TextBox", "App.Views.Page.Row", "System.Collections.Generic.List".</summary>
-    private static string WhereOf(INamedTypeSymbol type)
+    internal static string WhereOf(INamedTypeSymbol type)
         => (type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString() + ".") + type.ToDisplayString(InItsType);
 
-    private static int KindOf(INamedTypeSymbol type) => type.TypeKind switch
+    internal static int KindOf(INamedTypeSymbol type) => type.TypeKind switch
     {
         TypeKind.Interface => Kinds.Interface,
         TypeKind.Struct => Kinds.Struct,
@@ -366,14 +414,21 @@ internal static class CSharpCompletion
     /// typed of the name so far (<paramref name="prefix"/>) is made: what is not the beginning of it is nothing to
     /// the editor, and its details would be made for nothing.
     /// </summary>
-    private sealed class Making(string path, TextRange range, string prefix)
+    private sealed class Making(string path, DocumentText document, Compilation compilation, TextRange range, string prefix)
     {
         private bool Matches(string label) => label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>What each item of C# names, in the order the items were made in.</summary>
         public readonly List<IReadOnlyList<ISymbol>> Described = [];
 
-        private CompletionItem? Item(string label, int kind, string? detail, string bucket, IReadOnlyList<ISymbol>? symbols, string? text = null, bool snippet = false)
+        /// <summary>
+        /// The <c>@using</c> line choosing an item of <see cref="Described"/> writes at the top of the file, for an item that is
+        /// a type not in scope; null for every other.
+        /// </summary>
+        public readonly List<string?> Imported = [];
+
+        private CompletionItem? Item(string label, int kind, string? detail, string bucket, IReadOnlyList<ISymbol>? symbols, string? text = null, bool snippet = false,
+            IReadOnlyList<TextChange>? additional = null, string? import = null)
         {
             if (!Matches(label)) return null;
             // Known to be described later: for the one item the editor shows, not now for two thousand.
@@ -382,9 +437,14 @@ internal static class CSharpCompletion
             {
                 describe = Described.Count;
                 Described.Add(symbols);
+                Imported.Add(import);
             }
             // The list is kept in the order of the buckets; in one, what is not a method is before the methods.
-            return new CompletionItem(label, kind, detail, null, bucket + label, text ?? label, snippet, range) { Key = describe < 0 ? null : new CompletionKey(path, describe) };
+            return new CompletionItem(label, kind, detail, null, bucket + label, text ?? label, snippet, range)
+            {
+                Key = describe < 0 ? null : new CompletionKey(path, describe),
+                Additional = additional ?? [],
+            };
         }
 
         // --- after a "." ---
@@ -454,6 +514,7 @@ internal static class CSharpCompletion
                 case Where.Type:
                 case Where.Declaration:
                     foreach (var item in Types(model, position, where.Construct)) yield return item;
+                    foreach (var item in Out(model, position, where.Construct)) yield return item;
                     if (where.Variable) yield return Item("var", Kinds.Keyword, null, "1", null);
                     if (where.At == Where.Declaration)
                     {
@@ -480,6 +541,8 @@ internal static class CSharpCompletion
                 yield return first is INamedTypeSymbol type ? Type(type, bucket) : Member(group, bucket);
             }
             foreach (var item in Types(model, position, false)) yield return item;
+            // What is not in scope, behind everything that is: a letter or two more and the list is the one type looked for.
+            foreach (var item in Out(model, position, false)) yield return item;
             // The words of the language, the most likely to be written first: those that begin a statement where statements are written.
             var statements = WrittenStatements(model, position, tree, written, place.Kind == CodeKind.Code);
             var rank = 0;
@@ -508,6 +571,45 @@ internal static class CSharpCompletion
                     if (construct && (type.TypeKind is TypeKind.Interface or TypeKind.Enum || type.IsAbstract || type.IsStatic)) continue;
                     yield return Type(type, SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly) ? "4" : "5", Keywords.GetValueOrDefault(type.SpecialType));
                 }
+            }
+        }
+
+        /// <summary>
+        /// The types that are not in scope where the cursor is, of all the project can bring into scope (<see cref="NotInScope"/>):
+        /// once three letters of the name are typed — for less, every list would have a hundred — after everything that is in
+        /// scope, forty at the most. The project's own first, then those whose name begins as typed, then the shorter names.
+        /// Chosen, one is written with the <c>@using</c> line that brings it in scope, at the top of the file.
+        /// </summary>
+        private IEnumerable<CompletionItem?> Out(SemanticModel model, int position, bool construct)
+        {
+            if (prefix.Length < 3) yield break;
+            var own = compilation.Assembly;
+            var found = new List<INamedTypeSymbol>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            // The names that are in scope, which are offered already by the name they are written with.
+            var inScope = model.LookupNamespacesAndTypes(position).Select(symbol => symbol.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var (name, type) in NotInScope(compilation))
+            {
+                if (!Matches(name) || type.TypeKind == TypeKind.Error || inScope.Contains(name)) continue;
+                // What only its own assembly can use is the project's to offer; one item for what is written the same way,
+                // the same name in the same namespace whatever the number of its type parameters.
+                var mine = SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, own);
+                if (type.DeclaredAccessibility != Accessibility.Public && !(type.DeclaredAccessibility == Accessibility.Internal && mine)) continue;
+                if (!seen.Add(name + " " + type.ContainingNamespace.ToDisplayString())) continue;
+                // After "new": what can be made.
+                if (construct && (type.TypeKind is TypeKind.Interface or TypeKind.Enum || type.IsAbstract || type.IsStatic)) continue;
+                found.Add(type);
+            }
+            if (found.Count == 0) yield break;
+            var (offset, head, tail) = Usings.WhereATypeIsImported(document.Text, document.Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+            var rank = 0;
+            foreach (var type in found.OrderBy(type => (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, own) ? 0 : 1,
+                         type.Name.StartsWith(prefix, StringComparison.Ordinal) ? 0 : 1, type.Name.Length, type.Name)).Take(40))
+            {
+                var ns = type.ContainingNamespace.ToDisplayString();
+                yield return Item(type.Name, KindOf(type), WhereOf(type), "8" + (rank++).ToString("D2", CultureInfo.InvariantCulture), [type],
+                    additional: [new TextChange(document.RangeOf(offset, 0), head + ns + tail)],
+                    import: head + ns + Usings.Terminator(document.Text));
             }
         }
 

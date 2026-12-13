@@ -40,6 +40,13 @@ public sealed record CompletionItem(string Label, int Kind, string? Detail, stri
     public bool Suggest { get; init; }
 
     /// <summary>
+    /// What else is written in the document when the item is chosen, each at its own place and none where the item's own text
+    /// goes: the <c>@using</c> line a type not in scope is imported with, or the ";" of a <c>@using</c> line being written.
+    /// Empty when the item is only its own text.
+    /// </summary>
+    public IReadOnlyList<TextChange> Additional { get; init; } = [];
+
+    /// <summary>
     /// How the session knows an item of C#, for when the editor asks what it is about (<see cref="ArazorSession.DescribeCompletionAsync"/>):
     /// the list comes without it. Null of an item that is said whole.
     /// </summary>
@@ -65,7 +72,13 @@ public sealed class ArazorSessionOptions
 public sealed class ArazorSession : IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(150);
+    /// <summary>How long a hover, or the marks under the cursor, waits for what changed to be looked at: no one asked for them.</summary>
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// How long what is asked for by name — a definition, the references, a renaming — waits for the same. Loading a
+    /// project takes longer than a hover is worth waiting for, and this was asked for.
+    /// </summary>
+    private static readonly TimeSpan AskedTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>Typed after one of these, an editor asks for completion at once rather than when asked to.</summary>
     public static readonly IReadOnlyList<string> CompletionTriggers = new[] { "<", "@", ".", "=", "\"", "'", " " };
@@ -222,6 +235,18 @@ public sealed class ArazorSession : IDisposable
                 else if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase))
                 {
                     projects.UnionWith(_projects.Values.Where(state => state.Snapshot?.Contains(path) == true));
+                    // Made since the project was loaded: what it contains is no longer what it was loaded as. (What the
+                    // build makes in obj and bin is not the project's.)
+                    if (!path.Split(Path.DirectorySeparatorChar).Any(part => part is "obj" or "bin"))
+                    foreach (var state in _projects.Values)
+                    {
+                        if (state.Snapshot?.Contains(path) != true || state.Snapshot.Sources.Contains(path, Paths.Comparison) || state.Snapshot.MarkupFiles.Contains(path, Paths.Comparison)) continue;
+                        if (File.Exists(path))
+                        {
+                            state.Stale = true;
+                            projects.Add(state);
+                        }
+                    }
                 }
             }
             if (!everything && projects.Count == 0) return;
@@ -256,17 +281,28 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
-    /// Where what is at a position is declared, in the project's own files. Null where nothing is said: no project,
-    /// nothing found there (it is declared in a referenced assembly, say), or the document changed since it was looked at.
+    /// Where what is at a position is declared: in the project's own files, or in a document the service provides for what
+    /// a referenced assembly declares. Null where nothing is said: no project, nothing found there, or the document
+    /// changed since it was looked at.
     /// </summary>
     public async Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
-        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        if (await NameAtAsync(looked, position, cancellation).ConfigureAwait(false) is not { } named) return null;
+        return Definition.At(looked.Markup, looked.File, named);
+    }
+
+    /// <summary>
+    /// The name at a position (<see cref="Naming.At"/>). What the file was bound to is read under <see cref="_answers"/>:
+    /// the rest of the answer does not need it.
+    /// </summary>
+    private async Task<Named?> NameAtAsync((MarkupSnapshot Markup, ArzFile File, DocumentText Document) looked, TextPosition position, CancellationToken cancellation)
+    {
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            return Definition.At(looked.Markup, looked.File, looked.Document, looked.Document.OffsetAt(position));
+            return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position));
         }
         finally
         {
@@ -275,11 +311,265 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
+    /// The text of a document the service provides (<see cref="DefinitionPlace.Provided"/>), by its address. Reading a
+    /// type out of an assembly takes a moment the first time; it is kept from then on. Null where the address is not one
+    /// of this service's.
+    /// </summary>
+    public Task<string?> MetadataTextAsync(string address, CancellationToken cancellation = default)
+    {
+        // The project the address was made for says what the assemblies refer to, and what a namespace holds.
+        MarkupSnapshot? markup = null;
+        if (Metadata.Value(address, "project") is { } project)
+        {
+            try
+            {
+                project = Normalize(project);
+                lock (_gate) markup = _projects.TryGetValue(project, out var state) ? state.Markup : null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
+            {
+                // An address that does not name a file: what can be read of it is.
+            }
+        }
+        return Task.Run(() => Metadata.Text(address, markup), cancellation);
+    }
+
+    /// <summary>
+    /// Every place in the project the name at a position is written (<see cref="References"/>), its declaration among
+    /// them or not. Null where nothing is said: no project, or the name names nothing the compiler knows.
+    /// </summary>
+    public async Task<IReadOnlyList<ReferencePlace>?> ReferencesAsync(string path, TextPosition position, bool includeDeclaration, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        var uses = await UsesAsync(looked, position, cancellation).ConfigureAwait(false);
+        if (uses == null) return null;
+        var textOf = Texts();
+        return [.. uses.Where(use => includeDeclaration || !use.Declaration).Select(use => Placed(use, textOf)).OfType<ReferencePlace>()];
+    }
+
+    /// <summary>
+    /// Every place the name at a position is written in the file it is asked of, for the editor to mark while the
+    /// cursor is on it. The first line of a component's file is not a name, and is not among them.
+    /// </summary>
+    public async Task<IReadOnlyList<TextRange>?> HighlightsAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        var uses = await UsesAsync(looked, position, cancellation).ConfigureAwait(false);
+        if (uses == null) return null;
+        return [.. uses.Where(use => use.Length > 0 && Paths.Comparison.Equals(use.Path, path)).Select(use => looked.Document.RangeOf(use.Offset, use.Length)).Distinct()];
+    }
+
+    /// <summary>
+    /// What renaming the name at a position would type over (<see cref="Rename.Spot"/>): null where there is no name
+    /// there. <see cref="RenameRefused"/> where there is one that is not to be renamed, and why.
+    /// </summary>
+    public async Task<RenameSpot?> PrepareRenameAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { } named
+                ? Rename.Spot(looked.Markup, named, looked.Document.Text)
+                : null;
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// What renaming the name at a position comes to in the project (<see cref="Rename.To"/>). Null where there is no
+    /// name there. <see cref="RenameRefused"/> where it is not to be renamed, and why: nothing is changed then.
+    /// </summary>
+    public async Task<RenameEdits?> RenameAsync(string path, TextPosition position, string newName, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        Named? named;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            named = Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position));
+        }
+        finally
+        {
+            _answers.Release();
+        }
+        if (named == null) return null;
+        var edits = await Rename.To(looked.Markup, looked.File, named, newName, Texts(), cancellation).ConfigureAwait(false);
+        // The editor is told to rename the files: from here on the document is the file it goes to.
+        foreach (var renamed in edits.Renamed) Renamed(renamed.From, renamed.To);
+        return edits;
+    }
+
+    /// <summary>
+    /// What renaming a .arazor file's name comes to (<see cref="Rename.FileRenamed"/>): the component is named as its
+    /// file is, so its tags are renamed with it. Asked before the editor renames the file; the file is taken to be
+    /// renamed then, come what may. Null where the project is not loaded in time, or the file is not a component of it.
+    /// </summary>
+    public async Task<RenameEdits?> FileRenamedAsync(string oldPath, string newPath, CancellationToken cancellation = default)
+    {
+        oldPath = Normalize(oldPath);
+        newPath = Normalize(newPath);
+        if (!oldPath.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase) || !newPath.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase)) return null;
+        if (await LoadedAsync(oldPath, cancellation).ConfigureAwait(false) is not { } state) return null;
+        RenameEdits? edits = null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            MarkupSnapshot? markup;
+            lock (_gate) markup = state.Markup;
+            if (markup != null && await Rename.FileRenamed(markup, oldPath, newPath, cancellation).ConfigureAwait(false) is { } uses)
+                edits = new RenameEdits(Rename.Edits(uses, _ => Emitter.ToIdentifier(Path.GetFileName(newPath)[..^".arazor".Length]), Texts()), []);
+        }
+        finally
+        {
+            _answers.Release();
+        }
+        Renamed(oldPath, newPath);
+        return edits;
+    }
+
+    /// <summary>
+    /// The project a file is in, once it has looked at it with the file as it is now. A file that is not in what the
+    /// project was loaded as — made after that, and never open — is only known once the project is loaded again, which
+    /// takes seconds: it is waited for here, but not for ever. A file the project has is not looked at again for.
+    /// </summary>
+    private async Task<ProjectState?> LoadedAsync(string path, CancellationToken cancellation)
+    {
+        ProjectState? state;
+        lock (_gate) state = ProjectOf(path);
+        if (state == null) return null;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            // Where the project has the file, only what is being looked at already is waited for — renaming a file in the
+            // editor is to be over in a moment. Where it has it not — made after the project was loaded, or known by
+            // another name since a renaming — the project is loaded again first.
+            lock (_gate)
+            {
+                if (state.Markup?.File(path) == null)
+                {
+                    state.Stale = true;
+                    _dirty.Add(state);
+                    Touch();
+                }
+            }
+            await WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            MarkupSnapshot? markup;
+            lock (_gate) markup = state.Markup;
+            // It was looked at from what there was when it was asked for, which may be from before a rename of this very file.
+            if (markup?.File(path) != null) break;
+        }
+        return state;
+    }
+
+    /// <summary>
+    /// A file was renamed: what the editor has open of it is open under its new name from now on, the project knows
+    /// the file by that name, and everything is looked at again.
+    /// </summary>
+    private void Renamed(string oldPath, string newPath)
+    {
+        ProjectState? project;
+        lock (_gate)
+        {
+            if (_documents.TryGetValue(oldPath, out var document))
+            {
+                _documents.Remove(oldPath);
+                _documents[newPath] = document;
+            }
+            _projectOfDocument.Remove(oldPath);
+            _projectOfDocument.Remove(newPath);
+            _looked.Remove(oldPath);
+            project = ProjectOf(newPath) ?? ProjectOf(oldPath);
+            if (project?.Snapshot is { } snapshot)
+            {
+                project.Snapshot = snapshot.Renamed(oldPath, newPath);
+                _dirty.Add(project);
+            }
+            Touch();
+        }
+    }
+
+    /// <summary>The editor's number of an open document, or -1 where it is not open.</summary>
+    public int VersionOf(string path)
+    {
+        path = Normalize(path);
+        lock (_gate) return _documents.TryGetValue(path, out var open) ? open.Version : -1;
+    }
+
+    /// <summary>
+    /// Where the name at a position is written in the project, once everything that was changed has been looked at. The
+    /// binder is asked for the markup of every file of the project, so it is under <see cref="_answers"/> like every
+    /// other question put to it.
+    /// </summary>
+    private async Task<IReadOnlyList<Use>?> UsesAsync((MarkupSnapshot Markup, ArzFile File, DocumentText Document) looked, TextPosition position, CancellationToken cancellation)
+    {
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { } named
+                ? await References.Of(looked.Markup, looked.File, named, cancellation).ConfigureAwait(false)
+                : null;
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// The text of a file of the project as it is to show a place in and to change it: what the editor has where it is
+    /// open, else what is on disk — read once for however many places are in it. Null where it cannot be read.
+    /// </summary>
+    private Func<string, string?> Texts()
+    {
+        var texts = new Dictionary<string, string?>(Paths.Comparison);
+        return path =>
+        {
+            lock (texts)
+            {
+                if (texts.TryGetValue(path, out var known)) return known;
+            }
+            string? text;
+            lock (_gate) text = _documents.TryGetValue(path, out var open) ? open.Text : null;
+            if (text == null)
+            {
+                try
+                {
+                    text = File.Exists(path) ? File.ReadAllText(path) : null;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A file that cannot be read now has no places to show.
+                }
+            }
+            lock (texts) texts[path] = text;
+            return text;
+        };
+    }
+
+    /// <summary>A place as an editor counts it. Null where the file is not there, or the place is not in it.</summary>
+    private static ReferencePlace? Placed(Use use, Func<string, string?> textOf)
+    {
+        if (textOf(use.Path) is not { } text || use.Offset + use.Length > text.Length) return null;
+        return new ReferencePlace(use.Path, DocumentText.Create(text).RangeOf(use.Offset, use.Length), use.Declaration);
+    }
+
+    /// <summary>
     /// What a document is answered from, once everything that was changed has been looked at: the snapshot of its
     /// project and the document as the snapshot has it. Null where there is none: no project, or the document changed
     /// since (the next round looks at it).
     /// </summary>
-    private async Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, CancellationToken cancellation)
+    private Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, CancellationToken cancellation)
+        => SettledAsync(path, SettleTimeout, cancellation);
+
+    /// <summary>As <see cref="SettledAsync(string, CancellationToken)"/>, waiting as long as <paramref name="wait"/> for it.</summary>
+    private async Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, TimeSpan wait, CancellationToken cancellation)
     {
         DocumentText? document = null;
         ProjectState? project;
@@ -292,7 +582,7 @@ public sealed class ArazorSession : IDisposable
         if (document == null || project == null) return null;
 
         // The answer has to be about the text that is in the editor now, and types only come with the project.
-        await WhenSettledAsync(cancellation).ConfigureAwait(false);
+        await WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + wait).ConfigureAwait(false);
         MarkupSnapshot? markup;
         lock (_gate) markup = project.Markup;
         if (markup?.File(path) is not { } file || file.Source != document.Text) return null;
@@ -320,8 +610,12 @@ public sealed class ArazorSession : IDisposable
             project = ProjectOf(path);
         }
         var offset = document.OffsetAt(position);
-        var (spot, code) = Spotter.Read(document.Text, offset);        var csharp = code != null && (spot == null || (spot.Kind == SpotKind.AttributeValue && IsCSharp(spot)));
-        if (spot == null && !csharp) return null;
+        var (spot, code) = Spotter.Read(document.Text, offset);
+        // What a @using or a @namespace line names is its own kind of list (<see cref="UsingCompletion"/>); the C# the user
+        // writes is everything else, and for the value of an attribute only where it is C#.
+        var imported = code is { Kind: CodeKind.Using };
+        var csharp = code != null && !imported && (spot == null || (spot.Kind == SpotKind.AttributeValue && IsCSharp(spot)));
+        if (spot == null && !csharp && !imported) return null;
 
         MarkupSnapshot? markup = null;
         if (project != null)
@@ -344,8 +638,20 @@ public sealed class ArazorSession : IDisposable
                 if (offered != null || !csharp) return offered;
             }
             IReadOnlyList<IReadOnlyList<ISymbol>>? described = null;
-            var items = markup == null ? null : CSharpCompletion.At(markup, path, document, offset, code!, out described);            if (!_looked.TryGetValue(path, out var looked)) _looked[path] = looked = new Looked();
+            IReadOnlyList<string?>? imports = null;
+            IReadOnlyList<CompletionItem>? items;
+            if (imported)
+            {
+                // Every item comes with what it is about, there being few: nothing is kept to describe.
+                items = markup == null ? null : UsingCompletion.At(markup.Compiled ?? markup.UserCompilation, document, offset, markup.File(path)?.Document?.Root);
+            }
+            else
+            {
+                items = markup == null ? null : CSharpCompletion.At(markup, path, document, offset, code!, out described, out imports);
+            }
+            if (!_looked.TryGetValue(path, out var looked)) _looked[path] = looked = new Looked();
             looked.Described = described;
+            looked.Imported = imports;
             return items;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -378,7 +684,7 @@ public sealed class ArazorSession : IDisposable
         try
         {
             return _looked.TryGetValue(path, out var looked) && looked.Described is { } described && key.Number >= 0 && key.Number < described.Count
-                ? CSharpCompletion.Describe(described[key.Number])
+                ? CSharpCompletion.Describe(described[key.Number], looked.Imported is { } imported && key.Number < imported.Count ? imported[key.Number] : null)
                 : null;
         }
         finally
@@ -414,11 +720,34 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>Resolves when everything that was changed has been looked at, or after a couple of seconds.</summary>
-    public async Task WhenSettledAsync(CancellationToken cancellation = default)
+    public Task WhenSettledAsync(CancellationToken cancellation = default) => WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + SettleTimeout);
+
+    /// <summary>
+    /// Resolves when everything that was changed has been looked at, or at <paramref name="until"/>, whichever comes
+    /// first. Given up on — the token cancelled — it stops at once, and says so by the exception. What is waited for is
+    /// taken again when it is given up on because something else changed (<see cref="Touch"/>): then what came of that
+    /// is waited for, and not the moment when this would have given up.
+    /// </summary>
+    private async Task WhenSettledAsync(CancellationToken cancellation, DateTimeOffset until)
     {
-        Task settled;
-        lock (_gate) settled = _settled.Task;
-        await Task.WhenAny(settled, Task.Delay(SettleTimeout, cancellation)).ConfigureAwait(false);
+        while (true)
+        {
+            Task settled;
+            lock (_gate) settled = _settled.Task;
+            if (!settled.IsCanceled)
+            {
+                var left = until - DateTimeOffset.UtcNow;
+                if (settled.IsCompleted || left <= TimeSpan.Zero) return;
+                var waiting = Task.Delay(left, cancellation);
+                await Task.WhenAny(settled, waiting).ConfigureAwait(false);
+                if (!settled.IsCompleted)
+                {
+                    // The moment came, or the question was given up on: the waiting says which.
+                    await waiting.ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
     }
 
     public void Dispose()
@@ -490,6 +819,8 @@ public sealed class ArazorSession : IDisposable
     private void Touch()
     {
         _changes++;
+        // What waits to have everything looked at is not to be answered yet: it is told so, and waits for the next.
+        _settled.TrySetCanceled();
         _settled = Settled(false);
         _building?.Cancel();
         _wake.Release();
@@ -692,6 +1023,9 @@ public sealed class ArazorSession : IDisposable
 
         /// <summary>What each item of C# of the last list offered names (<see cref="CompletionItem.Key"/>), to describe it when asked.</summary>
         public IReadOnlyList<IReadOnlyList<ISymbol>>? Described;
+
+        /// <summary>The <c>@using</c> line each of those items writes when chosen, for the types that are not in scope.</summary>
+        public IReadOnlyList<string?>? Imported;
 
         public string Preamble = string.Empty;
         public ArzFile File = ArzFile.None;

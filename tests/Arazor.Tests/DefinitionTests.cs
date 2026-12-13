@@ -69,6 +69,12 @@ public sealed class DefinitionTests : IDisposable
             <ListBox ItemsSource="@Rows" @template="row">
                 <TextBlock Text="@row.Title" />
             </ListBox>
+            @switch (Rows.Length)
+            {
+                case count:
+                    <TextBlock Text="空" />
+                    break;
+            }
         </StackPanel>
 
         @code {
@@ -128,25 +134,8 @@ public sealed class DefinitionTests : IDisposable
         return new TextPosition(at.Line, at.Character + into);
     }
 
-    /// <summary>
-    /// The exact place of a name, as an editor counts lines and characters: the n-th time it is written as a word of
-    /// its own (not inside a longer name).
-    /// </summary>
-    private static TextRange Written(string text, string name, int occurrence = 1)
-    {
-        var found = 0;
-        var at = -1;
-        while (true)
-        {
-            at = text.IndexOf(name, at + 1, StringComparison.Ordinal);
-            if (at < 0) break;
-            var before = at == 0 || (!char.IsLetterOrDigit(text[at - 1]) && text[at - 1] != '_');
-            var after = at + name.Length == text.Length || (!char.IsLetterOrDigit(text[at + name.Length]) && text[at + name.Length] != '_');
-            if (before && after && ++found == occurrence) return DocumentText.Create(text).RangeOf(at, name.Length);
-        }
-        Assert.Fail(name + " is not written " + occurrence + " times in the text");
-        throw new InvalidOperationException();
-    }
+    /// <summary>The place of the n-th time a name is written as a word of its own (<see cref="SessionTests.Written"/>).</summary>
+    private static TextRange Written(string text, string name, int occurrence = 1) => SessionTests.Written(text, name)[occurrence - 1];
 
     private DefinitionPlace InPage(string name, int occurrence = 1) => new(Full("Views/Page.arazor"), Written(Page, name, occurrence));
 
@@ -197,17 +186,23 @@ public sealed class DefinitionTests : IDisposable
         Assert.Equal(Written(Control, member), place.Range);
     }
 
-    [Theory]
-    [InlineData("<StackPanel", 1)]
-    [InlineData("<TextBlock Text=", 11)]
-    [InlineData("<Button @onClick", 8)]
-    [InlineData("<TextBox @bind-Text", 9)]
-    [InlineData("@key=", 1)]
-    public async Task What_is_declared_in_a_referenced_assembly_or_by_Arazor_is_nowhere_to_go(string at, int into)
+    [Fact]
+    public async Task What_is_Arazor_s_own_is_nowhere_to_go()
     {
         using var editor = await Opened();
 
-        Assert.Null(await editor.DefinitionAsync("Views/Page.arazor", On(Page, at, into)));
+        // A directive: its name is Arazor's, and what it names is written nowhere else. (What a referenced assembly
+        // declares is in a document the service makes: MetadataTests.)
+        Assert.Null(await editor.DefinitionAsync("Views/Page.arazor", On(Page, "@key=", 1)));
+    }
+
+    [Fact]
+    public async Task The_name_in_a_closing_tag_goes_where_the_start_tag_does()
+    {
+        using var editor = await Opened();
+
+        var closing = await OnePlace(editor, "Views/Page.arazor", On(Page, "</StackPanel>", 2));
+        Assert.Equal((await OnePlace(editor, "Views/Page.arazor", On(Page, "<StackPanel", 1))).Path, closing.Path);
     }
 
     // --- the C# the user wrote ---
@@ -215,12 +210,15 @@ public sealed class DefinitionTests : IDisposable
     public static TheoryData<string, int, string, int> InTheFile => new()
     {
         // Where the cursor is, how far into it; the name, and the n-th time the file writes it as a word of its own.
-        { "@count", 1, "count", 2 },
+        { "@count", 1, "count", 3 },
+        // What a case is on is C# too.
+        { "case count:", 5, "count", 3 },
         { "@onClick=\"Enter", 11, "Enter", 2 },
         { "@bind-Text=\"name", 13, "name", 2 },
         { "@ref=\"box", 7, "box", 2 },
         { "var item in Rows", 4, "item", 1 },
-        { "var item in Rows", 13, "Rows", 3 },
+        { "var item in Rows", 13, "Rows", 4 },
+        { "@switch (Rows.Length)", 10, "Rows", 4 },
         { "@key=\"item.", 7, "item", 1 },
         { "@item.", 1, "item", 1 },
         { "@item.", 6, "Title", 4 },
@@ -246,7 +244,7 @@ public sealed class DefinitionTests : IDisposable
     {
         using var editor = await Opened();
 
-        Assert.Equal<DefinitionPlace>([InPage("count", 2)], await editor.DefinitionAsync("Views/Page.arazor", On(Page, "@count", 6)));
+        Assert.Equal<DefinitionPlace>([InPage("count", 3)], await editor.DefinitionAsync("Views/Page.arazor", On(Page, "@count", 6)));
     }
 
     [Fact]
@@ -254,7 +252,7 @@ public sealed class DefinitionTests : IDisposable
     {
         using var editor = await Opened();
 
-        Assert.Equal<DefinitionPlace>([InPage("count", 2)], await editor.DefinitionAsync("Views/Page.arazor", On(Page, "private int count", 13)));
+        Assert.Equal<DefinitionPlace>([InPage("count", 3)], await editor.DefinitionAsync("Views/Page.arazor", On(Page, "private int count", 13)));
     }
 
     [Fact]
@@ -339,11 +337,11 @@ public sealed class DefinitionTests : IDisposable
     }
 
     [Fact]
-    public async Task What_changed_since_the_project_was_last_looked_at_is_not_answered()
+    public async Task What_changed_while_the_project_is_looked_at_again_is_waited_for_by_a_definition_and_not_by_a_hover()
     {
         using var editor = await Opened();
 
-        // The project is looked at again, and that takes long; meanwhile the document changes.
+        // The project is looked at again, and that takes long; meanwhile the document changes — by a line before the name.
         editor.Loader.Answer = _ =>
         {
             Thread.Sleep(3000);
@@ -351,8 +349,14 @@ public sealed class DefinitionTests : IDisposable
         };
         editor.Session.FilesChanged(new[] { Full("App.csproj") });
         await Task.Delay(400, TestContext.Current.CancellationToken);
-        editor.Replace("Views/Page.arazor", Page + "\n", 2);
-        Assert.Null(await editor.DefinitionAsync("Views/Page.arazor", On(Page, "@count", 1)));
+        var next = "\n" + Page;
+        editor.Replace("Views/Page.arazor", next, 2);
+
+        // A hover gives up waiting, and says nothing rather than something of what was looked at before. A definition
+        // was asked for: it waits, and is answered of the text as it is now.
+        var on = On(next, "@count", 1);
+        Assert.Null(await editor.HoverAsync("Views/Page.arazor", on.Line, on.Character));
+        Assert.Equal([new(Full("Views/Page.arazor"), Written(next, "count", 3))], await editor.DefinitionAsync("Views/Page.arazor", on));
     }
 
 }

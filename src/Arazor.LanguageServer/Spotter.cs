@@ -27,11 +27,20 @@ internal enum CodeKind
     /// <summary>An expression in text, after its "@", or the "@" alone: an expression, or a block that begins there.</summary>
     Text,
 
-    /// <summary>Between the parentheses of an <c>@if</c>, an <c>@else if</c>, a <c>@foreach</c>, a <c>@switch</c>: an expression.</summary>
+    /// <summary>
+    /// Between the parentheses of an <c>@if</c>, an <c>@else if</c>, a <c>@foreach</c>, a <c>@switch</c>, and behind the
+    /// "case" of an <c>@switch</c>: an expression.
+    /// </summary>
     Condition,
 
     /// <summary>The <c>@code</c> block of the file: members, and statements in them.</summary>
     Code,
+
+    /// <summary>
+    /// What a <c>@using</c> or a <c>@namespace</c> line at the top of the file names: a namespace, or a type after "static"
+    /// or after the "=" of an alias.
+    /// </summary>
+    Using,
 }
 
 /// <summary>
@@ -450,7 +459,11 @@ internal static class Spotter
             else
             {
                 while (j < _n && _s[j] != ';' && _s[j] != '\n') j++;
+                var end = j;
                 if (j < _n && _s[j] == ';') j++;
+                // The cursor is in what a @using or a @namespace names, or right where it begins — up to its ";" or its
+                // line break, and not behind it: a namespace, or a type.
+                if (!AtKeyword("accessibility") && _at <= end) return Inside(CodeKind.Using, string.Empty);
             }
             if (Passed(j)) return Scan.Inside;
             _i = j;
@@ -469,6 +482,9 @@ internal static class Spotter
                 if (AtWord("case"))
                 {
                     var end = CaseEnd(_i + 4);
+                    // Between "case" and its ":": what the case is on, an expression. The ":" ends it, and a "break" the branch —
+                    // and where the ":" is not typed yet the cursor is at the end of the file, which is where it goes.
+                    if (_at > _i + 4 && (_at < end || end >= _n)) return Inside(CodeKind.Condition, ":break;");
                     if (Passed(end)) return Scan.Inside;
                     _i = end;
                     return Scan.Next;

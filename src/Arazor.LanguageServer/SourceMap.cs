@@ -42,4 +42,21 @@ internal static class SourceMap
         }
         return after;
     }
+
+    /// <summary>
+    /// Where in the file a span of the generated text is when all of it is one piece of the user's C#: null for a span that
+    /// reaches into the wrapping code, and for one no piece holds whole. A name that is to be written anew has to be
+    /// the user's from its first character to its last; what is said to be wrong is said well enough of the part of it
+    /// that is.
+    /// </summary>
+    public static (int Offset, int Length)? Within(TextSpan span, IReadOnlyList<ArzFragment> fragments)
+    {
+        if (span.Length == 0) return null;
+        foreach (var fragment in fragments)
+        {
+            if (fragment.Length == 0 || span.Start < fragment.Start || span.End > fragment.Start + fragment.Length) continue;
+            return (fragment.Source + span.Start - fragment.Start, span.Length);
+        }
+        return null;
+    }
 }

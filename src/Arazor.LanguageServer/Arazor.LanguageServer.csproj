@@ -17,7 +17,11 @@
          asset here, as it is in the generator): at least as new as the compilers of the SDKs it is asked about, for it
          to read the C# a project is written in. The generator stays on the oldest one: it runs inside the user's. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <!-- References and rename are looked for with the compiler's own search, which looks through a Solution. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
     <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
+    <!-- What a name of a referenced assembly is declared as, for the editor to show: the engine of ILSpy (MIT). -->
+    <PackageReference Include="ICSharpCode.Decompiler" Version="11.3.0.10298" />
   </ItemGroup>
 
   <ItemGroup>

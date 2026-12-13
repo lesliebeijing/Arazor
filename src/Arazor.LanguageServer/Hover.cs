@@ -17,14 +17,21 @@ internal static class Hover
 {
     public static HoverResult? At(MarkupSnapshot markup, ArzFile file, DocumentText document, int offset)
     {
+        var source = document.Text;
+        // What a @using or a @namespace line names is in the file whether or not the rest of it parses.
+        if (Usings.At(source, offset, file.Document?.Root) is { } imported)
+        {
+            var named = Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            return new HoverResult(Imported(markup, imported.Name, named), document.RangeOf(imported.Offset, imported.Length));
+        }
         if (file.Document?.Root is not { } root) return null;
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
 
-        if (Site.Find(root, offset) is not { } site)
+        if (Site.Find(root, offset, source) is not { } site)
         {
             // "@key" and "@bind:event" are not attributes of the document; they are still worth a word.
-            var word = WordAt(document.Text, offset);
+            var word = WordAt(source, offset);
             if (word.Offset < 0 || !Directive.Help.TryGetValue(word.Text, out var help)) return null;
             return new HoverResult("**`" + word.Text + "`**：" + help, document.RangeOf(word.Offset, word.Text.Length));
         }
@@ -45,6 +52,28 @@ internal static class Hover
         var text = Attribute(markup, file, site.Element, site.Attribute, tag);
         if (text == null) return null;
         return new HoverResult(text, document.RangeOf(site.Offset, site.Length));
+    }
+
+    /// <summary>What the name in a <c>@using</c> line is: a namespace, with the assemblies that have types in it, or a type.</summary>
+    private static string Imported(MarkupSnapshot markup, string name, INamespaceOrTypeSymbol? named)
+    {
+        if (named == null) return "**`" + name + "`**：没有这个命名空间，也没有这个类型。";
+        if (named is not INamespaceSymbol ns) return "**`" + name + "`**" + Environment.NewLine + Environment.NewLine + "```csharp" + Environment.NewLine + SymbolText.TypeLine((INamedTypeSymbol)named) + Environment.NewLine + "```" + Environment.NewLine + SymbolText.Summary(named);
+        var markdown = new StringBuilder("**namespace** `").Append(name).AppendLine("`").AppendLine();
+        var assemblies = new List<string>();
+        if ((markup.Compiled ?? markup.UserCompilation) is { } compilation)
+        {
+            foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+            {
+                INamespaceSymbol? current = assembly.GlobalNamespace;
+                foreach (var part in name.Split('.')) current = current?.GetNamespaceMembers().FirstOrDefault(member => member.Name == part);
+                if (current?.GetTypeMembers().Length > 0) assemblies.Add(assembly.Name);
+            }
+        }
+        var own = ns.GetTypeMembers().Length;
+        markdown.Append("类型来自：" + (assemblies.Count == 0 ? "—" : string.Join("、", assemblies.OrderBy(assembly => assembly, StringComparer.OrdinalIgnoreCase))));
+        if (own > 0) markdown.Append("；工程里声明了 ").Append(own).Append(" 个");
+        return markdown.ToString();
     }
 
     private static string? Attribute(MarkupSnapshot markup, ArzFile file, ArzElement element, ArzAttribute attribute, ArzTag? tag)

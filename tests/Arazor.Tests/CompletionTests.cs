@@ -275,6 +275,8 @@ public sealed class SpotterTests
         Assert.NotNull(code);
         Assert.Equal(kind, code.Kind);
         Assert.Equal(closers, code.Closers);
+        // On a line that names a namespace nothing is open at the cursor, and the file is whole as far as it.
+        if (kind == CodeKind.Using) return;
         // Put behind the cursor — after a name put where the cursor is — what comes before it reads as a whole file.
         var whole = text[..Cursor(marked)] + "x" + code.Closers;
         Assert.True(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), whole, "App").Document is { Root: not null }, whole);
@@ -314,6 +316,15 @@ public sealed class SpotterTests
     [InlineData("<StackPanel />\n\n@code {\n    var a = new[] {\n        |", "Code", "}}")]
     [InlineData("<StackPanel />\n\n@code {\n    var s = \"{\";\n    |", "Code", "}")]
     [InlineData("<StackPanel />\n\n@code {\n    // ( {\n    int x = <|", "Code", "}")]
+    // What a @using or a @namespace names, behind its keyword up to its ";" or its line break: nothing is open there.
+    // What a case is on: the ":" ends it and a "break" the branch.
+    [InlineData("<StackPanel>\n    @switch (x) {\n        case Cou|", "Condition", ":break;}</StackPanel>")]
+    [InlineData("<StackPanel>\n    @switch (x) {\n        case |", "Condition", ":break;}</StackPanel>")]
+    [InlineData("@using Avalonia.Controls|.Shapes\n\n<StackPanel />", "Using", "")]
+    [InlineData("@namespace App|\n\n<StackPanel />", "Using", "")]
+    [InlineData("@using |\n\n<StackPanel />", "Using", "")]
+    [InlineData("@using static System.Math|\n\n<StackPanel />", "Using", "")]
+    [InlineData("<StackPanel />\n@using System.|", "Using", "")]
     public void Where_C_sharp_is_written_the_place_says_what_kind_it_is_and_what_closes_it(string marked, string kind, string closers)
         => IsCode(marked, Enum.Parse<CodeKind>(kind), closers);
 
@@ -321,8 +332,9 @@ public sealed class SpotterTests
     [InlineData("|")]
     [InlineData("剩余 | 项")]
     [InlineData("<StackPanel>|")]
-    [InlineData("@using Avalonia.Controls|.Shapes\n\n<StackPanel />")]
-    [InlineData("@namespace App|")]
+    // Behind the ";" of a @using line, and what an @accessibility names.
+    [InlineData("@using System.Linq;|\n\n<StackPanel />")]
+    [InlineData("@accessibility |public\n\n<StackPanel />")]
     [InlineData("@* 注释 | *@\n<StackPanel />")]
     [InlineData("<StackPanel>\n    <!-- 注释 | -->\n</StackPanel>")]
     public void Where_no_C_sharp_is_written_there_is_no_place_in_it(string marked) => Assert.Null(ReadCode(marked).Code);
@@ -673,7 +685,10 @@ public sealed class CompletionTests : IDisposable
         var name = One(await Offered("<Button Content=\"@Na|\" />"), "Name");
         Assert.Equal((10, "string?"), (name.Kind, name.Detail));
         Assert.NotNull(name.Key);
-        Assert.Equal(new[] { "ListBox", "ListBoxItem" }, Labels(await Offered("<ListBox @ref=\"Lis|\" />")));
+        // What is in scope first; behind it what is not, once three letters are typed, with the line that brings it in scope.
+        var refs = await Offered("<ListBox @ref=\"Lis|\" />");
+        Assert.Equal(new[] { "ListBox", "ListBoxItem" }, Labels(refs).Take(2).ToArray());
+        Assert.Equal("@using System.Collections.Generic\n", Assert.Single(One(refs, "List").Additional).Text);
         Assert.Empty(await Offered("<Button @onClick=\"Zzq|\" />"));
     }
 

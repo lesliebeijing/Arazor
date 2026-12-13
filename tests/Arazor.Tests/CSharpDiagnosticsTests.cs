@@ -11,6 +11,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Xunit;
+// The compiler has a type of that name too, now that its search for references is referenced here.
+using DocumentDiagnostic = Arazor.LanguageServer.DocumentDiagnostic;
 
 namespace Arazor.Tests;
 
@@ -83,6 +85,9 @@ public sealed class CSharpDiagnosticsTests : IDisposable
         { "<TextBlock />\n\n@code {\n    private int Step = one;\n}\n", "one", "CS0103" },
         { "<StackPanel>\n    @if (ready) {\n        <TextBlock />\n    }\n</StackPanel>\n", "ready", "CS0103" },
         { "<StackPanel>\n    @foreach (var item in Rows) {\n        <TextBlock />\n    }\n</StackPanel>\n", "Rows", "CS0103" },
+        // What a @switch is on, and what each of its cases is on.
+        { "<StackPanel>\n    @switch (Tab) {\n        case 0:\n            <TextBlock />\n            break;\n    }\n</StackPanel>\n", "Tab", "CS0103" },
+        { "<StackPanel>\n    @switch (tab) {\n        case nope:\n            <TextBlock />\n            break;\n    }\n</StackPanel>\n\n@code {\n    private int tab;\n}\n", "nope", "CS0103" },
         { "<TextBlock Text=\"@Step.Length\" />\n\n@code {\n    public int Step { get; set; }\n}\n", "Length", "CS1061" },
         { "<StackPanel>\n    @foreach (var item in Rows) {\n        <CheckBox @key=\"item.Nope\" Content=\"@item.Title\" />\n    }\n</StackPanel>\n\n@code {\n    public Row[] Rows { get; set; } = [];\n    public record Row(string Key, string Title);\n}\n", "Nope", "CS1061" },
     };

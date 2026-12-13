@@ -62,7 +62,7 @@ internal static class Completion
         var range = document.RangeOf(spot.Start, spot.End - spot.Start);
         var items = spot.Kind switch
         {
-            SpotKind.TagName => Tags(binder, file, cache, spot, range),
+            SpotKind.TagName => Tags(binder, file, cache, spot, range, document),
             SpotKind.AttributeName => Attributes(binder, file, cache, spot, range),
             _ => Values(binder, file, cache, spot, range),
         };
@@ -71,17 +71,31 @@ internal static class Completion
 
     // --- tags ---
 
-    private static List<CompletionItem> Tags(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range)
+    private static List<CompletionItem> Tags(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range, DocumentText document)
     {
         var items = new List<CompletionItem>();
         if (binder == null) return items;
+        // A tag whose ">" is not typed yet comes as a pair, the cursor between the two.
+        var pair = !spot.TagClosed;
+        string Text(string name) => pair ? name + ">$0</" + name + ">" : name;
         foreach (var candidate in cache.Made("tags", () => TagCandidates(binder, file)))
         {
             if (!Matches(candidate.Label, spot.Prefix)) continue;
-            // A tag whose ">" is not typed yet comes as a pair, the cursor between the two.
-            var pair = !spot.TagClosed;
-            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, candidate.Sort,
-                pair ? candidate.Label + ">$0</" + candidate.Label + ">" : candidate.Label, pair, range));
+            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, candidate.Sort, Text(candidate.Label), pair, range));
+        }
+        // What no file sees, behind them all, and once three letters are typed: with the @using that brings it in scope.
+        if (spot.Prefix.Length < 3) return InOrder(items);
+        var (offset, head, tail) = Usings.WhereATypeIsImported(document.Text, document.Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+        foreach (var type in binder.TagsOutOfScope(file))
+        {
+            if (!Matches(type.Name, spot.Prefix)) continue;
+            var ns = type.ContainingNamespace.ToDisplayString();
+            items.Add(new CompletionItem(type.Name, ClassKind, ns, SymbolText.Documentation(SymbolText.TypeLine(type), type)
+                + (type.ContainingNamespace.IsGlobalNamespace ? string.Empty : "\n\n**接受后在本文件顶部加一行** `" + head + ns + Usings.Terminator(document.Text) + "`。"),
+                "3" + type.Name, Text(type.Name), pair, range)
+            {
+                Additional = type.ContainingNamespace.IsGlobalNamespace ? [] : [new TextChange(document.RangeOf(offset, 0), head + ns + tail)],
+            });
         }
         return InOrder(items);
     }

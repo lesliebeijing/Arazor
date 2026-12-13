@@ -167,6 +167,8 @@ internal static class CommandLine
         }
 
         using var session = new ArazorSession(new MsBuildProjectLoader(dotnet ?? "dotnet"), log: line => log?.WriteLine(line));
+        // What goes wrong reading an assembly is for the log: the editor is told it found nothing.
+        Metadata.Trace = line => session.Trace(line);
         if (log != null) session.Trace("Arazor language server " + Program.Version + ", asking about projects with " + (dotnet ?? "dotnet on the PATH"));
         var editor = new EditorLink();
         var starting = OmniSharp.Extensions.LanguageServer.Server.LanguageServer.From(options =>
@@ -178,9 +180,16 @@ internal static class CommandLine
                 .WithHandler<DocumentSyncHandler>()
                 .WithHandler<HoverHandler>()
                 .WithHandler<DefinitionHandler>()
+                .WithHandler<ReferencesHandler>()
+                .WithHandler<PrepareRenameHandler>()
+                .WithHandler<RenameHandler>()
+                .WithHandler<DocumentHighlightHandler>()
+                .WithHandler<WillRenameFilesHandler>()
                 .WithHandler<CompletionHandler>()
                 .WithHandler<WatchedFilesHandler>()
                 .WithHandler<ConfigurationHandler>()
+                // The text of a document the server said it provides, for the editor to show it (DefinitionPlace.Provided).
+                .OnRequest("arazor/metadata", async (MetadataTextRequest request, CancellationToken token) => new MetadataText(await session.MetadataTextAsync(request.Uri, token).ConfigureAwait(false)))
                 .WithServices(services => services.AddSingleton(session).AddSingleton(editor))
                 .ConfigureLogging(logging =>
                 {

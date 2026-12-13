@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
 using Newtonsoft.Json.Linq;
+using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
@@ -91,18 +92,185 @@ public sealed class DefinitionHandler(ArazorSession session) : DefinitionHandler
         var places = await session.DefinitionAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
         // Nothing to go to is said the way the protocol says it, with null: the editor then says so itself.
         if (places == null) return null;
-        return new LocationOrLocationLinks(places.Select(place => new LocationOrLocationLink(Place(place))));
+        return new LocationOrLocationLinks(places.Select(place => new LocationOrLocationLink(Places.At(place.Path, place.Range))));
     }
-
-    private static Location Place(DefinitionPlace place) => new()
-    {
-        Uri = DocumentUri.FromFileSystemPath(place.Path),
-        Range = new ProtocolRange(place.Range.Start.Line, place.Range.Start.Character, place.Range.End.Line, place.Range.End.Character),
-    };
 
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(DefinitionCapability capability, ClientCapabilities clientCapabilities)
         => new() { DocumentSelector = ArazorDocuments.Selector };
 }
+
+/// <summary>
+/// Where else the name at a position is written. Nothing is worked out here: the places the session gives are said
+/// where the protocol says they are.
+/// </summary>
+public sealed class ReferencesHandler(ArazorSession session) : ReferencesHandlerBase
+{
+    public override async Task<LocationContainer?> Handle(ReferenceParams request, CancellationToken cancellationToken)
+    {
+        var places = await session.ReferencesAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position),
+            request.Context?.IncludeDeclaration ?? true, cancellationToken).ConfigureAwait(false);
+        // Nothing found is said the way the protocol says it, with null.
+        if (places == null) return null;
+        return LocationContainer.From(places.Select(place => Places.At(place.Path, place.Range)));
+    }
+
+    protected override ReferenceRegistrationOptions CreateRegistrationOptions(ReferenceCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector };
+}
+
+/// <summary>
+/// What is to be typed over where the cursor is, for the editor to open its box on it. Nothing there is null; a name
+/// that is not to be renamed is an error that says why (<see cref="RenameRefused"/>).
+/// </summary>
+public sealed class PrepareRenameHandler(ArazorSession session) : PrepareRenameHandlerBase
+{
+    public override async Task<RangeOrPlaceholderRange?> Handle(PrepareRenameParams request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var spot = await session.PrepareRenameAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+            if (spot == null) return null;
+            return new RangeOrPlaceholderRange(new PlaceholderRange { Range = Places.Protocol(spot.Range), Placeholder = spot.Placeholder });
+        }
+        catch (RenameRefused refused)
+        {
+            throw new RpcErrorException(ErrorCodes.InvalidParameters, refused.Reason, refused.Reason);
+        }
+    }
+
+    protected override RenameRegistrationOptions CreateRegistrationOptions(RenameCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector, PrepareProvider = true };
+}
+
+/// <summary>
+/// What renaming the name at a position comes to: the edits, and a file to rename where the name is a component's.
+/// Nothing there is null; a name that is not to be renamed is an error that says why.
+/// </summary>
+public sealed class RenameHandler(ArazorSession session) : RenameHandlerBase
+{
+    public override async Task<WorkspaceEdit?> Handle(RenameParams request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var edits = await session.RenameAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), request.NewName, cancellationToken).ConfigureAwait(false);
+            return edits == null ? null : Places.Edit(edits, session);
+        }
+        catch (RenameRefused refused)
+        {
+            throw new RpcErrorException(ErrorCodes.InvalidParameters, refused.Reason, refused.Reason);
+        }
+    }
+
+    protected override RenameRegistrationOptions CreateRegistrationOptions(RenameCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector, PrepareProvider = true };
+}
+
+/// <summary>
+/// What renaming .arazor files in the editor's file explorer comes to: the tags of the components they are, renamed
+/// with them. Asked before the files are renamed; what comes back is changed along with them.
+/// </summary>
+public sealed class WillRenameFilesHandler(ArazorSession session) : WillRenameFilesHandlerBase
+{
+    public override async Task<WorkspaceEdit?> Handle(WillRenameFilesParams request, CancellationToken cancellationToken)
+    {
+        var changes = new List<WorkspaceEditDocumentChange>();
+        foreach (var file in request.Files)
+        {
+            var edits = await session.FileRenamedAsync(file.OldUri.LocalPath, file.NewUri.LocalPath, cancellationToken).ConfigureAwait(false);
+            if (edits != null && (edits.Files.Count > 0 || edits.Renamed.Count > 0)) changes.AddRange(Places.Edit(edits, session).DocumentChanges ?? []);
+        }
+        // Nothing to change is said the way the protocol says it, with null: the files are renamed, and nothing else.
+        return changes.Count == 0 ? null : new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) };
+    }
+
+    protected override WillRenameFilesRegistrationOptions CreateRegistrationOptions(FileOperationsWorkspaceClientCapabilities capability, ClientCapabilities clientCapabilities)
+        => new()
+        {
+            // Only files, and only .arazor ones: the editor asks about nothing else.
+            Filters = new Container<FileOperationFilter>(new FileOperationFilter
+            {
+                Scheme = "file",
+                Pattern = new FileOperationPattern { Glob = "**/*.arazor", Matches = FileOperationPatternKind.File },
+            }),
+        };
+}
+
+/// <summary>
+/// The other places in a file that write the name at a position, for the editor to mark while the cursor is on it.
+/// </summary>
+public sealed class DocumentHighlightHandler(ArazorSession session) : DocumentHighlightHandlerBase
+{
+    public override async Task<DocumentHighlightContainer?> Handle(DocumentHighlightParams request, CancellationToken cancellationToken)
+    {
+        var ranges = await session.HighlightsAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+        if (ranges == null) return null;
+        return DocumentHighlightContainer.From(ranges.Select(range => new DocumentHighlight { Range = Places.Protocol(range), Kind = DocumentHighlightKind.Read }));
+    }
+
+    protected override DocumentHighlightRegistrationOptions CreateRegistrationOptions(DocumentHighlightCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.Selector };
+}
+
+/// <summary>Where the session says a place is, in the words of the protocol.</summary>
+internal static class Places
+{
+    private const string Metadata = "arazor-metadata:";
+
+    /// <summary>
+    /// A place in a file. A place in a document the server provides (<see cref="DefinitionPlace.Provided"/>) is said by
+    /// its address, as it was made: the editor's extension answers for it.
+    /// </summary>
+    public static Location At(string path, TextRange range) => new()
+    {
+        Uri = path.StartsWith(Metadata, StringComparison.Ordinal) ? DocumentUri.Parse(path, false) : DocumentUri.FromFileSystemPath(path),
+        Range = Protocol(range),
+    };
+
+    public static ProtocolRange Protocol(TextRange range) => new(range.Start.Line, range.Start.Character, range.End.Line, range.End.Character);
+
+    /// <summary>
+    /// What the session says renaming comes to, in the words of the protocol: the edits of each file as changes to that
+    /// document (by the number the editor gave it, where it is open: an edit of what is no longer there is not made),
+    /// and the files to rename after them — for the edits in a file that is renamed are made while it still has its name.
+    /// </summary>
+    public static WorkspaceEdit Edit(RenameEdits edits, ArazorSession session)
+    {
+        var changes = new List<WorkspaceEditDocumentChange>();
+        foreach (var file in edits.Files)
+        {
+            var version = session.VersionOf(file.Path);
+            changes.Add(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(file.Path), Version = version >= 0 ? version : null },
+                Edits = new TextEditContainer(file.Edits.Select(edit => new Document.TextEdit { Range = Protocol(edit.Range ?? default), NewText = edit.Text })),
+            });
+        }
+        changes.AddRange(edits.Renamed.Select(renamed => new WorkspaceEditDocumentChange(new RenameFile
+        {
+            OldUri = DocumentUri.FromFileSystemPath(renamed.From),
+            NewUri = DocumentUri.FromFileSystemPath(renamed.To),
+        })));
+        return new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) };
+    }
+}
+
+/// <summary>
+/// What the protocol says of a request whose parameters it does not take: said, with why, of a name that is not to be
+/// renamed — the editor shows the why.
+/// </summary>
+internal static class ErrorCodes
+{
+    public const int InvalidParameters = -32602;
+}
+
+/// <summary>Asked for the text of a document the server said it provides (<see cref="DefinitionPlace.Provided"/>).</summary>
+public sealed record MetadataTextRequest(string Uri);
+
+/// <summary>
+/// The text of that document, or null where there is none to give: the address is not one of this server's. An object,
+/// for a bare null is not a thing the protocol carries well.
+/// </summary>
+public sealed record MetadataText(string? Text);
 
 /// <summary>
 /// What can be written where the cursor is. Nothing is worked out here: the item the session gives is said in the
@@ -157,6 +325,8 @@ public sealed class CompletionHandler(ArazorSession session) : CompletionHandler
                 Range = new ProtocolRange(item.Range.Start.Line, item.Range.Start.Character, item.Range.End.Line, item.Range.End.Character),
                 NewText = item.Text,
             }),
+            // What else the item writes: a @using line, a ";". Never where the item's own text goes.
+            AdditionalTextEdits = item.Additional.Count == 0 ? null! : new TextEditContainer(item.Additional.Select(edit => new Document.TextEdit { Range = Places.Protocol(edit.Range ?? default), NewText = edit.Text })),
             // The command runs after the text is in; the extension's does what asking for completion does.
             Command = item.Suggest ? new Command { Title = string.Empty, Name = ArazorSession.SuggestValueCommand } : null!,
         };

@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using JsonConvert = Newtonsoft.Json.JsonConvert;
 using System.Threading;
 using System.Threading.Tasks;
 using Arazor.LanguageServer;
@@ -302,6 +303,13 @@ public sealed class WireTests
         var completion = capabilities.GetProperty("completionProvider");
         Assert.Equal(ArazorSession.CompletionTriggers, completion.GetProperty("triggerCharacters").EnumerateArray().Select(item => item.GetString()));
         Assert.True(completion.GetProperty("resolveProvider").GetBoolean());
+        // Where else a name is written, what is to be typed over (asked before a name is typed), and the marks of one file.
+        Assert.Contains(capabilities.GetProperty("referencesProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+        Assert.True(capabilities.GetProperty("renameProvider").GetProperty("prepareProvider").GetBoolean());
+        Assert.Contains(capabilities.GetProperty("documentHighlightProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+        // The editor asks before it renames .arazor files: a component is named as its file is. For those only.
+        var willRename = capabilities.GetProperty("workspace").GetProperty("fileOperations").GetProperty("willRename");
+        Assert.Equal("**/*.arazor", Assert.Single(willRename.GetProperty("filters").EnumerateArray()).GetProperty("pattern").GetProperty("glob").GetString());
 
         editor.Notify("initialized", new { });
 
@@ -357,8 +365,19 @@ public sealed class WireTests
         var resolved = await editor.RequestAsync("completionItem/resolve", directive);
         Assert.Equal("@content", resolved.GetProperty("label").GetString());
 
+        // No project around this file: nowhere else a name is written, nothing to type over, no marks in the file, and
+        // nothing a rename of its name comes to. Honest nulls, one and all.
+        var on = new { textDocument = Document(path), position = new { line = 1, character = 6 } };
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/references", new { on.textDocument, on.position, context = new { includeDeclaration = true } })).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/prepareRename", on)).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/rename", new { on.textDocument, on.position, newName = "Tally" })).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/documentHighlight", on)).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("workspace/willRenameFiles", new { files = new[] { new { oldUri = new Uri(path).AbsoluteUri, newUri = new Uri(Path.ChangeExtension(path, ".other.arazor")).AbsoluteUri } } })).ValueKind);
+        // A document the server never said it provides has no text.
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("arazor/metadata", new { uri = "arazor-metadata://nowhere/Nowhere.cs" })).GetProperty("text").ValueKind);
+
         // A request for something the server does not do is an error, not silence.
-        var unsupported = await editor.RequestRawAsync("textDocument/rename", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
+        var unsupported = await editor.RequestRawAsync("textDocument/typeDefinition", new { textDocument = Document(path), position = new { line = 0, character = 3 } });
         Assert.Equal(-32601, unsupported.GetProperty("error").GetProperty("code").GetInt32());
 
         static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
@@ -513,8 +532,33 @@ public sealed class WireTests
         Assert.Equal([(new Uri(counter).AbsoluteUri, Declared(counterText, "public string Title", "Title"))], await Where(Cursor("Title=\"@Title\"")));
         // What the file's own C# names: where the file declares it, in the file the editor has.
         Assert.Equal([(new Uri(card).AbsoluteUri, Declared(text, "public string Title", "Title"))], await Where(Cursor("\"@Title\"", 2)));
-        // A control of Avalonia's is in no file to go to.
-        Assert.Empty(await Where(Cursor("<StackPanel", 1)));
+        // A control of Avalonia's is in a document the server provides: said by its address, and where its name is in it.
+        // The editor asks for the text by that address, and gets it with the name where it was said to be.
+        var panel = Assert.Single(await Where(Cursor("<StackPanel", 1)));
+        Assert.StartsWith("arazor-metadata://", panel.Uri);
+        var source = (await editor.RequestAsync("arazor/metadata", new { uri = panel.Uri })).GetProperty("text").GetString()!;
+        Assert.StartsWith("public class StackPanel", source.Split('\n')[panel.Range.Item1].TrimStart(), StringComparison.Ordinal);
+        Assert.Equal("StackPanel", DocumentText.Create(source).Text.Substring(DocumentText.Create(source).OffsetAt(new TextPosition(panel.Range.Item1, panel.Range.Item2)), panel.Range.Item4 - panel.Range.Item2));
+        // Asked again, it is there at once.
+        Assert.Equal(source, (await editor.RequestAsync("arazor/metadata", new { uri = panel.Uri })).GetProperty("text").GetString());
+
+        // A member of one, and a type of .NET's the same way: the real assembly is read for each.
+        var text2 = "<StackPanel>\n    <TextBlock Text=\"@System.Math.Abs(-1)\" Noisy=\"@nope\" />\n</StackPanel>\n";
+        editor.Notify("textDocument/didChange", new { textDocument = new { uri = new Uri(card).AbsoluteUri, version = 2 }, contentChanges = new[] { new { text = text2 } } });
+        await editor.NextAsync("textDocument/publishDiagnostics", published => published.GetProperty("version").GetInt32() == 2 && HasDiagnostics(published));
+        async Task<(string Name, string Text, (int, int, int, int) Range)> Shown(string piece, int into)
+        {
+            var position = DocumentText.Create(text2).PositionAt(text2.IndexOf(piece, StringComparison.Ordinal) + into);
+            var place = Assert.Single(await editor.RequestAsync("textDocument/definition", new { textDocument = Document(card), position = new { line = position.Line, character = position.Character } }).ContinueWith(task => task.Result.ValueKind == JsonValueKind.Array ? task.Result.EnumerateArray().ToArray() : [task.Result]));
+            var address = place.GetProperty("uri").GetString()!;
+            var text = (await editor.RequestAsync("arazor/metadata", new { uri = address })).GetProperty("text").GetString()!;
+            return (Uri.UnescapeDataString(address), text, At(place.GetProperty("range")));
+        }
+        var property = await Shown("Text=", 0);
+        Assert.Contains("TextBlock [Avalonia.Controls].cs", property.Name, StringComparison.Ordinal);
+        var math = await Shown("Math.", 0);
+        Assert.Contains("Math [System].cs", math.Name, StringComparison.Ordinal);
+        Assert.Equal("Math", DocumentText.Create(math.Text).Text.Substring(DocumentText.Create(math.Text).OffsetAt(new TextPosition(math.Range.Item1, math.Range.Item2)), math.Range.Item4 - math.Range.Item2));
 
         await editor.RequestAsync("shutdown", new { });
         editor.Notify("exit", null);
@@ -641,5 +685,164 @@ public sealed class WireTests
         // What matters is that the server is whole after.
         var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 3 } });
         Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+    }
+    // --- what is said of names, in the words of the protocol ---
+
+    [Fact]
+    public async Task Where_else_a_name_is_written_and_what_renaming_it_comes_to_are_answered_as_the_protocol_says_it()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        var components = Path.Combine(Repo(), "demo", "Arazor.Demo", "Components");
+        var card = Path.Combine(components, "Card.arazor");
+        var counter = Path.Combine(components, "Counter.arazor");
+        // With something wrong in it, for what is wrong to be published is to know the project is loaded.
+        const string text = "<StackPanel>\n    <Counter Title=\"a\" Noisy=\"1\" />\n    <Counter Title=\"b\" />\n</StackPanel>\n";
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri = new Uri(card).AbsoluteUri, languageId = "arazor", version = 1, text } });
+        await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+
+        // The cursor on a piece of the text, the last time it is in it, so many characters into it.
+        object Cursor(string piece, int into = 0)
+        {
+            var at = DocumentText.Create(text).PositionAt(text.LastIndexOf(piece, StringComparison.Ordinal) + into);
+            return new { line = at.Line, character = at.Character };
+        }
+        // Where a name is written in a declaration, as an editor counts lines and characters.
+        (int, int, int, int) Declared(string file, string declaration, string name)
+        {
+            var at = file.IndexOf(declaration, StringComparison.Ordinal) + declaration.IndexOf(name, StringComparison.Ordinal);
+            var range = DocumentText.Create(file).RangeOf(at, name.Length);
+            return (range.Start.Line, range.Start.Character, range.End.Line, range.End.Character);
+        }
+        async Task<JsonElement[]> List(string method, object position, bool? withDeclaration = null)
+        {
+            var parameters = withDeclaration == null
+                ? (object)new { textDocument = Document(card), position }
+                : new { textDocument = Document(card), position, context = new { includeDeclaration = withDeclaration } };
+            return (await editor.RequestAsync(method, parameters)).EnumerateArray().ToArray();
+        }
+
+        // What is to be typed over: the name, and what to show in its place.
+        var spot = await editor.RequestAsync("textDocument/prepareRename", new { textDocument = Document(card), position = Cursor("<Counter", 1) });
+        Assert.Equal((2, 5, 2, 12), At(spot.GetProperty("range")));
+        Assert.Equal("Counter", spot.GetProperty("placeholder").GetString());
+
+        // A name of Avalonia's is not to be: an error that says why, as the editor shows it.
+        var refused = await editor.RequestRawAsync("textDocument/prepareRename", new { textDocument = Document(card), position = Cursor("<StackPanel", 1) });
+        Assert.Equal(-32602, refused.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Contains("Avalonia", refused.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+
+        // Where else it is written: on both uses here, where the component declares it, and wherever else the demo writes it.
+        var title = Cursor("Title=", 0);
+        var references = await List("textDocument/references", title, true);
+        Assert.Contains(references, place => place.GetProperty("uri").GetString() == new Uri(counter).AbsoluteUri && At(place.GetProperty("range")) == Declared(File.ReadAllText(counter), "public string Title", "Title"));
+        Assert.Equal(2, references.Count(place => place.GetProperty("uri").GetString() == new Uri(card).AbsoluteUri));
+        // Without the declaration: one place fewer.
+        Assert.Equal(references.Length - 1, (await List("textDocument/references", title, false)).Length);
+
+        // The marks of this file: both uses of it.
+        Assert.Equal([(1, 13, 1, 18), (2, 13, 2, 18)], (await List("textDocument/documentHighlight", title)).Select(mark => At(mark.GetProperty("range"))));
+
+        // What renaming the component comes to: both tags, and its file — after the edits, which are made while the file still has its name.
+        var renamed = await editor.RequestAsync("textDocument/rename", new { textDocument = Document(card), position = Cursor("<Counter", 1), newName = "Tally" });
+        var changes = renamed.GetProperty("documentChanges").EnumerateArray().ToArray();
+        var tags = Assert.Single(changes, change => change.TryGetProperty("edits", out _) && change.GetProperty("textDocument").GetProperty("uri").GetString() == new Uri(card).AbsoluteUri);
+        Assert.Equal(1, tags.GetProperty("textDocument").GetProperty("version").GetInt32());
+        Assert.Equal([(1, 5, 1, 12), (2, 5, 2, 12)], tags.GetProperty("edits").EnumerateArray().Select(edit => At(edit.GetProperty("range"))));
+        var file = Assert.Single(changes, change => change.TryGetProperty("kind", out _));
+        Assert.Equal("rename", file.GetProperty("kind").GetString());
+        Assert.Equal(new Uri(counter).AbsoluteUri, file.GetProperty("oldUri").GetString());
+        Assert.Equal(new Uri(Path.Combine(components, "Tally.arazor")).AbsoluteUri, file.GetProperty("newUri").GetString());
+
+        // Renaming the file in the editor's explorer comes to the same tags; the file itself is the editor's to rename.
+        var will = await editor.RequestAsync("workspace/willRenameFiles", new { files = new[] { new { oldUri = new Uri(counter).AbsoluteUri, newUri = new Uri(Path.Combine(components, "Tally.arazor")).AbsoluteUri } } });
+        var tagsAgain = Assert.Single(will.GetProperty("documentChanges").EnumerateArray(), change => change.TryGetProperty("edits", out _) && change.GetProperty("textDocument").GetProperty("uri").GetString() == new Uri(card).AbsoluteUri);
+        Assert.Equal([(1, 5, 1, 12), (2, 5, 2, 12)], tagsAgain.GetProperty("edits").EnumerateArray().Select(edit => At(edit.GetProperty("range"))));
+        Assert.DoesNotContain(will.GetProperty("documentChanges").EnumerateArray(), change => change.TryGetProperty("kind", out _));
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
+    }
+
+    [Fact]
+    public async Task What_a_using_line_and_a_type_out_of_scope_are_written_with_comes_as_edits_beside_the_item()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // A file of the demo project, as an editor has it: its @using lines end with a ";" where it writes one.
+        var card = Path.Combine(Repo(), "demo", "Arazor.Demo", "Components", "Card.arazor");
+        const string text = "@using System.Linq;\n@using System.Tex\n<StackPanel>\n    <Counter Title=\"a\" Noisy=\"1\" />\n    <Ellipse />\n    <TextBlock Text=\"@Stri\" />\n</StackPanel>\n";
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri = new Uri(card).AbsoluteUri, languageId = "arazor", version = 1, text } });
+        await editor.NextAsync("textDocument/publishDiagnostics", HasDiagnostics);
+
+        // The cursor so many characters behind a piece of the text.
+        object Behind(string piece, int into)
+        {
+            var at = DocumentText.Create(text).PositionAt(text.IndexOf(piece, StringComparison.Ordinal) + into);
+            return new { line = at.Line, character = at.Character };
+        }
+        async Task<JsonElement> Asked(string piece, int into, string label)
+        {
+            var items = await editor.RequestAsync("textDocument/completion", new { textDocument = Document(card), position = Behind(piece, into) });
+            return Assert.Single(items.EnumerateArray(), item => item.GetProperty("label").GetString() == label);
+        }
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
+
+        // On a @using line: the part being written is replaced whole, and the line ends as the file's lines do — with the
+        // name when it is the last part.
+        var text_ = await Asked("System.Tex", "System.Tex".Length, "Text");
+        Assert.Equal("Text;", text_.GetProperty("textEdit").GetProperty("newText").GetString());
+        Assert.Equal((1, 14, 1, 17), At(text_.GetProperty("textEdit").GetProperty("range")));
+        Assert.False(text_.TryGetProperty("additionalTextEdits", out _), text_.GetRawText());
+        // Not the last part: the ";" is an edit of its own, behind the name.
+        var system = await Asked("System.Tex", 3, "System");
+        Assert.Equal((1, 7, 1, 13), At(system.GetProperty("textEdit").GetProperty("range")));
+        var semicolon = Assert.Single(system.GetProperty("additionalTextEdits").EnumerateArray());
+        Assert.Equal((";", (1, 17, 1, 17)), (semicolon.GetProperty("newText").GetString(), At(semicolon.GetProperty("range"))));
+
+        // A control no file sees, offered as a tag, and a type not in scope: each with the @using line that brings it in
+        // scope, behind the last @using of the file.
+        var ellipse = await Asked("<Ell", 4, "Ellipse");
+        Assert.Equal("Avalonia.Controls.Shapes", ellipse.GetProperty("detail").GetString());
+        // The whole word the cursor is in, as the markup's items do.
+        Assert.Equal((4, 5, 4, 12), At(ellipse.GetProperty("textEdit").GetProperty("range")));
+        var imported = Assert.Single(ellipse.GetProperty("additionalTextEdits").EnumerateArray());
+        Assert.Equal(("@using Avalonia.Controls.Shapes;\n", (2, 0, 2, 0)), (imported.GetProperty("newText").GetString(), At(imported.GetProperty("range"))));
+
+        var builder = await Asked("@Stri", 5, "StringBuilder");
+        Assert.Equal("System.Text.StringBuilder", builder.GetProperty("detail").GetString());
+        var line = Assert.Single(builder.GetProperty("additionalTextEdits").EnumerateArray());
+        Assert.Equal(("@using System.Text;\n", (2, 0, 2, 0)), (line.GetProperty("newText").GetString(), At(line.GetProperty("range"))));
+        // The list does not say what it is about; asked, it does, and what choosing it writes.
+        Assert.False(builder.TryGetProperty("documentation", out _), builder.GetRawText());
+        var about = await editor.RequestAsync("completionItem/resolve", builder);
+        var documentation = about.GetProperty("documentation").GetProperty("value").GetString();
+        Assert.Contains("System.Text.StringBuilder", documentation, StringComparison.Ordinal);
+        Assert.EndsWith("`@using System.Text;`。", documentation, StringComparison.Ordinal);
+
+        // An item that is only its own text says nothing of other edits.
+        var stack = await Asked("<StackPanel", 5, "StackPanel");
+        Assert.False(stack.TryGetProperty("additionalTextEdits", out _), stack.GetRawText());
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void The_text_of_a_listed_namespace_is_there_before_the_project_is_loaded()
+    {
+        var text = Metadata.Text("arazor-metadata://namespace/System.Linq%20%5Bnamespace%5D.cs?namespace=System.Linq&project=%2FUsers%2Fme%2FApp%2FApp.csproj", null);
+
+        Assert.Equal("// 命名空间 System.Linq" + Environment.NewLine + "// Arazor：工程 /Users/me/App/App.csproj 还没有加载，列不出这个命名空间里的类型。", text);
     }
 }

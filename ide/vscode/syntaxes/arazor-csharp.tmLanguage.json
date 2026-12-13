@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "C# decompiled by Arazor",
+  "scopeName": "source.arazor-csharp",
+  "patterns": [
+    {
+      "include": "source.cs"
+    }
+  ]
+}

@@ -75,6 +75,16 @@ public sealed class ProjectSnapshot
 
     public ProjectOptions Options { get; }
 
+    /// <summary>
+    /// The same project with a file of it under a new name: what the editor renaming a file comes to. Nothing else of it
+    /// changes — what the project file says is looked at again when that changes.
+    /// </summary>
+    public ProjectSnapshot Renamed(string oldPath, string newPath)
+    {
+        string[] Replaced(IReadOnlyList<string> files) => [.. files.Select(file => Paths.Comparison.Equals(file, oldPath) ? newPath : file)];
+        return new ProjectSnapshot(Path, References, Replaced(Sources), Replaced(MarkupFiles), Options, Replaced(Analyzers), Replaced(AdditionalFiles), Replaced(EditorConfigFiles));
+    }
+
     /// <summary>True for a file in the project's folder, or in a folder below it.</summary>
     public bool Contains(string path) => path.Length > Directory.Length && path.StartsWith(Directory, Paths.Start) &&
                                         (System.IO.Path.EndsInDirectorySeparator(Directory) || System.IO.Path.IsPathRooted(path[Directory.Length..]));
