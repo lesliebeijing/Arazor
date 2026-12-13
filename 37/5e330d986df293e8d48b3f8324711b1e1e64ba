@@ -1,0 +1,33 @@
+ide/vscode/package.json
+  s_ea5405a2f568e8::t_55e08c0d712a3e 4-5
+ide/vscode/scripts/vscode-stub.js
+  s_ea5405a2f568e8::t_6906b03c194d89 50-54,98,116,135-136
+  s_ea5405a2f568e8::t_9163fc1d8eb262 137-138
+ide/vscode/src/extension.js
+  s_ea5405a2f568e8::t_6906b03c194d89 4-5,61,341-346,348-352
+  s_ea5405a2f568e8::t_26bc08ca27e9ff 347
+  s_ea5405a2f568e8::t_cbbc37769783dd 353-355
+ide/vscode/scripts/check-extension.mjs
+  s_ea5405a2f568e8::t_fef2218d89f7db 391-423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "375e330d986df293e8d48b3f8324711b1e1e64ba",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
