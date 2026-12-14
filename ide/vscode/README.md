@@ -172,6 +172,25 @@ F12、Shift+F12、F2 可能要等。刚打开编辑器时工程还在加载（�
 热重载本身不在这里：监听、编译、把增量送进应用是 `dotnet watch` 的事，换实例在运行时里（仓库 README 的「热重载」）。
 扩展只是让它一条命令就能开始。
 
+## 断点调试
+
+`@code` 里也能打断点（0.12.0 起），用的就是 `.cs` 用的那个 C# 调试器。生成器给生成的 C# 写了 `#line`，指回 `.arazor`
+文件，所以 PDB 里的语句位置本来就在 `.arazor` 里；调试器能绑上，`.cs` 一样停。
+
+要做的只有两件事：
+
+- 扩展的清单里给 `arazor` 语言声明了 breakpoint（`package.json` 的 `contributes.breakpoints`）。VS Code 只允许在
+  有这种声明的语言里打断点；没有这一条，点行号左边什么也不会出现（或者只对 `.cs` 有效）。这一点跟调试器无关：
+  编辑器先不让打，调试器就收不到。旧版扩展没有这一条，临时的办法是在设置里打开 `"debug.allowBreakpointsEverywhere": true`
+  ——它对所有语言都有效。
+- 用 **Debug** 构建跑工程，和调试 `.cs` 一样：已经有 C# 的启动配置（C# Dev Kit 给这个工程生成的，或者 `.vscode/launch.json`
+  里的 `coreclr`）就直接按 F5；没有的话新建一个，指向工程的 `bin/Debug/net10.0/<工程名>.dll`，先 build 再启动。
+  Release 构建里代码会被优化，断点可能不生效或停在别处；调试用 Debug。
+
+热重载的命令（**Arazor: Run with Hot Reload**）跑的是 `dotnet watch run`，没有接调试器，那里的断点不会停；
+要调试就按上面的办法启动。标记里的 C# 表达式也按同样的方式指回去，但只有真的生成了代码的那几行有位置；断点打在
+普通标记行上可能一直不生效，落在 `@code` 的语句或表达式上。
+
 ## F5 调试
 
 用 VS Code 打开仓库根目录，按 F5（配置在 `.vscode/launch.json`）：先把语言服务发布到 `ide/vscode/server`，再开一个

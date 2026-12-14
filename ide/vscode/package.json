@@ -2,7 +2,7 @@
   "name": "arazor",
   "displayName": "Arazor",
   "description": "Arazor in VS Code: syntax highlighting, diagnostics, hover, completion (markup and C#), go to definition (into the referenced assemblies too), find all references and rename, for .arazor files, answered from the project's own build. And hot reload: a command runs the app under dotnet watch.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "lesliebeijing",
   "license": "MIT",
   "repository": {
@@ -64,6 +64,11 @@
         "language": "arazor-csharp",
         "scopeName": "source.arazor-csharp",
         "path": "./syntaxes/arazor-csharp.tmLanguage.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "arazor"
       }
     ],
     "configuration": {

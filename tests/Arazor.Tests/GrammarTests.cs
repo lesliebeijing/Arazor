@@ -116,6 +116,20 @@ public sealed class GrammarTests
     }
 
     [Fact]
+    public void The_editor_is_told_that_a_breakpoint_can_be_set_in_an_arazor_file()
+    {
+        // VS Code only lets a breakpoint be placed in a file whose language an extension declared a breakpoint
+        // for (debug.allowBreakpointsEverywhere is the editor-wide way around this). The C# debugger then binds
+        // the line by the PDB, where the generator's #line has already put the .arazor file in place of the
+        // generated one. The manifest is what makes the gutter accept them. Without it, .cs files take
+        // breakpoints and .arazor files do not, though the debugger would have known what to do with them.
+        var breakpoints = _manifest.RootElement.GetProperty("contributes").GetProperty("breakpoints");
+        Assert.Contains(breakpoints.EnumerateArray(), breakpoint =>
+            breakpoint.GetProperty("language").GetString() == ArazorDocuments.Language
+            && (!breakpoint.TryGetProperty("enabled", out var enabled) || enabled.GetBoolean()));
+    }
+
+    [Fact]
     public void What_the_manifest_points_at_is_there()
     {
         var contributes = _manifest.RootElement.GetProperty("contributes");
