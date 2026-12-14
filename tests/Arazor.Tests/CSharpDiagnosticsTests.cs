@@ -291,9 +291,14 @@ public sealed class CSharpDiagnosticsTests : IDisposable
     /// <summary>A source generator as a package brings one: an assembly, with Roslyn to run on. Compiled here, from its C#.</summary>
     internal static string Generator(string directory, string name, string source)
     {
+        // The assembly has an identity of its own. Two test classes run at once may each ask for a "Maker":
+        // whatever they contain, the runtime loads only one assembly of that name, and both asking for theirs
+        // at the same time makes the second fail. The file keeps the name so that what is about it still reads
+        // as it did.
+        var assemblyName = name + "." + Guid.NewGuid().ToString("N");
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Select(file => MetadataReference.CreateFromFile(file));
-        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(source)], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(assemblyName, [CSharpSyntaxTree.ParseText(source)], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var output = File.Create(Path.Combine(directory, name + ".dll"));
         var made = compilation.Emit(output);
         Assert.True(made.Success, string.Join(Environment.NewLine, made.Diagnostics));

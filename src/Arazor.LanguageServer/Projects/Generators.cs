@@ -26,8 +26,14 @@ namespace Arazor.LanguageServer.Projects;
 /// </summary>
 internal sealed class Generators
 {
-    /// <summary>Loading is the slow part, and the same generators are in the projects of a solution, and in every loading of a project.</summary>
-    private static readonly ConcurrentDictionary<string, (ISourceGenerator[] Generators, string[] Failures)> Cache = new(Paths.Comparison);
+    /// <summary>
+    /// Loading is the slow part, and the same generators are in the projects of a solution, and in every loading
+    /// of a project. Lazy so that a path is loaded once even when two projects come to it at the same time.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, Lazy<(ISourceGenerator[] Generators, string[] Failures)>> Cache = new(Paths.Comparison);
+
+    /// <summary>Loads one assembly at a time, whichever path it is loaded from.</summary>
+    private static readonly object Loading = new();
 
     // Null in a project that has no generator but Arazor's: a driver has to have at least one.
     private GeneratorDriver? _driver;
@@ -51,7 +57,7 @@ internal sealed class Generators
         {
             // Arazor's is not run here: the same code runs over the files themselves, where it can be asked about them.
             if (Path.GetFileName(path).StartsWith("Arazor.Generator", StringComparison.OrdinalIgnoreCase)) continue;
-            var loaded = Cache.GetOrAdd(path, Load);
+            var loaded = Cache.GetOrAdd(path, key => new Lazy<(ISourceGenerator[], string[])>(() => Load(key))).Value;
             // The same generator is in a solution's projects more than once; one of it is enough.
             foreach (var generator in loaded.Generators)
             {
@@ -70,7 +76,10 @@ internal sealed class Generators
         Assembly assembly;
         try
         {
-            assembly = Assembly.LoadFrom(path);
+            // Two paths can hold two builds of a generator with the same identity. The runtime will only have
+            // one of them, and loading both at the same time fails the second; one at a time, the second is
+            // given the one already there, as it would be if it came a moment later.
+            lock (Loading) assembly = Assembly.LoadFrom(path);
         }
         catch (Exception ex) when (ex is IOException or BadImageFormatException or ArgumentException or MemberAccessException)
         {
