@@ -1,0 +1,15 @@
+[$RootKey$\TextMate\Repositories]
+"Arazor"="$PackageFolder$\Grammars"
+
+; .arazor files go to the generic source code editor. Without this, an unknown extension whose first line looks
+; like a tag is handed to the XML editor by content detection, and the language client and TextMate grammar never
+; get the file (they are chosen by the content type, which would be XML). The Arazor content type still comes from
+; the MEF file extension mapping in ArazorContentTypes.cs.
+[$RootKey$\Editors\{8B382828-6202-11d1-8870-0000f87579d2}\Extensions]
+"arazor"=dword:00000028
+
+[$RootKey$\TextMate\LanguageConfiguration\GrammarMapping]
+"source.arazor"="$PackageFolder$\arazor-language-configuration.json"
+
+[$RootKey$\TextMate\LanguageConfiguration\ContentTypeMapping]
+"arazor"="$PackageFolder$\arazor-language-configuration.json"

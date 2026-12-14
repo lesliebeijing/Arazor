@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Id="Arazor.VisualStudio.3f8f1d18-6a0e-4b1e-9a0d-2f5b3c8d1e77" Version="0.1.1" Language="en-US" Publisher="lesliebeijing" />
+    <DisplayName>Arazor</DisplayName>
+    <Description xml:space="preserve">Arazor in Visual Studio: syntax highlighting, diagnostics, hover, completion (markup and C#), go to definition (into the referenced assemblies too), find all references, document highlights and rename for .arazor files, answered from the project's own build.</Description>
+    <License>LICENSE.txt</License>
+    <Tags>arazor,avalonia,razor,c#,nativeaot</Tags>
+    <Categories>Programming Languages</Categories>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.0,19.0)">
+      <ProductArchitecture>amd64</ProductArchitecture>
+    </InstallationTarget>
+  </Installation>
+  <Dependencies>
+    <Dependency Id="Microsoft.Framework.NDP" DisplayName="Microsoft .NET Framework" d:Source="Manual" Version="[4.7.2,)" />
+  </Dependencies>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[18.0,19.0)" DisplayName="Visual Studio core editor" />
+  </Prerequisites>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.MefComponent" d:Source="Project" d:ProjectName="%CurrentProject%" Path="|%CurrentProject%|" />
+    <Asset Type="Microsoft.VisualStudio.VsPackage" d:Source="Project" d:ProjectName="%CurrentProject%" Path="|%CurrentProject%;PkgdefProjectOutputGroup|" />
+    <Asset Type="Microsoft.VisualStudio.VsPackage" d:Source="File" Path="Arazor.pkgdef" />
+  </Assets>
+</PackageManifest>

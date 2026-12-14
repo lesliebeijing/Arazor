@@ -16,5 +16,10 @@ ide/vscode/server/
 ide/vscode/node_modules/
 ide/vscode/.textmate/
 
+# The Visual Studio extension (ide/vs): the language server is published into the project by scripts/build.ps1,
+# the C# TextMate grammar is copied from the installed Visual Studio, and the .vsix goes to dist/. None is kept.
+ide/vs/Arazor.VisualStudio/server/
+ide/vs/Arazor.VisualStudio/Grammars/csharp.tmLanguage
+
 # macOS
 .DS_Store

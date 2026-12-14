@@ -1,0 +1,30 @@
+{
+  "comments": {
+    "blockComment": [ "@*", "*@" ]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"]
+  ],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "[", "close": "]" },
+    { "open": "(", "close": ")" },
+    { "open": "\"", "close": "\"", "notIn": ["string"] },
+    { "open": "'", "close": "'", "notIn": ["string", "comment"] },
+    { "open": "@*", "close": "*@" }
+  ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"],
+    ["<", ">"]
+  ],
+  "indentationRules": {
+    "increaseIndentPattern": "\\{[^}\"']*$|\\([^)]*$|<[A-Za-z_]\\w*\\b[^<>]*[^/\\s]>\\s*$|^\\s+[@A-Za-z_](?:[^<>]|=>|\\s>)*[^/\\s<>]>\\s*$|^\\s*case\\b[^:]*:\\s*$|^\\s*default\\s*:\\s*$",
+    "decreaseIndentPattern": "^\\s*(?:[})]|</[A-Za-z_]\\w*>|\\*@|case\\b[^:]*:\\s*$|default\\s*:\\s*$|break\\b)"
+  }
+}
