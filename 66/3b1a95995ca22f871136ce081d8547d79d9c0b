@@ -1,0 +1,33 @@
+demo/Arazor.Demo/Arazor.Demo.csproj
+  s_ea5405a2f568e8::t_585c619dc9ebe7 48-49
+pack/nuget/Arazor.props
+  s_ea5405a2f568e8::t_a178e29a6d0818 6-7
+tests/Arazor.Tests/Arazor.Tests.csproj
+  s_ea5405a2f568e8::t_1f0ed837d5fd98 29-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "663b1a95995ca22f871136ce081d8547d79d9c0b",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":2706,"deletions":691}},
+        "stats_total_additions": 2706,
+        "stats_total_deletions": 691
+      }
+    }
+  }
+}
