@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Microsoft.CodeAnalysis;
 
 namespace Arazor.Generator;
@@ -48,18 +49,22 @@ internal sealed class ArzOutput
 /// <summary>What emitting one .arazor file made.</summary>
 internal sealed class ArzEmission
 {
-    public ArzEmission(string hintName, string source, IReadOnlyList<ArzFragment> fragments, bool codeBroken)
+    public ArzEmission(string hintName, string source, IReadOnlyList<ArzFragment> fragments, bool codeBroken, IReadOnlyCollection<ArzFile> uses)
     {
         HintName = hintName;
         Source = source;
         Fragments = fragments;
         CodeBroken = codeBroken;
+        Uses = uses;
     }
 
     public string HintName { get; }
     public string Source { get; }
     public IReadOnlyList<ArzFragment> Fragments { get; }
     public bool CodeBroken { get; }
+
+    /// <summary>The files of the components this one has in its markup.</summary>
+    public IReadOnlyCollection<ArzFile> Uses { get; }
 }
 
 /// <summary>All the files of one run, with the binder that resolved them.</summary>
@@ -111,6 +116,8 @@ internal static class ArzCompiler
         }
 
         var binder = ArzBinder.Create(compilation, declarations);
+        var emitted = new List<int>();
+        var contained = new List<IReadOnlyCollection<ArzFile>>();
         foreach (var emitter in pending)
         {
             token.ThrowIfCancellationRequested();
@@ -140,8 +147,72 @@ internal static class ArzCompiler
                 With(diagnostics, "Arazor 生成器内部错误（已回退到无类型模式）: " + ex.Message);
             }
             outputs.Add(new ArzOutput(file, emission.HintName, emission.Source, diagnostics, emission.Fragments, emission.CodeBroken));
+            emitted.Add(outputs.Count - 1);
+            contained.Add(emission.Uses);
         }
+        Version(outputs, emitted, contained);
         return new ArzCompilation(outputs, binder);
+    }
+
+    /// <summary>
+    /// Fills in the version of every emitted file: of its own code, and of the versions of the components it has in
+    /// its markup. A component that changed is, under hot reload, a new type, and so is because of this every component
+    /// that has it in its markup, as far up as it is used: theirs is the new code that builds the new one. What contains
+    /// no changed component is written exactly as before, and hot reload leaves it alone.
+    /// </summary>
+    /// <param name="outputs">Every output; those at <paramref name="emitted"/> are replaced in place.</param>
+    /// <param name="emitted">Where in <paramref name="outputs"/> the files that were emitted are.</param>
+    /// <param name="contained">For each of those, the files of the components it has in its markup.</param>
+    private static void Version(List<ArzOutput> outputs, List<int> emitted, List<IReadOnlyCollection<ArzFile>> contained)
+    {
+        if (emitted.Count == 0) return;
+        var files = new HashSet<ArzFile>(emitted.Select(index => outputs[index].File));
+        var uses = new Dictionary<ArzFile, ArzFile[]>();
+        var version = new Dictionary<ArzFile, string>();
+        for (var i = 0; i < emitted.Count; i++)
+        {
+            var file = outputs[emitted[i]].File;
+            uses[file] = contained[i].Where(files.Contains).OrderBy(used => used.Path, StringComparer.Ordinal).ToArray();
+            version[file] = Hash(outputs[emitted[i]].Source!);
+        }
+        // What each file is given what it contains, until nothing changes any more; at most as many rounds as there are
+        // files (components that contain each other never settle, and still come out the same way every build).
+        for (var round = 0; round < emitted.Count; round++)
+        {
+            var next = new Dictionary<ArzFile, string>();
+            var settled = true;
+            foreach (var entry in uses)
+            {
+                var text = new StringBuilder(version[entry.Key]);
+                foreach (var inner in entry.Value) text.Append('|').Append(version[inner]);
+                next[entry.Key] = Hash(text.ToString());
+                settled &= next[entry.Key] == version[entry.Key];
+            }
+            version = next;
+            if (settled) break;
+        }
+        for (var i = 0; i < emitted.Count; i++)
+        {
+            var output = outputs[emitted[i]];
+            outputs[emitted[i]] = new ArzOutput(output.File, output.HintName, output.Source!.Replace(Emitter.VersionPlace, Versioned(version[output.File])),
+                output.Diagnostics, output.Fragments, output.CodeBroken);
+        }
+    }
+
+    /// <summary>The line of the class that says what version it is.</summary>
+    private static string Versioned(string version)
+        => Emitter.VersionPlace.Substring(0, Emitter.VersionPlace.Length - 2 - Emitter.VersionLength) + version + "\";";
+
+    /// <summary>FNV-1a over the text, as 16 hex digits.</summary>
+    private static string Hash(string text)
+    {
+        ulong hash = 14695981039346656037;
+        foreach (var c in text)
+        {
+            hash ^= c;
+            hash *= 1099511628211;
+        }
+        return hash.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>An internal error is reported at the top of the file, after what the file already had.</summary>

@@ -1,0 +1,8 @@
+<Border BorderThickness="1" BorderBrush="Red">
+    <TextBlock Text="@($"kid {Step} taps {Taps}")" />
+</Border>
+
+@code {
+    [Param] public int Step { get; set; }
+    [State] public int Taps { get; set; }
+}

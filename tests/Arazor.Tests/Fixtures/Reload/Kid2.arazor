@@ -1,0 +1,6 @@
+<TextBlock Text="@($"kid two {Step} taps {Taps}")" FontWeight="Bold" />
+
+@code {
+    [Param] public int Step { get; set; }
+    [State] public int Taps { get; set; }
+}

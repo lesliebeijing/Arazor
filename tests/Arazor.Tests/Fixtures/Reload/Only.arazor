@@ -1,0 +1,6 @@
+@using Arazor.Demo.Components
+
+<StackPanel Spacing="2">
+    <TextBlock Text="only" />
+    <Card><Kid Step="3" /></Card>
+</StackPanel>

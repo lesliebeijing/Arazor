@@ -122,6 +122,12 @@ internal sealed class Emitter
 
     private enum HandlerForm { Lambda, MethodGroup, Statements }
 
+    /// <summary>Where the version of a component is written in its class until the compiler of the run knows it.</summary>
+    internal const string VersionPlace = "private const string __arzVersion = \"0000000000000000\";";
+
+    /// <summary>Hex digits of a version: enough that two different versions are never written the same.</summary>
+    internal const int VersionLength = 16;
+
     private sealed class Ctx
     {
         public string Scope = "";
@@ -178,6 +184,7 @@ internal sealed class Emitter
     private readonly List<(string Name, int Offset)> _effects = new List<(string Name, int Offset)>();
     private readonly List<ArzFragment> _fragments = new List<ArzFragment>();
     private readonly Dictionary<string, Regex> _varPatterns = new Dictionary<string, Regex>(StringComparer.Ordinal);
+    private readonly HashSet<ArzFile> _uses = new();
     private ArzBinder? _binder;
     private bool _mapping;
     private bool _mappedStale;
@@ -232,6 +239,7 @@ internal sealed class Emitter
         _diagnostics.Clear();
         _effects.Clear();
         _fragments.Clear();
+        _uses.Clear();
         _codeBroken = false;
         _sb.Clear();
         AppendClassHead();
@@ -241,7 +249,7 @@ internal sealed class Emitter
 
         // Stable across processes, so generated-file identities (and IDE state) do not churn between builds.
         var hash = StableHash(_file.Path);
-        return new ArzEmission(_className + "." + hash + ".g.cs", _sb.ToString(), _fragments, _codeBroken);
+        return new ArzEmission(_className + "." + hash + ".g.cs", _sb.ToString(), _fragments, _codeBroken, _uses);
     }
 
     private void AppendClassHead()
@@ -254,7 +262,16 @@ internal sealed class Emitter
         _sb.Append('\n');
         _sb.Append("namespace ").Append(_ns).Append("\n{\n");
         _sb.Append("/// <summary>Generated from ").Append(_fileName).Append(".</summary>\n");
+        // Under hot reload a changed component is not patched but becomes a new type: what is left of the old one keeps working
+        // while its view is taken apart. The version is what makes every component that contains this one a new type too, so that
+        // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run).
+        _sb.Append("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]\n");
         _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className).Append(" : ").Append(Rt).Append(".ArazorComponent\n{\n");
+        L(VersionPlace);
+        // A file that does not parse is said so of its class, for the runtime (HotReload): such a version has nothing of
+        // its own, and what the instance before it kept waits for the version that has room for it again, so that a
+        // typo costs no state.
+        if (_doc.Root == null) L("private const bool __arzUnparsed = true;");
     }
 
     /// <summary>
@@ -937,7 +954,18 @@ internal sealed class Emitter
         var v = Id("__c");
         var tag = ResolveTag(element);
         Unmap();
-        L("var " + v + " = " + tag.NewExpression + ";");
+        if (tag.Kind == ArzKind.Component)
+        {
+            // Through the runtime: when this view is built again during a hot reload, the component that was here may be
+            // taken over rather than made anew (ArazorComponent.__reuse). Its type goes in as it is named now.
+            var type = tag.NewExpression.Substring("new ".Length, tag.NewExpression.Length - "new ".Length - "()".Length);
+            L("var " + v + " = __reuse<" + type + ">(() => " + tag.NewExpression + ");");
+            if (_binder != null && tag.Semantic?.Type is { } named && _binder.DeclarationOf(named) is { } declaration) _uses.Add(declaration.File);
+        }
+        else
+        {
+            L("var " + v + " = " + tag.NewExpression + ";");
+        }
 
         foreach (var attribute in element.Attributes)
         {
@@ -1322,7 +1350,7 @@ internal sealed class Emitter
             }
             else
             {
-                EmitSlotFactory(v, "ChildContent", children, ctx);
+                EmitSlotFactory(v, "ChildContent", AsksAgain(tag, "ChildContent"), children, ctx);
             }
         }
         foreach (var pair in named)
@@ -1332,17 +1360,39 @@ internal sealed class Emitter
                 Warn("ARZ0006", "组件 '" + tag.Name + "' 的插槽 @slot=\"" + pair.Key + "\" 没有对应属性：" + error, pair.Value[0].Offset);
                 continue;
             }
-            EmitSlotFactory(v, pair.Key, pair.Value, ctx);
+            EmitSlotFactory(v, pair.Key, AsksAgain(tag, pair.Key), pair.Value, ctx);
         }
     }
 
-    /// <summary>Slot content becomes a control factory owned by a dedicated child scope of the parent.</summary>
-    private void EmitSlotFactory(string v, string property, List<ArzNode> nodes, Ctx ctx)
+    /// <summary>
+    /// Whether a slot property of the component makes it ask for the content again once the property is set: a
+    /// [Param] or a [State], which is kept in a signal. A plain property does not, and the runtime fills the slot in
+    /// place where the component is built already (<see cref="ArazorComponent.__slot"/>).
+    /// </summary>
+    private bool AsksAgain(TagInfo tag, string property)
+    {
+        if (!tag.Resolved || _binder!.ResolveProperty(_file, tag.Semantic!, property, out _)?.Symbol is not { } symbol) return false;
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            var last = attribute.AttributeClass?.Name ?? "";
+            if (last.EndsWith("Attribute", StringComparison.Ordinal)) last = last.Substring(0, last.Length - 9);
+            if (last == "State" || last == "Param") return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Slot content becomes a control factory owned by a dedicated child scope of the parent. It goes in through the
+    /// runtime (<see cref="ArazorComponent.__slot"/>) under the name of the slot: the child calls it later, when its view
+    /// is built, and what was in the slot before — during a hot reload — is taken over then, and the new content put
+    /// where that was.
+    /// </summary>
+    private void EmitSlotFactory(string v, string property, bool asksAgain, List<ArzNode> nodes, Ctx ctx)
     {
         var scope = Id("__s");
         var inner = new Ctx { Scope = scope, Item = ctx.Item, ItemVer = ctx.ItemVer };
         Unmap();
-        L(v + "." + property + " = () =>");
+        L(v + "." + property + " = __slot(" + v + ", \"" + property + "\", " + (asksAgain ? "true" : "false") + ", () =>");
         L("{");
         L("var " + scope + " = " + ctx.Scope + ".CreateChild();");
 
@@ -1365,7 +1415,7 @@ internal sealed class Emitter
             L(scope + ".RunPending();");
             L("return " + panel + ";");
         }
-        L("};");
+        L("});");
     }
 
     private static List<Unit> Group(List<ArzNode> nodes)

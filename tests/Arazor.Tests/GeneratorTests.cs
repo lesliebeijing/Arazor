@@ -426,7 +426,66 @@ public sealed class GeneratorTests
             ("/src/Cursor.arazor", "<TextBlock Text=\"x\" />\n\n@code { }"),
             ("/src/Host.arazor", "<StackPanel>\n    <Cursor />\n</StackPanel>\n\n@code { }"));
         Assert.Empty(Errors(component));
-        AssertCode(@"var __c\d+ = new global::Arazor\.Components\.Cursor\(\);", component.Generated);
+        // A component is made through the runtime, so that a view built again under hot reload can take over the one that
+        // was there; a control of Avalonia is made as it is.
+        AssertCode(@"var __c\d+ = __reuse<global::Arazor\.Components\.Cursor>\(\(\) => new global::Arazor\.Components\.Cursor\(\)\);", component.Generated);
+    }
+
+    [Fact]
+    public void A_changed_component_is_a_new_type_under_hot_reload_and_so_is_what_contains_it()
+    {
+        const string counter = "<TextBlock Text=\"@Count\" />\n\n@code { [State] public int Count { get; set; } }\n";
+        const string card = "<ContentControl Content=\"@ChildContent()\" />\n\n@code { public Func<Control>? ChildContent { get; set; } }\n";
+        const string host = "<Card><Counter /></Card>\n\n@code { }\n";
+
+        string Version(string generated)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(generated, @"private const string __arzVersion = ""([0-9A-F]{16})"";");
+            Assert.True(match.Success, "no version in: " + generated[..Math.Min(generated.Length, 200)]);
+            return match.Groups[1].Value;
+        }
+
+        string Of(string counterSource)
+        {
+            var run = Run(true, ("/src/Counter.arazor", counterSource), ("/src/Card.arazor", card), ("/src/Host.arazor", host),
+                ("/src/Other.arazor", "<TextBlock Text=\"x\" />\n\n@code { }"));
+            Assert.Empty(Errors(run));
+            return run.Generated;
+        }
+
+        var before = Of(counter);
+        foreach (var piece in new[] { "Counter.arazor", "Card.arazor", "Host.arazor", "Other.arazor" })
+        {
+            var code = CodeOf(before, piece);
+            // Not patched when it changes: replaced, by a type the hot reload makes of the new code.
+            Assert.Contains("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]", code, StringComparison.Ordinal);
+            Assert.DoesNotContain(new string('0', 16), Version(code), StringComparison.Ordinal);
+        }
+        var counterBefore = Version(CodeOf(before, "Counter.arazor"));
+        var hostBefore = Version(CodeOf(before, "Host.arazor"));
+        var cardBefore = Version(CodeOf(before, "Card.arazor"));
+        var otherBefore = Version(CodeOf(before, "Other.arazor"));
+
+        // The counter changed: it is a new type, and so is what has it in its markup, so that its new code builds the
+        // new one. What has none of them is written exactly as before.
+        var after = Of(counter.Replace("@Count", "@(Count + 1)", StringComparison.Ordinal));
+        Assert.NotEqual(counterBefore, Version(CodeOf(after, "Counter.arazor")));
+        Assert.NotEqual(hostBefore, Version(CodeOf(after, "Host.arazor")));
+        Assert.Equal(cardBefore, Version(CodeOf(after, "Card.arazor")));
+        Assert.Equal(otherBefore, Version(CodeOf(after, "Other.arazor")));
+        Assert.Equal(CodeOf(before, "Other.arazor"), CodeOf(after, "Other.arazor"));
+
+        // Nothing changed: every version is the one it was.
+        var again = Of(counter);
+        Assert.Equal(before, again);
+    }
+
+    private static string CodeOf(string generated, string file)
+    {
+        var start = generated.IndexOf("/// <summary>Generated from " + file, StringComparison.Ordinal);
+        Assert.True(start >= 0, file + " is not among: " + generated);
+        var next = generated.IndexOf("/// <summary>Generated from ", start + 10, StringComparison.Ordinal);
+        return next < 0 ? generated.Substring(start) : generated.Substring(start, next - start);
     }
 
     [Fact]
@@ -502,8 +561,11 @@ public sealed class GeneratorTests
         AssertCode(@"internal partial class CardHost : global::Arazor\.Runtime\.ArazorComponent", hostCode);
         // Card is resolved through its class shell: attributes become typed property assignments
         AssertCode(@"__c\d+\.Open = false;", hostCode);
-        AssertCode(@"__c\d+\.Header = \(\) =>", hostCode);
-        AssertCode(@"__c\d+\.ChildContent = \(\) =>", hostCode);
+        // Through the runtime, by the name of the slot: the child calls the factory when its view is built. A plain
+        // property does not make the child ask again, and says so (false): the runtime fills the slot in place then.
+        AssertCode(@"__c\d+\.Header = __slot\(__c\d+, ""Header"", false, \(\) =>", hostCode);
+        AssertCode(@"__c\d+\.ChildContent = __slot\(__c\d+, ""ChildContent"", false, \(\) =>", hostCode);
+        AssertCode(@"return __c\d+;\n\s*\}\);", hostCode);
         // callbacks: statement form, then a typed lambda
         AssertCode(@"__c\d+\.OnClose = \(\) => \{ _done = true; \};", hostCode);
         AssertCode(@"__c\d+\.OnRename = \(reason\) => Last = reason;", hostCode);
@@ -577,9 +639,20 @@ public sealed class GeneratorTests
         var run = Run(true, ("/src/Bad.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
 
         Assert.Contains("could not be parsed", run.Generated);
+        // And the class says so of itself, for the runtime to tell it from a component that keeps nothing (HotReload).
+        Assert.Contains("private const bool __arzUnparsed = true;", run.Generated);
         var parseError = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
         Assert.Equal("/src/Bad.arazor", parseError.Location.GetLineSpan().Path);
         Assert.Equal(0, parseError.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the <StackPanel> line
+
+        // What is made of it is ordinary C#, and compiles: under dotnet watch it is what the running app is given
+        // while the file is still being written, and what would not compile is not applied at all.
+        var (compilation, result) = RunDriver(References(), ("/src/Bad.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
+        var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
+        var errors = compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray();
+        Assert.Empty(errors);
     }
 
     [Fact]

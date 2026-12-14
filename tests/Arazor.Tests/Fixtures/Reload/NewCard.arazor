@@ -1,0 +1,18 @@
+@using Arazor.Demo.Components
+
+<StackPanel Spacing="2">
+    <TextBlock Text="new card" />
+    <Button Content="+" @onClick="Bump" />
+    <Kid Step="@Count" />
+    <Kid Step="7" />
+    <Card2>
+        <TextBlock Text="head new" @slot="Header" FontWeight="Bold" />
+        <Kid Step="3" />
+        <TextBlock Text="tail new" />
+    </Card2>
+</StackPanel>
+
+@code {
+    [State] public int Count { get; set; }
+    private void Bump() => Count++;
+}
