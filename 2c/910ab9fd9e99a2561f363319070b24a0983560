@@ -1,0 +1,40 @@
+ide/vscode/src/extension.js
+  s_ea5405a2f568e8::t_b2260362008429 67-69,72
+  s_ea5405a2f568e8::t_b9d182f0b34923 307,310,319
+  s_ea5405a2f568e8::t_56581437355cfa 294-306,308-309,311-318,320-369
+  s_ea5405a2f568e8::t_7048934d2cfcba 105-106
+  s_ea5405a2f568e8::t_7c76a668161cb0 7
+  s_ea5405a2f568e8::t_dad639daba9755 70-71
+ide/vscode/scripts/check-extension.mjs
+  s_ea5405a2f568e8::t_8a4ea6562965d6 1329,1332,1334-1335,1339-1341,1343,1347,1350,1360-1379
+  s_ea5405a2f568e8::t_f0a6171ad62a23 1467
+  s_ea5405a2f568e8::t_dd82dfc63fb60c 1276-1317,1319-1328,1330-1331,1333,1336-1338,1342,1344-1346,1348-1349,1351-1359,1380-1403
+  s_ea5405a2f568e8::t_4a075ae73ac163 1318
+  s_ea5405a2f568e8::t_431c1a06b89ace 160-170
+ide/vscode/scripts/vscode-stub.js
+  s_ea5405a2f568e8::t_7801e72d3c022f 448
+  s_ea5405a2f568e8::t_6605e220a4ed74 165-210
+  s_ea5405a2f568e8::t_3d3ce74c1757b2 399-414
+  s_ea5405a2f568e8::t_3610d67c54fbda 366-385
+  s_ea5405a2f568e8::t_3e6da63b46938b 260-262
+  s_ea5405a2f568e8::t_6889ea25d3b6b1 7-9
+ide/vscode/package.json
+  s_ea5405a2f568e8::t_748c87aa855f5a 91-94
+  s_ea5405a2f568e8::t_2112245dd40436 4-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "2c910ab9fd9e99a2561f363319070b24a0983560",
+  "prompts": {},
+  "sessions": {
+    "s_ea5405a2f568e8": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_bf6945b9-c563-4d9a-8c8c-80b929a9697a",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
