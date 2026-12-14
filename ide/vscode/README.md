@@ -1,7 +1,8 @@
 # Arazor for VS Code
 
 `.arazor` 在 VS Code 里的支持：语法着色、诊断、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、重命名、文档高亮、
-补全（标记这一层的、`@using`，和文件里的 C#）。能做什么、设置、限制见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」。
+补全（标记这一层的、`@using`，和文件里的 C#），还有一条带热重载运行工程的命令。
+能做什么、设置、限制见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」，热重载见「[热重载](../../README.md#热重载)」。
 
 ## 这个目录里有什么
 
@@ -10,7 +11,7 @@
 | `syntaxes/arazor.tmLanguage.json` | 语法着色（TextMate）。标记、指令属性和属性值是这里自己的规则；其中的 C# 引用编辑器内置的 C# 语法（`source.cs#…`），`package.json` 里的 `embeddedLanguages` 再把标了 `source.cs` 的区域当成 C#。 |
 | `language-configuration.json` | 括号、自动闭合（包括 `@*` → `*@`）、缩进。 |
 | `syntaxes/arazor-csharp.tmLanguage.json`、`language-configuration-csharp.json` | 语言 `arazor-csharp`，只给服务端提供的反编译文档用，编辑器按名字的形状认它（见“引用程序集里的文档是怎么来的”）；着色引用编辑器内置的 C# 语法。不用 C# 文件自己的语言：那会让 C# 扩展去管一个没有文件的文档。 |
-| `src/extension.js` | 扩展入口：启动语言服务，让文档、设置、磁盘上的文件跟着编辑器走，把诊断、悬停、跳转定义、查找引用、重命名、文档高亮、补全、消息、进度接到窗口上；编辑器选中一个 C# 的补全项时，再向服务端要它的说明；资源管理器里改文件名时问服务端要跟着改的，改完存盘；用文件系统提供器把服务端反编译出来的只读文档交给编辑器。 |
+| `src/extension.js` | 扩展入口：启动语言服务，让文档、设置、磁盘上的文件跟着编辑器走，把诊断、悬停、跳转定义、查找引用、重命名、文档高亮、补全、消息、进度接到窗口上；编辑器选中一个 C# 的补全项时，再向服务端要它的说明；资源管理器里改文件名时问服务端要跟着改的，改完存盘；用文件系统提供器把服务端反编译出来的只读文档交给编辑器；一条命令在终端里用 `dotnet watch` 运行工程（热重载）。 |
 | `src/lsp-client.js` | LSP 客户端，不依赖任何 npm 包：stdio 分帧、请求、通知、取消；握手完成前不发请求，也不发通知。 |
 | `package.json` | 扩展的清单：语言、语法、设置、命令。 |
 | `licenses/` | 随包带上的第三方许可证：反编译用的 ILSpy 库（`ICSharpCode.Decompiler`，MIT）。 |
@@ -40,7 +41,8 @@ node ide/vscode/scripts/check-grammar.mjs --tokens "@foreach"   # 再打印含�
 从启动、注册文件监听、打开文档、改动后出 ARZ0006、`@code` 里写错名字出 CS0103、表达式类型不对、编译器的警告、一次改多处、
 设置开关、悬停、跳转定义（包括跳进反编译的只读文档）、查找引用、文档高亮、重命名（名字、组件连文件、资源管理器里改文件名和改完存盘）、
 补全（标记这一层的；`@using`；文件里的 C#，连同选中一项时才取说明），提问失败时输出里留一行、编辑器放弃时服务端被告知，
-服务端死掉和重启，到关闭、退出，一路走到底。
+服务端死掉和重启，热重载命令挑哪个工程、怎么问、问过一次就记住（对着替身的终端和选择框，不真的运行什么），到关闭、退出，
+一路走到底。
 替身守着编辑器的一个特点：它的 `Range` 变成 JSON 时是四个数的数组，`Position` 是对象。发出去的每条消息都按协议的形状核对过
 ——曾有一处把 `Range` 原样放进了消息，服务端读不了、丢掉了它，打字于是没有任何反应，而这个检查当时没看出来。
 文档里的内容是检查自带的，示例工程里的文件随便改。
@@ -154,6 +156,22 @@ node ide/vscode/scripts/check-grammar.mjs --tokens "@foreach"   # 再打印含�
 F12、Shift+F12、F2 可能要等。刚打开编辑器时工程还在加载（几秒）：悬停、文档高亮等 2 秒就放弃，这三样最多等 10 秒；等的途中文件又变了，
 就等新一轮，而不是干等到超时。编辑器放弃了，取消令牌传到服务端，它立刻停。
 
+## 热重载命令是怎么来的
+
+扩展这一头只做三件事：挑工程、开终端、记住选过什么。命令 **Arazor: Run with Hot Reload**（`arazor.hotReload`）：
+
+- **挑工程**：`findFiles('**/*.csproj')`，去掉 `bin`、`obj`、`node_modules`、`.git` 里的。能运行的（工程文件里写着
+  `<OutputType>Exe` 或 `WinExe`）、带 `.arazor` 的排在前面；只有库的时候退而求其次。不问 MSBuild，读工程文件就够了。
+  几个都行时取当前编辑器里那个文件所在的工程；再不行弹一次选择框，记住选的那个，编辑器开着就不再问（选的那个不在了才再问）。
+- **开终端**：`createTerminal({ shellPath: dotnet, shellArgs: ['watch', 'run', '--project', …] })`——让终端直接运行 `dotnet`，
+  不是给 shell 发一行命令。这样路径不用加引号，PowerShell、cmd、bash 都一样；`dotnet` 就是设置 `arazor.dotnetPath` 里那个，
+  没设的话按语言服务的办法找。不加 `--non-interactive`：粗鲁编辑要重启时，`dotnet watch` 就在这个终端里问。
+- **一个工程一个终端**：命令再执行一次，只是切回那个终端，不开第二个 `dotnet watch`；终端关了（或者 `dotnet watch` 退出了），
+  下次再开一个新的。
+
+热重载本身不在这里：监听、编译、把增量送进应用是 `dotnet watch` 的事，换实例在运行时里（仓库 README 的「热重载」）。
+扩展只是让它一条命令就能开始。
+
 ## F5 调试
 
 用 VS Code 打开仓库根目录，按 F5（配置在 `.vscode/launch.json`）：先把语言服务发布到 `ide/vscode/server`，再开一个
@@ -162,4 +180,5 @@ Extension Development Host 并打开示例的 `VirtualList.arazor`。扩展的�
 
 ## 发布
 
-还没有发布到扩展市场。`build.sh` 打出的 vsix 可以在扩展面板里「… → 从 VSIX 安装」。
+扩展在扩展市场里：[Arazor](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)。热重载的命令从 0.11.0 起。
+市场上的版本还没跟上时，`build.sh` 打出的 vsix 可以在扩展面板里「… → 从 VSIX 安装」。

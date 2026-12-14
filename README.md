@@ -89,7 +89,8 @@ cd Hello && dotnet run
 cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
-dotnet test  tests/Arazor.Tests                  # 531 个测试：14 个响应式核心 + 24 个生成器 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 447 个语言服务
+dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
+dotnet test  tests/Arazor.Tests                  # 545 个测试：14 个响应式核心 + 25 个生成器 + 13 个热重载 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 447 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -127,7 +128,9 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 | 进程启动 → 仅响应式核心自检 `--check` | 原生约 6 ms，JIT 约 27 ms |
 | 发布产物 | 38.2 MB / 5 个文件，自包含；框架依赖的 JIT 版是 32.0 MB / 38 个文件，另外还需要安装 .NET 10 运行时 |
 
-运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。完整裁剪（`-p:TrimMode=full`）
+运行时和生成的代码都不用反射，也不需要动态生成代码，所以 AOT 分析是零告警。唯一的例外是[热重载](#热重载)那一条路
+（`HotReload`、`ReusePool`）：它用反射读新版本的组件，方法上都标了 `RequiresUnreferencedCode`，只有 `dotnet watch` 启动的
+进程才走得到；NativeAOT 发布里，换实例的那一段被编译器整个去掉（原生二进制里找不到它）。完整裁剪（`-p:TrimMode=full`）
 同样零告警，三种检查都通过，体积只差 0.03 MB（可执行文件的大头是 Avalonia 自身，不在裁剪范围内），示例因此保留较保守的 `partial`。
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
@@ -232,7 +235,8 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 ```
 
 包里带一个属性文件：工程里所有 `**/*.arazor` 都交给生成器，生成器也拿得到 `RootNamespace`（组件的类名是它加上文件所在的文件夹），
-不用再写 `AdditionalFiles` 或 `Analyzer`。Arazor 是经别的包间接带进来的也一样，比如一个用 Arazor 写的控件库。
+不用再写 `AdditionalFiles` 或 `Analyzer`。同一个文件里还有一行 `Watch`：`dotnet watch` 默认只看会被编译的文件，不看 `AdditionalFiles`，
+没有这一行就没有[热重载](#热重载)。Arazor 是经别的包间接带进来的也一样，比如一个用 Arazor 写的控件库。
 标记里写 `Source="/Assets/logo.png"` 的图片仍然是 Avalonia 资源：`<AvaloniaResource Include="Assets/**" />`。
 
 **从源码用**（改 Arazor 本身的时候）：
@@ -248,6 +252,8 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 
 <ItemGroup>
   <AdditionalFiles Include="**/*.arazor" />
+  <!-- 要热重载的话：让 dotnet watch 也看这些文件（用包的工程由包里的属性文件带上） -->
+  <Watch Include="**/*.arazor" />
   <!-- 标记里写 Source="/Assets/logo.png" 的图片：作为 Avalonia 资源嵌入程序集 -->
   <AvaloniaResource Include="Assets/**" />
 </ItemGroup>
@@ -679,7 +685,8 @@ C# 补全用的也是那份编译结果，加上把文件读到光标为止生�
 等改动后的分析最多等 2 秒；F12、Shift+F12、F2 是点名要的，最多等 10 秒（比如刚打开编辑器、工程还在加载）；编辑器放弃了
 （按 Esc），服务端也就不等了。
 
-**安装**：扩展还没有发布到扩展市场，先从仓库打包（需要 .NET 10 SDK 和 Node.js）：
+**安装**：扩展在扩展市场里，搜 “Arazor”（[lesliebeijing.arazor](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)）。
+也可以自己打包（需要 .NET 10 SDK 和 Node.js）：
 
 ```bash
 sh ide/vscode/scripts/build.sh      # 发布语言服务、打包成 dist/arazor-vscode-<版本>.vsix，再把包解开检查一遍
@@ -690,10 +697,11 @@ sh ide/vscode/scripts/build.sh      # 发布语言服务、打包成 dist/arazor
 | 设置 | 默认 | 作用 |
 |---|---|---|
 | `arazor.diagnostics` | `true` | 边写边出诊断：Arazor 自己的（ARZ），和文件里 C# 的错误、警告。关掉只剩语法着色、悬停、跳转定义、查找引用、重命名和补全——比如 C# 扩展已经把同一批 ARZ 诊断报了出来。 |
-| `arazor.dotnetPath` | 空 | 用来启动语言服务、并由它去询问工程的 `dotnet`。留空先找 PATH 上的，再找默认安装位置，取第一个带 .NET 10 及以上运行时的。 |
+| `arazor.dotnetPath` | 空 | 用来启动语言服务、由它去询问工程的 `dotnet`；[热重载](#热重载)的命令也用它。留空先找 PATH 上的，再找默认安装位置，取第一个带 .NET 10 及以上运行时的。 |
 | `arazor.log` | `false` | 把语言服务的日志写进扩展的全局存储目录；排障用。 |
 
-命令面板里的 **Arazor: Restart Language Server** 重启语言服务。
+命令面板里的 **Arazor: Run with Hot Reload** 带[热重载](#热重载)运行工程（扩展 0.11.0 起），
+**Arazor: Restart Language Server** 重启语言服务。
 
 不开编辑器时，`--check` 把整个工程的诊断按 csc 的格式打出来，给脚本和 CI 用：ARZ 的，和文件里 C# 的错误、警告，一条一行，
 `文件(行,列): error|warning 编号: 说明`。C# 那部分的行列是精确的（`dotnet build` 靠 `#line` 换算，行是准的，列不是）。退出码：
@@ -735,6 +743,74 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 
 ---
 
+## 热重载
+
+应用跑着的时候改 `.arazor`，存盘就生效：窗口不关，不用切回去。
+
+```bash
+dotnet watch --project demo/Arazor.Demo          # 示例；自己的工程换成它的 .csproj
+```
+
+VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 起）：在工作区里找能运行、带 `.arazor` 的工程，
+在终端里跑 `dotnet watch run`。有几个时取当前文件所在的那个，否则问一次，之后记住这个选择；再执行一次只是切回那个终端。
+用包的工程不用配什么（包里的属性文件已经让 `dotnet watch` 看 `.arazor`），从源码引用的要自己加一行 `Watch`
+（见[接入自己的项目](#接入自己的项目)）。
+
+| 改动 | 结果 |
+|---|---|
+| 标记：文字、颜色、布局、加减元素、`@if` / `@foreach` / `@switch` | 视图换新，状态留着 |
+| `@code` 里改方法体、加处理方法、加 `[State]` / `[Param]` / `[Derived]` | 不重启；新加的状态是初始值 |
+| 给 `[State]` / `[Derived]` 改名字、改类型 | 不重启；改了名字的是一个新状态，从初始值开始 |
+| 父组件的文件 | 它换新，里面的子组件**原实例**接管，计数、输入内容都留着 |
+| 子组件的文件（带插槽的也算） | 它换新，包含它的组件也换新；插槽里的组件原实例接管 |
+| 存盘时文件还解析不了 | 窗口里那个组件的位置显示一行“没能解析”的占位文字，应用不崩；改好之后状态照旧 |
+| 手写的组件（C# 里继承 `ArazorComponent` 的） | 视图重建，实例不变 |
+| 其余的 `.cs` | 和普通的 .NET 热重载一样，就地更新 |
+
+**留不住的**（和 Avalonia 的热重载一样）：视图换新的那一部分里，焦点、滚动位置、没绑状态的输入框文字会重置；
+标记里删掉的组件，它的状态随之回收，再加回来是新实例；新标记不再给子组件写某个插槽时，那个插槽留着旧内容；
+你的 C# 里存着的组件引用，换实例后指向旧实例。手写代码里 `new` 出来的 `.arazor` 组件会就地换新，但那段 C# 自己不被
+重新编译的话，之后再 `new` 出来的还是它当初编译时的那个版本——要全换成新的，得重启。只有 Debug 构建、在 `dotnet watch`
+（或调试器的“应用更改”）下才有；NativeAOT 没有热重载，发布流程不变。
+
+**怎么做的。** 接在 .NET 自己的热重载管线上（`dotnet watch` 监听文件 → 重新编译 → 把增量送进运行中的进程），没有另造
+一套；Avalonia 官方的热重载也是建在这条管线上的。一个 `.arazor` 生成一个类，整份标记是 `Build()` 的方法体。.NET 的就地
+更新对它不合适：标记一改，里面的 lambda 全部重新编号，旧视图撤下时会调到已被删掉的那个，这接不住，`dotnet watch` 会
+直接重启进程（实测过）。所以：
+
+- **整类替换。** 生成的类都标了 `[CreateNewOnMetadataUpdate]`：文件一改就是一个新类型，旧类型原样留着，由运行时
+  （`Arazor.Runtime.HotReload`，一个 `[MetadataUpdateHandler]`）把活着的旧实例换成新实例——.NET 给 Blazor 组件开的那条路。
+- **版本戳。** 只有改过的文件才生成新类型，没改的父组件照样 `new` 旧的子类型。所以每个生成的类里有一个 `__arzVersion`：
+  自己生成的代码加上它用到的组件文件的版本，算到不再变为止。父组件的版本因此跟着变，它的新代码引用的才是新的子类型。
+- **状态跟着走。** 新实例按“同名、同类型”的字段接管旧实例的（`[State]`、`[Param]` 和普通字段；`[Derived]` 重新算）。
+- **复用。** 父组件的视图重建时，新视图建子组件的地方（标记里、`@if` / `@foreach` 里、插槽里）不再直接 `new`，而是从旧视图
+  里按类型和顺序接管还没释放的旧实例；新视图里没有的才回收（`ReusePool`）。
+- **打到一半也不丢。** 文件解析不了时生成器给出一个兜底类，它没有任何字段；旧实例的状态先由运行时寄存着，等文件改好、
+  字段回来了再还回去。
+- **实例登记**只在进程支持热重载时才有（`dotnet watch` 启动时；弱引用），平时每个组件的构造函数里只多一次布尔判断。
+  这一条路用反射（方法上都标了 `RequiresUnreferencedCode`），其余照旧不用。
+
+**对不热重载的构建和运行的影响。** 入口只有一个（.NET 在应用了更新之后调用的 `UpdateApplication`），不是 `dotnet watch`
+起的进程里没有任何东西调它：`dotnet watch` 靠环境变量 `DOTNET_MODIFIABLE_ASSEMBLIES` 打开元数据更新，别的启动方式下它是关的，
+运行时第一次被问到时看一次就记住了。留在每次构建里的是这些，都不改变行为：
+
+- 生成的类上多一个 `[CreateNewOnMetadataUpdate]`、一个 `__arzVersion` 常量；建子组件的地方是 `__reuse<T>(() => new T())`
+  而不是 `new T()`，写插槽的地方经过 `__slot`。前两样只是元数据；后两处在没有热重载时各多一次读一个静态字段，
+  `__reuse` 把构造包在委托里调一次（委托不捕获任何东西，编译器缓存着）。都发生在建视图的时候，不多分配对象，也不多留任何引用。
+- 包里的 `Watch` 项只有 `dotnet watch` 读，`dotnet build` / `run` / `publish` 不看它。
+- 运行时程序集多了 `HotReload`、`ReusePool` 两个类，和对测试工程的 `InternalsVisibleTo`。Release 构建里
+  `MetadataUpdater.IsSupported` 是编译期常量 `false`。NativeAOT 发布里换实例的那一段被编译器去掉。
+- 体积（示例，Release，热重载之前 → 之后）：`Arazor.Runtime.dll` 49 → 63 KB，生成代码多的 `Arazor.Demo.dll` 81 → 85 KB，
+  NativeAOT 的二进制 17.999 → 18.032 MB（+0.18%）。Release 构建和 NativeAOT 发布（`TrimMode=partial` 和 `full`）都还是 0 告警。
+
+示例上实测（`dotnet watch`，Debug）。从存盘到生效：改 `Counter.arazor` 的字体颜色，第一次 0.8 s，之后 0.3 s 左右，
+其中 `dotnet watch` 报的“已应用”是 0.04–0.14 s，运行时换实例用 10–30 ms。同样的改动不热重载：增量构建 1.1 s，加上
+应用启动到第一帧 1 s 多。改 `MainView.arazor`，1 个换新、16 个接管；改 `Card.arazor`，
+9 个 `Card` 和 `MainView` 换新，插槽里的 `TodoApp`、`Echo`、`Tabs` 等 6 个原样接管；三个文件一起存盘，运行时 15 ms。
+每次在终端里打一行：`[arazor] hot reload: Counter ×1, MainView ×1 (2 replaced, 15 taken over, 0 gone) in 29 ms`。
+
+---
+
 ## 架构
 
 ```
@@ -747,13 +823,13 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
    ▼                                                  ▼
 生成的 partial class ◀── ④ 发射（#line 映射回 .arazor）──────────────────┘
    • [State]/[Param]/[Derived] 成员变换
-   • protected override Control Build()：一次性构建控件树
+   • protected override Control Build()：构建控件树（一次；热重载时重建）
 ```
 
 源生成器拿不到「包含自己生成代码」的编译产物，所以把所有 `.arazor` 的类外壳加进一份**编译产物副本**里做查找——
 这样组件的 `[Param]` 和 Avalonia 控件的属性就能在同一趟里按真实类型解析。副本只用于查找，不会进入用户的编译。
 
-### 运行时（约 2300 行，无反射）
+### 运行时（约 3100 行，其中 540 行是热重载；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
 |---|---|
@@ -765,7 +841,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 | `ReactiveList<T>` / `ReactiveObject` | 读会被跟踪的集合与对象；集合变化和条目属性变化都会通知。 |
 | `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
-| `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。 |
+| `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
+| `HotReload` / `ReusePool` | [热重载](#热重载)：登记活着的实例，收到 .NET 的更新后把旧实例换成新版本的，新视图从旧视图里接管子组件。只在 `dotnet watch` 启动的进程里走得到。 |
 
 没有虚拟 DOM，也没有 diff：每个绑定就是一个直接写控件属性的 effect，信号变化时精确地重跑受影响的那几个。
 
@@ -788,6 +865,7 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 | 虚拟列表 | 还没有 | `ItemsSource="@Rows" @template="row"` |
 | 双向绑定 | `@bind` `@bind:event` | `@bind-Prop` `@bind:event` |
 | 插槽 | `@slot="name"` / `@children` | `@slot="name"` / `ChildContent` |
+| 开发时的热更新 | 还没有（Web 上是 Vite 的 HMR，另一套机制） | `dotnet watch`（见[热重载](#热重载)）。思路是一样的：视图重建，状态留着 |
 | 渲染目标 | DOM | Avalonia 控件 |
 
 ---
@@ -807,11 +885,14 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
   样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
 - **图片只认字面量**：`Source="/Assets/logo.png"` 可以直接写；动态图片要写成 `Source="@ArazorRuntime.LoadImage(path, typeof(组件).Assembly)"`。
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
+  （[热重载](#热重载)里的“接管”是另一回事：视图重建的那一刻，把还没释放的实例原样放进新视图。）
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）。
   语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动重新绑定约 20 ms，再加上向 C# 编译器要诊断约 40 ms
   （只算打开的文件）；100 个组件重新绑定约 100 ms；更大的工程还没有量过。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
+- **热重载只到 `dotnet watch` 下的 Debug 构建**：NativeAOT 没有；视图换新的那一部分里焦点、滚动位置会重置；手写的 C# 里
+  再 `new` 出来的还是当初编译时的版本，要重启才全换过来（见[热重载](#热重载)）。
 - **IDE 里的 C# 有诊断、跳转定义、查找引用、重命名，补全只到名字**：表达式和 `@code` 里能补全的是名字——`.` 之后的成员、写类型的地方
   的类型、周围能写的变量和成员；`@code` 里的名字上没有悬停、签名帮助和代码操作，`override` 之后也还没有可覆盖方法的列表
   （见[IDE 支持](#ide-支持)）。
@@ -825,8 +906,9 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 2. `TextBlock` 内联元素（`<Bold>` `<Run>`）。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、
-   重命名和补全（标记这一层的、`@using`，和文件里的 C#）（见[IDE 支持](#ide-支持)）。接下来是 Rider 和 Visual Studio 接同一个
-   语言服务，发布扩展，热重载；再往后是 `@code` 里的悬停和签名帮助、`override` 列表、参数名提示，反编译文档里的跳转。
+   重命名和补全（标记这一层的、`@using`，和文件里的 C#）（见[IDE 支持](#ide-支持)），扩展在扩展市场里；[热重载](#热重载)有了
+   （`dotnet watch`，扩展里有一条命令）。接下来是 Rider 和 Visual Studio 接同一个语言服务；再往后是 `@code` 里的悬停和签名帮助、
+   `override` 列表、参数名提示，反编译文档里的跳转。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
