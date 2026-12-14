@@ -157,6 +157,17 @@ const extension = require(path.join(extensionRoot, 'src', 'extension.js'));
 const state = editor.state;
 const storage = fs.mkdtempSync(path.join(os.tmpdir(), 'arazor-check-'));
 const context = { extensionPath: extensionRoot, globalStorageUri: { fsPath: storage }, subscriptions: [] };
+// A folder as the editor has one open for the command that runs an app with hot reload: the projects on disk are
+// made here, as projects are (scripts/vscode-stub.js finds files the way the editor does).
+const opened = fs.mkdtempSync(path.join(os.tmpdir(), 'arazor-check-opened-'));
+const write = (relative, text) => {
+  const file = path.join(opened, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+// A project file as most are: what it says of itself is whether it can be run.
+const projectFile = (output) => `<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n${output}  </PropertyGroup>\n</Project>\n`;
+const EXE = '    <OutputType>WinExe</OutputType>\n';
 
 // What is in the documents is the check's own: the files on disk are the user's to change.
 const text = `@using Arazor.Demo.Models
@@ -1262,6 +1273,135 @@ step('a document that is closed is forgotten', async () => {
   check(sent('textDocument/didClose').length === closes + 1 && sent('textDocument/didClose').at(-1).params.textDocument.uri === uri, 'and the server is told, once');
 });
 
+// The command that runs an app with hot reload. Nothing is run in the check: the terminal is the stand-in's, and what
+// it was made to run is what is looked at. The folder that is open is one of the check's own for these steps.
+const hotReload = () => state.commands.get('arazor.hotReload')();
+const openFolder = (folder) => state.folders.splice(0, state.folders.length, { uri: editor.api.Uri.file(folder), name: path.basename(folder) });
+const runs = (terminal) => terminal.shellArgs.at(-1);
+const DOTNET = '/opt/dotnet/dotnet'; // set, so that nothing is looked for
+const THE_CHOICE = 'Arazor：热重载运行哪个工程？';
+
+step('hot reload runs the one project there is to run under dotnet watch, in a terminal of the editor\'s', async () => {
+  const command = manifest.contributes.commands.find((one) => one.command === 'arazor.hotReload');
+  check(command?.title === 'Run with Hot Reload' && command.category === 'Arazor', 'the command is in the manifest, as the palette shows it');
+
+  // An application and a library of components, and what a build leaves behind: a copy of the project in bin/, and
+  // files named after it in obj/.
+  write('App/App.csproj', projectFile(EXE));
+  write('App/MainView.arazor', '<TextBlock Text="hi" />\n');
+  write('App/bin/Release/net10.0/App.csproj', projectFile(''));
+  write('App/obj/App.csproj.nuget.dgspec.json', '{}\n');
+  write('Lib/Lib.csproj', projectFile(''));
+  write('Lib/Widget.arazor', '<Border />\n');
+  state.configuration['arazor.dotnetPath'] = DOTNET;
+  openFolder(opened);
+  const made = state.terminals.length;
+  const said = state.shown.length;
+  await hotReload();
+
+  const terminal = state.terminals[made];
+  check(state.terminals.length === made + 1, 'one terminal');
+  check(terminal.name === 'Arazor 热重载 (App)', 'named for what it does and for the project', terminal.name);
+  check(terminal.shellPath === DOTNET, 'it is dotnet that the terminal runs — the one from the setting, as for the language server — and not a shell given a line that would have to be quoted');
+  check(JSON.stringify(terminal.shellArgs) === JSON.stringify(['watch', 'run', '--project', path.join(opened, 'App', 'App.csproj')]), 'with dotnet watch on the project that can be run, its path as it is', JSON.stringify(terminal.shellArgs));
+  check(terminal.shown === 1, 'and the terminal is shown');
+  check(state.picks.length === 0 && state.shown.length === said, 'nothing is asked and nothing is said: there is one project to run');
+
+  // Asked for again while it runs: that terminal is shown, and no second watch is started on the project.
+  await hotReload();
+  check(state.terminals.length === made + 1 && terminal.shown === 2, 'asked for again while it runs, the terminal is shown and nothing is started twice');
+
+  // The terminal is gone (the user closed it, or dotnet watch ended): asked for again, it is started again.
+  editor.closeTerminal(terminal);
+  await hotReload();
+  check(state.terminals.length === made + 2 && runs(state.terminals[made + 1]) === runs(terminal) && state.picks.length === 0, 'and once the terminal is gone, the project is run again in a new one');
+  editor.closeTerminal(state.terminals[made + 1]);
+});
+
+step('hot reload: of several projects to run, the one of the document that has the focus, else what the user chooses, asked once', async () => {
+  // Two more that can be run: one with markup, one without. The one without is not offered: it is not what an
+  // Arazor app is started for. What the step before left on disk is still there.
+  write('Other/Other.csproj', projectFile('    <OutputType>Exe</OutputType>\n'));
+  write('Other/Views/Home.arazor', '<Border />\n');
+  write('Tool/Tool.csproj', projectFile('    <OutputType>Exe</OutputType>\n'));
+  const app = path.join(opened, 'App', 'App.csproj');
+  const other = path.join(opened, 'Other', 'Other.csproj');
+  const tool = path.join(opened, 'Tool', 'Tool.csproj');
+  const made = state.terminals.length;
+  const picks = state.picks.length;
+  const offered = () => state.picks[state.picks.length - 1];
+
+  // Nothing has the focus, and nothing was chosen before: asked. Both are offered, in the order of their paths, by
+  // where they are from the folder that is open, with the folder itself said.
+  state.activeEditor = undefined;
+  let asking = hotReload();
+  await until('the projects to be offered', () => state.picks.length === picks + 1, 5_000);
+  check(offered().items.map((one) => one.label).join(' ') === 'App/App.csproj Other/Other.csproj', 'the projects that can be run and have markup, in the order of their paths', offered().items.map((one) => one.label).join(' '));
+  check(offered().items.every((one) => one.description === path.dirname(one.path) && one.path === path.join(opened, one.label)), 'each by its path from the folder that is open, and with its folder');
+  check(offered().options?.title === THE_CHOICE && typeof offered().options.placeHolder === 'string', 'asked in so many words', offered().options?.title);
+  // Dismissed: nothing is run.
+  offered().choose(undefined);
+  await asking;
+  check(state.terminals.length === made && state.picks.length === picks + 1, 'dismissed: nothing is run');
+
+  // Asked for again: asked again, as nothing was chosen. Chosen: run.
+  asking = hotReload();
+  await until('the projects to be offered again', () => state.picks.length === picks + 2, 5_000);
+  offered().choose(offered().items.find((one) => one.label === 'App/App.csproj'));
+  await asking;
+  const inApp = state.terminals[made];
+  check(state.terminals.length === made + 1 && runs(inApp) === app, 'what was chosen is run');
+  // And asked for again: not asked, the choice is kept for as long as the editor is open. The terminal is shown.
+  await hotReload();
+  check(state.picks.length === picks + 2 && inApp.shown === 2, 'asked for again, what was chosen is run without asking again');
+  editor.closeTerminal(inApp);
+  await hotReload();
+  check(state.picks.length === picks + 2 && state.terminals.length === made + 2 && runs(state.terminals[made + 1]) === app, 'in a new terminal when the one before is gone');
+  editor.closeTerminal(state.terminals[made + 1]);
+
+  // A document of another one of them has the focus: that one, over what was chosen.
+  const home = path.join(opened, 'Other', 'Views', 'Home.arazor');
+  state.activeEditor = { document: stub.document(home, fs.readFileSync(home, 'utf8')) };
+  await hotReload();
+  const inOther = state.terminals[made + 2];
+  check(state.terminals.length === made + 3 && runs(inOther) === other && state.picks.length === picks + 2, 'the project of the document that has the focus is run, without asking');
+  editor.closeTerminal(inOther);
+
+  // What was chosen is gone, and there are two others: asked again. (The tool has markup now.)
+  fs.rmSync(path.join(opened, 'App'), { recursive: true, force: true });
+  write('Tool/Tool.arazor', '<Border />\n');
+  state.activeEditor = undefined;
+  asking = hotReload();
+  await until('the projects to be offered once the one chosen is gone', () => state.picks.length === picks + 3, 5_000);
+  check(offered().items.map((one) => one.label).join(' ') === 'Other/Other.csproj Tool/Tool.csproj', 'asked again, for what there is now', offered().items.map((one) => one.label).join(' '));
+  offered().choose(offered().items.find((one) => one.label === 'Tool/Tool.csproj'));
+  await asking;
+  check(state.terminals.length === made + 4 && runs(state.terminals[made + 3]) === tool, 'and what was chosen is run');
+});
+
+step('hot reload: a folder of components alone has its library to run; a folder with no project says so', async () => {
+  // A folder opened on the library alone: no OutputType says it can be run, and it is all there is with markup.
+  const picks = state.picks.length;
+  const made = state.terminals.length;
+  openFolder(path.join(opened, 'Lib'));
+  await hotReload();
+  check(state.terminals.length === made + 1 && runs(state.terminals[made]) === path.join(opened, 'Lib', 'Lib.csproj') && state.picks.length === picks, 'the library is what is run, without asking');
+
+  // A folder with no project in it: said, and nothing is started.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'arazor-check-nothing-'));
+  openFolder(empty);
+  fs.rmSync(empty, { recursive: true, force: true });
+  const said = state.shown.length;
+  await hotReload();
+  check(state.terminals.length === made + 1 && state.shown.length === said + 1, 'nothing is started, and something is said');
+  const warning = state.shown[said];
+  check(warning.type === 'warning' && warning.text.includes('.csproj') && warning.text.startsWith('Arazor：'), 'a warning, saying what was not found', warning.text);
+
+  // What was open before, and the dotnet that was looked for.
+  openFolder('/workspace');
+  delete state.configuration['arazor.dotnetPath'];
+});
+
 step('stopping the extension stops the server', async () => {
   const pid = current()._process.pid;
   const shutdowns = sent('shutdown').length;
@@ -1324,6 +1464,7 @@ try {
   await extension.deactivate().catch(() => {});
   for (const client of wire.clients) if (alive(client._process.pid)) client._process.kill('SIGKILL');
   fs.rmSync(storage, { recursive: true, force: true });
+  fs.rmSync(opened, { recursive: true, force: true });
 }
 
 if (failed) {

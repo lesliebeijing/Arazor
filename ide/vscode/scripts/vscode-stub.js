@@ -4,6 +4,9 @@
 // extension uses. It records what the extension does and lets a check act as the editor would. For checking
 // the extension outside the editor (scripts/check-extension.mjs); nothing of it goes into the extension.
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 function createEditor() {
   const listeners = new Map();
   const on = (name) => (handler) => {
@@ -159,6 +162,52 @@ function createEditor() {
       Object.assign(this, { base, pattern });
     }
   }
+  // A terminal the extension made. What it would run is what it was made with; nothing is run here. The editor
+  // closes it: `closeTerminal` says so, as the editor does when the user does or when what runs in it ends.
+  class Terminal {
+    constructor(options) {
+      Object.assign(this, { name: options.name, shellPath: options.shellPath, shellArgs: options.shellArgs, sent: [], shown: 0, disposed: false });
+    }
+    sendText(text) {
+      this.sent.push(text);
+    }
+    show() {
+      this.shown++;
+    }
+    hide() {}
+    dispose() {
+      this.disposed = true;
+    }
+  }
+  // Whether a path in a folder that is open is what a pattern asks for and not what one leaves out. In a pattern
+  // "**/" is any folders or none, "*" anything but a slash, "?" one character, "{a,b}" a or b; the rest is itself.
+  const pattern = (glob) => {
+    let expression = '^';
+    for (const token of glob.match(/\*\*\/|\*\*|\*|\?|\{[^}]*\}|[^*?{]+/g) ?? []) {
+      if (token === '**/') expression += '(?:.*/)?';
+      else if (token === '**') expression += '.*';
+      else if (token === '*') expression += '[^/]*';
+      else if (token === '?') expression += '[^/]';
+      else if (token.startsWith('{')) expression += `(?:${token.slice(1, -1).split(',').map((one) => one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+      else expression += token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    return new RegExp(`${expression}$`);
+  };
+  // The files under a folder, as the editor looks for them: every one, by its path.
+  const filesUnder = (folder) => {
+    let found = [];
+    try {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) continue;
+        const at = path.join(folder, entry.name);
+        if (entry.isDirectory()) found = found.concat(filesUnder(at));
+        else if (entry.isFile()) found.push(at);
+      }
+    } catch {
+      // Not there, or not to be looked in: nothing is found in it.
+    }
+    return found;
+  };
   // A file's URI as the editor has it: the same string whether it was made from the path or parsed back
   // from what the server sent, because what is shown for a document is kept under that string. A URI of another
   // scheme — a document the extension provides — keeps its scheme, and says where it is as a path too.
@@ -208,6 +257,9 @@ function createEditor() {
     languagesSet: [], // the documents whose language the extension set, as { document, languageId }
     saved: [], // the addresses of the documents saved, in order
     status: { text: '', shown: false },
+    terminals: [], // the terminals the extension made, in order
+    picks: [], // the lists the extension offered, in order; each is answered by `choose` on what was offered
+    activeEditor: undefined, // { document }, the editor that has the focus, if one does
   };
   // What saving a document comes to, in the editor made: it belongs to that editor's documents, and is told of there.
   saving = async (document) => {
@@ -311,6 +363,26 @@ function createEditor() {
       showErrorMessage: message('error'),
       showWarningMessage: message('warning'),
       showInformationMessage: message('info'),
+      // A list offered is a question too: answered by `choose` on what was offered, with nothing when it is dismissed.
+      showQuickPick: (items, options) => {
+        let answer = () => {};
+        const offered = [...items];
+        const pick = { items: offered, options, choose: (item) => answer(offered.includes(item) ? item : undefined) };
+        state.picks.push(pick);
+        return new Promise((resolve) => (answer = resolve));
+      },
+      get activeTextEditor() {
+        return state.activeEditor;
+      },
+      get terminals() {
+        return state.terminals.filter((one) => !one.disposed);
+      },
+      createTerminal: (options) => {
+        const terminal = new Terminal(typeof options === 'string' ? { name: options } : options);
+        state.terminals.push(terminal);
+        return terminal;
+      },
+      onDidCloseTerminal: on('closeTerminal'),
     },
     workspace: {
       textDocuments: state.documents,
@@ -324,6 +396,22 @@ function createEditor() {
       onDidChangeWorkspaceFolders: on('folders'),
       onWillRenameFiles: on('willRename'),
       onDidRenameFiles: on('didRename'),
+      // Looked for on disk, in the folders that are open, by patterns as the editor takes them (a RelativePattern is
+      // not made here: none is handed in).
+      findFiles: async (include, exclude, maxResults) => {
+        const wanted = [include].flat().map(pattern);
+        const leftOut = (typeof exclude === 'string' ? [exclude] : Object.keys(exclude ?? {}).filter((one) => exclude[one])).map(pattern);
+        const found = [];
+        for (const folder of state.folders) {
+          for (const file of filesUnder(folder.uri.fsPath)) {
+            const relative = path.relative(folder.uri.fsPath, file).split(path.sep).join('/');
+            if (!wanted.some((one) => one.test(relative)) || leftOut.some((one) => one.test(relative))) continue;
+            found.push(uriOf(file));
+            if (maxResults !== undefined && found.length >= maxResults) return found;
+          }
+        }
+        return found;
+      },
       registerFileSystemProvider: (scheme, provider, options = {}) => {
         // As the editor does, before the provider is taken: it asks for each of these, read-only or not, and an
         // extension that lacks one is not activated at all. What a provider says changed is listened to from then on.
@@ -357,7 +445,7 @@ function createEditor() {
       },
     },
   };
-  return { api, state, fire, fireWaiting, settled: () => Promise.all(waiting) };
+  return { api, state, fire, fireWaiting, settled: () => Promise.all(waiting), closeTerminal: (terminal) => fire('closeTerminal', terminal) };
 }
 
 // A document as the editor hands them to an extension. One of another scheme than a file's — a document an

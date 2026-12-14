@@ -4,7 +4,7 @@
 // editor's documents and settings, and shows what the server says: diagnostics, hover, completion, where a name
 // is declared and where else it is written, what renaming it comes to, messages, progress. And it gives the
 // editor the documents the server says a definition is in when it is in a referenced assembly. The protocol
-// itself is in lsp-client.js.
+// itself is in lsp-client.js. And from a command it runs a project with hot reload, under `dotnet watch`.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -64,6 +64,12 @@ const described = new WeakMap();
 const decompiled = new Map(); // the address of a document the server provides → its text, the last few asked for
 let diskChanges = [];
 let diskTimer = null;
+// The projects `dotnet watch` runs in, each with the terminal it runs in: asked again for one of them, that terminal
+// is shown, not a second watch started.
+const watching = new Map();
+// The project the user chose when there was more than one to run: asked for again, it is not asked again for as
+// long as it is still one. Kept until the editor closes.
+let chosen = null;
 
 function activate(context) {
   extension = context;
@@ -96,6 +102,8 @@ function activate(context) {
     vscode.workspace.onDidChangeWorkspaceFolders(foldersChanged),
     vscode.commands.registerCommand('arazor.restartLanguageServer', restart),
     vscode.commands.registerCommand(SUGGEST_VALUE, suggestValue),
+    vscode.commands.registerCommand('arazor.hotReload', hotReload),
+    vscode.window.onDidCloseTerminal(closedTerminal),
   );
   return start();
 }
@@ -281,6 +289,83 @@ async function hasRuntime(dotnet) {
   } catch {
     return false;
   }
+}
+
+// --- hot reload ---
+
+// Project files of the folders that are open, and nowhere what a build or a package manager makes (many a project
+// has a copy of itself in bin/, and some have one of their neighbours).
+const PROJECT_FILES = '**/*.csproj';
+const MARKUP_FILES = '**/*.arazor';
+const NOWHERE_MADE = '**/{node_modules,bin,obj,.git}/**';
+
+// Runs a project under `dotnet watch`, in a terminal: a .arazor file saved, the change is in the window at once,
+// and when the app has to start again the question is asked right there. What is kept is the runtime's (the README
+// of the repository says), and what can be applied without starting again is .NET's.
+async function hotReload() {
+  const candidates = await projectsToRun();
+  // The one the user is in, then the one chosen before, then the only one there is; else the user is asked.
+  const active = vscode.window.activeTextEditor?.document.uri.fsPath;
+  let project = candidates.find((one) => active !== undefined && inside(active, one.folder))?.path;
+  if (project === undefined) project = candidates.find((one) => one.path === chosen)?.path;
+  if (project === undefined && candidates.length === 1) project = candidates[0].path;
+  if (project === undefined) {
+    if (candidates.length === 0) {
+      await vscode.window.showWarningMessage('Arazor：打开的文件夹里没有找到 .csproj，没有可以运行的工程。');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(candidates.map(asPicked), { title: 'Arazor：热重载运行哪个工程？', placeHolder: '选一个工程，dotnet watch 会在终端里运行它' });
+    if (picked === undefined) return;
+    project = chosen = picked.path;
+  }
+  const running = watching.get(project);
+  if (running) {
+    running.show();
+    return;
+  }
+  const dotnet = await findDotnet(vscode.workspace.getConfiguration(SETTINGS).get('dotnetPath') || '');
+  // dotnet itself is what the terminal runs: the path to the project goes as an argument, as it is, to any shell.
+  const terminal = vscode.window.createTerminal({
+    name: `Arazor 热重载 (${path.basename(path.dirname(project))})`,
+    shellPath: dotnet,
+    shellArgs: ['watch', 'run', '--project', project],
+  });
+  watching.set(project, terminal);
+  terminal.show();
+}
+
+function closedTerminal(terminal) {
+  for (const [project, open] of watching) {
+    if (open === terminal) watching.delete(project);
+  }
+}
+
+// The projects worth running: those that can be (an executable, as their project file says) and have markup, over
+// those of which there is only one of the two. .NET itself is not asked: a project file is enough to read.
+async function projectsToRun() {
+  const found = (await vscode.workspace.findFiles(PROJECT_FILES, NOWHERE_MADE)).map((uri) => uri.fsPath).sort();
+  const markup = (await vscode.workspace.findFiles(MARKUP_FILES, NOWHERE_MADE)).map((uri) => uri.fsPath);
+  const ranked = found.map((file) => {
+    const folder = path.dirname(file);
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      // Not readable: it counts as what its name alone says.
+    }
+    const rank = (/<OutputType>\s*(Exe|WinExe)\s*<\/OutputType>/i.test(text) ? 2 : 0) + (markup.some((one) => inside(one, folder)) ? 1 : 0);
+    return { path: file, folder, rank };
+  });
+  const best = ranked.reduce((most, one) => Math.max(most, one.rank), -1);
+  return ranked.filter((one) => one.rank === best);
+}
+
+const inside = (file, folder) => file.startsWith(folder + path.sep);
+
+// A project as it is offered: where it is from the folder that is open, and the folder itself.
+function asPicked(one) {
+  const folder = (vscode.workspace.workspaceFolders ?? []).map((open) => open.uri.fsPath).find((open) => inside(one.path, open));
+  return { label: folder === undefined ? one.path : path.relative(folder, one.path), description: one.folder, path: one.path };
 }
 
 function diagnosticsWanted() {
