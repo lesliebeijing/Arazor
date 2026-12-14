@@ -32,6 +32,11 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
+  <!-- The tests of hot reload drive it the way the runtime does (HotReloadTests). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arazor.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.1" />
   </ItemGroup>
