@@ -1,0 +1,20 @@
+README.md
+  h_b7c29c380c3993 639-640
+ide/vscode/README.md
+  h_b7c29c380c3993 175-193
+ide/vscode/package.json
+  h_b7c29c380c3993 5,69-73
+tests/Arazor.Tests/GrammarTests.cs
+  h_b7c29c380c3993 118-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "f47dca72b58ce8286392f50f15088f493df126ea",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  }
+}
