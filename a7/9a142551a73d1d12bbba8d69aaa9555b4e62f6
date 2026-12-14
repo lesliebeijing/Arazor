@@ -1,0 +1,16 @@
+src/Arazor.LanguageServer/Projects/Generators.cs
+  h_b7c29c380c3993 29-36,60,79-82
+tests/Arazor.Tests/CSharpDiagnosticsTests.cs
+  h_b7c29c380c3993 294-298,301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.13",
+  "base_commit_sha": "a79a142551a73d1d12bbba8d69aaa9555b4e62f6",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  }
+}
