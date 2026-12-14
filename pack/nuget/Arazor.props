@@ -3,6 +3,8 @@
   <ItemGroup>
     <!-- Every .arazor file of the project goes to the generator: there is nothing left to wire up by hand. -->
     <AdditionalFiles Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <!-- What dotnet watch looks at. It does not look at additional files by itself: without this, a change to markup starts no hot reload. -->
+    <Watch Include="**/*.arazor" Exclude="bin/**;obj/**" />
     <!-- The generator names the class of a component after RootNamespace and its folder, as the SDK names other types. -->
     <CompilerVisibleProperty Include="RootNamespace" />
   </ItemGroup>

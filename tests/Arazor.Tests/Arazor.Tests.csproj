@@ -26,6 +26,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="Fixtures\**\*.arazor" />
+    <!-- What dotnet watch test looks at (the package adds the same item for the files of an application). -->
+    <Watch Include="Fixtures\**\*.arazor" />
   </ItemGroup>
 
 </Project>
