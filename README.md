@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 545 个测试：14 个响应式核心 + 25 个生成器 + 13 个热重载 + 9 个绑定器 + 11 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 447 个语言服务
+dotnet test  tests/Arazor.Tests                  # 549 个测试：14 个响应式核心 + 25 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 448 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -137,6 +137,12 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 
 计时是外部计时的中位数（每项 15 次，另有 2 次预热不计入），只说明趋势：界面代码越多，JIT 预热的差距越大。
 以上数字在本机测得；Windows 和真实桌面的情况见下一节。
+
+**发布自己的应用**：在应用工程上运行 `dotnet publish MyApp.csproj -c Release -r osx-arm64 -p:PublishAot=true`
+（Windows 用 `win-x64`）。Arazor 的运行时和生成代码不需要反射；应用自己用 `System.Text.Json` 等反射机制的地方要按 .NET 的
+AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示例是 [SnippetVault](samples/SnippetVault/README.md)，它的
+[SnippetJsonContext.cs](samples/SnippetVault/Services/SnippetJsonContext.cs) 演示了 JSON 源生成，并带有
+[headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。
 
 ### 真实窗口的验证
 
@@ -262,6 +268,35 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 ```
 
 两种方式下应用都照 Avalonia 的方式启动（纯 C#：`AppBuilder.Configure<App>().UsePlatformDetect()…`），主题用 `Styles.Add(new FluentTheme())`，全程不写 XAML。
+
+**给自己的应用加测试**：新建一个引用应用工程的测试工程，加入 `Avalonia.Headless.XUnit`（版本与 Avalonia 对齐）、`xunit.v3`、
+`xunit.runner.visualstudio` 和 `Microsoft.NET.Test.Sdk`。测试工程里放一个 Headless 入口：
+
+```csharp
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Skia;
+using MyApp;
+
+[assembly: AvaloniaTestApplication(typeof(MyApp.Tests.HeadlessApp))]
+
+namespace MyApp.Tests;
+
+public static class HeadlessApp
+{
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseSkia();
+}
+```
+
+测试用 `[AvaloniaFact]` 标记。`new MainWindow().Show()` 后先运行 `Dispatcher.UIThread.RunJobs()` 和
+`AvaloniaHeadlessPlatform.ForceRenderTimerTick(3)`，再模拟点击、输入并断言控件树或模型。完整可运行样板见
+[SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
+导入导出和 2000 行虚拟化。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+进程级环境变量，要关闭并行。
+
 ---
 
 ## 语法
@@ -305,6 +340,18 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 `[State]` 跟踪的是被标记的成员本身：成员是对象时，整体替换引用会更新，对象内部属性的修改不会自动触发。
 `ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
 属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
+
+需要跟随条目属性变化的 `[Derived]`，要直接在 `ReactiveList<T>` 上读取条目；不要先经过一个返回同一对象引用的缓存
+`[Derived]` 再读属性。引用没变时，下游 `[Derived]` 不会重新计算。例如：
+
+```csharp
+var selected = _selectedId is Guid id
+    ? Snippets.FirstOrDefault(item => item.Id == id)
+    : null;
+```
+
+如果写成 `var selected = SelectedSnippet;`（`SelectedSnippet` 是另一个 `[Derived]`，返回同一个 `Snippet` 引用），
+条目属性变化不会让 `IsDirty` 之类的下游派生值失效。
 
 ### 属性
 
@@ -354,6 +401,9 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 </Grid>
 ```
 
+- **常用扩展不在默认命名空间里**：剪贴板的 `SetTextAsync` / `GetTextAsync` 需要 `@using Avalonia.Input.Platform`；
+  文件选择器的 `StorageProvider`、`FilePickerOpenOptions`、`FilePickerSaveOptions` 需要 `@using Avalonia.Platform.Storage`。
+  文件内容通过 `OpenReadAsync` / `OpenWriteAsync` 返回的流读写，不要假设 `IStorageFile` 一定有本地路径。
 - **控件**：`Avalonia.Controls` 程序集里的 136 个具体控件，131 个可无参构造的都能直接写成标签——有一个测试把它们逐个写成标签，
   再把生成代码整个编译一遍；其余 5 个是 `AdornerLayer`、`OverlayLayer`、`PopupRoot` 这类框架内部的图层 / 弹层宿主。
   自己写的控件类（继承 `Control`）和第三方控件按同样的规则解析。
@@ -415,6 +465,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   行内的绑定、`@if` 条件和嵌套循环都跟随该行的数据对象——对象需实现 `INotifyPropertyChanged`（或继承 `ReactiveObject`），
   而且只有这一行会更新；对象不发通知时，改它的属性不会反映到界面上。
   移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
+  带 `@key` 时 key 要稳定且唯一；过滤或排序后的列表也会按 key 复用已有行。
   每一行都是真实的控件，行数上几百时改用 `@template`（见下一节）。
 - 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
 
@@ -462,6 +513,61 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 一个 CheckBox 行展开后是 12 个控件，常驻约 100 KB：`@foreach` 一千行就是 100 MB，一万行是 1 GB。
 同样的 CheckBox 不经 Arazor 直接放进 `StackPanel`，数字几乎一样，这是 Avalonia 控件本身的成本。
 `@template` 的一行多一层 `ListBoxItem` 容器，约 150 KB，但只有可视区里那几行。
+
+#### 自定义行按钮
+
+如果列表的每一行是带按钮的卡片，鼠标选择由行按钮负责，业务选中态和高亮由页面自己维护，可以把 `ListBox` 只当作虚拟化宿主。
+Avalonia 12 的 `SelectionMode` 没有 `None`；下面用 `Single`，但把 `ListBox` 的原生选中项清掉，不让它和业务状态冲突：
+
+```razor
+<ListBox @ref="List"
+         ItemsSource="@Rows"
+         @template="row"
+         Height="300"
+         SelectionMode="Single"
+         AutoScrollToSelectedItem="False">
+    <Button Classes="row @(ReferenceEquals(row, _selected) ? "selected" : "")"
+            @onClick="() => Select(row)">
+        <TextBlock Text="@row.Title" />
+    </Button>
+</ListBox>
+
+@code {
+    [State] private TodoItem? _selected;
+    public ListBox? List { get; set; }
+    private bool _syncing;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        if (List != null) List.SelectionChanged += OnSelectionChanged;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (List != null) List.SelectionChanged -= OnSelectionChanged;
+        base.OnUnmount();
+    }
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || List == null || e.AddedItems.Count == 0 || e.AddedItems[0] is not TodoItem item) return;
+        _syncing = true;
+        List.SelectedItem = null;
+        _syncing = false;
+        if (!ReferenceEquals(_selected, item)) Select(item);
+    }
+}
+```
+
+上面的 `Rows` 沿用上一节的 `ReactiveList<TodoItem>` 声明。
+
+`Select` 是页面自己的选择方法（忽略已经选中的项，切换前可以弹未保存确认），`row` / `selected` 是用 C# `Style` 定义的样式类。
+`List` 的原生 `SelectedItem` 只负责接住键盘方向键产生的临时选中，随后立刻清空；行按钮产生的高亮始终由 `_selected` 决定。
+这样既保留了 `ListBox` 的虚拟化和键盘导航，也不会出现原生选中框和自定义高亮同时对不上的问题。
+
+完整应用见 [SnippetVault 的列表实现](samples/SnippetVault/MainView.arazor) 和它的 [测试](samples/SnippetVault/tests/SnippetVault.Tests)；
+方向键切换也会走同一个未保存确认流程。
 
 ### 页签（Tab）
 
@@ -594,7 +700,9 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 - **`Popup`**：`IsOpen="@Open"` 跟随状态。Avalonia 12.2.1 的 `Popup` 没有“点外面自动关闭”，要自己用状态做。
 - **Flyout / 右键菜单**：没有标记写法，用 C# 构造对象再传进去（`Flyout="@Menu"`、`ContextMenu="@(new ContextMenu { … })"`）；
   `ToolTip.Tip="…"` 可以直接写。
-- **系统文件选择框**：在 `@code` 里调 `TopLevel.GetTopLevel(this).StorageProvider`（只验证到编译通过）。
+- **系统文件选择框**：在 `@code` 里调 `TopLevel.GetTopLevel(this).StorageProvider`；文件选择器类型在 `Avalonia.Platform.Storage`
+  命名空间里。导入/导出建议使用 `OpenReadAsync` / `OpenWriteAsync` 返回的流；[SnippetVault 示例](samples/SnippetVault/MainView.arazor)
+  有完整写法。原生打开/保存对话框本身尚未做自动化测试。
 
 ### 诊断
 

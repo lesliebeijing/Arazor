@@ -132,7 +132,10 @@ public abstract class Slot : IDisposable
         Node = node;
         Owner = scope.OwnerSlot;
         node.Slot = this;
-        Owner?._unit = node; // this block is a unit of the content of the slot it is in
+        // A block is a unit of the content of its owner only when both place their controls in the same
+        // ChildList. A block inside a normal container (for example a StackPanel) has a node in the
+        // container's list, while its owner is the enclosing branch/row; their lists are different.
+        if (Owner != null && ReferenceEquals(Owner.List, List)) Owner._unit = node;
         scope.Add(this);
         scope.Defer(Initialize);
     }
@@ -178,7 +181,9 @@ public abstract class Slot : IDisposable
                 if (node.Control != null) return node.Control;
                 if (node.Slot is { First: not null } slot) return slot.First;
             }
-            if (current.Owner == null) return null;
+            // Only direct units share a ChildList with their owner. A block inside a normal container must
+            // stay inside its own list; walking into the owner would use a control from a different list.
+            if (current.Owner == null || !ReferenceEquals(current.Owner.List, current.List)) return null;
             current = current.Owner;
             node = current.Node.Next;
         }
@@ -200,7 +205,9 @@ public abstract class Slot : IDisposable
                     return next == null ? List.Count : List.IndexOf(next);
                 }
             }
-            if (current.Owner == null) return 0;
+            // See Successor: crossing into an owner with a different ChildList would compute an index for
+            // the wrong list. In that case this slot is at the start of its own list.
+            if (current.Owner == null || !ReferenceEquals(current.Owner.List, current.List)) return 0;
             current = current.Owner;
             node = current.Node.Prev;
         }

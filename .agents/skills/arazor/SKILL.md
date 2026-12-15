@@ -31,6 +31,7 @@ This skill targets Arazor 0.5.x with Avalonia 12.2.x on .NET 10 or 11. Check the
 - The tag name is the Avalonia control type name. An uppercase tag that is not a built-in control is another Arazor component.
 - Markup expressions and `@code` are ordinary C#. `@* *@` is a Razor comment; write `@@` for a literal `@`.
 - Default namespaces include `System`, `Avalonia`, `Avalonia.Controls`, `Avalonia.Controls.Primitives`, `Avalonia.Layout`, `Avalonia.Media`, `Avalonia.Input`, `Avalonia.Interactivity`, `Arazor`, and `Arazor.Runtime`. Add `@using` for anything else, including a parent folder's components.
+- `Avalonia.Input.Platform` is not a default namespace: add `@using Avalonia.Input.Platform` for clipboard extensions such as `IClipboard.SetTextAsync`. Add `@using Avalonia.Platform.Storage` for `StorageProvider` / file-picker types, and read/write files through `OpenReadAsync` / `OpenWriteAsync` streams rather than assuming a local path.
 - Attributes are either literals (converted at compile time to the property's real type) or `@` expressions compiled into effects. Literal conversions include `"16,6"` for `Thickness`, `#RRGGBB` for brushes, `Auto`/`NaN` for doubles, and enum names.
 
 Minimal component:
@@ -53,6 +54,7 @@ Minimal component:
 - Use `ReactiveList<T>`, not `List<T>`, for collections that change. Item property changes are observed when the item implements `INotifyPropertyChanged` (or derives from `ReactiveObject`) in a listening position.
 - `[State]` on an object tracks the reference, not its properties. With `[State] Person Person`, `Person = new Person { ... }` updates `Text="@Person.Name"`, but `Person.Name = "Bob"` does not, even if `Person` derives from `ReactiveObject`.
 - Automatic object-property observation happens for a `@foreach` / `@template` row item, and for a `ReactiveList<T>` item when a binding or `[Derived]` reads it through the list (`Count`, indexer, enumeration). Rows listen to the row object itself, not to arbitrarily nested objects.
+- A `[Derived]` that must follow properties of list items has to read the item through the `ReactiveList<T>` itself (for example `Snippets.FirstOrDefault(item => item.Id == id)`). Do not first read another `[Derived]` that returns the same item reference, such as `SelectedSnippet`: that reference is unchanged, so the downstream `[Derived]` is not invalidated and values such as an `IsDirty` flag can stay stale.
 - For direct observation of a single object outside rows, either back its properties with the public `Signal<T>` type, subscribe to `PropertyChanged` and push values into `[State]` (unsubscribe in `OnUnmount`), or replace the whole object on change.
 
 Signal-backed model properties work with direct bindings:
@@ -85,7 +87,7 @@ public sealed class Person
 ## Control flow and lists
 
 - Use `@if` / `@else` / `@switch`; only the selected branch exists. Switching a branch disposes the old controls and component state.
-- Use `@foreach` with `@key` on the row root. Keep data you need across branch switches in the parent or model.
+- Use `@foreach` with a stable, unique `@key` on the row root. Keyed reconciliation also handles filtered and reordered sources. Keep data you need across branch switches in the parent or model.
 - Classic `@for` is not supported. Use `@foreach (var i in Enumerable.Range(0, count))`.
 - For large lists use `@template` on an `ItemsControl`-derived control:
 
@@ -95,7 +97,8 @@ public sealed class Person
   </ListBox>
   ```
 
-  `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a list with a definite height. Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
+  `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a height bounded by its layout (an explicit `Height` or a star-sized `Grid` row both work; the height does not have to be an explicit `Height`). Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
+- For a virtualized list of action rows, use `ListBox` with `@template` but treat `SelectedItem` as native scaffolding, not app state. Avalonia 12 has no `SelectionMode="None"`; use `Single`, clear `SelectedItem` in a reentrancy-guarded `SelectionChanged` handler, and route both row-button clicks and keyboard-selected items through the same selection/confirmation method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
 
 ## Components
 
@@ -128,6 +131,33 @@ public sealed class Person
 
 - Each file uses its own language. Do not put Arazor `@onClick` markup in `.axaml`, and do not put XAML binding expressions or style elements in `.arazor`.
 
+## Testing and publishing an app
+
+- Put headless tests in a separate project that references the app. Add `Avalonia.Headless.XUnit` (match the Avalonia version), `xunit.v3`, `xunit.runner.visualstudio`, and `Microsoft.NET.Test.Sdk`.
+- Add a test application entry:
+
+  ```csharp
+  using Avalonia;
+  using Avalonia.Headless;
+  using Avalonia.Skia;
+  using MyApp;
+
+  [assembly: AvaloniaTestApplication(typeof(MyApp.Tests.HeadlessApp))]
+
+  namespace MyApp.Tests;
+
+  public static class HeadlessApp
+  {
+      public static AppBuilder BuildAvaloniaApp() =>
+          AppBuilder.Configure<App>()
+              .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+              .UseSkia();
+  }
+  ```
+
+- Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
+- Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
+
 ## Verify before finishing
 
 - Run `dotnet build` on the affected project (and `dotnet test` where tests exist). Treat `ARZ` diagnostics as compile errors and fix the first one before the rest. C# errors in markup point back to `.arazor` lines.
@@ -148,3 +178,5 @@ public sealed class Person
 - [快速入门（中文）](https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md)
 - [README](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
 - [Demo components](https://github.com/lesliebeijing/Arazor/tree/main/demo/Arazor.Demo/Components)
+- [SnippetVault sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault)
+- [SnippetVault test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault/tests/SnippetVault.Tests)
