@@ -1,0 +1,82 @@
+# AGENTS.md
+
+Repository-level instructions for coding agents. Read this before changing code or documentation.
+
+## Project
+
+Arazor is a desktop UI framework for .NET. `.arazor` files combine Razor markup and C#, and a Roslyn source generator compiles them into ordinary Avalonia controls at build time. The normal path has no XAML, no render tree, and no runtime reflection-based binding; the generated code is intended to stay NativeAOT-friendly.
+
+| Path | Role |
+|---|---|
+| `src/Arazor.Generator` | Parser, binder, and emitter; a `netstandard2.0` Roslyn source generator |
+| `src/Arazor.Runtime` | Component base, signals and effects, slots, reactive collections, hot reload; `net10.0` |
+| `src/Arazor.LanguageServer` | Language server built on the same parser, binder, and emitter; `net10.0` |
+| `demo/Arazor.Demo` | Showcase application and runtime checks |
+| `tests/Arazor.Tests` | xUnit v3 tests, including Avalonia.Headless tests with real Skia rendering |
+| `templates` | The `Arazor.Templates` package; `templates/arazor/ArazorApp.csproj` is the app template |
+| `ide/vscode`, `ide/vs` | VS Code and Visual Studio 2026 extensions |
+| `README.md` | Primary reference, written in Chinese |
+| `getting_started.md`, `getting_started.en.md` | Chinese and English getting-started guides |
+
+The app template itself (`templates/arazor/ArazorApp.csproj`) is not a project in `Arazor.slnx`; it is packed into `Arazor.Templates`. Its `Arazor` package reference deliberately says `0.0.0`; packing stamps in the real version. Do not replace that placeholder by hand.
+
+## Required reading
+
+Before writing or editing Arazor markup, read:
+
+- [`.agents/skills/arazor/SKILL.md`](.agents/skills/arazor/SKILL.md): the AI-facing guide to Arazor syntax, semantics, and common failure modes.
+- [README.md](README.md): the full language and runtime reference.
+- [getting_started.en.md](getting_started.en.md) or [getting_started.md](getting_started.md): the step-by-step introductions.
+- Existing examples in `demo/Arazor.Demo/Components` and `tests/Arazor.Tests/Fixtures`.
+
+For implementation work, also inspect the generator, runtime, or language-server files that own the behavior being changed.
+
+## Commands
+
+The repository targets .NET 10. `global.json` intentionally pins the .NET 10 SDK; do not retarget repository projects or edit `global.json` unless the task asks for that. Run commands from the repository root:
+
+```bash
+dotnet --version                             # should be 10.x
+dotnet build Arazor.slnx
+dotnet test tests/Arazor.Tests
+dotnet test tests/Arazor.Tests --filter FullyQualifiedName~SignalsTests
+dotnet run --project demo/Arazor.Demo
+dotnet watch --project demo/Arazor.Demo
+dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazor.Demo.csproj
+```
+
+The Arazor package can be consumed by a `net11.0` app too, but that is an application choice (change that app's `<TargetFramework>`); the repository itself stays on .NET 10.
+
+## Design rules
+
+- Keep generated code plain, compile-time C#. The normal runtime and generator path must not add reflection, dynamic code generation, or runtime binding. Hot reload is the documented exception.
+- The generator resolves tags, properties, events, and literals at compile time. Do not introduce a render tree or an interpreted XAML layer in the normal path.
+- The parser, binder, and emitter are shared by the generator and the language server. A change to syntax, binding, or diagnostics must keep `dotnet build` and the language server in agreement, with tests on both sides.
+- Keep target frameworks stable: `Arazor.Generator` is `netstandard2.0`; `Arazor.Runtime` and `Arazor.LanguageServer` are `net10.0`. Do not change them without an explicit request.
+- Never edit generated files under `bin/` or `obj/`, and do not commit build output. If generated output needs inspection, enable or locate generator output rather than copying it into source.
+- Prefer the existing types and runtime primitives over new dependencies. In particular, avoid adding a reflection-based helper to the runtime or generator for convenience.
+- Preserve public diagnostics and line mapping back to `.arazor` files. Error diagnostics in the language server should carry the same IDs and messages as build diagnostics.
+
+## Testing
+
+- Behavior changes need tests. Parser/binder/emitter changes belong in generator or compiler tests; UI behavior changes need component tests and fixtures; language-server changes need language-server tests.
+- End-to-end tests use `Avalonia.Headless` and real Skia rendering. They do not open a window. Run at least the affected test classes and, when practical, the full `tests/Arazor.Tests` project before finishing.
+- Do not weaken assertions or skip regressions to make a change pass.
+- Screenshots under `artifacts/` are only regenerated when `ARAZOR_SCREENSHOTS=1` is set. Do not update them unless the task requires it.
+- Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples.
+
+## Documentation
+
+- `README.md` is the primary reference and is in Chinese; do not reorganize or translate it unless asked.
+- Keep `getting_started.md` and `getting_started.en.md` equivalent. If the onboarding flow changes, update both and preserve the language links at the top.
+- When user-visible syntax, runtime behavior, or constraints change, update `README.md` and `.agents/skills/arazor/SKILL.md` as well.
+- Do not edit benchmark numbers or performance claims without re-running the stated benchmark.
+- Demo components should compile and follow the same idioms as the documentation.
+
+## Working agreements
+
+- Keep changes scoped and preserve unrelated comments and formatting.
+- Do not commit, amend, rebase, or push unless the user asks.
+- Do not modify files under `dist/`, `ide/vscode/server/`, `ide/vs/Arazor.VisualStudio/server/`, or other generated artifact directories.
+- Do not change package versions or target frameworks unless the task requires it.
+- Verify with a build when code changes; if a build cannot be run, say so explicitly rather than claiming success.
