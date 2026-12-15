@@ -8,7 +8,7 @@ component, both pkgdef files, the TextMate grammar and language configuration, t
 that the server can be started from the unpacked copy. Also makes sure Visual Studio's own assemblies were not
 packaged along with the extension.
 
-  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.1.0.vsix
+  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.2.0.vsix
 
 Exits 0 when everything is there, 1 otherwise.
 #>
@@ -44,9 +44,21 @@ try {
     if (-not $identity.Publisher) { throw 'the manifest has no Publisher' }
     if ($identity.Version -notmatch '^\d+\.\d+\.\d+') { throw "unexpected version '$($identity.Version)' in the manifest" }
 
-    $target = $manifest.SelectSingleNode('/v:PackageManifest/v:Installation/v:InstallationTarget', $ns)
-    if (-not $target) { throw 'the manifest has no InstallationTarget' }
-    if ($target.Version -ne '[18.0,19.0)') { throw "the extension targets '$($target.Version)', not Visual Studio 18 (2026)" }
+    $targets = @($manifest.SelectNodes('/v:PackageManifest/v:Installation/v:InstallationTarget', $ns) | ForEach-Object { $_ })
+    if ($targets.Count -eq 0) { throw 'the manifest has no InstallationTarget' }
+    foreach ($target in $targets) {
+        # 17.0 is the Visual Studio 2022 SDK the extension is built against; Visual Studio 2026 loads 17.x API
+        # versions and evaluates the lower bound only.
+        if ($target.Version -ne '[17.0,18.0)') { throw "an installation target is '$($target.Version)', not Visual Studio 2022 (17.0)" }
+    }
+    $skus = @($targets | ForEach-Object { $_.Id } | Sort-Object -Unique)
+    foreach ($wanted in 'Microsoft.VisualStudio.Community', 'Microsoft.VisualStudio.Pro', 'Microsoft.VisualStudio.Enterprise') {
+        if ($skus -notcontains $wanted) { throw "the manifest does not target $wanted" }
+    }
+    $architectures = @($targets | ForEach-Object { $_.ProductArchitecture } | Where-Object { $_ } | Sort-Object -Unique)
+    foreach ($wanted in 'amd64', 'arm64') {
+        if ($architectures -notcontains $wanted) { throw "the manifest does not target the $wanted architecture" }
+    }
 
     $assets = @($manifest.SelectNodes('/v:PackageManifest/v:Assets/v:Asset', $ns) | ForEach-Object { $_ })
     $mef = @($assets | Where-Object { $_.Type -eq 'Microsoft.VisualStudio.MefComponent' })
@@ -92,6 +104,12 @@ try {
     }
     $packageDef = Get-Content -LiteralPath (Join-Path $temp 'Arazor.VisualStudio.pkgdef') -Raw
     if (-not $packageDef.Contains('Arazor.VisualStudio.ArazorPackage')) { throw 'the generated pkgdef does not hold the Arazor package' }
+    if (-not $packageDef.Contains('[$RootKey$\Menus]') -or -not $packageDef.Contains('Menus.ctmenu')) {
+        throw 'the generated pkgdef does not register the command table (Menus.ctmenu)'
+    }
+    if (-not $packageDef.Contains('ToolsOptionsPages\Arazor\General')) {
+        throw 'the generated pkgdef does not register the Arazor options page'
+    }
 
     # --- the TextMate grammar and language configuration ---
     $grammar = Get-Content -LiteralPath (Join-Path $temp 'Grammars\arazor.tmLanguage.json') -Raw | ConvertFrom-Json

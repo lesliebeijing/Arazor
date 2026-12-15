@@ -169,6 +169,11 @@ public sealed class RenameHandler(ArazorSession session) : RenameHandlerBase
 /// What renaming .arazor files in the editor's file explorer comes to: the tags of the components they are, renamed
 /// with them. Asked before the files are renamed; what comes back is changed along with them.
 /// </summary>
+// Serial: Visual Studio asks after the rename, when the file watcher's change notifications are already in the
+// queue. As a parallel request it would be abandoned with Content Modified as soon as the first serial request
+// after the rename arrives; in the serial queue it is answered. Program.cs also sets this when registering the
+// handler, since the registration option is what the handler collection reads first.
+[Serial]
 public sealed class WillRenameFilesHandler(ArazorSession session) : WillRenameFilesHandlerBase
 {
     public override async Task<WorkspaceEdit?> Handle(WillRenameFilesParams request, CancellationToken cancellationToken)
@@ -376,6 +381,19 @@ public sealed class ConfigurationHandler(ArazorSession session, EditorLink edito
     public void SetCapability(DidChangeConfigurationCapability capability, ClientCapabilities clientCapabilities)
     {
     }
+}
+
+/// <summary>
+/// Advertises the editor-side command a completion item carries (<see cref="ArazorSession.SuggestValueCommand"/>).
+/// Visual Studio only sends a completion item's workspace/executeCommand when the server says it takes that
+/// command; the Visual Studio extension intercepts the request and opens the value list itself.
+/// </summary>
+public sealed class ExecuteCommandHandler : ExecuteCommandHandlerBase
+{
+    public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken) => Unit.Task;
+
+    protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(ExecuteCommandCapability capability, ClientCapabilities clientCapabilities)
+        => new() { Commands = new Container<string>(ArazorSession.SuggestValueCommand) };
 }
 
 /// <summary>How a handler reaches the editor, to ask it something. The handlers are made before the server is, so the server arrives here after.</summary>

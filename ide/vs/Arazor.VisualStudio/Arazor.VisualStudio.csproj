@@ -7,7 +7,7 @@
     <OutputType>Library</OutputType>
     <RootNamespace>Arazor.VisualStudio</RootNamespace>
     <AssemblyName>Arazor.VisualStudio</AssemblyName>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -31,20 +31,24 @@
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
     <!-- The VS SDK meta-package references several assemblies in more than one version; Visual Studio supplies the
          one that is loaded, and nothing from the SDK is copied into the package (so the conflicts are not ours).
-         ILanguageClientMiddleLayer is marked obsolete in VS 18 but is still the interface the LSP client offers for
-         what the middleware does. -->
+         ILanguageClientMiddleLayer is the interface the LSP client offers for what the middleware does (newer SDKs
+         mark it obsolete). -->
     <NoWarn>$(NoWarn);MSB3277;CS0618</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- MEF attributes. Visual Studio supplies the assembly; the net472 targeting pack does not reference it. -->
     <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Design" />
+    <Reference Include="System.Runtime.Serialization" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- The SDK references carry the editor and language-client assemblies; Visual Studio provides them at run
          time, so nothing is copied to the output. -->
-    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="18.13.1091" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.0.32112.339" ExcludeAssets="runtime" />
+    <!-- The build tools are only build-time; 18.x's auto setup is what packs the VSIX. The SDK package above is the
+         lowest Visual Studio that is supported (17.0), so the code binds to the 17.x APIs and runs on 17 and 18. -->
     <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.13.1091" PrivateAssets="all" />
   </ItemGroup>
 
@@ -52,6 +56,9 @@
     <None Include="source.extension.vsixmanifest">
       <IncludeInVSIX>true</IncludeInVSIX>
     </None>
+    <VSCTCompile Include="ArazorCommands.vsct">
+      <ResourceName>Menus.ctmenu</ResourceName>
+    </VSCTCompile>
     <Content Include="Arazor.pkgdef">
       <IncludeInVSIX>true</IncludeInVSIX>
     </Content>

@@ -20,9 +20,11 @@ namespace Arazor.VisualStudio
     ///   <c>arazor-metadata:</c> scheme (as in VS Code). Visual Studio only opens files on disk, so the document is
     ///   asked for here (<c>arazor/metadata</c>) and put in a temporary file; the location is changed to that file.
     ///   Its name keeps the shape the server gives it, <c>Button [Avalonia.Controls].cs</c>.
-    /// - A completion item may carry the <c>arazor.suggestValue</c> command, which the VS Code extension registers.
-    ///   Visual Studio has no such command; the item is left without it (the list still has everything the server
-    ///   offered, it just is not reopened by itself after an attribute with a value is accepted).
+    /// - A completion item may carry the <c>arazor.suggestValue</c> command, which the VS Code extension registers,
+    ///   and insert its text as a snippet with the cursor between the quotes of the value it writes. Visual Studio
+    ///   has no such command, and its own completion broker will not start while the snippet is still active, so
+    ///   the item is made plain text with the place for the cursor as the command's argument; when the editor sends
+    ///   that command here as workspace/executeCommand, the extension puts the cursor there and starts completion.
     /// </summary>
     internal sealed class ArazorMiddleLayer : ILanguageClientMiddleLayer
     {
@@ -42,7 +44,8 @@ namespace Arazor.VisualStudio
 
         public bool CanHandle(string methodName)
         {
-            if (methodName == "textDocument/definition" || methodName == "textDocument/completion") return true;
+            if (methodName == "textDocument/definition" || methodName == "workspace/executeCommand" ||
+                methodName == "textDocument/completion" || methodName == "completionItem/resolve") return true;
             // These are only looked at when a protocol trace was asked for (ARAZOR_LSP_LOG=1).
             return ArazorLog.Protocol && (methodName == "textDocument/rename" || methodName == "textDocument/prepareRename" ||
                                           methodName == "textDocument/hover" || methodName == "textDocument/references" ||
@@ -51,14 +54,79 @@ namespace Arazor.VisualStudio
 
         public async Task<JToken> HandleRequestAsync(string methodName, JToken methodParam, Func<JToken, Task<JToken>> sendRequest)
         {
+            if (methodName == "workspace/executeCommand" && TrySuggestValueTarget(methodParam, out int line, out int character))
+            {
+                if (ArazorLog.Protocol) ArazorLog.Write("lsp.log", "workspace/executeCommand arazor.suggestValue at " + line + ":" + character + " -> completion broker");
+                _ = ArazorCompletion.TriggerAsync(line, character);
+                return JValue.CreateNull();
+            }
             // The request must be started before this method yields: so it is started right here and awaited after.
             var clock = Stopwatch.StartNew();
             var request = sendRequest(methodParam);
             var response = await request.ConfigureAwait(false);
             if (ArazorLog.Protocol) ArazorLog.Write("lsp.log", methodName + " (" + clock.ElapsedMilliseconds + " ms): " + Summary(response));
             if (methodName == "textDocument/definition") return await MetadataLocationsAsync(response).ConfigureAwait(false);
-            if (methodName == "textDocument/completion") return WithoutSuggestValue(response);
+            if (methodName == "textDocument/completion" || methodName == "completionItem/resolve") return PrepareValueSuggestions(response);
             return response;
+        }
+
+        private static bool TrySuggestValueTarget(JToken methodParam, out int line, out int character)
+        {
+            line = character = -1;
+            if (!(methodParam is JObject call) || !string.Equals(call["command"]?.Value<string>(), SuggestValueCommand, StringComparison.Ordinal)) return false;
+            if (call["arguments"] is JArray arguments && arguments.Count > 0 && arguments[0] is JObject target)
+            {
+                line = target["line"]?.Value<int>() ?? target["Line"]?.Value<int>() ?? -1;
+                character = target["character"]?.Value<int>() ?? target["Character"]?.Value<int>() ?? -1;
+            }
+            return true;
+        }
+
+        // --- a completion item's snippet and command, made to work in Visual Studio ---
+
+        private static JToken PrepareValueSuggestions(JToken response)
+        {
+            if (response == null) return null;
+            if (response is JArray array)
+            {
+                foreach (var item in array) RewriteValueItem(item);
+            }
+            else if (response is JObject list && list["items"] is JArray items)
+            {
+                foreach (var item in items) RewriteValueItem(item);
+            }
+            else if (response is JObject single)
+            {
+                RewriteValueItem(single);
+            }
+            return response;
+        }
+
+        private static void RewriteValueItem(JToken token)
+        {
+            if (!(token is JObject item)) return;
+            if (!(item["command"] is JObject command) || !(item["textEdit"] is JObject edit) || !(edit["range"] is JObject range)) return;
+            if (!string.Equals(command["command"]?.Value<string>(), SuggestValueCommand, StringComparison.Ordinal)) return;
+            if (item["insertTextFormat"]?.Value<int>() == 1) return; // Already plain text, from an earlier pass.
+            var label = item["label"]?.Value<string>();
+            var text = edit["newText"]?.Value<string>();
+            if (string.IsNullOrEmpty(label) || text != label + "=\"$1\"$0") return;
+            if (!(range["start"] is JObject start)) return;
+            int line = start["line"]?.Value<int>() ?? -1;
+            int character = start["character"]?.Value<int>() ?? -1;
+            if (line < 0 || character < 0) return;
+
+            // The server wrote a snippet: the item's name, "=", quotes, and the cursor between them. Visual Studio
+            // cannot start completion while that snippet mode is on, so write the same text without the placeholders
+            // and tell the command where the cursor belongs.
+            edit["newText"] = label + "=\"\"";
+            item["insertTextFormat"] = 1;
+            command["arguments"] = new JArray(new JObject
+            {
+                ["line"] = line,
+                ["character"] = character + label.Length + 2,
+            });
+            if (command["title"] == null || command["title"].Type == JTokenType.Null || string.IsNullOrEmpty(command["title"].Value<string>())) command["title"] = "Show values";
         }
 
         private static string Summary(JToken response)
@@ -179,28 +247,6 @@ namespace Arazor.VisualStudio
             {
                 var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
                 return string.Concat(bytes.Take(10).Select(b => b.ToString("x2")));
-            }
-        }
-
-        // --- completion items the VS Code extension completes itself ---
-
-        private static JToken WithoutSuggestValue(JToken response)
-        {
-            if (response == null) return null;
-            if (response is JArray direct) Items(direct);
-            else if (response is JObject list && list["items"] is JArray items) Items(items);
-            return response;
-        }
-
-        private static void Items(JArray items)
-        {
-            foreach (var item in items)
-            {
-                if (item is JObject objectItem && objectItem["command"] is JObject command &&
-                    string.Equals(command["command"]?.Value<string>(), SuggestValueCommand, StringComparison.Ordinal))
-                {
-                    objectItem.Remove("command");
-                }
             }
         }
 

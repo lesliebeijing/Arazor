@@ -184,10 +184,17 @@ internal static class CommandLine
                 .WithHandler<PrepareRenameHandler>()
                 .WithHandler<RenameHandler>()
                 .WithHandler<DocumentHighlightHandler>()
-                .WithHandler<WillRenameFilesHandler>()
+                // Visual Studio asks after the rename; by then the file watcher has queued the project reload.
+                // The request must keep the old snapshot until it is answered, so it is not a parallel request
+                // that the scheduler may abandon with Content Modified when the reload starts.
+                .WithHandler<WillRenameFilesHandler>(new OmniSharp.Extensions.JsonRpc.JsonRpcHandlerOptions
+                {
+                    RequestProcessType = OmniSharp.Extensions.JsonRpc.RequestProcessType.Serial,
+                })
                 .WithHandler<CompletionHandler>()
                 .WithHandler<WatchedFilesHandler>()
                 .WithHandler<ConfigurationHandler>()
+                .WithHandler<ExecuteCommandHandler>()
                 // The text of a document the server said it provides, for the editor to show it (DefinitionPlace.Provided).
                 .OnRequest("arazor/metadata", async (MetadataTextRequest request, CancellationToken token) => new MetadataText(await session.MetadataTextAsync(request.Uri, token).ConfigureAwait(false)))
                 .WithServices(services => services.AddSingleton(session).AddSingleton(editor))

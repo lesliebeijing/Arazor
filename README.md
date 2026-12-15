@@ -723,7 +723,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 
 ## IDE 支持
 
-`.arazor` 有了语言服务（LSP）。先是 VS Code 扩展；Visual Studio 的初版也接同一个服务端，Rider 之后接。打开一个 `.arazor`：
+`.arazor` 有了语言服务（LSP）。先是 VS Code 扩展；Visual Studio 2022 和 2026 的扩展也接同一个服务端，Rider 之后接。打开一个 `.arazor`：
 
 - **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色；其中的 C#（`@code` 块、`@(...)`、`@表达式`、`@if` 的条件）
   交给编辑器自带的 C# 着色。
@@ -855,10 +855,11 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 
 扩展自己的说明（构建、检查、F5 调试）在 [`ide/vscode/README.md`](ide/vscode/README.md)。
 
-**Visual Studio**：Visual Studio 2026（18.x）的扩展在 [`ide/vs/README.md`](ide/vs/README.md)，用的是同一个语言服务。
-初版已经验证过语法着色、诊断、悬停、补全（标记这一层）、跳转定义（包括反编译文档）、查找所有引用和重命名
-（`@code` 里的成员，和连着文件一起改的组件名）；还没有热重载的命令、设置界面和“重启语言服务”命令，在解决方案
-资源管理器里给 `.arazor` 改文件名也不会同步标签。构建、安装、日志和还没有的见那份说明。
+**Visual Studio**：Visual Studio 2022（17.x）和 2026（18.x）的扩展在 [`ide/vs/README.md`](ide/vs/README.md)，用的是
+同一个语言服务；扩展对着 VS 2022 的 SDK 编译，Windows 上的验证是在 VS 2026 上做的。除了 VS Code 扩展的那些
+（着色、诊断、悬停、补全、跳转定义——包括反编译文档、查找所有引用、重命名），Visual Studio 里还有接受带值属性后
+弹出的属性值列表、`工具` 菜单里的热重载和重启语言服务命令、`工具 → 选项 → Arazor` 的设置（dotnet 路径、诊断、日志），
+在解决方案资源管理器里改 `.arazor` 文件名时同步标签和其他引用。还没有在 VS 2022 上实际装过；细节和限制见那份说明。
 
 ---
 
@@ -1027,9 +1028,10 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、
    重命名和补全（标记这一层的、`@using`，和文件里的 C#）（见[IDE 支持](#ide-支持)），扩展在扩展市场里；[热重载](#热重载)有了
-   （`dotnet watch`，扩展里有一条命令）。Visual Studio 2026 的初版也接了同一个语言服务（着色、诊断、悬停、补全、跳转定义、
-   查找引用、重命名；还没有热重载、设置和资源管理器里改文件名；见 [`ide/vs/README.md`](ide/vs/README.md)）。接下来是 Rider，
-   以及 Visual Studio 里还缺的那几样；再往后是 `@code` 里的悬停和签名帮助、`override` 列表、参数名提示，反编译文档里的跳转。
+   （`dotnet watch`，扩展里有一条命令）。Visual Studio 2022/2026 的扩展也接了同一个语言服务（着色、诊断、悬停、补全、
+   跳转定义、查找引用、重命名），另外有热重载、设置、重启语言服务命令、资源管理器里改 `.arazor` 文件名时同步，以及属性值
+   列表（见 [`ide/vs/README.md`](ide/vs/README.md)）。接下来是 Rider，以及 Visual Studio 里还没单独验证的 C# 补全说明、
+   文档高亮、语言配置和断点；再往后是 `@code` 里的悬停和签名帮助、`override` 列表、参数名提示，反编译文档里的跳转。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
