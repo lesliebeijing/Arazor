@@ -1,0 +1,37 @@
+getting_started.md
+  h_b7c29c380c3993 3-5,15,36,42,52-53,75,96-121,128,217-244,283,285,313-315,318,335,390,438,665,677,692
+  s_abc47599c00648::t_6324b9572aa21e 1-2,6-14,16-35,37-41,43-51,54-74,76-95,122-127,129-216,245-282,284,286-312,316-317,319-334,336-389,391-437,439-664,666-676,678-691,693
+getting_started.en.md
+  s_abc47599c00648::t_19acb6a7aac3b4 1-41,43-284,286-365,367-436,438-542,544-546,548-654,656-677,679-692
+  h_b7c29c380c3993 42,285,366,437,543,547,655,678
+README.md
+  h_b7c29c380c3993 71-72,305-307,852-853
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "d0109777b295af1d82772a03faa720b4818c9910",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_abc47599c00648": 28
+      }
+    }
+  },
+  "sessions": {
+    "s_abc47599c00648": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-0067f8b9-8f3e-45e6-8c96-17e91dc693e8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":1330}},
+        "stats_total_additions": 1330
+      }
+    }
+  }
+}
