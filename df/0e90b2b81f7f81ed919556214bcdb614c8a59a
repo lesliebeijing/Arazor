@@ -1,0 +1,34 @@
+.agents/skills/arazor/SKILL.md
+  h_b7c29c380c3993 34,57,90,100-101,134-160,181-182
+README.md
+  h_b7c29c380c3993 95,141-146,271-299,344-355,404-406,468,517-571,703-705
+src/Arazor.Runtime/Slots.cs
+  h_b7c29c380c3993 135-138,184-186,208-210
+tests/Arazor.Tests/SlotRegressionTests.cs
+  h_b7c29c380c3993 1-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "df0e90b2b81f7f81ed919556214bcdb614c8a59a",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_abc47599c00648": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-0067f8b9-8f3e-45e6-8c96-17e91dc693e8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":722}},
+        "stats_total_additions": 722
+      }
+    }
+  }
+}
