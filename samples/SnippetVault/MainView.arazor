@@ -1,0 +1,683 @@
+@using Avalonia.Input.Platform
+@using Avalonia.Platform.Storage
+@using SnippetVault.Components
+@using SnippetVault.Models
+@using SnippetVault.Services
+
+<Panel Background="#0F172A">
+    <Grid ColumnDefinitions="230,330,*" RowDefinitions="*,Auto">
+        <TagSidebar Grid.Row="0" Grid.Column="0"
+                    TotalCount="@Snippets.Count"
+                    FavoriteCount="@FavoriteCount"
+                    Tags="@TagItems"
+                    ActiveTag="@_activeTag"
+                    FavoritesOnly="@_favoritesOnly"
+                    @onToggleFavorites="ToggleFavorites"
+                    @onSelectAllTags="SelectAllTags"
+                    @onSelectTag="SelectTag"
+                    @onImport="ImportSnippets"
+                    @onExport="ExportSnippets" />
+
+        <Border Grid.Row="0" Grid.Column="1" Background="#0B1220"
+                BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+            <Grid RowDefinitions="Auto,Auto,*">
+                <Grid ColumnDefinitions="*,Auto" Margin="16,14,16,10">
+                    <TextBlock Text="片段" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="+ 新建" Padding="12,6"
+                            ToolTip.Tip="新建片段（Ctrl/Cmd+N）"
+                            @onClick="NewSnippet" />
+                </Grid>
+
+                <TextBox Grid.Row="1" Margin="16,0,16,12"
+                         @bind-Text="_query"
+                         @ref="SearchBox"
+                         ToolTip.Tip="搜索（Ctrl/Cmd+F）"
+                         PlaceholderText="搜索标题、语言、标签或正文" />
+
+                <Grid Grid.Row="2">
+                    <ListBox Classes="snippet-list"
+                             @ref="SnippetList"
+                             ItemsSource="@VisibleSnippets"
+                             @template="snippet"
+                             SelectionMode="Single"
+                             IsVisible="@(VisibleSnippets.Count > 0)"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="8,0,8,12"
+                             AutoScrollToSelectedItem="False"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <Button Classes="snippet @(snippet.Id == _selectedId ? "selected" : "")"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                @onClick="() => Select(snippet.Id)">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="@snippet.Title" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                               TextTrimming="CharacterEllipsis" />
+                                    @if (snippet.IsFavorite) {
+                                        <TextBlock Grid.Column="1" Text="★" Foreground="#F59E0B" />
+                                    }
+                                </Grid>
+                                <TextBlock Text="@(snippet.Language.Length > 0 ? snippet.Language : "未指定语言")"
+                                           FontSize="12" Foreground="#94A3B8" />
+                                @if (snippet.Tags.Length > 0) {
+                                    <TextBlock Text="@(string.Join(" · ", snippet.Tags))" FontSize="12"
+                                               Foreground="#64748B" TextTrimming="CharacterEllipsis" />
+                                }
+                            </StackPanel>
+                        </Button>
+                    </ListBox>
+                    <StackPanel IsVisible="@(Snippets.Count == 0)" Margin="24,12,24,24" Spacing="10">
+                            <TextBlock Text="还没有片段" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                            <TextBlock Text="点击「+ 新建」创建第一条片段。" Foreground="#94A3B8" TextWrapping="Wrap" />
+                            <Button Content="新建片段" @onClick="NewSnippet" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <StackPanel IsVisible="@(Snippets.Count > 0 && VisibleSnippets.Count == 0)" Margin="24,12,24,24" Spacing="10">
+                            <TextBlock Text="没有匹配的片段" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                            <TextBlock Text="调整搜索词或筛选条件，或者清除它们查看全部片段。" Foreground="#94A3B8" TextWrapping="Wrap" />
+                            <Button Content="清除搜索和筛选" @onClick="ClearFiltersAndMessage" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="0" Grid.Column="2" Background="#0F172A" Padding="20,18">
+            @if (HasEditor) {
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="@EditorHeading" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                        @if (IsDirty) {
+                            <TextBlock Grid.Column="1" Text="● 未保存" Foreground="#FBBF24" FontSize="12" />
+                        }
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" Margin="0,14,0,14">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="标题" Foreground="#94A3B8" FontSize="12" />
+                                <TextBox @bind-Text="_title" PlaceholderText="给片段起个名字" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="语言" Foreground="#94A3B8" FontSize="12" />
+                                <TextBox @bind-Text="_language" PlaceholderText="例如 C#、JavaScript、SQL" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="标签" Foreground="#94A3B8" FontSize="12" />
+                                <TextBox @bind-Text="_tagsInput" PlaceholderText="用逗号分隔，例如 C#、异步" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="正文" Foreground="#94A3B8" FontSize="12" />
+                                <TextBox @bind-Text="_content" AcceptsReturn="True" TextWrapping="Wrap"
+                                         MinHeight="260" PlaceholderText="在这里写代码片段..." />
+                            </StackPanel>
+                            <CheckBox Content="收藏这个片段" @bind-IsChecked="_favorite" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+                        <Button Content="保存" ToolTip.Tip="保存（Ctrl/Cmd+S）" @onClick="Save" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                            <Button Content="复制" @onClick="Copy" IsEnabled="@(_content.Length > 0)" />
+                            <Button Content="重置" @onClick="Reset" IsEnabled="@(IsDirty || _editingNew)" />
+                            <Button Content="删除" @onClick="Delete" IsVisible="@(!_editingNew)" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            } else {
+                <StackPanel MaxWidth="360" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                    <TextBlock Text="选择一个片段开始编辑" FontSize="18" FontWeight="SemiBold" Foreground="#F8FAFC"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="还没有片段时，可以从这里新建一个。" Foreground="#94A3B8" TextWrapping="Wrap"
+                               HorizontalAlignment="Center" />
+                    <Button Content="新建片段" @onClick="NewSnippet" HorizontalAlignment="Center" />
+                </StackPanel>
+            }
+        </Border>
+
+        <Border Grid.Row="1" Grid.ColumnSpan="3" Background="#111827"
+                BorderBrush="#1E293B" BorderThickness="0,1,0,0" Padding="16,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="@_message" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="@SaveStateLabel" Foreground="#94A3B8" />
+            </Grid>
+        </Border>
+    </Grid>
+
+    @if (_dialogOpen) {
+        <ConfirmDialog Title="@_dialogTitle" ConfirmText="@_dialogConfirmText"
+                       @onConfirm="ConfirmDialogAction" @onCancel="CancelDialogAction">
+            <TextBlock Text="@_dialogMessage" TextWrapping="Wrap" Foreground="#CBD5E1" />
+        </ConfirmDialog>
+    }
+</Panel>
+
+@code {
+    [State] private Guid? _selectedId;
+    [State] private bool _editingNew;
+    [State] private string _title = "";
+    [State] private string _language = "";
+    [State] private string _tagsInput = "";
+    [State] private string _content = "";
+    [State] private bool _favorite;
+    [State] private string _message = "就绪。";
+    [State] private bool _saveFailed;
+    [State] private string _query = "";
+    [State] private string _activeTag = "";
+    [State] private bool _favoritesOnly;
+    [State] private bool _dialogOpen;
+    [State] private string _dialogTitle = "";
+    [State] private string _dialogMessage = "";
+    [State] private string _dialogConfirmText = "确定";
+
+    private Action? _pendingAction;
+    private bool _syncingListSelection;
+    private readonly SnippetStore _store = new();
+
+    private static readonly FilePickerFileType JsonFileType = new("Snippet Vault JSON")
+    {
+        Patterns = new[] { "*.json" },
+        MimeTypes = new[] { "application/json" },
+    };
+
+    public TextBox? SearchBox { get; set; }
+
+    public ListBox? SnippetList { get; set; }
+
+    public ReactiveList<Snippet> Snippets { get; } = new();
+
+    [Derived] public int FavoriteCount => Snippets.Count(snippet => snippet.IsFavorite);
+
+    [Derived] public List<TagItem> TagItems => SnippetQuery.Tags(Snippets);
+
+    [Derived] public List<Snippet> VisibleSnippets => SnippetQuery.Filter(Snippets, _query, _activeTag, _favoritesOnly);
+
+    [Derived] public Snippet? SelectedSnippet =>
+        _selectedId is Guid id ? Snippets.FirstOrDefault(snippet => snippet.Id == id) : null;
+
+    [Derived] public bool HasEditor => _editingNew || SelectedSnippet != null;
+
+    [Derived] public string EditorHeading => _editingNew ? "新建片段" : "编辑片段";
+
+    [Derived] public bool IsDirty
+    {
+        get
+        {
+            if (_editingNew)
+            {
+                return _title.Trim().Length > 0
+                    || _language.Trim().Length > 0
+                    || ParseTags(_tagsInput).Length > 0
+                    || _content.Length > 0
+                    || _favorite;
+            }
+
+            // Read the item through the reactive list so that item property changes
+            // invalidate this derived value as well. Going through SelectedSnippet would
+            // return the same object reference and hide those changes from downstream.
+            var selected = _selectedId is Guid id
+                ? Snippets.FirstOrDefault(item => item.Id == id)
+                : null;
+            if (selected == null) return false;
+
+            return _title.Trim() != selected.Title
+                || _language.Trim() != selected.Language
+                || !ParseTags(_tagsInput).SequenceEqual(selected.Tags, StringComparer.OrdinalIgnoreCase)
+                || _content != selected.Content
+                || _favorite != selected.IsFavorite;
+        }
+    }
+
+    [Derived] public string SaveStateLabel
+    {
+        get
+        {
+            if (_saveFailed) return "保存失败";
+            if (!HasEditor) return "未选择片段";
+            if (_editingNew) return IsDirty ? "新片段 · 未保存" : "新片段";
+            return IsDirty ? "已修改 · 未保存" : "已保存";
+        }
+    }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        LoadStoredSnippets();
+        if (SnippetList != null) SnippetList.SelectionChanged += OnSnippetSelectionChanged;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (SnippetList != null) SnippetList.SelectionChanged -= OnSnippetSelectionChanged;
+        base.OnUnmount();
+    }
+
+    private void OnSnippetSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingListSelection) return;
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not Snippet snippet) return;
+        if (!_editingNew && _selectedId == snippet.Id) return;
+
+        // The ListBox is a virtualizing host; the editor and row buttons own the
+        // selection. Clear any native keyboard selection before asking Select.
+        if (SnippetList == null) return;
+        _syncingListSelection = true;
+        try { SnippetList.SelectedItem = null; }
+        finally { _syncingListSelection = false; }
+        Select(snippet.Id);
+    }
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (_dialogOpen) return;
+
+        var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (!primary || e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
+
+        switch (e.Key)
+        {
+            case Key.S:
+                Save();
+                e.Handled = true;
+                break;
+            case Key.N:
+                NewSnippet();
+                e.Handled = true;
+                break;
+            case Key.F:
+                if (SearchBox is { } search)
+                {
+                    search.Focus();
+                    search.SelectAll();
+                }
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void NewSnippet() => RunWhenSafe(StartNew);
+
+    private void StartNew()
+    {
+        _editingNew = true;
+        _selectedId = null;
+        ClearDraft();
+        _message = "新建片段：填写内容并保存。";
+    }
+
+    private void Select(Guid id)
+    {
+        if (_selectedId == id && !_editingNew) return;
+        RunWhenSafe(() => DoSelect(id));
+    }
+
+    private void DoSelect(Guid id)
+    {
+        var snippet = Snippets.FirstOrDefault(item => item.Id == id);
+        if (snippet == null)
+        {
+            _message = "片段不存在，可能已经被删除。";
+            return;
+        }
+
+        _editingNew = false;
+        _selectedId = id;
+        LoadDraft(snippet);
+        _message = $"正在编辑「{snippet.Title}」。";
+    }
+
+    private void Save()
+    {
+        if (!HasEditor)
+        {
+            _message = "请先选择或新建一个片段。";
+            return;
+        }
+
+        var title = _title.Trim();
+        if (title.Length == 0)
+        {
+            _message = "标题不能为空。";
+            return;
+        }
+
+        var language = _language.Trim();
+        var tags = ParseTags(_tagsInput);
+        var now = DateTimeOffset.UtcNow;
+
+        if (_editingNew)
+        {
+            var snippet = new Snippet
+            {
+                Title = title,
+                Language = language,
+                Tags = tags,
+                Content = _content,
+                IsFavorite = _favorite,
+                UpdatedAtUtc = now,
+            };
+
+            var hiddenByFilters = !SnippetQuery.Matches(snippet, _query, _activeTag, _favoritesOnly);
+
+            Snippets.Add(snippet);
+            _editingNew = false;
+            _selectedId = snippet.Id;
+            NormalizeDrafts(title, language, tags);
+            if (hiddenByFilters) ClearFilters();
+            var createdMessage = hiddenByFilters
+                ? $"已创建「{title}」，并清除筛选以显示新片段。"
+                : $"已创建「{title}」。";
+            if (Persist()) _message = createdMessage;
+            return;
+        }
+
+        var selected = SelectedSnippet;
+        if (selected == null)
+        {
+            _selectedId = null;
+            _message = "当前片段不存在，无法保存。";
+            return;
+        }
+
+        selected.Title = title;
+        selected.Language = language;
+        selected.Tags = tags;
+        selected.Content = _content;
+        selected.IsFavorite = _favorite;
+        selected.UpdatedAtUtc = now;
+        NormalizeDrafts(title, language, tags);
+        if (Persist()) _message = $"已保存「{title}」。";
+    }
+
+    private void Delete()
+    {
+        if (_editingNew) return;
+
+        var selected = SelectedSnippet;
+        if (selected == null) return;
+
+        _pendingAction = () => DeleteConfirmed(selected);
+        _dialogTitle = "删除片段";
+        _dialogMessage = IsDirty
+            ? $"确定删除「{selected.Title}」吗？删除后无法恢复，当前未保存的修改也会被丢弃。"
+            : $"确定删除「{selected.Title}」吗？删除后无法恢复。";
+        _dialogConfirmText = "删除";
+        _dialogOpen = true;
+    }
+
+    private void DeleteConfirmed(Snippet selected)
+    {
+        if (!Snippets.Contains(selected)) return;
+
+        var title = selected.Title;
+        var visible = SnippetQuery.Filter(Snippets, _query, _activeTag, _favoritesOnly);
+        var index = visible.IndexOf(selected);
+        Snippets.Remove(selected);
+
+        var remaining = SnippetQuery.Filter(Snippets, _query, _activeTag, _favoritesOnly);
+        if (remaining.Count == 0)
+        {
+            _selectedId = null;
+            _editingNew = false;
+            ClearDraft();
+            var emptyMessage = Snippets.Count == 0
+                ? $"已删除「{title}」。片段库已清空。"
+                : $"已删除「{title}」。当前筛选下没有剩余片段。";
+            if (Persist()) _message = emptyMessage;
+            return;
+        }
+
+        var next = remaining[Math.Clamp(index, 0, remaining.Count - 1)];
+        _editingNew = false;
+        _selectedId = next.Id;
+        LoadDraft(next);
+        if (Persist()) _message = $"已删除「{title}」。";
+    }
+
+    private void Reset()
+    {
+        if (_editingNew)
+        {
+            _editingNew = false;
+            _selectedId = null;
+            ClearDraft();
+            _message = "已放弃新建。";
+            return;
+        }
+
+        var selected = SelectedSnippet;
+        if (selected == null) return;
+
+        LoadDraft(selected);
+        _message = $"已放弃对「{selected.Title}」的修改。";
+    }
+
+    private async void Copy()
+    {
+        if (_content.Length == 0)
+        {
+            _message = "正文为空，没有可复制的内容。";
+            return;
+        }
+
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard == null)
+        {
+            _message = "当前环境没有可用的剪贴板。";
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(_content);
+            _message = "已复制正文。";
+        }
+        catch (Exception ex)
+        {
+            _message = $"复制失败：{ex.Message}";
+        }
+    }
+
+    private async void ImportSnippets()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage == null)
+        {
+            _message = "当前环境不支持文件选择器。";
+            return;
+        }
+
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "导入片段",
+                AllowMultiple = false,
+                FileTypeFilter = new[] { JsonFileType },
+            });
+            if (files.Count == 0) return;
+
+            await using (var stream = await files[0].OpenReadAsync())
+            {
+                ImportSnippetsFromStream(stream);
+            }
+        }
+        catch (Exception ex)
+        {
+            _message = $"导入失败：{ex.Message}";
+        }
+    }
+
+    private async void ExportSnippets()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage == null)
+        {
+            _message = "当前环境不支持文件选择器。";
+            return;
+        }
+
+        try
+        {
+            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出片段",
+                SuggestedFileName = "snippet-vault.json",
+                DefaultExtension = "json",
+                FileTypeChoices = new[] { JsonFileType },
+                ShowOverwritePrompt = true,
+            });
+            if (file == null) return;
+
+            await using (var stream = await file.OpenWriteAsync())
+            {
+                ExportSnippetsToStream(stream);
+            }
+        }
+        catch (Exception ex)
+        {
+            _message = $"导出失败：{ex.Message}";
+        }
+    }
+
+    internal void ImportSnippetsFromStream(Stream stream)
+    {
+        var imported = _store.Import(stream);
+        if (imported.Count == 0)
+        {
+            _message = "导入文件中没有片段。";
+            return;
+        }
+
+        foreach (var snippet in imported) Snippets.Add(snippet);
+        ClearFilters();
+        var importedMessage = $"已导入 {imported.Count} 个片段。";
+        if (Persist()) _message = importedMessage;
+    }
+
+    internal void ExportSnippetsToStream(Stream stream)
+    {
+        _store.Write(stream, Snippets);
+        _message = IsDirty
+            ? $"已导出 {Snippets.Count} 个已保存片段（未保存的草稿不包含在内）。"
+            : $"已导出 {Snippets.Count} 个片段。";
+    }
+
+    private void LoadStoredSnippets()
+    {
+        SnippetLoadResult result;
+        try
+        {
+            result = _store.Load();
+        }
+        catch (Exception ex)
+        {
+            _message = $"读取数据文件失败：{ex.Message}";
+            return;
+        }
+
+        Snippets.Clear();
+        foreach (var snippet in result.Snippets) Snippets.Add(snippet);
+
+        _selectedId = null;
+        _editingNew = false;
+        ClearDraft();
+        _saveFailed = false;
+        _message = result.Error
+            ?? (Snippets.Count == 0 ? "就绪。点击「+ 新建」开始。" : $"已加载 {Snippets.Count} 个片段。");
+    }
+
+    private bool Persist()
+    {
+        try
+        {
+            _store.Save(Snippets);
+            _saveFailed = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _saveFailed = true;
+            _message = $"保存失败：{ex.Message}";
+            return false;
+        }
+    }
+
+    private void ToggleFavorites() => _favoritesOnly = !_favoritesOnly;
+
+    private void SelectAllTags() => _activeTag = "";
+
+    private void SelectTag(string tag)
+        => _activeTag = string.Equals(_activeTag, tag, StringComparison.OrdinalIgnoreCase) ? "" : tag;
+
+    private void ClearFilters()
+    {
+        _query = "";
+        _activeTag = "";
+        _favoritesOnly = false;
+    }
+
+    private void ClearFiltersAndMessage()
+    {
+        ClearFilters();
+        _message = "已清除搜索和筛选。";
+    }
+
+    private void RunWhenSafe(Action action)
+    {
+        if (!IsDirty)
+        {
+            action();
+            return;
+        }
+
+        _pendingAction = action;
+        _dialogTitle = "有未保存的修改";
+        _dialogMessage = "继续会丢弃当前未保存的修改。";
+        _dialogConfirmText = "放弃修改";
+        _dialogOpen = true;
+    }
+
+    private void ConfirmDialogAction()
+    {
+        var action = _pendingAction;
+        _dialogOpen = false;
+        _pendingAction = null;
+        action?.Invoke();
+    }
+
+    private void CancelDialogAction()
+    {
+        _dialogOpen = false;
+        _pendingAction = null;
+    }
+
+    private void LoadDraft(Snippet snippet)
+    {
+        _title = snippet.Title;
+        _language = snippet.Language;
+        _tagsInput = string.Join(", ", snippet.Tags);
+        _content = snippet.Content;
+        _favorite = snippet.IsFavorite;
+    }
+
+    private void ClearDraft()
+    {
+        _title = "";
+        _language = "";
+        _tagsInput = "";
+        _content = "";
+        _favorite = false;
+    }
+
+    private void NormalizeDrafts(string title, string language, string[] tags)
+    {
+        _title = title;
+        _language = language;
+        _tagsInput = string.Join(", ", tags);
+    }
+
+    private static string[] ParseTags(string text)
+        => text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+               .Distinct(StringComparer.OrdinalIgnoreCase)
+               .ToArray();
+}

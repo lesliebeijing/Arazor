@@ -1,0 +1,76 @@
+@using SnippetVault.Models
+
+<Border Background="#111827" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="20,18">
+    <ScrollViewer>
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Snippet Vault" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                <TextBlock Text="本地代码片段库" FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Background="#1E293B" CornerRadius="8" Padding="12">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="片段总数" Foreground="#94A3B8" />
+                        <TextBlock Grid.Column="1" Text="@TotalCount.ToString()" Foreground="#F8FAFC" FontWeight="Bold" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="收藏" Foreground="#94A3B8" />
+                        <TextBlock Grid.Column="1" Text="@FavoriteCount.ToString()" Foreground="#F8FAFC" FontWeight="Bold" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Button Classes="nav @(FavoritesOnly ? "selected" : "")"
+                    Content="只看收藏"
+                    HorizontalAlignment="Stretch"
+                    @onClick="ToggleFavorites" />
+
+            <TextBlock Text="标签" Foreground="#F8FAFC" FontWeight="SemiBold" />
+
+            <Button Classes="nav @(string.IsNullOrEmpty(ActiveTag) ? "selected" : "")"
+                    Content="全部标签"
+                    HorizontalAlignment="Stretch"
+                    @onClick="SelectAllTags" />
+
+            <TextBlock IsVisible="@(Tags.Count == 0)" Text="保存片段后，这里会显示标签统计。"
+                       Foreground="#64748B" FontSize="12" TextWrapping="Wrap" />
+            <StackPanel IsVisible="@(Tags.Count > 0)" Spacing="2">
+                @foreach (var tag in Tags) {
+                    <Button Classes="nav @(string.Equals(ActiveTag, tag.Name, StringComparison.OrdinalIgnoreCase) ? "selected" : "")"
+                            Content="@($"{tag.Name}  {tag.Count}")"
+                            HorizontalAlignment="Stretch"
+                            @onClick="() => SelectTag(tag.Name)" />
+                }
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="导入" @onClick="Import" />
+                <Button Content="导出" @onClick="Export" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Border>
+
+@code {
+    [Param] public int TotalCount { get; set; }
+    [Param] public int FavoriteCount { get; set; }
+    [Param] public IReadOnlyList<TagItem> Tags { get; set; } = Array.Empty<TagItem>();
+    [Param] public string ActiveTag { get; set; } = "";
+    [Param] public bool FavoritesOnly { get; set; }
+    [Param] public Action? OnToggleFavorites { get; set; }
+    [Param] public Action? OnSelectAllTags { get; set; }
+    [Param] public Action<string>? OnSelectTag { get; set; }
+    [Param] public Action? OnImport { get; set; }
+    [Param] public Action? OnExport { get; set; }
+
+    private void ToggleFavorites() => OnToggleFavorites?.Invoke();
+
+    private void SelectAllTags() => OnSelectAllTags?.Invoke();
+
+    private void SelectTag(string tag) => OnSelectTag?.Invoke(tag);
+
+    private void Import() => OnImport?.Invoke();
+
+    private void Export() => OnExport?.Invoke();
+}
