@@ -1,0 +1,81 @@
+samples/SnippetVault/tests/SnippetVault.Tests/HeadlessApp.cs
+  s_abc47599c00648::t_0960a2715e34df 1-16
+samples/SnippetVault/README.md
+  s_abc47599c00648::t_0960a2715e34df 1-79
+samples/SnippetVault/Program.cs
+  s_abc47599c00648::t_0960a2715e34df 1-14
+samples/SnippetVault/Services/SnippetQuery.cs
+  s_abc47599c00648::t_0960a2715e34df 1-41
+samples/SnippetVault/tests/SnippetVault.Tests/ImportExportTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-53
+samples/SnippetVault/tests/SnippetVault.Tests/TestUi.cs
+  s_abc47599c00648::t_0960a2715e34df 1-87
+samples/SnippetVault/AGENTS.md
+  s_abc47599c00648::t_0960a2715e34df 1-46
+samples/SnippetVault/Models/Snippet.cs
+  s_abc47599c00648::t_0960a2715e34df 1-59
+samples/SnippetVault/tests/SnippetVault.Tests/PerformanceTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-42
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_abc47599c00648::t_0960a2715e34df 1-150
+samples/SnippetVault/Components/ConfirmDialog.arazor
+  s_abc47599c00648::t_0960a2715e34df 1-46
+samples/SnippetVault/tests/SnippetVault.Tests/EditorTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-119
+samples/SnippetVault/tests/SnippetVault.Tests/FilterTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-73
+samples/SnippetVault/Components/TagSidebar.arazor
+  s_abc47599c00648::t_0960a2715e34df 1-76
+samples/SnippetVault/App.cs
+  s_abc47599c00648::t_0960a2715e34df 1-66
+samples/SnippetVault/app.manifest
+  s_abc47599c00648::t_0960a2715e34df 1-11
+samples/SnippetVault/tests/SnippetVault.Tests/PersistenceTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-78
+samples/SnippetVault/Models/TagItem.cs
+  s_abc47599c00648::t_0960a2715e34df 1-3
+samples/SnippetVault/SnippetVault.csproj
+  s_abc47599c00648::t_0960a2715e34df 1-31
+samples/SnippetVault/.gitignore
+  s_abc47599c00648::t_0960a2715e34df 1-7
+samples/SnippetVault/RETROSPECTIVE.md
+  s_abc47599c00648::t_0960a2715e34df 1-368
+samples/SnippetVault/tests/SnippetVault.Tests/SnippetVault.Tests.csproj
+  s_abc47599c00648::t_0960a2715e34df 1-20
+samples/SnippetVault/tests/SnippetVault.Tests/TestSupport.cs
+  s_abc47599c00648::t_0960a2715e34df 1-22
+samples/SnippetVault/Services/SnippetJsonContext.cs
+  s_abc47599c00648::t_0960a2715e34df 1-12
+samples/SnippetVault/Services/SnippetStore.cs
+  s_abc47599c00648::t_0960a2715e34df 1-223
+samples/SnippetVault/SPEC.md
+  s_abc47599c00648::t_0960a2715e34df 1-261
+samples/SnippetVault/tests/SnippetVault.Tests/StoreTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-75
+samples/SnippetVault/tests/SnippetVault.Tests/KeyboardTests.cs
+  s_abc47599c00648::t_0960a2715e34df 1-96
+samples/SnippetVault/MainView.arazor
+  s_abc47599c00648::t_0960a2715e34df 1-683
+samples/SnippetVault/MainWindow.cs
+  s_abc47599c00648::t_0960a2715e34df 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "c575df7002ad29daf686e15cc597a821227fcb56",
+  "prompts": {},
+  "sessions": {
+    "s_abc47599c00648": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-0067f8b9-8f3e-45e6-8c96-17e91dc693e8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":2877}},
+        "stats_total_additions": 2877
+      }
+    }
+  }
+}
