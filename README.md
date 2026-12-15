@@ -68,6 +68,8 @@ __c8.Click += (__arzSender, __arzArgs) => global::Arazor.Runtime.ArazorHandlers.
 
 ## 快速开始
 
+第一次接触 Arazor？快速入门有[中文](getting_started.md)和[English](getting_started.en.md)两个版本：从新建工程讲到响应式状态、事件绑定、组件传值、插槽和回调，并带一个完整的待办清单示例。
+
 **在自己的项目里用**：三条命令得到一个能跑的工程，窗口里显示的就是一个 `.arazor` 文件。项目模板 `Arazor.Templates` 从 0.3.0 起
 随版本 tag 发布到 NuGet.org：
 
@@ -300,7 +302,9 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 | `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。 |
 
 在 effect / `[Derived]` / `[Effect]` 方法里**读**状态会登记依赖，**写**状态只会重跑真正受影响的那几个。
-普通属性（如 `ReactiveList<TodoItem> Items`）不登记依赖，除非它自己是响应式的（`ReactiveList`、`ReactiveObject`）。
+`[State]` 跟踪的是被标记的成员本身：成员是对象时，整体替换引用会更新，对象内部属性的修改不会自动触发。
+`ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
+属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
 
 ### 属性
 
@@ -845,7 +849,8 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `Effect` | 依赖变化时重跑的副作用；同一轮调度里合并成一次。 |
 | `Rx.Batch` / `Rx.Untracked` | 合并多次修改 / 读而不登记依赖。 |
 | `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。 |
-| `ReactiveList<T>` / `ReactiveObject` | 读会被跟踪的集合与对象；集合变化和条目属性变化都会通知。 |
+| `ReactiveList<T>` | 读取（`Count`、索引器、枚举）会被跟踪；集合变化和条目属性变化都会通知。 |
+| `ReactiveObject` | 最小的 `INotifyPropertyChanged` 基类；`ReactiveList` 的条目和 `@foreach` / `@template` 的行监听它来响应属性变化。 |
 | `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
