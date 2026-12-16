@@ -1,0 +1,29 @@
+鸿蒙平台适配方案.md
+  s_092ef871698069::t_795b1c868b4818 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "c7d733f8010e95b2ba1ad49866a8273907b31bb9",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_092ef871698069": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-02e1f0bc-f75f-4175-af00-e49b4240df2f",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":1,"deletions":1}},
+        "stats_total_additions": 1,
+        "stats_total_deletions": 1
+      }
+    }
+  }
+}
