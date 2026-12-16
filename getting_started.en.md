@@ -12,7 +12,7 @@ This guide is for developers who are new to Arazor but know basic C#. After read
 - render content with `@if` and `@foreach`;
 - split a UI into components and pass data with `[Param]`, slots, and callbacks.
 
-> This guide is based on Arazor 0.5.x, Avalonia 12.2.x, and .NET 10. It can also be built and run on .NET 11; see Section 2. The examples assume the project is named `Hello`. If you use a different name, replace `Hello` with your project's `RootNamespace`.
+> This guide is based on Arazor 0.6.x, Avalonia 12.2.x, and .NET 10. It can also be built and run on .NET 11; see Section 2. The examples assume the project is named `Hello`. If you use a different name, replace `Hello` with your project's `RootNamespace`.
 
 ## 1. What is Arazor?
 
@@ -50,12 +50,12 @@ dotnet run
 
 A window appears, showing the counter included with the template. You only need to install the template once; after that you can use `dotnet new arazor` directly.
 
-> **Running on .NET 11**: Install the .NET 11 SDK, change `<TargetFramework>` in the generated project from `net10.0` to `net11.0`, then run `dotnet run`. The Arazor 0.5.0 package targets `net10.0`, but a `net11.0` project can reference it. If you have only the .NET 11 runtime and keep the default `net10.0` target, the application will still look for the .NET 10 runtime at startup; install the .NET 10 runtime or change the target framework to `net11.0`.
+> **Running on .NET 11**: Install the .NET 11 SDK, change `<TargetFramework>` in the generated project from `net10.0` to `net11.0`, then run `dotnet run`. The Arazor 0.6.1 package targets `net10.0`, but a `net11.0` project can reference it. If you have only the .NET 11 runtime and keep the default `net10.0` target, the application will still look for the .NET 10 runtime at startup; install the .NET 10 runtime or change the target framework to `net11.0`.
 
-If you have an older version of the template installed, update it by specifying a version (this guide uses 0.5.0):
+If you have an older version of the template installed, update it by specifying a version (this guide uses 0.6.1):
 
 ```bash
-dotnet new install Arazor.Templates@0.5.0
+dotnet new install Arazor.Templates@0.6.1
 ```
 
 The generated project looks roughly like this:
@@ -118,7 +118,7 @@ Arazor components are Avalonia controls themselves, so mixing works in both dire
 </StackPanel>
 ```
 
-Each side keeps its own syntax: `.axaml` remains Avalonia XAML, and `.arazor` remains Arazor. When referencing a XAML type from `.arazor`, import its namespace with `@using` and use the bare type name as the tag, without a `views:` prefix. Arazor 0.5.0 depends on Avalonia 12.2.1, and its runtime library targets `net10.0` (both `net10.0` and `net11.0` projects can reference it). When mixing, align the existing project's Avalonia version and keep its target framework at .NET 10 or higher.
+Each side keeps its own syntax: `.axaml` remains Avalonia XAML, and `.arazor` remains Arazor. When referencing a XAML type from `.arazor`, import its namespace with `@using` and use the bare type name as the tag, without a `views:` prefix. Arazor 0.6.1 depends on Avalonia 12.2.1, and its runtime library targets `net10.0` (both `net10.0` and `net11.0` projects can reference it). When mixing, align the existing project's Avalonia version and keep its target framework at .NET 10 or higher.
 
 ## 3. Your first `.arazor` component
 

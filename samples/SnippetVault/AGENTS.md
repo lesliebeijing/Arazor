@@ -4,7 +4,7 @@ SnippetVault is a standalone Arazor desktop application. Read `SPEC.md` and `.ag
 
 ## Project
 
-- Target: .NET 10, Arazor 0.5.0, Avalonia 12.2.1, Fluent theme.
+- Target: .NET 10, Arazor 0.6.1, Avalonia 12.2.1, Fluent theme.
 - UI language: Simplified Chinese. Product name: Snippet Vault.
 - Main UI: `MainView.arazor`; domain types: `Models/`; business logic and persistence: `Services/`; reusable UI components: `Components/`.
 - There is no XAML, WebView, MVVM framework, dependency injection, or router. This is an Arazor application.
@@ -28,8 +28,8 @@ The test project uses xUnit v3, Avalonia.Headless and Skia. Tests set `SNIPPET_V
 - M0-M5 are implemented. Data lives in `Snippets` and is persisted through `Services/SnippetStore.cs`; imported snippets always receive new ids.
 - Unsaved navigation/new use `ConfirmDialog`; deleting a snippet always requires confirmation. Keep these safety behaviors.
 - Search and filter rules live in `Services/SnippetQuery.cs`; `TagSidebar` and `ConfirmDialog` are in `Components/`.
-- The snippet list is a `ListBox` with `@template`; do not replace it with a non-virtualized list. `SelectedItem` is not the source of truth: row buttons call `Select`, while keyboard selection changes are cleared and routed through `Select` too. The tag list uses `@foreach` without `@key`.
-- Do not put an `@foreach` inside an `@if` branch that is created later in the page lifetime. Keep loops alive from mount and toggle `IsVisible`, because Arazor 0.5.0 can throw while initially placing a loop in a newly created branch. Do not re-add `@key` to filtered lists until the Arazor issue recorded in `SPEC.md` is resolved.
+- The snippet list is a `ListBox` with `@template`; do not replace it with a non-virtualized list. `SelectedItem` is not the source of truth: row buttons call `Select`, while keyboard selection changes are cleared and routed through `Select` too. The tag list uses `@foreach` with `@key`.
+- The old `@foreach` placement crashes recorded in `SPEC.md` are fixed in Arazor 0.6.1; keep the headless tests covering the tag list and snippet list green.
 - Keyboard shortcuts are wired in `MainWindow` and `MainView.HandleWindowKey`.
 - Use plain C# for non-UI logic. Child components receive primitive/immutable parameters and notify their parent through callbacks.
 - File paths and import/export rules must keep using the storage-provider stream APIs; do not depend on local paths.

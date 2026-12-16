@@ -12,7 +12,7 @@ Arazor 让你用 Razor 语法和 C# 写原生桌面界面，底层是 [Avalonia]
 - 用 `@if`、`@foreach` 渲染内容；
 - 把界面拆成组件，用 `[Param]`、插槽和回调在组件之间传值。
 
-> 本文基于 Arazor 0.5.x、Avalonia 12.2.x 和 .NET 10；也可以在 .NET 11 下构建和运行，见第 2 节的说明。后文假设工程名是 `Hello`；如果你用了别的名字，请把示例中的 `Hello` 换成你的工程的 `RootNamespace`。
+> 本文基于 Arazor 0.6.x、Avalonia 12.2.x 和 .NET 10；也可以在 .NET 11 下构建和运行，见第 2 节的说明。后文假设工程名是 `Hello`；如果你用了别的名字，请把示例中的 `Hello` 换成你的工程的 `RootNamespace`。
 
 ## 1. Arazor 是什么
 
@@ -50,12 +50,12 @@ dotnet run
 
 窗口会出现，显示模板自带的计数器。安装模板只需要做一次；以后可以直接使用 `dotnet new arazor`。
 
-> **在 .NET 11 下运行**：安装 .NET 11 SDK，把生成工程里的 `<TargetFramework>` 从 `net10.0` 改为 `net11.0`，再运行 `dotnet run` 即可。Arazor 0.5.0 的包以 `net10.0` 为目标，但可以被 `net11.0` 工程引用。如果只安装了 .NET 11 运行时、却保留默认的 `net10.0` 目标，程序启动时仍会寻找 .NET 10 运行时；这时需要安装 .NET 10 运行时，或者把目标框架改成 `net11.0`。
+> **在 .NET 11 下运行**：安装 .NET 11 SDK，把生成工程里的 `<TargetFramework>` 从 `net10.0` 改为 `net11.0`，再运行 `dotnet run` 即可。Arazor 0.6.1 的包以 `net10.0` 为目标，但可以被 `net11.0` 工程引用。如果只安装了 .NET 11 运行时、却保留默认的 `net10.0` 目标，程序启动时仍会寻找 .NET 10 运行时；这时需要安装 .NET 10 运行时，或者把目标框架改成 `net11.0`。
 
-如果机器上装过旧版模板，可以用版本号更新（本文所用版本为 0.5.0）：
+如果机器上装过旧版模板，可以用版本号更新（本文所用版本为 0.6.1）：
 
 ```bash
-dotnet new install Arazor.Templates@0.5.0
+dotnet new install Arazor.Templates@0.6.1
 ```
 
 生成的工程大致是这样：
@@ -118,7 +118,7 @@ Arazor 组件本身是 Avalonia 控件，两个方向都能混用。在现有 XA
 </StackPanel>
 ```
 
-两个方向都使用各自的语言语法：`.axaml` 里仍是 Avalonia XAML，`.arazor` 里仍是 Arazor 语法。在 `.arazor` 中引用 XAML 类型时用 `@using` 导入命名空间，标签写类型名，不加 `views:` 前缀。Arazor 0.5.0 依赖 Avalonia 12.2.1，运行时库的目标框架是 `net10.0`（`net10.0` 和 `net11.0` 工程都可以引用）；混用时请让现有工程的 Avalonia 版本对齐，并把目标框架保持在 .NET 10 或更高。
+两个方向都使用各自的语言语法：`.axaml` 里仍是 Avalonia XAML，`.arazor` 里仍是 Arazor 语法。在 `.arazor` 中引用 XAML 类型时用 `@using` 导入命名空间，标签写类型名，不加 `views:` 前缀。Arazor 0.6.1 依赖 Avalonia 12.2.1，运行时库的目标框架是 `net10.0`（`net10.0` 和 `net11.0` 工程都可以引用）；混用时请让现有工程的 Avalonia 版本对齐，并把目标框架保持在 .NET 10 或更高。
 
 ## 3. 第一个 `.arazor` 组件
 

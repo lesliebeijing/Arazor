@@ -1,6 +1,6 @@
 # Snippet Vault
 
-一个离线的本地代码片段管理器，使用 .NET 10、Arazor 0.5.0 和 Avalonia 12.2.1 编写。窗口、状态与组件全部在 C# 和 `.arazor` 中实现，工程中没有 XAML。
+一个离线的本地代码片段管理器，使用 .NET 10、Arazor 0.6.1 和 Avalonia 12.2.1 编写。窗口、状态与组件全部在 C# 和 `.arazor` 中实现，工程中没有 XAML。
 
 产品边界、数据格式和里程碑验收见 [SPEC.md](SPEC.md)，给后续编码代理的约定见 [AGENTS.md](AGENTS.md)。
 

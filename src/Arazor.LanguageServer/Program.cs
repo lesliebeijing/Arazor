@@ -28,7 +28,7 @@ namespace Arazor.LanguageServer;
 /// </summary>
 public static class Program
 {
-    public const string Version = "0.5.0-preview";
+    public const string Version = "0.6.1-preview";
 
     public static async Task<int> Main(string[] args)
     {

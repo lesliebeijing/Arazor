@@ -17,7 +17,7 @@
   <ItemGroup>
     <!-- The runtime and the source generator, in one package: it hands every .arazor file of this project to
          the generator. -->
-    <PackageReference Include="Arazor" Version="0.5.0" />
+    <PackageReference Include="Arazor" Version="0.6.1" />
     <!-- The platform backend and the theme, as in any Avalonia application. -->
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />

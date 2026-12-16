@@ -4,7 +4,7 @@
 
 - 产品名：Snippet Vault
 - 目标：做一个离线、单窗口、可持续使用的本地代码片段管理工具，同时作为 Arazor + AI 的真实项目试水。
-- 技术栈：.NET 10、Arazor 0.5.0、Avalonia 12.2.1、Fluent 主题。
+- 技术栈：.NET 10、Arazor 0.6.1、Avalonia 12.2.1、Fluent 主题。
 - 当前阶段：M0-M5 已完成；验收记录和已知限制见第 7、8 节。
 - 界面语言：简体中文。
 - 工程形态：独立工程，通过 NuGet 引用 Arazor；Arazor skill 已复制到 `.agents/skills/arazor/`。
@@ -240,7 +240,7 @@ M1 使用 Fluent 深色主题，固定一套低对比度深色背景和浅色文
 | 导入重复 `Id` | 导入统一生成新 `Guid`，第一版只追加 |
 | 键盘快捷键焦点问题 | 用窗口层 `KeyDown` 处理快捷键，测试覆盖 TextBox 聚焦时的保存和新建；确认弹窗打开时忽略快捷键 |
 | JSON 格式演进 | DTO 带 `version`；读取时拒绝未知版本；使用源生成 JSON 上下文 |
-| Arazor `@foreach` 行协调 | Arazor 0.5.0 下观察到两类 `ArgumentOutOfRangeException`：带 `@key` 的过滤列表从少行恢复多行、需要在已有行前后插入新行时；以及 `@foreach` 首次创建在一个新出现的 `@if` 分支内时。当前规避：片段列表使用 `@template`；标签列表从一开始就挂载且不带 `@key`，用 `IsVisible` 切换显示。待在 Arazor 上游补最小复现和测试 |
+| Arazor `@foreach` 行协调 | Arazor 0.5.0 下观察到两类 `ArgumentOutOfRangeException`：带 `@key` 的过滤列表从少行恢复多行、需要在已有行前后插入新行时；以及 `@foreach` 首次创建在一个新出现的 `@if` 分支内时。Arazor 0.6.1 已修复并补充了槽位回归测试；标签列表已恢复为动态 `@if` 分支 + `@key`，片段列表继续使用 `@template` 虚拟化 |
 
 ## 9. 安全与边界
 
