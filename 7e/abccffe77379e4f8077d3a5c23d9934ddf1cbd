@@ -1,0 +1,20 @@
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_abc47599c00648::t_5d123ce63fc9da 23-24
+  s_abc47599c00648::t_fa55e9c1b204d1 10,34,57,90,100-101,120,134-160,181-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7eabccffe77379e4f8077d3a5c23d9934ddf1cbd",
+  "prompts": {},
+  "sessions": {
+    "s_abc47599c00648": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-0067f8b9-8f3e-45e6-8c96-17e91dc693e8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>"
+    }
+  }
+}
