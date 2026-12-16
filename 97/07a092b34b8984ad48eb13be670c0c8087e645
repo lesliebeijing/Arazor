@@ -1,0 +1,63 @@
+samples/TKCodeArcDemo/MainView.arazor
+  h_b7c29c380c3993 2,11,19,66,113-122,128-129
+  h_b7c29c380c3993 1,3-10,12-18,20-65,67-112,123-127,130-148
+README.md
+  h_b7c29c380c3993 410-412,997-1014
+samples/SemiAvaloniaDemo/App.cs
+  h_b7c29c380c3993 1-28
+samples/SemiAvaloniaDemo/MainView.arazor
+  h_b7c29c380c3993 1-156
+samples/SemiAvaloniaDemo/MainWindow.cs
+  h_b7c29c380c3993 1-17
+samples/SemiAvaloniaDemo/Program.cs
+  h_b7c29c380c3993 1-14
+samples/SemiAvaloniaDemo/README.md
+  h_b7c29c380c3993 1-66
+samples/SemiAvaloniaDemo/SemiAvaloniaDemo.csproj
+  h_b7c29c380c3993 1-28
+samples/SemiAvaloniaDemo/app.manifest
+  h_b7c29c380c3993 1-11
+samples/TKCodeArcDemo/App.cs
+  h_b7c29c380c3993 1-18
+samples/TKCodeArcDemo/MainWindow.cs
+  h_b7c29c380c3993 1-17
+samples/TKCodeArcDemo/Program.cs
+  h_b7c29c380c3993 1-21
+samples/TKCodeArcDemo/README.md
+  h_b7c29c380c3993 1-76
+samples/TKCodeArcDemo/TKCodeArcDemo.csproj
+  h_b7c29c380c3993 1-27
+samples/TKCodeArcDemo/app.manifest
+  h_b7c29c380c3993 1-11
+samples/ThirdPartyUiSupport.md
+  h_b7c29c380c3993 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "9707a092b34b8984ad48eb13be670c0c8087e645",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_4dc3b9cceaf587": 2
+      }
+    }
+  },
+  "sessions": {
+    "s_4dc3b9cceaf587": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-70e38b3d-216a-4c59-8877-de84a90d2f9f",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":2,"deletions":2}},
+        "stats_total_additions": 2,
+        "stats_total_deletions": 2
+      }
+    }
+  }
+}
