@@ -1,0 +1,156 @@
+@using Avalonia.Styling
+
+@* Semi.Avalonia adds no controls of its own: these are Avalonia's controls, styled by SemiTheme. @using and the
+   helper in @code are the only C# this page needs. *@
+<ScrollViewer>
+    <StackPanel Margin="28" Spacing="20" MaxWidth="1120">
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Semi.Avalonia on Arazor" Theme="@TitleTextBlockTheme" Classes="H2" />
+                <TextBlock Text="Avalonia 12 的原生控件由 Semi Design 主题统一美化，界面全部写在 .arazor 里。"
+                           Classes="Secondary" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Content="浅色" Classes="Primary" @onClick="SetLight" />
+                <Button Content="深色" @onClick="SetDark" />
+            </StackPanel>
+        </Grid>
+
+        <Border Theme="@CardBorderTheme" Padding="20">
+            <StackPanel Spacing="12">
+                <TextBlock Text="按钮 Button" Theme="@TitleTextBlockTheme" Classes="H4" />
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Button Content="Default" />
+                    <Button Content="Primary" Classes="Primary" />
+                    <Button Content="Secondary" Classes="Secondary" />
+                    <Button Content="Tertiary" Classes="Tertiary" />
+                    <Button Content="Success" Classes="Success" />
+                    <Button Content="Warning" Classes="Warning" />
+                    <Button Content="Danger" Classes="Danger" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Button Content="Small" Classes="Small" />
+                    <Button Content="Large" Classes="Large" />
+                    <Button Content="Disabled" IsEnabled="False" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="20">
+            <Border Theme="@CardBorderTheme" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="输入 Input" Theme="@TitleTextBlockTheme" Classes="H4" />
+                    <TextBox PlaceholderText="请输入姓名" @bind-Text="_name" Classes="Bordered" />
+                    <TextBlock Text="@($"当前输入：{_name}")" Classes="Secondary" />
+                    <TextBox Text="点击清除" Classes="clearButton" />
+                    <TextBox Text="123456" Classes="revealPasswordButton" />
+                    <TextBox PlaceholderText="多行输入…" Classes="TextArea" Height="88" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Theme="@CardBorderTheme" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="选择 Selection" Theme="@TitleTextBlockTheme" Classes="H4" />
+                    <ComboBox Width="220" HorizontalAlignment="Left" @bind-SelectedIndex="_comboIndex">
+                        <ComboBoxItem Content="Avalonia" />
+                        <ComboBoxItem Content="Arazor" />
+                        <ComboBoxItem Content="Semi.Avalonia" />
+                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox Content="复选框" IsChecked="True" />
+                        <CheckBox Content="未选中" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton Content="选项 A" GroupName="semi" IsChecked="True" />
+                        <RadioButton Content="选项 B" GroupName="semi" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ToggleSwitch IsChecked="True" OnContent="开" OffContent="关" />
+                        <ToggleSwitch Classes="Large" OnContent="开" OffContent="关" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="20">
+            <Border Theme="@CardBorderTheme" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="数值 Value" Theme="@TitleTextBlockTheme" Classes="H4" />
+                    <Slider Minimum="0" Maximum="100" @bind-Value="_slider" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="@_slider" Classes="Success" />
+                    <TextBlock Text="@($"滑块 / 进度：{_slider:0}")" Classes="Secondary" />
+                    <ProgressBar IsIndeterminate="True" Classes="Primary" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Theme="@CardBorderTheme" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="标签 Label" Theme="@TitleTextBlockTheme" Classes="H4" />
+                    <WrapPanel ItemSpacing="6" LineSpacing="6">
+                        <Label Theme="@TagLabelTheme" Classes="Blue" Content="Blue" />
+                        <Label Theme="@TagLabelTheme" Classes="Green" Content="Green" />
+                        <Label Theme="@TagLabelTheme" Classes="Orange" Content="Orange" />
+                        <Label Theme="@TagLabelTheme" Classes="Red" Content="Red" />
+                        <Label Theme="@TagLabelTheme" Classes="Purple" Content="Purple" />
+                        <Label Theme="@TagLabelTheme" Classes="Solid Blue" Content="Solid" />
+                        <Label Theme="@TagLabelTheme" Classes="Ghost Blue" Content="Ghost" />
+                    </WrapPanel>
+                    <TextBlock Text="标题 H1" Theme="@TitleTextBlockTheme" Classes="H1" />
+                    <TextBlock Text="Secondary 次要文案" Classes="Secondary" />
+                    <TextBlock Text="Success 成功文案" Classes="Success" />
+                    <TextBlock Text="Danger 危险文案" Classes="Danger" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Theme="@CardBorderTheme" Padding="20">
+            <StackPanel Spacing="10">
+                <TextBlock Text="导航 Navigation" Theme="@TitleTextBlockTheme" Classes="H4" />
+                <TabControl @bind-SelectedIndex="_tabIndex">
+                    <TabItem Header="概览">
+                        <TextBlock Text="TabControl 的第一个页面。" TextWrapping="Wrap" />
+                    </TabItem>
+                    <TabItem Header="组件">
+                        <TextBlock Text="TabItem 使用 Semi 的标签页样式。" TextWrapping="Wrap" />
+                    </TabItem>
+                    <TabItem Header="关于">
+                        <TextBlock Text="所有界面都是编译期生成的 Avalonia 控件。" TextWrapping="Wrap" />
+                    </TabItem>
+                </TabControl>
+                <TextBlock Text="@($"当前标签页索引：{_tabIndex}")" Classes="Tertiary" />
+            </StackPanel>
+        </Border>
+
+        <Border Theme="@CardBorderTheme" Padding="20">
+            <StackPanel Spacing="10">
+                <TextBlock Text="列表 List" Theme="@TitleTextBlockTheme" Classes="H4" />
+                <ListBox @bind-SelectedIndex="_listIndex" AutoScrollToSelectedItem="False" MaxHeight="180">
+                    <ListBoxItem Content="Avalonia 12" />
+                    <ListBoxItem Content="Arazor 0.6" />
+                    <ListBoxItem Content="Semi.Avalonia 12.1" />
+                </ListBox>
+                <TextBlock Text="@($"当前列表项索引：{_listIndex}")" Classes="Tertiary" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</ScrollViewer>
+
+@code {
+    [State] public int _tabIndex { get; set; }
+    [State] public int _listIndex { get; set; } = 1;
+    [State] public int _comboIndex { get; set; } = 1;
+    [State] public double _slider { get; set; } = 65;
+    [State] public string _name { get; set; } = "";
+
+    // A ControlTheme variant is a resource in the theme: with Arazor, fetch it by key in C#.
+    private static ControlTheme? Resource(string key)
+        => Application.Current!.TryFindResource(key, out var value) ? value as ControlTheme : null;
+
+    private static ControlTheme? CardBorderTheme => Resource("CardBorder");
+
+    private static ControlTheme? TitleTextBlockTheme => Resource("TitleTextBlock");
+
+    private static ControlTheme? TagLabelTheme => Resource("TagLabel");
+
+    private static void SetLight() => Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+
+    private static void SetDark() => Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+}

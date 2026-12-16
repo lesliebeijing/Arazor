@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The namespace of the C# files, and of every .arazor component: a component takes its name from it and
+         from the folder of its file. -->
+    <RootNamespace>TKCodeArcDemo</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledAnimationsByDefault>true</AvaloniaUseCompiledAnimationsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The runtime and the source generator, in one package: it hands every .arazor file of this project to
+         the generator. -->
+    <PackageReference Include="Arazor" Version="0.6.1" />
+    <!-- The platform backend and the font, as in any Avalonia application. -->
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <!-- Arc brings its own tokens, control themes and neutral base-control styles: no Fluent theme is referenced. -->
+    <PackageReference Include="TKCode.Arc" Version="1.3.4" />
+  </ItemGroup>
+
+</Project>

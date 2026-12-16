@@ -407,6 +407,9 @@ var selected = _selectedId is Guid id
 - **控件**：`Avalonia.Controls` 程序集里的 136 个具体控件，131 个可无参构造的都能直接写成标签——有一个测试把它们逐个写成标签，
   再把生成代码整个编译一遍；其余 5 个是 `AdornerLayer`、`OverlayLayer`、`PopupRoot` 这类框架内部的图层 / 弹层宿主。
   自己写的控件类（继承 `Control`）和第三方控件按同样的规则解析。
+- **第三方控件**：`@using` 导入命名空间后直接写类型名；与默认命名空间同名时用 `@using 别名 = 完整类型名`，标签写别名
+  （例如 `@using ArcButton = TKCode.Arc.Button`）。非控件的选项对象不能作为标签，通过 `ItemsSource` 传入。
+  Semi.Avalonia 和 TKCode.Arc 的接入验证见 [三方 UI 库支持验证](samples/ThirdPartyUiSupport.md)。
 - **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
@@ -988,6 +991,24 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | 插槽 | `@slot="name"` / `@children` | `@slot="name"` / `ChildContent` |
 | 开发时的热更新 | 还没有（Web 上是 Vite 的 HMR，另一套机制） | `dotnet watch`（见[热重载](#热重载)）。思路是一样的：视图重建，状态留着 |
 | 渲染目标 | DOM | Avalonia 控件 |
+
+---
+
+## 三方 UI 库支持
+
+Arazor 的标签就是 C# 类型名，三方 UI 库的控件和 Avalonia 自带控件走同一套规则：`@using` 导入命名空间后直接写成标签，
+同名控件用 `@using 别名 = 完整类型名`，属性、事件、`@bind`、子内容和样式类都按控件真实类型解析。主题与控件库的注册仍写在
+C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template`、XAML 标记扩展等 Arazor 自身的边界，
+对三方控件同样适用。
+
+已经用两个常用开源库做了接入验证，并各自提供了可运行示例：
+
+- **Semi.Avalonia**（Avalonia 控件的主题）：[samples/SemiAvaloniaDemo](samples/SemiAvaloniaDemo/README.md)
+- **TKCode.Arc**（原生 Avalonia 控件库）：[samples/TKCodeArcDemo](samples/TKCodeArcDemo/README.md)
+- 完整调研结论、支持范围和差异点见 [samples/ThirdPartyUiSupport.md](samples/ThirdPartyUiSupport.md)。
+
+主要结论：Semi.Avalonia 的主题直接作用于 Avalonia 控件，Arazor 页面几乎不用改写法；TKCode.Arc 的常用控件可以直接写标签，
+`Button` / `Slider` / `TabItem` 等同名控件用别名，`RadioOption`、`SegmentedOption` 这类非控件的选项对象通过 `ItemsSource` 传入。
 
 ---
 

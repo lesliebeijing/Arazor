@@ -1,0 +1,148 @@
+@using TKCode.Arc
+@using Avalonia.Threading
+
+@* Arc's Button, DatePicker, Slider, TabItem and other controls share their names with Avalonia's. In C# the
+   namespace is aliased; here the alias is what the tag is written as. *@
+@using ArcButton = TKCode.Arc.Button
+@using ArcDatePicker = TKCode.Arc.DatePicker
+@using ArcSlider = TKCode.Arc.Slider
+@using ArcTabItem = TKCode.Arc.TabItem
+
+<ScrollViewer @ref="_page">
+    <StackPanel Margin="32" Spacing="24" MaxWidth="1120">
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="6">
+                <TextBlock Text="TKCode.Arc on Arazor" FontSize="28" FontWeight="Bold" />
+                <TextBlock Text="Arc 组件、弹簧动效和设计令牌，直接写在 .arazor 里。" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <ThemeSwitcher Text="切换主题" Label="切换深浅色主题" />
+            </StackPanel>
+        </Grid>
+
+        <WrapPanel ItemSpacing="10" LineSpacing="10">
+            <Avatar DisplayName="Ada Lovelace" Size="Large" Status="Online" />
+            <Avatar DisplayName="Grace Hopper" />
+            <Badge Content="Live" Tone="Success" />
+            <Badge Content="Beta" Tone="Info" />
+            <Badge Content="Degraded" Tone="Warning" />
+            <Badge Content="Failed" Tone="Danger" />
+        </WrapPanel>
+
+        <Card Title="按钮 Button" Description="Arc 的常用按钮，来自别名 ArcButton。" Meta="Arazor" Status="刚刚更新">
+            <StackPanel Spacing="12">
+                <TextBlock Text="Primary / Secondary / Ghost / Danger / Text，以及加载状态。" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <ArcButton Content="保存" Variant="Primary" />
+                    <ArcButton Content="取消" Variant="Secondary" />
+                    <ArcButton Content="更多" Variant="Ghost" />
+                    <ArcButton Content="删除" Variant="Danger" />
+                    <ArcButton Content="纯文本" Variant="Text" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <ArcButton Content="Small" Size="Small" />
+                    <ArcButton Content="Medium" />
+                    <ArcButton Content="Large" Size="Large" />
+                    <ArcButton Content="提交中" IsLoading="True" />
+                </WrapPanel>
+            </StackPanel>
+        </Card>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="20">
+            <Card Title="输入 Input" Description="带标签、说明和错误行的输入控件。">
+                <StackPanel Spacing="12">
+                    <Input Label="邮箱" Placeholder="you@example.com" Description="用于登录和接收通知。"
+                           @bind-Text="_email" />
+                    <Textarea Label="备注" Placeholder="说点什么…" FrameMinHeight="88" />
+                    <Select Label="区域" Description="工作区数据所在的位置。" ItemsSource="@_regions"
+                            @bind-SelectedIndex="_regionIndex" />
+                    <ArcDatePicker Label="日期" Description="输入日期或从日历中选择。" @bind-SelectedDate="_date" />
+                </StackPanel>
+            </Card>
+            <Card Grid.Column="1" Title="选择 Selection" Description="开关、复选框、单选组和分段控件。">
+                <StackPanel Spacing="12">
+                    <Checkbox Content="接收产品更新" Description="每月发送一次。" @bind-IsChecked="_updates" />
+                    <Switch Content="立即生效" @bind-IsChecked="_enabled" />
+                    <RadioGroup Header="套餐" ItemsSource="@_plans" @bind-SelectedIndex="_planIndex" />
+                    <SegmentedControl ItemsSource="@_ranges" @bind-SelectedIndex="_rangeIndex" />
+                </StackPanel>
+            </Card>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="20">
+            <Card Title="反馈 Feedback" Description="提示、进度和滑块。">
+                <StackPanel Spacing="10">
+                    <Alert Title="新版本可用" Content="Arazor 0.6.1 已发布。" Tone="Info" />
+                    <Alert Title="已保存" Content="所有更改都已写入磁盘。" Tone="Success" />
+                    <Progress Label="导入进度" Value="62" IsValueVisible="True" />
+                    <ArcSlider Label="音量" Value="64" MaxWidth="360" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Card>
+            <Card Grid.Column="1" Title="折叠 Accordion" Description="一次展开一项。">
+                <Accordion>
+                    <AccordionItem Header="Arazor 是什么？"
+                                   Content="把 Razor 语法和 C# 编译成普通 Avalonia 控件的 .NET UI 框架。" />
+                    <AccordionItem Header="三方控件可以直接用吗？"
+                                   Content="可以。标签按 C# 名称解析，同名控件用 @@using 别名。" />
+                    <AccordionItem Header="支持 NativeAOT 吗？"
+                                   Content="Arazor 生成的是普通 C# 代码，Arc 也声明兼容裁剪和 AOT。" />
+                </Accordion>
+            </Card>
+        </Grid>
+
+        <Card Title="标签页 Tabs" Description="TabItem 与 Avalonia 同名，用 ArcTabItem 别名。">
+            <Tabs>
+                <ArcTabItem Header="概览">
+                    <TextBlock Text="Tabs 的触发器和内容都是 Arc 控件。" TextWrapping="Wrap" />
+                </ArcTabItem>
+                <ArcTabItem Header="活动">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Maya 合并了 Billing v2 · 2 小时前" />
+                        <TextBlock Text="Leo 打开了 3 个 issue · 5 小时前" />
+                    </StackPanel>
+                </ArcTabItem>
+                <ArcTabItem Header="设置">
+                    <Switch Content="邮件摘要" IsChecked="True" />
+                </ArcTabItem>
+            </Tabs>
+        </Card>
+    </StackPanel>
+</ScrollViewer>
+
+@code {
+    private ScrollViewer? _page;
+
+    // Arc's RadioGroup and SegmentedControl bring the selected row into view when Arazor applies the @bind
+    // effects after mount, which would open this page scrolled down. Put it back at the top once.
+    protected override void OnMount()
+    {
+        base.OnMount();
+        Dispatcher.UIThread.Post(() => { if (_page != null) _page.Offset = default; }, DispatcherPriority.Loaded);
+    }
+
+    [State] public string _email { get; set; } = "ada@example.com";
+    [State] public bool _updates { get; set; } = true;
+    [State] public bool _enabled { get; set; } = true;
+    [State] public DateOnly? _date { get; set; } = new DateOnly(2026, 12, 16);
+    [State] public int _regionIndex { get; set; } = 1;
+    [State] public int _planIndex { get; set; } = 1;
+    [State] public int _rangeIndex { get; set; } = 1;
+
+    // Arc has option objects that are not controls (RadioOption, SegmentedOption). They cannot be tags in
+    // Arazor, whose tags are controls; the controls read them from ItemsSource instead.
+    private static readonly string[] _regions = ["北美", "欧洲", "亚太"];
+
+    private static readonly RadioOption[] _plans =
+    [
+        new() { Value = "hobby", Label = "Hobby", Description = "适合个人项目和实验。" },
+        new() { Value = "pro", Label = "Pro", Description = "适合每周交付的专业团队。" },
+        new() { Value = "team", Label = "Team", Description = "共享空间、角色和审计日志。" },
+    ];
+
+    private static readonly SegmentedOption[] _ranges =
+    [
+        new() { Value = "day", Label = "日" },
+        new() { Value = "week", Label = "周" },
+        new() { Value = "month", Label = "月" },
+    ];
+}
