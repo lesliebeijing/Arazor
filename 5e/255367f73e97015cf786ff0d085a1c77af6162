@@ -1,0 +1,115 @@
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_4de9bf1fbb1deb 1-107,109-162,164-192
+  s_6d1d11f1690e12::t_844ce54d509e15 163
+  s_6d1d11f1690e12::t_134a1fdebeae62 108,193-194
+samples/Branch/AGENTS.md
+  h_b7c29c380c3993 10,18,23-24,30,34,37-38,40
+  s_6d1d11f1690e12::t_4de9bf1fbb1deb 1-9,11-17,19-22,25-29,31-33,35-36,39,41-48
+samples/Branch/RECORD.md
+  h_b7c29c380c3993 5-72
+  s_6d1d11f1690e12::t_4de9bf1fbb1deb 1-4
+samples/Branch/README.md
+  s_6d1d11f1690e12::t_4de9bf1fbb1deb 1-2
+  h_b7c29c380c3993 3-199
+.agents/skills/arazor/SKILL.md
+  h_b7c29c380c3993 108,163,193-194
+README.md
+  h_b7c29c380c3993 148-149,303-304,307-310,676-679
+samples/Branch/.gitignore
+  h_b7c29c380c3993 1-7
+samples/Branch/App.cs
+  h_b7c29c380c3993 1-154
+samples/Branch/Branch.csproj
+  h_b7c29c380c3993 1-39
+samples/Branch/Components/ConfirmDialog.arazor
+  h_b7c29c380c3993 1-40
+samples/Branch/Components/OutlineNodeView.arazor
+  h_b7c29c380c3993 1-95
+samples/Branch/Components/RecursionProbe.arazor
+  h_b7c29c380c3993 1-12
+samples/Branch/Components/TextPromptDialog.arazor
+  h_b7c29c380c3993 1-71
+samples/Branch/MainView.arazor
+  h_b7c29c380c3993 1-517
+samples/Branch/MainWindow.cs
+  h_b7c29c380c3993 1-21
+samples/Branch/Models/NodeFocusRequest.cs
+  h_b7c29c380c3993 1-4
+samples/Branch/Models/OutlineNode.cs
+  h_b7c29c380c3993 1-68
+samples/Branch/Program.cs
+  h_b7c29c380c3993 1-12
+samples/Branch/RETROSPECTIVE.md
+  h_b7c29c380c3993 1-173
+samples/Branch/SPEC.md
+  h_b7c29c380c3993 1-321
+samples/Branch/Services/OutlineDocumentModels.cs
+  h_b7c29c380c3993 1-27
+samples/Branch/Services/OutlineDocumentStore.cs
+  h_b7c29c380c3993 1-110
+samples/Branch/Services/OutlineSession.cs
+  h_b7c29c380c3993 1-373
+samples/Branch/app.manifest
+  h_b7c29c380c3993 1-11
+samples/Branch/tests/Branch.Tests/Branch.Tests.csproj
+  h_b7c29c380c3993 1-20
+samples/Branch/tests/Branch.Tests/HeadlessApp.cs
+  h_b7c29c380c3993 1-15
+samples/Branch/tests/Branch.Tests/OutlineDocumentStoreTests.cs
+  h_b7c29c380c3993 1-81
+samples/Branch/tests/Branch.Tests/OutlineEdgeTests.cs
+  h_b7c29c380c3993 1-104
+samples/Branch/tests/Branch.Tests/OutlineEditModelTests.cs
+  h_b7c29c380c3993 1-204
+samples/Branch/tests/Branch.Tests/OutlineEditUiTests.cs
+  h_b7c29c380c3993 1-221
+samples/Branch/tests/Branch.Tests/OutlineFileUiTests.cs
+  h_b7c29c380c3993 1-234
+samples/Branch/tests/Branch.Tests/OutlineModelTests.cs
+  h_b7c29c380c3993 1-52
+samples/Branch/tests/Branch.Tests/OutlineReuseTests.cs
+  h_b7c29c380c3993 1-95
+samples/Branch/tests/Branch.Tests/OutlineTreeUiTests.cs
+  h_b7c29c380c3993 1-115
+samples/Branch/tests/Branch.Tests/PerformanceTests.cs
+  h_b7c29c380c3993 1-129
+samples/Branch/tests/Branch.Tests/RecursionProbeTests.cs
+  h_b7c29c380c3993 1-26
+samples/Branch/tests/Branch.Tests/ScreenshotTests.cs
+  h_b7c29c380c3993 1-28
+samples/Branch/tests/Branch.Tests/SmokeTests.cs
+  h_b7c29c380c3993 1-20
+samples/Branch/tests/Branch.Tests/TestSupport.cs
+  h_b7c29c380c3993 1-23
+samples/Branch/tests/Branch.Tests/TestUi.cs
+  h_b7c29c380c3993 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "5e255367f73e97015cf786ff0d085a1c77af6162",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_6d1d11f1690e12": 5
+      }
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":283,"deletions":1}},
+        "stats_total_additions": 283,
+        "stats_total_deletions": 1
+      }
+    }
+  }
+}
