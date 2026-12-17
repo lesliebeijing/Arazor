@@ -1,0 +1,62 @@
+samples/SnippetVault/README.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 3
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,140
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,120
+samples/SnippetVault/SnippetVault.csproj
+  s_6d1d11f1690e12::t_482b22a5b0c751 20
+samples/ThirdPartyUiSupport.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10
+samples/SemiAvaloniaDemo/SemiAvaloniaDemo.csproj
+  s_6d1d11f1690e12::t_482b22a5b0c751 19
+samples/TKCodeArcDemo/MainView.arazor
+  s_6d1d11f1690e12::t_482b22a5b0c751 75
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,126
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,123
+.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,140
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,124
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 10,23-24,122
+src/Arazor.LanguageServer/Program.cs
+  s_6d1d11f1690e12::t_482b22a5b0c751 31
+samples/SnippetVault/SPEC.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 7
+getting_started.en.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 15,53,55,58,121
+samples/SemiAvaloniaDemo/README.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 25
+samples/TKCodeArcDemo/TKCodeArcDemo.csproj
+  s_6d1d11f1690e12::t_482b22a5b0c751 19
+getting_started.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 15,53,55,58,121
+samples/SnippetVault/AGENTS.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 7
+samples/TKCodeArcDemo/README.md
+  s_6d1d11f1690e12::t_482b22a5b0c751 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "809db626663e735a790ba90469fb480023fd88b0",
+  "prompts": {},
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":49,"deletions":49}},
+        "stats_total_additions": 49,
+        "stats_total_deletions": 49
+      }
+    }
+  }
+}
