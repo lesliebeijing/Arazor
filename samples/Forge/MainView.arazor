@@ -8,6 +8,7 @@
 @using AvaloniaEdit.TextMate
 @using TextMateSharp.Grammars
 @using Forge.Editor
+@using Forge.Debugging
 @using Forge.Lsp
 @using Forge.Models
 @using Forge.Services
@@ -123,7 +124,7 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
-                <Border Grid.Row="3" IsVisible="@ProblemsVisible" Height="205" Background="#0C1219"
+                <Border Grid.Row="3" IsVisible="@ProblemsVisible" Height="260" Background="#0C1219"
                         BorderBrush="#202B38" BorderThickness="0,1,0,0">
                     <Grid RowDefinitions="Auto,*">
                         <Border Grid.Row="0" Padding="12,7" BorderBrush="#1B2633" BorderThickness="0,0,0,1">
@@ -173,12 +174,68 @@
                                                Foreground="#B8C6D6" TextWrapping="NoWrap" />
                                 </ListBox>
                             </Grid>
-                            <ListBox IsVisible="@IsDebugConsoleMode" ItemsSource="@DebugConsoleLines" @template="debugLine"
-                                     Background="Transparent" BorderThickness="0" Padding="0"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                                <TextBlock Text="@debugLine" FontFamily="Menlo" FontSize="11.5"
-                                           Foreground="#B8C6D6" TextWrapping="NoWrap" />
-                            </ListBox>
+                            <Grid IsVisible="@IsDebugConsoleMode" RowDefinitions="Auto,*">
+                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="8,4">
+                                    <Button Content="继续 / 开始 F5" @onClick="DebugContinueOrStartFromUi"
+                                            IsEnabled="@CanDebugStartOrContinue" FontSize="11" Padding="7,3" />
+                                    <Button Content="跳过 F10" @onClick="DebugStepOverFromUi"
+                                            IsEnabled="@CanDebugStep" FontSize="11" Padding="7,3" />
+                                    <Button Content="进入 F11" @onClick="DebugStepInFromUi"
+                                            IsEnabled="@CanDebugStep" FontSize="11" Padding="7,3" />
+                                    <Button Content="跳出 ⇧F11" @onClick="DebugStepOutFromUi"
+                                            IsEnabled="@CanDebugStep" FontSize="11" Padding="7,3" />
+                                    <Button Content="停止 ⇧F5" @onClick="DebugStopFromUi"
+                                            IsEnabled="@DebugSessionActive" FontSize="11" Padding="7,3" />
+                                    <TextBlock Text="@DebugStatus" Foreground="#E8A33D" FontSize="11"
+                                               VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    <TextBlock Text="@DebugLocation" Foreground="#7B8B9D" FontSize="11"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Grid Grid.Row="1" ColumnDefinitions="1.1*,1.15*,1.45*" ColumnSpacing="8"
+                                      Margin="8,0,8,4">
+                                    <Grid RowDefinitions="Auto,*,Auto,*">
+                                        <TextBlock Text="线程" FontSize="11" Foreground="#7B8B9D" />
+                                        <ListBox Grid.Row="1" ItemsSource="@DebugThreads" @template="thread"
+                                                 Background="Transparent" BorderThickness="0" Padding="0">
+                                            <TextBlock Text="@thread.Display" FontSize="11" Foreground="#C9D5E3" />
+                                        </ListBox>
+                                        <TextBlock Grid.Row="2" Text="调用栈" FontSize="11" Foreground="#7B8B9D" />
+                                        <ListBox Grid.Row="3" @ref="DebugStackList" ItemsSource="@DebugStackFrames"
+                                                 @template="frame" @onSelectionChanged="OnDebugFrameSelectionChanged"
+                                                 Background="Transparent" BorderThickness="0" Padding="0">
+                                            <TextBlock Text="@frame.Display" FontSize="11" Foreground="#C9D5E3"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </ListBox>
+                                    </Grid>
+                                    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,*">
+                                        <TextBlock Text="变量" FontSize="11" Foreground="#7B8B9D" />
+                                        <ListBox Grid.Row="1" ItemsSource="@DebugVariables" @template="variable"
+                                                 Background="Transparent" BorderThickness="0" Padding="0">
+                                            <TextBlock Text="@variable.Display" FontSize="11" Foreground="#C9D5E3" />
+                                        </ListBox>
+                                        <TextBlock Grid.Row="2" Text="断点" FontSize="11" Foreground="#7B8B9D" />
+                                        <ListBox Grid.Row="3" ItemsSource="@Breakpoints" @template="breakpoint"
+                                                 Background="Transparent" BorderThickness="0" Padding="0">
+                                            <TextBlock Text="@breakpoint.LocationText" FontSize="11" Foreground="#C9D5E3" />
+                                        </ListBox>
+                                    </Grid>
+                                    <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                                        <TextBlock Text="调试控制台 / 监视" FontSize="11" Foreground="#7B8B9D" />
+                                        <ListBox Grid.Row="1" ItemsSource="@DebugConsoleLines" @template="debugLine"
+                                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                            <TextBlock Text="@debugLine" FontFamily="Menlo" FontSize="11.5"
+                                                       Foreground="#B8C6D6" TextWrapping="NoWrap" />
+                                        </ListBox>
+                                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <TextBox @ref="DebugExpressionBox" FontSize="12"
+                                                     PlaceholderText="求值 / 监视表达式，如 a + b" />
+                                            <Button Grid.Column="1" Content="求值" FontSize="11"
+                                                    @onClick="EvaluateDebugExpressionFromUi" />
+                                        </Grid>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
                         </Grid>
                     </Grid>
                 </Border>
@@ -224,6 +281,8 @@
                             Foreground="#90A2B7" Background="Transparent" BorderThickness="0"
                             Padding="4,2" @onClick="ShowOutputTabFromUi" />
                     <TextBlock Text="@LspStatus" Foreground="#7B8B9D" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="@DebugStatus" IsVisible="@DebugSessionActive" Foreground="#B08A54"
+                               FontSize="11" VerticalAlignment="Center" />
                     <TextBlock Text="@CaretStatus" Foreground="#7B8B9D" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
@@ -309,6 +368,14 @@
 
     public ReactiveList<string> DebugConsoleLines { get; } = new();
 
+    public ReactiveList<DebugThread> DebugThreads { get; } = new();
+
+    public ReactiveList<DebugStackFrame> DebugStackFrames { get; } = new();
+
+    public ReactiveList<DebugVariable> DebugVariables { get; } = new();
+
+    public ReactiveList<DebugBreakpoint> Breakpoints { get; } = new();
+
     public ForgeSettings Settings { get; private set; } = new();
 
     [State] public bool HasWorkspace { get; set; }
@@ -369,6 +436,14 @@
 
     [State] public bool SearchRegex { get; set; }
 
+    [State] public bool DebugSessionActive { get; set; }
+
+    [State] public bool DebugStopped { get; set; }
+
+    [State] public string DebugStatus { get; set; } = "调试: 未启动";
+
+    [State] public string DebugLocation { get; set; } = "";
+
     public TextEditor? Editor { get; set; }
 
     public string ActiveGrammarScope { get; private set; } = "";
@@ -383,6 +458,10 @@
 
     public ListBox? ProblemsList { get; set; }
 
+    public TextBox? DebugExpressionBox { get; set; }
+
+    public ListBox? DebugStackList { get; set; }
+
     public TextBox? RenameBox { get; set; }
 
     private WorkspaceTree? _tree;
@@ -394,6 +473,22 @@
     private AvaloniaEdit.TextMate.TextMate.Installation? _textMate;
 
     private LanguageServerSession? _lspSession;
+
+    private DebugSession? _debugSession;
+
+    private readonly BreakpointMargin _breakpointMargin = new();
+
+    private readonly Dictionary<string, SortedSet<int>> _breakpointLines = new(StringComparer.Ordinal);
+
+    private int _debugThreadId;
+
+    private int _debugFrameId = -1;
+
+    private string? _debugStoppedPath;
+
+    private int _debugStoppedLine;
+
+    private bool _suppressDebugFrameSelection;
 
     private readonly DiagnosticRenderer _diagnosticRenderer = new();
 
@@ -447,10 +542,18 @@
 
     [Derived] private bool IsDebugConsoleMode => BottomMode == "debug";
 
+    [Derived] private bool CanDebugStep => DebugSessionActive && DebugStopped;
+
+    [Derived] private bool CanDebugStartOrContinue => !DebugSessionActive || DebugStopped;
+
     [Derived] private string WorkspaceHeader =>
         string.IsNullOrEmpty(StartupProjectPath) ? WorkspacePath : WorkspacePath + "   ·   " + StartupProjectName;
 
     public LanguageServerSession? LanguageServer => _lspSession;
+
+    public DebugSession? ActiveDebugSession => _debugSession;
+
+    public BreakpointMargin BreakpointMargin => _breakpointMargin;
 
     public MainView()
     {
@@ -473,6 +576,8 @@
             Editor.TextArea.PointerExited += OnEditorPointerExited;
             Editor.TextArea.TextView.BackgroundRenderers.Add(_highlightRenderer);
             Editor.TextArea.TextView.BackgroundRenderers.Add(_diagnosticRenderer);
+            Editor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
+            _breakpointMargin.LineClicked += OnBreakpointLineClicked;
         }
         InstallTextMate();
         if (PaletteBox != null)
@@ -506,6 +611,12 @@
         Commands.Register("run.stop", "停止运行", "", StopRunFromUi, () => RunInProgress);
         Commands.Register("workspace.search", "搜索工作区…", "⇧⌘F", OpenWorkspaceSearch, () => HasWorkspace);
         Commands.Register("workspace.selectStartup", "选择启动项目…", "", ChooseStartupProject, () => HasWorkspace);
+        Commands.Register("debug.continueOrStart", "调试：开始 / 继续", "F5", DebugContinueOrStartFromUi, () => CanDebugStartOrContinue);
+        Commands.Register("debug.toggleBreakpoint", "调试：切换当前行断点", "F9", ToggleBreakpointAtCaretAsync, () => ActiveTab != null);
+        Commands.Register("debug.stepOver", "调试：单步跳过", "F10", DebugStepOverFromUi, () => CanDebugStep);
+        Commands.Register("debug.stepIn", "调试：单步进入", "F11", DebugStepInFromUi, () => CanDebugStep);
+        Commands.Register("debug.stepOut", "调试：单步跳出", "⇧F11", DebugStepOutFromUi, () => CanDebugStep);
+        Commands.Register("debug.stop", "调试：停止", "⇧F5", DebugStopFromUi, () => DebugSessionActive);
         Commands.Register("lsp.definition", "转到定义", "F12", GoToDefinitionAsync, CanUseLsp);
         Commands.Register("lsp.references", "查找引用", "⇧F12", FindReferencesAsync, CanUseLsp);
         Commands.Register("lsp.hover", "显示光标处的悬停信息", "", RequestHoverAtCaretAsync, CanUseLsp);
@@ -532,6 +643,7 @@
             if (!string.IsNullOrWhiteSpace(state.LastWorkspace) && Directory.Exists(state.LastWorkspace))
             {
                 await OpenWorkspaceAsync(state.LastWorkspace, state.ExpandedDirectories);
+                LoadStoredBreakpoints(state.Breakpoints);
                 foreach (var file in state.OpenFiles)
                 {
                     if (File.Exists(file)) await OpenFileAsync(file);
@@ -885,6 +997,8 @@
         UpdateDiagnosticRenderer();
         ScheduleDocumentHighlight();
         UpdateCaretStatus();
+        RefreshBreakpointMargin();
+        ApplyDebugHighlight();
         SaveState();
     }
 
@@ -1094,6 +1208,32 @@
         {
             OpenCommandPalette();
             e.Handled = true;
+        }
+        else if (e.Key == Key.F9)
+        {
+            e.Handled = true;
+            Run(ToggleBreakpointAtCaretAsync);
+        }
+        else if (e.Key == Key.F5 && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) == 0)
+        {
+            e.Handled = true;
+            DebugContinueOrStartFromUi();
+        }
+        else if (e.Key == Key.F5 && (e.KeyModifiers & KeyModifiers.Shift) != 0)
+        {
+            e.Handled = true;
+            DebugStopFromUi();
+        }
+        else if (e.Key == Key.F10)
+        {
+            e.Handled = true;
+            DebugStepOverFromUi();
+        }
+        else if (e.Key == Key.F11)
+        {
+            e.Handled = true;
+            if ((e.KeyModifiers & KeyModifiers.Shift) != 0) DebugStepOutFromUi();
+            else DebugStepInFromUi();
         }
         else if (e.Key == Key.F12)
         {
@@ -1834,6 +1974,8 @@
         _buildOutput.Clear();
         _runOutput.Clear();
         _debugOutput.Clear();
+        _breakpointLines.Clear();
+        Breakpoints.Clear();
         OutputLines.Clear();
         DebugConsoleLines.Clear();
         OutputChannel = "Build";
@@ -1858,6 +2000,7 @@
         if (string.IsNullOrEmpty(StartupProjectPath) && projects.Count == 0)
             StartupProjectName = "未找到 .csproj";
         if (_settingsError.Length > 0) StatusMessage = "forge.json 解析失败：" + _settingsError;
+        RefreshBreakpointMargin();
     }
 
     private static bool IsProjectFile(string path)
@@ -2153,6 +2296,441 @@
         }
     }
 
+    private void OnBreakpointLineClicked(int line)
+    {
+        if (ActiveTab is not { } tab) return;
+        Run(() => ToggleBreakpointAsync(tab.FilePath, line));
+    }
+
+    public async Task ToggleBreakpointAtCaretAsync()
+    {
+        if (ActiveTab is not { } tab || Editor == null) return;
+        await ToggleBreakpointAsync(tab.FilePath, Editor.TextArea.Caret.Position.Line);
+    }
+
+    public async Task ToggleBreakpointAsync(string filePath, int line)
+    {
+        if (string.IsNullOrEmpty(filePath) || line < 1) return;
+        filePath = Path.GetFullPath(filePath);
+        if (!_breakpointLines.TryGetValue(filePath, out var lines))
+        {
+            lines = new SortedSet<int>();
+            _breakpointLines[filePath] = lines;
+        }
+        if (!lines.Add(line))
+        {
+            lines.Remove(line);
+            if (lines.Count == 0) _breakpointLines.Remove(filePath);
+        }
+        RebuildBreakpoints();
+        RefreshBreakpointMargin();
+        SaveState();
+        if (_debugSession is { } session)
+        {
+            try
+            {
+                var results = await session.SetBreakpointsAsync(filePath, lines);
+                ApplyDapBreakpointResults(results);
+            }
+            catch (Exception ex) when (ex is DebugRequestException or ObjectDisposedException or OperationCanceledException)
+            {
+                StatusMessage = "设置断点失败：" + ex.Message;
+            }
+        }
+    }
+
+    private void LoadStoredBreakpoints(List<StoredBreakpoint> stored)
+    {
+        foreach (var breakpoint in stored)
+        {
+            if (breakpoint.Line < 1 || string.IsNullOrEmpty(breakpoint.FilePath)) continue;
+            var path = Path.GetFullPath(breakpoint.FilePath);
+            if (!_breakpointLines.TryGetValue(path, out var lines))
+            {
+                lines = new SortedSet<int>();
+                _breakpointLines[path] = lines;
+            }
+            lines.Add(breakpoint.Line);
+        }
+        RebuildBreakpoints();
+        RefreshBreakpointMargin();
+    }
+
+    private void RebuildBreakpoints()
+    {
+        var existing = Breakpoints.ToDictionary(item => (item.FilePath, item.Line), item => item);
+        Breakpoints.Clear();
+        foreach (var pair in _breakpointLines.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            foreach (var line in pair.Value)
+            {
+                Breakpoints.Add(existing.TryGetValue((pair.Key, line), out var old)
+                    ? old
+                    : new DebugBreakpoint { FilePath = pair.Key, Line = line });
+            }
+        }
+    }
+
+    private void RefreshBreakpointMargin()
+    {
+        if (ActiveTab != null && _breakpointLines.TryGetValue(ActiveTab.FilePath, out var lines))
+            _breakpointMargin.SetLines(lines);
+        else
+            _breakpointMargin.SetLines(Array.Empty<int>());
+    }
+
+    private void ApplyDapBreakpointResults(IReadOnlyList<DebugBreakpoint> results)
+    {
+        foreach (var result in results)
+        {
+            var path = string.IsNullOrEmpty(result.FilePath) ? "" : Path.GetFullPath(result.FilePath);
+            var item = Breakpoints.FirstOrDefault(breakpoint =>
+                breakpoint.Line == result.Line &&
+                string.Equals(breakpoint.FilePath, path, StringComparison.Ordinal));
+            if (item == null) continue;
+            item.Verified = result.Verified;
+            item.Message = result.Message;
+            item.Id = result.Id;
+        }
+    }
+
+    private void ApplyDapBreakpointUpdate(DebugBreakpoint update)
+    {
+        if (string.IsNullOrEmpty(update.FilePath)) return;
+        var path = Path.GetFullPath(update.FilePath);
+        var item = Breakpoints.FirstOrDefault(breakpoint =>
+            breakpoint.Line == update.Line &&
+            string.Equals(breakpoint.FilePath, path, StringComparison.Ordinal));
+        if (item == null) return;
+        item.Verified = update.Verified;
+        item.Message = update.Message;
+        item.Id = update.Id;
+    }
+
+    private void DebugContinueOrStartFromUi() => Run(DebugContinueOrStartAsync);
+
+    private void DebugStepOverFromUi() => Run(DebugStepOverAsync);
+
+    private void DebugStepInFromUi() => Run(DebugStepInAsync);
+
+    private void DebugStepOutFromUi() => Run(DebugStepOutAsync);
+
+    private void DebugStopFromUi() => Run(StopDebuggingAsync);
+
+    public async Task DebugContinueOrStartAsync()
+    {
+        if (_debugSession is { } session)
+        {
+            if (!DebugStopped) { StatusMessage = "调试正在运行"; return; }
+            await ResumeDebugAsync(session, (current, thread) => current.ContinueAsync(thread), "调试: 运行中");
+            return;
+        }
+        await StartDebuggingAsync();
+    }
+
+    private async Task StartDebuggingAsync()
+    {
+        if (!HasWorkspace) return;
+        if (BuildInProgress) { StatusMessage = "构建正在进行"; return; }
+        if (RunInProgress) { StatusMessage = "请先停止正在运行的程序"; return; }
+        if (!await BuildCurrentProjectAsync()) return;
+        if (string.IsNullOrEmpty(_buildTargetPath)) return;
+        var netcoredbg = NetcoredbgLocator.Find();
+        if (netcoredbg == null)
+        {
+            StatusMessage = "未找到 netcoredbg；请设置 FORGE_NETCOREDBG 或把它放到应用目录的 tools/netcoredbg。";
+            return;
+        }
+
+        var session = DebugSession.Start(netcoredbg);
+        _debugSession = session;
+        DebugSessionActive = true;
+        DebugStopped = false;
+        DebugStatus = "调试: 启动中…";
+        DebugLocation = "";
+        DebugConsoleLines.Clear();
+        DebugThreads.Clear();
+        DebugStackFrames.Clear();
+        DebugVariables.Clear();
+        AttachDebugSession(session);
+        ShowBottomPanel("debug");
+        try
+        {
+            await session.InitializeAsync();
+            var breakpoints = _breakpointLines.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<int>)pair.Value.ToList(),
+                StringComparer.Ordinal);
+            await session.LaunchAsync(new DebugLaunchOptions
+            {
+                Program = _buildTargetPath,
+                Cwd = ResolveWorkingDirectory(),
+                Args = Settings.Debug.Args ?? new List<string>(),
+                Env = Settings.Debug.Env ?? new Dictionary<string, string>(),
+                StopAtEntry = Settings.Debug.StopAtEntry,
+                Breakpoints = breakpoints,
+            });
+            if (ReferenceEquals(_debugSession, session))
+            {
+                StatusMessage = "调试已启动";
+                if (!DebugStopped) DebugStatus = "调试: 运行中";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_debugSession, session))
+            {
+                _debugSession = null;
+                DebugSessionActive = false;
+                DebugStopped = false;
+                DebugStatus = "调试: 启动失败";
+                _debugStoppedPath = null;
+                ApplyDebugHighlight();
+                StatusMessage = "调试启动失败：" + ex.Message;
+            }
+            try { await session.DisposeAsync(); } catch { }
+        }
+    }
+
+    private void AttachDebugSession(DebugSession session)
+    {
+        session.Stopped += info => Dispatcher.UIThread.Post(() => _ = HandleDebugStoppedAsync(session, info));
+        session.Output += output => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_debugSession, session)) AppendDebugConsole(output.Text);
+        });
+        session.BreakpointChanged += breakpoint => Dispatcher.UIThread.Post(() => ApplyDapBreakpointUpdate(breakpoint));
+        session.Exited += code => Dispatcher.UIThread.Post(() => _ = HandleDebugExitedAsync(session, code));
+        session.Terminated += () => Dispatcher.UIThread.Post(() => _ = FinishDebugSessionAsync(session, "调试: 已结束"));
+        session.ConnectionLost += (lost, message) =>
+            Dispatcher.UIThread.Post(() => _ = HandleDebugConnectionLostAsync(lost, message));
+    }
+
+    private async Task HandleDebugStoppedAsync(DebugSession session, DebugStoppedInfo info)
+    {
+        if (!ReferenceEquals(_debugSession, session)) return;
+        DebugStopped = true;
+        DebugStatus = "调试: 已暂停";
+        StatusMessage = string.IsNullOrEmpty(info.Reason) ? "调试器已暂停" : "调试暂停：" + info.Reason;
+        _debugThreadId = info.ThreadId;
+        DebugThreads.Clear();
+        DebugStackFrames.Clear();
+        DebugVariables.Clear();
+        await RefreshDebugStateAsync(session, info.ThreadId);
+    }
+
+    private async Task RefreshDebugStateAsync(DebugSession session, int threadId)
+    {
+        try
+        {
+            var threads = await session.GetThreadsAsync();
+            if (!ReferenceEquals(_debugSession, session)) return;
+            DebugThreads.Clear();
+            foreach (var thread in threads) DebugThreads.Add(thread);
+            var frames = await session.GetStackTraceAsync(threadId);
+            if (!ReferenceEquals(_debugSession, session)) return;
+            DebugStackFrames.Clear();
+            foreach (var frame in frames) DebugStackFrames.Add(frame);
+            _debugFrameId = frames.Count > 0 ? frames[0].Id : -1;
+            if (frames.Count > 0) await LoadDebugVariablesAsync(session, _debugFrameId);
+            if (frames.Count > 0) await ShowDebugFrameAsync(frames[0]);
+            _suppressDebugFrameSelection = true;
+            if (DebugStackList != null) DebugStackList.SelectedIndex = frames.Count > 0 ? 0 : -1;
+            _suppressDebugFrameSelection = false;
+        }
+        catch (Exception ex) when (ex is DebugRequestException or ObjectDisposedException or OperationCanceledException)
+        {
+            StatusMessage = "读取调试状态失败：" + ex.Message;
+        }
+    }
+
+    private async Task LoadDebugVariablesAsync(DebugSession session, int frameId)
+    {
+        try
+        {
+            var scopes = await session.GetScopesAsync(frameId);
+            var variables = new List<DebugVariable>();
+            foreach (var scope in scopes)
+            {
+                if (scope.VariablesReference == 0) continue;
+                variables.AddRange(await session.GetVariablesAsync(scope.VariablesReference));
+            }
+            if (!ReferenceEquals(_debugSession, session)) return;
+            DebugVariables.Clear();
+            foreach (var variable in variables) DebugVariables.Add(variable);
+        }
+        catch (Exception ex) when (ex is DebugRequestException or ObjectDisposedException or OperationCanceledException)
+        {
+            StatusMessage = "读取变量失败：" + ex.Message;
+        }
+    }
+
+    private async Task ShowDebugFrameAsync(DebugStackFrame frame)
+    {
+        _debugStoppedPath = string.IsNullOrEmpty(frame.FilePath) ? null : frame.FilePath;
+        _debugStoppedLine = frame.Line;
+        DebugLocation = string.IsNullOrEmpty(frame.FilePath)
+            ? frame.Name
+            : $"{Path.GetFileName(frame.FilePath)}:{frame.Line}";
+        if (!string.IsNullOrEmpty(frame.FilePath) && File.Exists(frame.FilePath))
+        {
+            if (ActiveTab?.FilePath != frame.FilePath) await OpenFileAsync(frame.FilePath);
+            if (Editor != null) Editor.ScrollTo(Math.Max(1, frame.Line), Math.Max(1, frame.Column));
+        }
+        ApplyDebugHighlight();
+    }
+
+    private void ApplyDebugHighlight()
+    {
+        if (Editor == null) return;
+        Editor.TextArea.TextView.HighlightedLine =
+            DebugStopped && _debugStoppedPath != null && ActiveTab?.FilePath == _debugStoppedPath
+                ? _debugStoppedLine
+                : 0;
+    }
+
+    private void OnDebugFrameSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressDebugFrameSelection || DebugStackList?.SelectedItem is not DebugStackFrame frame || _debugSession is not { } session) return;
+        _debugFrameId = frame.Id;
+        Run(async () =>
+        {
+            await LoadDebugVariablesAsync(session, frame.Id);
+            await ShowDebugFrameAsync(frame);
+        });
+    }
+
+    private async Task ResumeDebugAsync(DebugSession session, Func<DebugSession, int, Task> action, string status)
+    {
+        if (!ReferenceEquals(_debugSession, session) || !DebugStopped) return;
+        DebugStopped = false;
+        DebugStatus = status;
+        _debugStoppedPath = null;
+        ApplyDebugHighlight();
+        try
+        {
+            await action(session, _debugThreadId);
+        }
+        catch (Exception ex) when (ex is DebugRequestException or ObjectDisposedException or OperationCanceledException)
+        {
+            if (ReferenceEquals(_debugSession, session))
+            {
+                DebugStopped = true;
+                DebugStatus = "调试: 已暂停";
+            }
+            StatusMessage = "调试命令失败：" + ex.Message;
+        }
+    }
+
+    public Task DebugStepOverAsync()
+        => _debugSession is { } session && DebugStopped
+            ? ResumeDebugAsync(session, (current, thread) => current.NextAsync(thread), "调试: 单步…")
+            : Task.CompletedTask;
+
+    public Task DebugStepInAsync()
+        => _debugSession is { } session && DebugStopped
+            ? ResumeDebugAsync(session, (current, thread) => current.StepInAsync(thread), "调试: 单步…")
+            : Task.CompletedTask;
+
+    public Task DebugStepOutAsync()
+        => _debugSession is { } session && DebugStopped
+            ? ResumeDebugAsync(session, (current, thread) => current.StepOutAsync(thread), "调试: 单步…")
+            : Task.CompletedTask;
+
+    public async Task StopDebuggingAsync()
+    {
+        var session = _debugSession;
+        if (session == null) return;
+        _debugSession = null;
+        DebugSessionActive = false;
+        DebugStopped = false;
+        DebugStatus = "调试: 已停止";
+        DebugLocation = "";
+        _debugStoppedPath = null;
+        ApplyDebugHighlight();
+        DebugThreads.Clear();
+        DebugStackFrames.Clear();
+        DebugVariables.Clear();
+        try { await session.DisconnectAsync(); } catch { }
+        try { await session.DisposeAsync(); } catch { }
+        StatusMessage = "调试已停止";
+    }
+
+    private async Task HandleDebugExitedAsync(DebugSession session, int exitCode)
+    {
+        if (!ReferenceEquals(_debugSession, session)) return;
+        StatusMessage = $"调试目标已退出（exit {exitCode}）";
+        await FinishDebugSessionAsync(session, $"调试: 已退出（{exitCode}）");
+    }
+
+    private async Task HandleDebugConnectionLostAsync(DebugSession session, string message)
+    {
+        if (!ReferenceEquals(_debugSession, session)) return;
+        StatusMessage = "调试器连接断开：" + message;
+        await FinishDebugSessionAsync(session, "调试: 连接断开");
+    }
+
+    private async Task FinishDebugSessionAsync(DebugSession session, string status)
+    {
+        if (!ReferenceEquals(_debugSession, session)) return;
+        _debugSession = null;
+        DebugSessionActive = false;
+        DebugStopped = false;
+        DebugStatus = status;
+        DebugLocation = "";
+        _debugStoppedPath = null;
+        _debugFrameId = -1;
+        _debugThreadId = 0;
+        DebugThreads.Clear();
+        DebugStackFrames.Clear();
+        DebugVariables.Clear();
+        ApplyDebugHighlight();
+        try { await session.DisposeAsync(); } catch { }
+    }
+
+    private void AppendDebugConsole(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var parts = normalized.Split('\n');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i == parts.Length - 1 && parts[i].Length == 0) break;
+            DebugConsoleLines.Add(parts[i]);
+            if (DebugConsoleLines.Count > 4000) DebugConsoleLines.RemoveAt(0);
+        }
+    }
+
+    private void EvaluateDebugExpressionFromUi() => Run(EvaluateDebugExpressionInputAsync);
+
+    private async Task EvaluateDebugExpressionInputAsync()
+    {
+        var expression = DebugExpressionBox?.Text?.Trim() ?? "";
+        if (expression.Length == 0) return;
+        var result = await EvaluateDebugExpressionAsync(expression);
+        if (result != null) DebugExpressionBox!.Text = "";
+    }
+
+    public async Task<DebugEvaluation?> EvaluateDebugExpressionAsync(string expression)
+    {
+        if (_debugSession is not { } session || !DebugStopped || _debugFrameId < 0)
+        {
+            StatusMessage = "只有调试暂停时才能求值";
+            return null;
+        }
+        try
+        {
+            var result = await session.EvaluateAsync(expression, _debugFrameId);
+            if (result == null) return null;
+            AppendDebugConsole($"> {expression} = {result.Result}\n");
+            return result;
+        }
+        catch (Exception ex) when (ex is DebugRequestException or ObjectDisposedException or OperationCanceledException)
+        {
+            StatusMessage = "求值失败：" + ex.Message;
+            return null;
+        }
+    }
+
     private void BeginOpenWorkspace() => Run(ChooseWorkspaceAsync);
 
     private async Task ChooseWorkspaceAsync()
@@ -2228,6 +2806,8 @@
                 ActiveFile = ActiveTab?.FilePath,
                 StartupProject = string.IsNullOrEmpty(StartupProjectPath) ? null : StartupProjectPath,
                 ExpandedDirectories = _tree?.GetExpandedPaths().ToList() ?? new List<string>(),
+                Breakpoints = _breakpointLines.SelectMany(pair => pair.Value.Select(line => new StoredBreakpoint
+                    { FilePath = pair.Key, Line = line })).ToList(),
                 WindowWidth = window?.Width,
                 WindowHeight = window?.Height,
             });

@@ -15,7 +15,16 @@ public sealed class ForgeState
 
     public List<string> ExpandedDirectories { get; set; } = new();
 
+    public List<StoredBreakpoint> Breakpoints { get; set; } = new();
+
     public double? WindowWidth { get; set; }
 
     public double? WindowHeight { get; set; }
+}
+
+public sealed class StoredBreakpoint
+{
+    public string FilePath { get; set; } = "";
+
+    public int Line { get; set; }
 }

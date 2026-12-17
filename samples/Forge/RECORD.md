@@ -220,3 +220,24 @@ publish 成功、0 警告；产物 ~29 MB；以 FORGE_STATE_FILE 隔离状态启
 - `forge.json` 的 `startupProject` 只读取；用户从命令面板改启动项目时写入 Forge 状态文件，不写回 `forge.json`。
 - 搜索只做文本文件，跳过二进制扩展名；没有 include/exclude glob，也没有替换操作；最多 500 个结果。
 - 运行不使用 DAP；M4 将加 F5 调试器与断点/变量/调用栈界面。
+
+## M4 — 2026-12-17
+
+**状态：完成。** netcoredbg DAP 调试器已接到 Forge UI：`.arazor` 断点、暂停、单步、继续、停止、线程/调用栈/变量/断点/调试控制台及简单求值均可用。
+
+### 已落地
+
+- `Debugging/DebugSession.cs`：DAP 子进程（`netcoredbg --interpreter=vscode`）的 framing、initialize/launch/configurationDone、setBreakpoints、threads/stackTrace/scopes/variables/evaluate、continue/next/stepIn/stepOut/pause、disconnect；事件 Forward（stopped/output/breakpoint/exited/terminated/connection-lost）；取消/退出清理。`Debugging/NetcoredbgLocator.cs` 支持 `FORGE_NETCOREDBG`、应用 `tools/netcoredbg`、PATH。
+- `Editor/BreakpointMargin.cs`：左侧断点 gutter；透明填充保证点击命中，点击切换行断点；编辑器行号边栏前面插入。`EditorTab` 的文档行号用 1-based 断点接口；`F9` 切换当前行。
+- 断点状态：路径→行号字典，持久化到 Forge 状态文件的 `breakpoints`；切换标签时刷新 gutter；调试时新增/删除会向 DAP 重新 `setBreakpoints`；DAP `breakpoint` 事件更新 `Verified/Message`（配置早期 pending、之后 bound）。
+- 调试启动：F5/命令面板触发；先构建当前 `startupProject`，成功后才启动；把当前所有断点随 launch 发给 netcoredbg；调试目标必须是 Debug/JIT 构建。
+- 调试 UI（底部“调试控制台”页）：继续/F5、单步跳过/F10、单步进入/F11、单步跳出/Shift+F11、停止/Shift+F5 按钮；线程列表、调用栈列表（选择会刷新变量）、变量列表、断点列表、Debug Console，以及“求值 / 监视”输入框。调试暂停会在编辑器里显示当前执行行高亮；目标退出后清理会话、线程/栈/变量和当前行。
+- 关键 bug（已修）：DAP 栈顶 frame id 可以是 **0**，不能把 0 当“没有帧”；用 -1 作为无帧哨兵。之前 `if (_debugFrameId > 0)` 导致 scopes/variables 从不请求。
+- 测试：`ForgeM4Tests` 3 个（真实 headless Forge + netcoredbg：`.arazor:6` 断点、F9、调用栈、局部变量、`a + b`=5、Step Over 后 line 7 / sum=5、Continue 到退出、进程消失；暂停后 Stop 杀 debuggee/清 session；断点状态持久化）。全量 **31/31** 通过；M4 后 NativeAOT publish 0 警告。
+
+### M4 已知边界
+
+- 只有本机 Debug launch（无 attach、无 NativeAOT 调试、无热重载、无远程）。
+- 条件断点、logpoint、异常过滤器 UI、Watch 表达式持久化、变量对象展开尚未做；变量只显示当前选中帧的 scopes 顶层字段，嵌套对象需后续展开。简单求值/watch 输入已可用。
+- 断点绑定以行号为主；编辑导致的行位移不自动移动断点（源码位置变化需要用户重新设置）。多线程只显示线程列表，未做线程切换 UI。
+- 调试 UI 的“求值 / 监视”输入和 console 暂不持久化；这些不是 M4 的阻塞项。
