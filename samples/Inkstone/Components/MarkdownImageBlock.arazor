@@ -1,0 +1,129 @@
+@using Avalonia.Media.Imaging
+@using Avalonia.Threading
+@using Inkstone.Models
+
+<StackPanel>
+@if (_error.Length > 0) {
+    <Border Background="#F3E4DC" BorderBrush="#D5A68E" BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <StackPanel Spacing="2">
+            <TextBlock Text="@_error" Foreground="#7A2F1E" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+    </Border>
+} else if (_bitmap != null) {
+    <StackPanel Spacing="6">
+        <Border Background="#F0E8DA" BorderBrush="#DED4C2" BorderThickness="1" CornerRadius="6"
+                ClipToBounds="True" HorizontalAlignment="Left">
+            <Image Source="@_bitmap" Stretch="Uniform" MaxWidth="560" MaxHeight="320" />
+        </Border>
+        @if (!string.IsNullOrWhiteSpace(Block.Alt)) {
+            <TextBlock Text="@Block.Alt" Foreground="#8A7A65" FontSize="11" FontStyle="Italic"
+                       TextWrapping="Wrap" />
+        }
+    </StackPanel>
+} else {
+    <Border Background="#F0E8DA" BorderBrush="#DED4C2" BorderThickness="1" CornerRadius="6" Padding="12,8"
+            HorizontalAlignment="Left">
+        <TextBlock Text="图片加载中…" Foreground="#8A7A65" FontSize="12" />
+    </Border>
+}
+</StackPanel>
+
+@code {
+    [Param] public MdImageBlock Block { get; set; } = new("", "", null, null, false);
+
+    [State] private Bitmap? _bitmap;
+    [State] private bool _loading = true;
+    [State] private string _error = "";
+
+    private CancellationTokenSource? _loadCts;
+    private bool _closed;
+
+    internal Bitmap? BitmapForTests => _bitmap;
+
+    internal string ErrorForTests => _error;
+
+    internal bool IsLoadingForTests => _loading;
+
+    internal bool IsClosedForTests => _closed;
+
+    [Effect]
+    private void OnBlockChanged()
+    {
+        var block = Block;
+        Dispatcher.UIThread.Post(() => _ = LoadAsync(block));
+    }
+
+    private async Task LoadAsync(MdImageBlock block)
+    {
+        _loadCts?.Cancel();
+        _loadCts = null;
+        if (_closed) return;
+
+        var previous = _bitmap;
+        _bitmap = null;
+        previous?.Dispose();
+        _error = "";
+        _loading = true;
+
+        if (block.IsRemote)
+        {
+            _loading = false;
+            _error = "不支持远程图片；请使用本地文件路径。";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(block.ResolvedPath))
+        {
+            _loading = false;
+            _error = "相对图片路径需要先保存当前笔记。";
+            return;
+        }
+        if (!File.Exists(block.ResolvedPath))
+        {
+            _loading = false;
+            _error = $"找不到图片：{block.Source}";
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        try
+        {
+            var bitmap = await Task.Run(() => new Bitmap(block.ResolvedPath), cts.Token);
+            if (_closed || cts.IsCancellationRequested || !ReferenceEquals(_loadCts, cts))
+            {
+                bitmap.Dispose();
+                return;
+            }
+            _bitmap = bitmap;
+            _loading = false;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            if (!cts.IsCancellationRequested && !_closed)
+            {
+                _loading = false;
+                _error = $"无法解码图片：{Path.GetFileName(block.ResolvedPath)}";
+            }
+        }
+    }
+
+    public void StopForClose()
+    {
+        if (_closed) return;
+        _closed = true;
+        _loadCts?.Cancel();
+        _loadCts = null;
+        var bitmap = _bitmap;
+        _bitmap = null;
+        bitmap?.Dispose();
+    }
+
+    protected override void OnUnmount()
+    {
+        StopForClose();
+        base.OnUnmount();
+    }
+}

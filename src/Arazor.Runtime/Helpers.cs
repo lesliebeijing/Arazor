@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
@@ -63,6 +64,32 @@ public static class ArazorRuntime
             Images[key] = image;
         }
         return image;
+    }
+
+    /// <summary>
+    /// The binding counterpart of a literal image path. A dynamic string (a file path or avares:// URL)
+    /// is decoded through the same cache as a literal Source; a Bitmap/IImage expression passes through.
+    /// </summary>
+    public static IImage? ToImageSource(IImage? value, Assembly? owner) => value;
+
+    /// <summary>Loads a dynamic image path; null or whitespace clears the source.</summary>
+    public static IImage? ToImageSource(string? path, Assembly? owner)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        // On Unix an absolute file path also starts with '/', which LoadImage treats as an avares resource.
+        // For a dynamic path, prefer an existing file; a nonexistent /Assets/... still goes to the resource loader.
+        if (Path.IsPathRooted(path) && File.Exists(path))
+        {
+            var key = (owner?.GetName().Name ?? string.Empty) + "|" + path;
+            lock (Images)
+            {
+                if (Images.TryGetValue(key, out var cached)) return cached;
+            }
+            var image = new Bitmap(path);
+            lock (Images) Images[key] = image;
+            return image;
+        }
+        return LoadImage(path, owner);
     }
 
     private static readonly Dictionary<string, IImage> Images = new(StringComparer.Ordinal);

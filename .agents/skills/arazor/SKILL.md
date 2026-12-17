@@ -87,9 +87,22 @@ public sealed class Person
 - Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
 - XAML binding syntax (`{Binding}`, `{StaticResource}`) and `<Style>` elements are not valid in `.arazor` markup.
 
+## Inline text in TextBlock
+
+- After `@using Avalonia.Controls.Documents`, a `TextBlock` can contain inline elements: `<Run Text="..." />`, `<Bold>`, `<Italic>`, `<Underline>`, `<Span>`, `<LineBreak>`. Inline containers nest; `Bold`/`Span` have no `Text` property, so put text in `Run` or as their text content. The simple `Text="..."`/text-only codegen is unchanged.
+
+  ```razor
+  @using Avalonia.Controls.Documents
+  <TextBlock><Run Text="普通 " /><Bold><Run Text="@Name" /></Bold><Italic><Span><Run Text="斜体" /></Span></Italic><LineBreak /></TextBlock>
+  ```
+
+- Inline children support static text, `@` expressions and inline elements. `@if` / `@foreach` inline content and non-inline children (`Button`, etc.) are rejected with ARZ0002; this feature is build-time static. For runtime lists of runs (Markdown previews), build `InlineCollection` in C#.
+- Do not set both `TextBlock.Text` and inline children (ARZ0002). Inline markup needs the `Avalonia.Controls.Documents` namespace imported.
+
 ## Control flow and lists
 
 - Use `@if` / `@else` / `@switch`; only the selected branch exists. Switching a branch disposes the old controls and component state.
+- Pattern variables introduced by `@if (block is HeadingBlock heading)` are not in scope inside nested markup expressions (CS0103 `heading`); use a helper method/derived property or a cast such as `((HeadingBlock)block).Level` in the binding expression.
 - Use `@foreach` with a stable, unique `@key` on the row root. Keyed reconciliation also handles filtered and reordered sources. Arazor reuses a row only when both the key and the row item are equal (`Equals`). Replacing an outer item (for example an immutable record whose nested collection changed) rebuilds that row and the rows inside it; keep child data stable (`ReactiveList.Move`, in-place updates) when control reuse matters. Keep data you need across branch switches in the parent or model.
 - Classic `@for` is not supported. Use `@foreach (var i in Enumerable.Range(0, count))`.
 - For large lists use `@template` on an `ItemsControl`-derived control:
@@ -107,6 +120,7 @@ public sealed class Person
 ## Components
 
 - Parent-to-child data uses `[Param]` on a readable and writable auto-property. The parent passes it with the same attribute name; parent expressions update the child automatically. Component files in other folders need `@using` in the parent.
+- Avoid `[Param]` names that hide inherited `ContentControl`/`TemplatedControl` properties (`Content`, `FontSize`, `FontWeight`, `FontStyle`, `Foreground`, `FontFamily`, `Name`, ...); they produce CS0108 and can confuse builders. Rename with a domain-specific parameter name.
 - A component can use its own tag inside its markup to render a recursive tree. Keyed recursive rows support `@key` just like ordinary rows: sibling insertion and `ReactiveList.Move` keep unchanged component instances, while collapsing/deleting a subtree disposes its descendant components. Keep expand/tree data in the model (signals), not in per-node `[State]`, so collapse/recreate does not lose it. See [Branch](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch).
 - Parent supplies content through slots. Slot properties are `Func<Control>?`; the default slot property is `ChildContent`, and a named slot is filled by `@slot="PropertyName"` on a direct child. The child invokes `Header()` / `ChildContent()` where it should render. Multiple elements in one named slot need a wrapper with `@slot` on the wrapper.
 - Child-to-parent notifications use a delegate-typed `[Param]` (for example `Action<string>? OnSend`) and the parent writes `@onSend="Receive"`. Callbacks are not CLR events and do not use `EventCallback<T>`; the child should null-check before invoking.
@@ -137,7 +151,8 @@ public sealed class Person
 
 - Each file uses its own language. Do not put Arazor `@onClick` markup in `.axaml`, and do not put XAML binding expressions or style elements in `.arazor`.
 - A plain Avalonia `Control` subclass can be used as a tag after `@using` its namespace; `StyledProperty<T>` values can be bound from `@expressions`, and `@ref` lets code call its methods. [Lumen's ZoomableImage](https://github.com/lesliebeijing/Arazor/blob/main/samples/Lumen/Controls/ZoomableImage.cs) draws with `DrawingContext` and handles wheel/pointer input.
-- `Image.Source="@stringExpression"` does not implicitly convert a string to `IImage` (`CS0029`); use a `Bitmap` state property for dynamic images. Only literal image paths are converted through `ArazorRuntime.LoadImage`.
+- `Image.Source="@stringExpression"` is supported: for an `IImage` target whose bound expression is statically `string`, the generator calls `ArazorRuntime.ToImageSource(expr, typeof(component).Assembly)` (file path, avares, or null→null). `IImage`/`Bitmap` expressions stay unchanged. This helper decodes synchronously and caches forever; for large, changing, cancellable images prefer a `Bitmap` state with async loading (as Inkstone's Markdown image block does).
+- If a toolbar button acts on a `TextBox` selection, set `ClearSelectionOnLostFocus="False"` on the editor (losing focus to the button otherwise collapses the selection). After updating the text, post to the UI and set `Focus()` → `CaretIndex` → `SelectionStart`/`SelectionEnd` in that order.
 
 ## Testing and publishing an app
 
@@ -198,3 +213,5 @@ public sealed class Person
 - [Branch test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch/tests/Branch.Tests)
 - [Lumen sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Lumen)
 - [Lumen test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Lumen/tests/Lumen.Tests)
+- [Inkstone sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone)
+- [Inkstone test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone/tests/Inkstone.Tests)

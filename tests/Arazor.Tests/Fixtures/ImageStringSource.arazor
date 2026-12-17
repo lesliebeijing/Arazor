@@ -1,0 +1,6 @@
+<Image @ref="Picture" Source="@Path" Width="48" Height="48" Stretch="Uniform" />
+
+@code {
+    [State] public string Path { get; set; } = "";
+    public Image? Picture { get; set; }
+}

@@ -1,0 +1,12 @@
+@using Avalonia.Controls.Documents
+
+<StackPanel>
+    <TextBlock FontSize="18">
+        <Run Text="Hello" /><Bold><Run Text="@Word" /></Bold><Italic><Span><Run Text=" nested" /></Span></Italic><Underline><Run Text=" under" /></Underline><LineBreak /><Run Text="tail" Foreground="#7C3A26" />
+    </TextBlock>
+    <TextBlock Text="@("legacy " + Word)" />
+</StackPanel>
+
+@code {
+    [State] public string Word { get; set; } = "world";
+}

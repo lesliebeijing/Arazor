@@ -147,7 +147,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。第三个示例
 [LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。第四个示例
 [Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。第五个示例
-[Lumen](samples/Lumen/README.md) 演示自绘控件、异步图片解码、缩略图缓存和多窗口。
+[Lumen](samples/Lumen/README.md) 演示自绘控件、异步图片解码、缩略图缓存和多窗口。第六个示例
+[Inkstone](samples/Inkstone/README.md) 演示 `TextBlock` 内联元素、动态图片路径绑定和本地 Markdown 笔记编辑器。
 
 ### 真实窗口的验证
 
@@ -303,7 +304,8 @@ public static class HeadlessApp
 右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
 后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。
 [Branch 测试工程](samples/Branch/tests/Branch.Tests) 覆盖递归组件、keyed 复用、子树卸载、100 层深链和 1000 节点性能探针。
-[Lumen 测试工程](samples/Lumen/tests/Lumen.Tests) 用临时生成的 PNG 覆盖异步缩略图服务、虚拟化行租约、自绘滚轮/拖动缩放、多窗口清理、幻灯片和 300 图探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+[Lumen 测试工程](samples/Lumen/tests/Lumen.Tests) 用临时生成的 PNG 覆盖异步缩略图服务、虚拟化行租约、自绘滚轮/拖动缩放、多窗口清理、幻灯片和 300 图探针。
+[Inkstone 测试工程](samples/Inkstone/tests/Inkstone.Tests) 覆盖 Markdown 解析、实时预览、内联/图片归属、文件读写、dirty 确认和 60KB 文档性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
 
 在这个 headless 测试驱动里，`DispatcherTimer` 不会随 `RunJobs` + `ForceRenderTimerTick` 自动 Tick。要测试去抖/节流之类的
@@ -404,6 +406,12 @@ var selected = _selectedId is Guid id
 `Foreground="@(Active ? "#38BDF8" : "#94A3B8")"` 的条件表达式是 `string`，不能赋给 `IBrush`，会报 `CS0029`；
 把颜色作为 `IBrush` 属性暴露，或直接写 `Brushes` / `SolidColorBrush` 表达式。
 
+图片是绑定表达式的一个特例：目标属性类型是 `IImage` 且表达式类型是 `string` 时，生成器生成
+`ArazorRuntime.ToImageSource(expr, typeof(组件).Assembly)`。它接受动态文件路径、`avares://` 资源路径（在 Unix 上绝对文件路径
+也能用），`null`/空字符串清空 Source；`IImage`/`Bitmap` 表达式仍原样传递，不改变旧的
+`Source="@ArazorRuntime.LoadImage(...)"` 写法。它走的是同步解码和进程内长期缓存：大图或频繁变化的图片请用 Bitmap 状态
+加自己的异步加载（Inkstone 的 Markdown 图片块就是这种写法）。
+
 `RenderTransform` 的语法在编译期按 Avalonia 的解析规则校验（`translate(8, 0)` 这种漏写单位的会直接报 `ARZ0007`）；
 其余 `Parse` 类字面量要到组件构建时才解析，写错会在运行时抛异常，组件显示占位文本并把异常交给 `Rx.OnError`。
 
@@ -432,9 +440,29 @@ var selected = _selectedId is Guid id
 - **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
-  `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（目前只支持纯文本）。
+  `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（见上面的“TextBlock 内联元素”）。
 - **带选中项的 `ListBox` 放进可滚动的页面时**，给它写上 `AutoScrollToSelectedItem="False"`：`ListBox` 默认会把选中项滚进可视区，
   这个请求会一路传到页面的 `ScrollViewer`，窗口一打开就停在列表那里，而不是页面顶部（示例的第 6 张卡片就踩过这个坑）。
+
+#### TextBlock 内联元素
+
+`@using Avalonia.Controls.Documents` 后，可以在 `TextBlock` 里直接写 Avalonia 的内联对象：`Run`、`Bold`、`Italic`、
+`Underline`、`Span` 和 `LineBreak`。`Span`/`Bold` 等内联容器可以互相嵌套；只含文本或 `@表达式` 的 TextBlock 仍生成原来的
+`Text` 赋值代码，不影响既有文本。
+
+```razor
+@using Avalonia.Controls.Documents
+
+<TextBlock>
+    <Run Text="普通 " /><Bold><Run Text="@Name" /></Bold><LineBreak />
+    <Italic><Span><Run Text="斜体" /></Span></Italic>
+</TextBlock>
+```
+
+- `Bold`/`Italic`/`Span` 没有 `Text` 属性；文字写在 `Run Text="…"` 或直接作为这些容器的文本内容。
+- 内联子内容支持文本、`@表达式` 和 inline 元素；`@if` / `@foreach` 生成 inline 内容、以及把 `Button` 这类 Control 放进文本内容，都会得到 `ARZ0002` 诊断。
+- 同一个 `TextBlock` 不要同时写 `Text` 属性和内联子内容（会警告）；两者选一。
+- 这些 inline 是构建期静态内容，不参与 `ChildList`/虚拟化；运行时的任意 inline 列表（如 Markdown 预览）仍用 C# 的 `InlineCollection` API 构造。
 
 XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换成 Arazor 的写法：
 
@@ -1051,14 +1079,16 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、级联参数、路由、依赖注入。`.arazor` 生成的是 Avalonia 控件类。
 - **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
-- **文本类控件只支持纯文本**：`<TextBlock>` 里不能放 `<Bold>` / `<Run>` 等内联元素。
+- **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
+  但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。
 - **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
   一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
 - **`@template` 只有这一种形式**：没有行复用（滚回来的行是新建的），没有行号变量，也不能写 `@key`；`ItemsSource` 的集合要在 UI 线程上改；
   `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。
 - **没有样式块，也没有标记扩展**：`.arazor` 里不能写 `<Style>`、`{Binding}`、`{StaticResource}`、`{OnPlatform}`。
   样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
-- **图片只认字面量**：`Source="/Assets/logo.png"` 可以直接写；动态图片要写成 `Source="@ArazorRuntime.LoadImage(path, typeof(组件).Assembly)"`。
+- **动态图片字符串绑定是同步实现**：`Source="@path"` 现在可以直接写，但走 `ArazorRuntime.ToImageSource` 的同步解码与进程内长期缓存；
+  大图、频繁变化的图片或需要取消/释放的场景，请改用 `Bitmap` 状态和异步加载，不要把它当图片管线。
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
   （[热重载](#热重载)里的“接管”是另一回事：视图重建的那一刻，把还没释放的实例原样放进新视图。）
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
@@ -1077,8 +1107,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 ## 路线图
 
-1. 绑定表达式的类型推断（非 `string` 属性上的隐式数值 / 枚举转换，`Source="@path"` 这类动态图片），`@bind:after` / 转换器 / 格式化。
-2. `TextBlock` 内联元素（`<Bold>` `<Run>`）。
+1. 绑定表达式的更多类型推断（非 `string` 属性上的隐式数值 / 枚举转换），`@bind:after` / 转换器 / 格式化。
+2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、
    重命名和补全（标记这一层的、`@using`，和文件里的 C#）（见[IDE 支持](#ide-支持)），扩展在扩展市场里；[热重载](#热重载)有了

@@ -1,0 +1,217 @@
+---
+name: arazor
+description: "Write, review, and modify Arazor desktop UI in .arazor files (Razor syntax plus C# on Avalonia). Use for Arazor components, reactive state, events and bindings, lists, slots, callbacks, XAML interop, project setup, and ARZ diagnostics."
+---
+
+# Arazor
+
+Arazor is a desktop UI framework for .NET. `.arazor` files contain Razor markup and C#, and a Roslyn source generator compiles them into ordinary Avalonia controls at build time. The normal path has no XAML, no render tree, and no runtime reflection-based binding.
+
+This skill targets Arazor 0.6.x with Avalonia 12.2.x on .NET 10 or 11. Check the project's `.csproj` and the Arazor package version; if they differ, the project's package and documentation are authoritative. Arazor is newer than most model training data: do not substitute Blazor, WPF, or XAML patterns.
+
+## Inspect the project first
+
+- Check the target framework, Arazor/Avalonia versions, and whether the project already contains `.arazor`, `.axaml`, `Models`, or component folders.
+- If the project already has `.arazor` files, follow its naming, folder, and style conventions.
+- For a new project, use the template:
+
+  ```bash
+  dotnet new install Arazor.Templates
+  dotnet new arazor -n MyApp
+  ```
+
+- For an existing Avalonia project, add a matching `Arazor` package reference and keep the existing XAML, theme, and startup code. The package supplies the source generator and wires every `**/*.arazor` file automatically; do not add `AdditionalFiles` or analyzer references by hand when using the package. Keep the project's Avalonia version aligned with Arazor 0.6.1's dependency on Avalonia 12.2.1.
+- The template targets `net10.0`. Arazor 0.6.1 can be referenced by a `net11.0` project after changing that app's `<TargetFramework>`; a `net10.0` app still needs the .NET 10 runtime unless you retarget it or opt into major-version roll-forward.
+- If you are inside the Arazor repository, read its `AGENTS.md` for repository-specific commands.
+
+## Component shape
+
+- One `.arazor` file is one component class. File name = class name; namespace = `RootNamespace` + folder unless `@namespace` overrides it. Component tags are not registered anywhere.
+- A file must have exactly one root element. Wrap multiple siblings in a `StackPanel`, `Grid`, or `Border`.
+- The tag name is the Avalonia control type name. An uppercase tag that is not a built-in control is another Arazor component.
+- Markup expressions and `@code` are ordinary C#. `@* *@` is a Razor comment; write `@@` for a literal `@`.
+- Default namespaces include `System`, `Avalonia`, `Avalonia.Controls`, `Avalonia.Controls.Primitives`, `Avalonia.Layout`, `Avalonia.Media`, `Avalonia.Input`, `Avalonia.Interactivity`, `Arazor`, and `Arazor.Runtime`. Add `@using` for anything else, including a parent folder's components.
+- `Avalonia.Input.Platform` is not a default namespace: add `@using Avalonia.Input.Platform` for clipboard extensions such as `IClipboard.SetTextAsync`. Add `@using Avalonia.Platform.Storage` for `StorageProvider` / file-picker types, and read/write files through `OpenReadAsync` / `OpenWriteAsync` streams rather than assuming a local path.
+- Attributes are either literals (converted at compile time to the property's real type) or `@` expressions compiled into effects. Literal conversions include `"16,6"` for `Thickness`, `#RRGGBB` for brushes, `Auto`/`NaN` for doubles, and enum names.
+
+Minimal component:
+
+```razor
+<StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="@($"Count: {Count}")" />
+    <Button Content="+1" @onClick="Count++" />
+</StackPanel>
+
+@code {
+    [State] public int Count { get; set; }
+}
+```
+
+## Reactivity
+
+- `[State]` is valid only on fields and auto-properties of a `.arazor` component. Reading it in markup, `[Derived]`, or `[Effect]` registers a dependency; writing it reruns the affected effects. `[State]` in a plain `.cs` class does nothing.
+- `[Derived]` is a lazily cached, dependency-tracked read-only property. `[Effect]` is a parameterless method that runs on mount and whenever state it read changes.
+- Use `ReactiveList<T>`, not `List<T>`, for collections that change. Item property changes are observed when the item implements `INotifyPropertyChanged` (or derives from `ReactiveObject`) in a listening position.
+- `[State]` on an object tracks the reference, not its properties. With `[State] Person Person`, `Person = new Person { ... }` updates `Text="@Person.Name"`, but `Person.Name = "Bob"` does not, even if `Person` derives from `ReactiveObject`.
+- Automatic object-property observation happens for a `@foreach` / `@template` row item, and for a `ReactiveList<T>` item when a binding or `[Derived]` reads it through the list (`Count`, indexer, enumeration). Rows listen to the row object itself, not to arbitrarily nested objects.
+- A `[Derived]` that must follow properties of list items has to read the item through the `ReactiveList<T>` itself (for example `Snippets.FirstOrDefault(item => item.Id == id)`). Do not first read another `[Derived]` that returns the same item reference, such as `SelectedSnippet`: that reference is unchanged, so the downstream `[Derived]` is not invalidated and values such as an `IsDirty` flag can stay stale.
+- For direct observation of a single object outside rows, either back its properties with the public `Signal<T>` type, subscribe to `PropertyChanged` and push values into `[State]` (unsubscribe in `OnUnmount`), or replace the whole object on change.
+- Several `[State]` writes that one effect must see together can be grouped with `Rx.Batch(() => { ... })`; the affected effects run once after the batch. Use `Rx.Untracked(...)` when a read should not register a dependency.
+- Dependency tracking covers state reads in every synchronous helper the effect calls. Calling an `async` method from an effect and reading `[State]` before its first `await` also registers those states; if the method later writes them, the effect can reenter and cancel itself. Starting async work via `Dispatcher.UIThread.Post`, or reading through `Rx.Untracked`, avoids that. `Signal<T>.Value` may be written from any thread; effects still run on the UI thread.
+
+Signal-backed model properties work with direct bindings:
+
+```csharp
+using Arazor.Runtime;
+
+public sealed class Person
+{
+    private readonly Signal<string> _name = new("Alice");
+
+    public string Name
+    {
+        get => _name.Value;
+        set => _name.Value = value;
+    }
+}
+```
+
+`[Param]` properties and object values follow the same reference semantics as `[State]`.
+
+## Events and bindings
+
+- Subscribe with `@onEventName`: `Click` -> `@onClick`, `KeyDown` -> `@onKeyDown`. Handlers may be method groups, lambdas, or single statements. Only events that exist on that control type are accepted; `Border` has no `Click`, so use pointer events.
+- Two-way binding uses `@bind-PropertyName`, for example `@bind-Text="_draft"` or `@bind-IsChecked="item.Done"`. `@bind` without a property name uses the control's default property (for example `SelectedIndex` on `ListBox` / `TabControl`).
+- The binding target must be a readable and writable member. `@bind` is for Avalonia controls, not custom component parameters, and currently has no format strings or converters.
+- `ContextMenu` and `Flyout` have no markup form; construct them in C# and pass them with an expression such as `ContextMenu="@CardMenu(...)"`.
+- Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
+- XAML binding syntax (`{Binding}`, `{StaticResource}`) and `<Style>` elements are not valid in `.arazor` markup.
+
+## Inline text in TextBlock
+
+- After `@using Avalonia.Controls.Documents`, a `TextBlock` can contain inline elements: `<Run Text="..." />`, `<Bold>`, `<Italic>`, `<Underline>`, `<Span>`, `<LineBreak>`. Inline containers nest; `Bold`/`Span` have no `Text` property, so put text in `Run` or as their text content. The simple `Text="..."`/text-only codegen is unchanged.
+
+  ```razor
+  @using Avalonia.Controls.Documents
+  <TextBlock><Run Text="普通 " /><Bold><Run Text="@Name" /></Bold><Italic><Span><Run Text="斜体" /></Span></Italic><LineBreak /></TextBlock>
+  ```
+
+- Inline children support static text, `@` expressions and inline elements. `@if` / `@foreach` inline content and non-inline children (`Button`, etc.) are rejected with ARZ0002; this feature is build-time static. For runtime lists of runs (Markdown previews), build `InlineCollection` in C#.
+- Do not set both `TextBlock.Text` and inline children (ARZ0002). Inline markup needs the `Avalonia.Controls.Documents` namespace imported.
+
+## Control flow and lists
+
+- Use `@if` / `@else` / `@switch`; only the selected branch exists. Switching a branch disposes the old controls and component state.
+- Pattern variables introduced by `@if (block is HeadingBlock heading)` are not in scope inside nested markup expressions (CS0103 `heading`); use a helper method/derived property or a cast such as `((HeadingBlock)block).Level` in the binding expression.
+- Use `@foreach` with a stable, unique `@key` on the row root. Keyed reconciliation also handles filtered and reordered sources. Arazor reuses a row only when both the key and the row item are equal (`Equals`). Replacing an outer item (for example an immutable record whose nested collection changed) rebuilds that row and the rows inside it; keep child data stable (`ReactiveList.Move`, in-place updates) when control reuse matters. Keep data you need across branch switches in the parent or model.
+- Classic `@for` is not supported. Use `@foreach (var i in Enumerable.Range(0, count))`.
+- For large lists use `@template` on an `ItemsControl`-derived control:
+
+  ```razor
+  <ListBox ItemsSource="@Items" @template="item" Height="320">
+      <CheckBox Content="@item.Title" @bind-IsChecked="item.Done" />
+  </ListBox>
+  ```
+
+  `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a height bounded by its layout (an explicit `Height` or a star-sized `Grid` row both work; the height does not have to be an explicit `Height`). Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
+- For a virtualized list of action rows, use `ListBox` with `@template` but treat `SelectedItem` as native scaffolding, not app state. Avalonia 12 has no `SelectionMode="None"`; use `Single`, clear `SelectedItem` in a reentrancy-guarded `SelectionChanged` handler, and route both row-button clicks and keyboard-selected items through the same selection/confirmation method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
+- A template's single root element can itself be an Arazor component; it mounts/unmounts with the visible row. `ListBox.SelectedItem` is typed `object`, so `@bind-SelectedItem` to a typed state such as `ImageEntry?` gives `CS0266`; use one-way `SelectedItem="@state"` plus `@onSelectionChanged`, or hold the state as `object`.
+
+## Components
+
+- Parent-to-child data uses `[Param]` on a readable and writable auto-property. The parent passes it with the same attribute name; parent expressions update the child automatically. Component files in other folders need `@using` in the parent.
+- Avoid `[Param]` names that hide inherited `ContentControl`/`TemplatedControl` properties (`Content`, `FontSize`, `FontWeight`, `FontStyle`, `Foreground`, `FontFamily`, `Name`, ...); they produce CS0108 and can confuse builders. Rename with a domain-specific parameter name.
+- A component can use its own tag inside its markup to render a recursive tree. Keyed recursive rows support `@key` just like ordinary rows: sibling insertion and `ReactiveList.Move` keep unchanged component instances, while collapsing/deleting a subtree disposes its descendant components. Keep expand/tree data in the model (signals), not in per-node `[State]`, so collapse/recreate does not lose it. See [Branch](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch).
+- Parent supplies content through slots. Slot properties are `Func<Control>?`; the default slot property is `ChildContent`, and a named slot is filled by `@slot="PropertyName"` on a direct child. The child invokes `Header()` / `ChildContent()` where it should render. Multiple elements in one named slot need a wrapper with `@slot` on the wrapper.
+- Child-to-parent notifications use a delegate-typed `[Param]` (for example `Action<string>? OnSend`) and the parent writes `@onSend="Receive"`. Callbacks are not CLR events and do not use `EventCallback<T>`; the child should null-check before invoking.
+- Optional slot properties are often marked `[Param]` so the parent can assign or null them; the default slot uses the conventional `ChildContent` name.
+- Lifecycle hooks are `OnInit`, `OnMount`, and `OnUnmount` overrides in `@code`. Use `OnUnmount` to release subscriptions and other resources. `OnUnmount` is not called when the window closes—and descendant components inside that window do not get their `OnUnmount` for window teardown either. Stop application-level background work/timers and release window-level services (image caches, leases) explicitly from `Window.Closing`/`Closed` (or dispose the view explicitly).
+
+## Layout and styles
+
+- Use Avalonia layout controls and properties directly, including attached properties such as `Grid.Row` and `Grid.ColumnSpan`.
+- Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and C# `Styles.Add(new Style(...))` in application startup; Arazor has no markup `<Style>` blocks or CSS.
+- Shapes such as `Path` need `@using Avalonia.Controls.Shapes`.
+- Literal conversions (including `#RRGGBB` colors) apply only to literals. An `@(...)` expression is compiled with its C# type; a conditional expression returning `string` cannot bind to `IBrush`. Expose an `IBrush` property or use a brush expression.
+- Prefer existing Avalonia controls and Arazor controls over custom drawing or hand-built visual trees.
+
+## Mixing with XAML
+
+- Keep existing `.axaml` files. Arazor 0.6.x and XAML can coexist in one Avalonia project; add the Arazor package and keep the existing startup.
+- Use an Arazor component from XAML with `xmlns:views="using:MyApp.Views"` and `<views:HelloView Title="From XAML" />`. `[Param]` properties are settable as normal XAML attributes.
+- Use a XAML `UserControl` or other custom control from `.arazor` by importing its namespace and using the bare type name:
+
+  ```razor
+  @using MyApp.XamlControls
+
+  <StackPanel>
+      <XamlBanner />
+  </StackPanel>
+  ```
+
+- Each file uses its own language. Do not put Arazor `@onClick` markup in `.axaml`, and do not put XAML binding expressions or style elements in `.arazor`.
+- A plain Avalonia `Control` subclass can be used as a tag after `@using` its namespace; `StyledProperty<T>` values can be bound from `@expressions`, and `@ref` lets code call its methods. [Lumen's ZoomableImage](https://github.com/lesliebeijing/Arazor/blob/main/samples/Lumen/Controls/ZoomableImage.cs) draws with `DrawingContext` and handles wheel/pointer input.
+- `Image.Source="@stringExpression"` is supported: for an `IImage` target whose bound expression is statically `string`, the generator calls `ArazorRuntime.ToImageSource(expr, typeof(component).Assembly)` (file path, avares, or null→null). `IImage`/`Bitmap` expressions stay unchanged. This helper decodes synchronously and caches forever; for large, changing, cancellable images prefer a `Bitmap` state with async loading (as Inkstone's Markdown image block does).
+- If a toolbar button acts on a `TextBox` selection, set `ClearSelectionOnLostFocus="False"` on the editor (losing focus to the button otherwise collapses the selection). After updating the text, post to the UI and set `Focus()` → `CaretIndex` → `SelectionStart`/`SelectionEnd` in that order.
+
+## Testing and publishing an app
+
+- Put headless tests in a separate project that references the app. Add `Avalonia.Headless.XUnit` (match the Avalonia version), `xunit.v3`, `xunit.runner.visualstudio`, and `Microsoft.NET.Test.Sdk`.
+- Add a test application entry:
+
+  ```csharp
+  using Avalonia;
+  using Avalonia.Headless;
+  using Avalonia.Skia;
+  using MyApp;
+
+  [assembly: AvaloniaTestApplication(typeof(MyApp.Tests.HeadlessApp))]
+
+  namespace MyApp.Tests;
+
+  public static class HeadlessApp
+  {
+      public static AppBuilder BuildAvaloniaApp() =>
+          AppBuilder.Configure<App>()
+              .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+              .UseSkia();
+  }
+  ```
+
+- Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
+- In that headless test driver, `DispatcherTimer` did not Tick from `RunJobs`/`ForceRenderTimerTick` alone (Branch uses a 600 ms `Task.Delay` debounce + `Dispatcher.UIThread.Post` and tests it that way). This is a test-driver limitation, not an app bug; avoid testing debounce via DispatcherTimer unless you also drive its clock.
+- Pointer capture and drag can be tested headlessly: `window.MouseDown` / `MouseMove` (with `RawInputModifiers.LeftMouseButton`) / `MouseUp`. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
+- Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
+
+## Verify before finishing
+
+- Run `dotnet build` on the affected project (and `dotnet test` where tests exist). Treat `ARZ` diagnostics as compile errors and fix the first one before the rest. C# errors in markup point back to `.arazor` lines.
+- Common diagnostics: `ARZ0003` bad root/template structure, `ARZ0005` unknown tag or namespace, `ARZ0006` unknown property/event/callback/slot, `ARZ0007` invalid literal, `ARZ0008` invalid binding.
+- Inside the Arazor repository, run `dotnet test tests/Arazor.Tests` as described by `AGENTS.md`. Hot reload (`dotnet watch`, Debug only) is not a substitute for a successful build.
+- If you cannot build, say so explicitly; do not claim the code compiles. When an API is not in the docs or local examples, inspect the package/source rather than inventing one.
+
+## Avoid
+
+- No `@page`, `@inject`, `@layout`, RenderTree, dependency injection, routing, or Blazor `ComponentBase` patterns.
+- No `RenderFragment`, `EventCallback<T>`, `@bind` on custom components, or `@for`.
+- No assuming deep property observation from `[State]`, `ReactiveObject`, or `INotifyPropertyChanged` alone.
+- No multiple roots in a component or template row; no editing generated files under `bin/` or `obj/`.
+
+## References
+
+- [Getting Started (English)](https://github.com/lesliebeijing/Arazor/blob/main/getting_started.en.md)
+- [快速入门（中文）](https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md)
+- [README](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
+- [Demo components](https://github.com/lesliebeijing/Arazor/tree/main/demo/Arazor.Demo/Components)
+- [SnippetVault sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault)
+- [SnippetVault test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault/tests/SnippetVault.Tests)
+- [FlowDeck sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck)
+- [FlowDeck test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck/tests/FlowDeck.Tests)
+- [LogLens sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens)
+- [LogLens test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens/tests/LogLens.Tests)
+- [Branch sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch)
+- [Branch test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch/tests/Branch.Tests)
+- [Lumen sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Lumen)
+- [Lumen test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Lumen/tests/Lumen.Tests)
+- [Inkstone sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone)
+- [Inkstone test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone/tests/Inkstone.Tests)

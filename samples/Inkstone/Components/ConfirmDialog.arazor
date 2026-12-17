@@ -1,0 +1,45 @@
+<Border Background="#66000000" @onKeyDown="OnKey" @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="460" Padding="24" CornerRadius="12" Background="#FBF8F0"
+            BorderBrush="#CFC1AB" BorderThickness="1"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        <StackPanel Spacing="12">
+            <TextBlock Text="@Heading" FontSize="18" FontWeight="SemiBold" Foreground="#29241E" />
+            <TextBlock Text="@Message" FontSize="13" Foreground="#6A5945" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="取消" Classes="ghost" @onClick="Cancel" />
+                <Button Content="@ConfirmText" Classes="ink" @onClick="Confirm" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    [Param] public string Heading { get; set; } = "";
+    [Param] public string Message { get; set; } = "";
+    [Param] public string ConfirmText { get; set; } = "确定";
+
+    [Param] public Action? OnConfirm { get; set; }
+    [Param] public Action? OnCancel { get; set; }
+
+    private void Confirm() => OnConfirm?.Invoke();
+
+    private void Cancel() => OnCancel?.Invoke();
+
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Cancel();
+        }
+        else if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Confirm();
+        }
+    }
+
+    private void ReleasedOnBackdrop(object? sender, PointerReleasedEventArgs e) => Cancel();
+
+    private void ReleasedOnBox(object? sender, PointerReleasedEventArgs e) => e.Handled = true;
+}

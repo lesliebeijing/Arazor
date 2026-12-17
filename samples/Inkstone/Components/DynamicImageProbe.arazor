@@ -1,0 +1,5 @@
+<Image Source="@_path" Width="80" />
+
+@code {
+    [State] private string _path = "";
+}

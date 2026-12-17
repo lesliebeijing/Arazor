@@ -27,6 +27,9 @@ internal enum ArzKind
     /// <summary>Text content is assigned to the <c>Text</c> property (TextBlock, Run).</summary>
     Text,
 
+    /// <summary>An inline collection (Span, Bold, …): children are Avalonia Inline objects in <c>Inlines</c>.</summary>
+    Inlines,
+
     /// <summary>An Arazor component: attributes are its properties, children are slot factories.</summary>
     Component,
 
@@ -155,6 +158,7 @@ internal sealed class ArzBinder
     private readonly string _gridUnitType;
     private readonly INamedTypeSymbol? _transform;
     private readonly INamedTypeSymbol? _image;
+    private readonly INamedTypeSymbol? _inline;
     private readonly INamedTypeSymbol? _classes;
     private readonly INamedTypeSymbol? _host;
     private readonly string _transformOperations;
@@ -184,6 +188,7 @@ internal sealed class ArzBinder
         _gridUnitType = merged.GetTypeByMetadataName("Avalonia.Controls.GridUnitType")?.ToDisplayString(Fq) ?? "global::Avalonia.Controls.GridUnitType";
         _transform = merged.GetTypeByMetadataName("Avalonia.Media.ITransform");
         _image = merged.GetTypeByMetadataName("Avalonia.Media.IImage");
+        _inline = merged.GetTypeByMetadataName("Avalonia.Controls.Documents.Inline");
         _classes = merged.GetTypeByMetadataName("Avalonia.Controls.Classes");
         _host = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorHost");
         _transformOperations = merged.GetTypeByMetadataName("Avalonia.Media.Transformation.TransformOperations")?.ToDisplayString(Fq)
@@ -291,6 +296,14 @@ internal sealed class ArzBinder
             var holdsControls = element != null && (IsImplicit(element, _control) || element.SpecialType == SpecialType.System_Object);
             if (!holdsControls)
             {
+                if (element is INamedTypeSymbol elementType && _inline != null && DerivesFrom(elementType, _inline))
+                {
+                    // TextBlock has both Text and Inlines and keeps the classic Text path. Span/Bold/Italic/…
+                    // have only Inlines, so their children become Inline objects rather than Controls.
+                    var inlineText = FindProperty(type, "Text");
+                    if (inlineText != null && WithoutNull(inlineText.Type).SpecialType == SpecialType.System_String) return ArzKind.Text;
+                    return ArzKind.Inlines;
+                }
                 // Inline collections: plain text goes to the Text property when there is one (TextBlock).
                 var text = FindProperty(type, "Text");
                 return text != null && WithoutNull(text.Type).SpecialType == SpecialType.System_String ? ArzKind.Text : ArzKind.Leaf;
@@ -302,6 +315,14 @@ internal sealed class ArzBinder
         if (contentType.SpecialType == SpecialType.System_String) return ArzKind.Text;
         return ArzKind.Leaf;
     }
+
+    /// <summary>Avalonia's inline document types (Run, Span/Bold/Italic/Underline, LineBreak).</summary>
+    public bool IsInlineType(ITypeSymbol? type)
+        => type is INamedTypeSymbol named && _inline != null && DerivesFrom(named, _inline);
+
+    /// <summary>The target accepts an <c>Avalonia.Media.IImage</c> (for example Image.Source).</summary>
+    public bool IsImageType(ITypeSymbol? type)
+        => type != null && _image != null && Same(WithoutNull(type), _image);
 
     /// <summary>The property carrying Avalonia's <c>[Content]</c>, nearest declaration first.</summary>
     private (string Name, IPropertySymbol Property)? FindContentProperty(INamedTypeSymbol type)
@@ -755,6 +776,16 @@ internal sealed class ArzBinder
         var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
         if (info.Type == null || info.Type.TypeKind == TypeKind.Error) return null;
         return IsImplicit(info.Type, targetType) ? text : null;
+    }
+
+    /// <summary>Whether an already-written binding expression has the C# type string (a dynamic image path).</summary>
+    public bool IsStringExpression(ArzFile file, string text)
+    {
+        var expression = ParseExpression(text);
+        if (expression == null) return false;
+        var scope = Scope(file);
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        return info.Type != null && info.Type.SpecialType == SpecialType.System_String;
     }
 
     private static ExpressionSyntax? ParseExpression(string text)

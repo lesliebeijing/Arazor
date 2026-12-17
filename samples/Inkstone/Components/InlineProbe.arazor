@@ -1,0 +1,9 @@
+@using Avalonia.Controls.Documents
+
+<TextBlock Foreground="#29241E" FontSize="20">
+    <Run Text="普通 " /><Bold><Run Text="粗体" /></Bold><LineBreak />
+    <Italic><Span><Run Text="斜体里的 span" /></Span></Italic>
+</TextBlock>
+
+@code {
+}

@@ -1,0 +1,37 @@
+@using Inkstone.Models
+@using Inkstone.Services
+
+<SelectableTextBlock @ref="_text"
+                     FontSize="@Size"
+                     FontWeight="@Weight"
+                     FontStyle="@(Italic ? FontStyle.Italic : FontStyle.Normal)"
+                     Foreground="@Ink"
+                     FontFamily="@Family"
+                     LineHeight="@Line"
+                     TextWrapping="Wrap" />
+
+@code {
+    [Param] public IReadOnlyList<MdInline> Markdown { get; set; } = Array.Empty<MdInline>();
+    [Param] public double Size { get; set; } = 15;
+    [Param] public FontWeight Weight { get; set; } = FontWeight.Normal;
+    [Param] public bool Italic { get; set; }
+    [Param] public IBrush Ink { get; set; } = new SolidColorBrush(Color.Parse("#29241E"));
+    [Param] public FontFamily Family { get; set; } = FontFamily.Default;
+    [Param] public double Line { get; set; } = double.NaN;
+
+    private SelectableTextBlock? _text;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        Apply();
+    }
+
+    [Effect]
+    private void OnContentChanged() => Apply();
+
+    private void Apply()
+    {
+        if (_text?.Inlines is { } inlines) InlineRenderer.Render(inlines, Markdown);
+    }
+}

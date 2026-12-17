@@ -1080,8 +1080,11 @@ internal sealed class Emitter
             }
             // Classes="a @expr": the names are replaced on every change (a "a b" string or any sequence of names).
             if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + tracked + ")");
-            // Numbers, enums, … render as text on string-typed properties.
-            var value = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
+            // Image sources may be a dynamic string path as well as an IImage/Bitmap value. The overload is
+            // selected by the C# compiler, so unrelated expression types still fail as before.
+            var value = _binder!.IsImageType(member.Type) && _binder.IsStringExpression(_file, bound.Code)
+                ? Rt + ".ArazorRuntime.ToImageSource(" + tracked + ", typeof(" + _className + ").Assembly)"
+                : ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
             return Effect(ctx, bound.Code, Assign(v, member, value));
         }
         var fallback = tag.Kind != ArzKind.Component && IsTextProperty(bound.Name) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
@@ -1228,6 +1231,11 @@ internal sealed class Emitter
             SingleContent = tag.Kind == ArzKind.Content || tag.Kind == ArzKind.Child,
         };
         Unmap();
+        if (tag.Kind == ArzKind.Inlines || (tag.Kind == ArzKind.Text && HasInlineChildElements(element)))
+        {
+            EmitInlineChildren(element, v, ctx, tag.Kind == ArzKind.Text);
+            return;
+        }
         var list = Id("__l");
         switch (tag.Kind)
         {
@@ -1253,6 +1261,65 @@ internal sealed class Emitter
         }
         inner.List = list;
         EmitUnits(element.Children, inner, v, PlacementOf(tag.Kind), tag.Kind == ArzKind.Text ? "Text" : property);
+    }
+
+    /// <summary>Whether any direct child is an Avalonia Inline object rather than a Control.</summary>
+    private bool HasInlineChildElements(ArzElement element)
+    {
+        if (_binder == null) return false;
+        foreach (var child in element.Children)
+        {
+            if (child is not ArzElement childElement) continue;
+            var childTag = _binder.ResolveTag(_file, childElement.Tag);
+            if (childTag.Type != null && _binder.IsInlineType(childTag.Type)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// TextBlock-style inline content is not a Control list: each text segment becomes a Run and each inline
+    /// element a native Avalonia Inline added to the host's Inlines collection. It is static content, not part
+    /// of the Control slot/key system.
+    /// </summary>
+    private void EmitInlineChildren(ArzElement element, string v, Ctx ctx, bool textBlock)
+    {
+        foreach (var unit in Group(element.Children))
+        {
+            switch (unit)
+            {
+                case TextUnit text:
+                {
+                    var run = Id("__r");
+                    Unmap();
+                    L("var " + run + " = new global::Avalonia.Controls.Documents.Run();");
+                    EmitText(run, "Text", text, ctx);
+                    L(v + ".Inlines.Add(" + run + ");");
+                    break;
+                }
+                case ElUnit elementUnit:
+                {
+                    var childTag = ResolveTag(elementUnit.El);
+                    if (childTag.Semantic?.Type == null || !_binder!.IsInlineType(childTag.Semantic.Type))
+                    {
+                        Warn("ARZ0002",
+                            "<" + elementUnit.El.Tag + "> 不能作为文本控件的内联内容；这里只接受 Run/Span/Bold/Italic/Underline/LineBreak",
+                            elementUnit.Offset);
+                        break;
+                    }
+                    var inline = EmitElement(elementUnit.El, ctx);
+                    Unmap();
+                    L(v + ".Inlines.Add(" + inline + ");");
+                    break;
+                }
+                case BlockUnit block:
+                    Warn("ARZ0002", "内联文本内容不支持 @if / @foreach；请改用文本表达式或普通控件内容", block.Offset);
+                    break;
+            }
+        }
+        if (textBlock && element.Attributes.Any(attribute => attribute.Name == "Text"))
+        {
+            Warn("ARZ0002", "TextBlock 的 Text 属性和内联子内容不能同时使用；请删除其中一个", element.Offset);
+        }
     }
 
     private static string SingleProperty(string v, string property, string ownerType, bool objectContent)

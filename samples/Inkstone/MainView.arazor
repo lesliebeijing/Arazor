@@ -1,0 +1,567 @@
+@using Avalonia.Controls.Documents
+@using Avalonia.LogicalTree
+@using Avalonia.Threading
+@using System.Text
+@using Inkstone.Components
+@using Inkstone.Models
+@using Inkstone.Services
+
+<Panel Background="#F5F0E6">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Background="#FBF8F0" BorderBrush="#DED4C2" BorderThickness="0,0,0,1" Padding="22,12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <TextBlock Text="Inkstone" FontFamily="Georgia" FontSize="25" FontWeight="Bold"
+                               Foreground="#29241E" />
+                    <TextBlock Text="本地 Markdown 笔记" FontSize="11" Foreground="#8A7A65"
+                               VerticalAlignment="Center" Margin="0,4,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="@DocumentTitle" FontSize="14" FontWeight="SemiBold" Foreground="#29241E"
+                               TextTrimming="CharacterEllipsis" />
+                    @if (IsDirty) {
+                        <TextBlock Text="●" FontSize="10" Foreground="#B44E2E" VerticalAlignment="Center" />
+                    }
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                    <Button Content="新建" Classes="ghost" @onClick="RequestNewDocument" />
+                    <Button Content="打开…" Classes="ghost" @onClick="RequestOpenDocument" />
+                    <Button Content="保存" Classes="ink" @onClick="SaveFromButton" />
+                    <Button Content="另存为…" Classes="ghost" @onClick="BeginSaveAsPrompt" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="44*,1,56*">
+            <Grid Grid.Column="0" RowDefinitions="Auto,*">
+                <Border Background="#F9F5EC" BorderBrush="#E3D9C8" BorderThickness="0,0,0,1" Padding="16,8,12,6">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="MARKDOWN" FontSize="10" Foreground="#8A7A65" LetterSpacing="1.3"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="@LineCountLabel" FontSize="11" Foreground="#9B8A73"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <TextBlock Text="插入" FontSize="11" Foreground="#9B8A73" VerticalAlignment="Center"
+                                       Margin="0,0,4,0" />
+                            <Button Content="标题" Classes="format" @onClick="FormatHeading" />
+                            <Button Content="粗体" Classes="format" @onClick="FormatBold" />
+                            <Button Content="斜体" Classes="format" @onClick="FormatItalic" />
+                            <Button Content="代码" Classes="format" @onClick="FormatCode" />
+                            <Button Content="引用" Classes="format" @onClick="FormatQuote" />
+                            <Button Content="列表" Classes="format" @onClick="FormatList" />
+                            <Button Content="链接" Classes="format" @onClick="FormatLink" />
+                            <Button Content="图片" Classes="format" @onClick="FormatImage" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" Background="#FCF9F2">
+                    <TextBox @ref="Editor" Classes="editor" @bind-Text="_markdown"
+                             AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                             ClearSelectionOnLostFocus="False"
+                             VerticalContentAlignment="Top"
+                             PlaceholderText="在这里写 Markdown…" />
+                </Border>
+            </Grid>
+
+            <Border Grid.Column="1" Background="#DED4C2" />
+
+            <Grid Grid.Column="2" RowDefinitions="Auto,*">
+                <Border Background="#F7F2E8" BorderBrush="#E3D9C8" BorderThickness="0,0,0,1" Padding="24,10,24,8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="PREVIEW" FontSize="10" Foreground="#8A7A65" LetterSpacing="1.3" />
+                        <TextBlock Grid.Column="1" Text="实时预览" FontSize="11" Foreground="#9B8A73" />
+                    </Grid>
+                </Border>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="30,22,30,42" Spacing="11" MaxWidth="800" HorizontalAlignment="Left">
+                        @if (PreviewBlocks.Count == 0) {
+                            <StackPanel Spacing="14" Margin="0,18,0,0">
+                                <TextBlock Text="一页空白，等你落墨。" FontFamily="Georgia" FontSize="27"
+                                           FontWeight="SemiBold" Foreground="#29241E" />
+                                <TextBlock FontSize="15" Foreground="#5C4C3A" TextWrapping="Wrap" LineHeight="28">
+                                    <Run Text="从左侧开始写。用 " /><Bold>粗体</Bold><Run Text="、" /><Italic>斜体</Italic><Run Text="、" /><Run Text="`行内代码`" /><LineBreak />
+                                    <Run Text="也可以使用 # 标题、- 列表、&gt; 引用和 [链接](url)。" /><LineBreak />
+                                    <Span FontStyle="Italic" Foreground="#8A7A65"><Run Text="保存后，相对图片路径会从笔记所在文件夹解析。" /></Span>
+                                </TextBlock>
+                                <Border Height="1" Background="#D7CAB6" Margin="0,6" />
+                                <TextBlock Text="在左栏写下 # 标题 或 **强调**，预览会立刻刷新。" FontSize="12"
+                                           Foreground="#8A7A65" />
+                            </StackPanel>
+                        } else {
+                            @foreach (var block in PreviewBlocks) {
+                                <MarkdownBlockView @key="block.Key" Block="@block" />
+                            }
+                        }
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#F0E8DA" BorderBrush="#DED4C2" BorderThickness="0,1,0,0" Padding="18,7">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
+                <TextBlock Text="@FilePathText" FontSize="11" Foreground="#8A7A65"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <TextBlock Text="@WordCountLabel" FontSize="11" Foreground="#8A7A65" />
+                    <TextBlock Text="@CharacterCountLabel" FontSize="11" Foreground="#8A7A65" />
+                    <TextBlock Text="@LineCountLabel" FontSize="11" Foreground="#8A7A65" />
+                    <TextBlock Text="@SaveStateText" FontSize="11" Foreground="#8A3F2B" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+
+    @if (_notice.Length > 0) {
+        <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,48"
+                Background="#3A2C21" CornerRadius="7" Padding="14,8" MaxWidth="720">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="@_notice" Foreground="#FFF6E8" FontSize="12" TextWrapping="Wrap"
+                           VerticalAlignment="Center" MaxWidth="620" />
+                <Button Content="×" Classes="ghost" Foreground="#F0DCC3" @onClick="DismissNotice" />
+            </StackPanel>
+        </Border>
+    }
+
+    @if (_promptOpen) {
+        <PathPromptDialog Heading="@PromptHeading"
+                          Label="@PromptLabel"
+                          Placeholder="@PromptPlaceholder"
+                          InitialText="@_promptInitial"
+                          ConfirmText="@PromptConfirm"
+                          @onSubmit="SubmitPathPrompt"
+                          @onCancel="CancelPathPrompt" />
+    }
+
+    @if (_confirmDiscardOpen) {
+        <ConfirmDialog Heading="放弃未保存修改？"
+                       Message="当前笔记有未保存的修改。继续之后，这些修改会丢失。"
+                       ConfirmText="放弃并继续"
+                       @onConfirm="ConfirmDiscard"
+                       @onCancel="CancelDiscard" />
+    }
+</Panel>
+
+@code {
+    private const long MaxFileBytes = 4 * 1024 * 1024;
+    private static readonly UTF8Encoding Utf8NoBom = new(false);
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    [State] private string _markdown = "";
+    [State] private string _savedText = "";
+    [State] private string? _filePath;
+    [State] private string _notice = "";
+    [State] private bool _promptOpen;
+    [State] private bool _promptIsSaveAs;
+    [State] private string _promptInitial = "";
+    [State] private bool _confirmDiscardOpen;
+    [State] private bool _ready;
+    [State] private bool _isOpening;
+    [State] private int _savingCount;
+
+    private string _pendingAfterDiscard = "";
+    private CancellationTokenSource? _openCts;
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private bool _closed;
+
+    public TextBox? Editor { get; set; }
+
+    internal bool HasLoadedFileForTests => _ready;
+    internal string MarkdownForTests => _markdown;
+    internal string? FilePathForTests => _filePath;
+    internal string NoticeForTests => _notice;
+    internal bool IsDirtyForTests => IsDirty;
+    internal bool IsPromptOpenForTests => _promptOpen;
+    internal bool IsSavePromptForTests => _promptIsSaveAs;
+    internal bool IsConfirmDiscardOpenForTests => _confirmDiscardOpen;
+    internal bool IsBusyForTests => _savingCount > 0 || _isOpening;
+    internal IReadOnlyList<MdBlock> PreviewBlocksForTests => PreviewBlocks;
+
+    [Derived] private bool IsDirty => !string.Equals(_markdown, _savedText, StringComparison.Ordinal);
+    [Derived] private string DocumentTitle => string.IsNullOrEmpty(_filePath) ? "未命名笔记" : Path.GetFileName(_filePath);
+    [Derived] private string? DocumentDirectory => string.IsNullOrEmpty(_filePath) ? null : Path.GetDirectoryName(_filePath);
+    [Derived] private IReadOnlyList<MdBlock> PreviewBlocks => MarkdownParser.Parse(_markdown, DocumentDirectory);
+    [Derived] private int WordCount => CountWords(_markdown);
+    [Derived] private int LineCount => _markdown.Length == 0 ? 0 : _markdown.Count(c => c == '\n') + 1;
+    [Derived] private string WordCountLabel => $"字数 {WordCount}";
+    [Derived] private string CharacterCountLabel => $"字符 {_markdown.Length}";
+    [Derived] private string LineCountLabel => $"行数 {LineCount}";
+    [Derived] private string FilePathText => string.IsNullOrEmpty(_filePath) ? "尚未保存到文件" : _filePath;
+    [Derived] private string SaveStateText => _savingCount > 0 ? "正在保存…" : _isOpening ? "正在打开…" : IsDirty ? "● 未保存" : "已保存";
+    [Derived] private string PromptHeading => _promptIsSaveAs ? "另存为" : "打开文件";
+    [Derived] private string PromptLabel => _promptIsSaveAs ? "输入保存路径（父文件夹需要已存在）" : "输入要打开的本地 Markdown 文件路径";
+    [Derived] private string PromptConfirm => _promptIsSaveAs ? "保存" : "打开";
+    private string PromptPlaceholder => "例如：/Users/you/notes/today.md";
+
+    public MainView()
+    {
+        var initial = Environment.GetEnvironmentVariable("INKSTONE_FILE");
+        if (string.IsNullOrWhiteSpace(initial))
+        {
+            _ready = true;
+        }
+        else
+        {
+            _ = LoadInitialAsync(initial);
+        }
+    }
+
+    private async Task LoadInitialAsync(string path)
+    {
+        try
+        {
+            await OpenFileAsync(path);
+        }
+        finally
+        {
+            if (!_closed) _ready = true;
+        }
+    }
+
+    private async Task OpenFileAsync(string rawPath)
+    {
+        _openCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _openCts = cts;
+        var token = cts.Token;
+        _isOpening = true;
+        string full = "";
+        try
+        {
+            var clean = CleanPath(rawPath);
+            if (clean.Length == 0)
+            {
+                _notice = "路径不能为空。";
+                return;
+            }
+            try
+            {
+                full = Path.GetFullPath(clean);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                _notice = "路径无效：" + ex.Message;
+                return;
+            }
+            if (Directory.Exists(full))
+            {
+                _notice = "这是一个文件夹，不是笔记文件。";
+                return;
+            }
+            if (!File.Exists(full))
+            {
+                _notice = $"找不到文件：{full}";
+                return;
+            }
+            var info = new FileInfo(full);
+            if (info.Length > MaxFileBytes)
+            {
+                _notice = "文件太大：笔记最大支持 4 MB。";
+                return;
+            }
+            var text = await File.ReadAllTextAsync(full, StrictUtf8, token);
+            if (token.IsCancellationRequested || _closed) return;
+            _filePath = full;
+            _markdown = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            _savedText = _markdown;
+            _notice = "";
+            FocusEditorSoon();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (DecoderFallbackException)
+        {
+            if (!token.IsCancellationRequested && !_closed)
+                _notice = "文件不是有效的 UTF-8 文本，未打开。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            if (!token.IsCancellationRequested && !_closed)
+                _notice = "打开失败：" + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_openCts, cts))
+            {
+                _isOpening = false;
+                _openCts = null;
+            }
+            cts.Dispose();
+            _ = full;
+        }
+    }
+
+    private async Task SaveToPathAsync(string rawPath, string snapshot)
+    {
+        var clean = CleanPath(rawPath);
+        if (clean.Length == 0)
+        {
+            _notice = "路径不能为空。";
+            return;
+        }
+        string full;
+        try
+        {
+            full = Path.GetFullPath(clean);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            _notice = "路径无效：" + ex.Message;
+            return;
+        }
+        if (Directory.Exists(full))
+        {
+            _notice = "这个路径是一个文件夹。";
+            return;
+        }
+        var directory = Path.GetDirectoryName(full);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            _notice = "保存位置不存在：" + (directory ?? full);
+            return;
+        }
+
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_closed) return;
+            _savingCount++;
+            try
+            {
+                await File.WriteAllTextAsync(full, snapshot, Utf8NoBom, _lifetimeCts.Token);
+                if (_closed) return;
+                _filePath = full;
+                _savedText = snapshot;
+                _notice = "";
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                if (!_closed) _notice = "保存失败：" + ex.Message;
+            }
+            finally
+            {
+                if (!_closed) _savingCount--;
+            }
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_filePath is null)
+        {
+            BeginSaveAsPrompt();
+            return;
+        }
+        await SaveToPathAsync(_filePath, _markdown);
+    }
+
+    private void SaveFromButton() => _ = SaveAsync();
+
+    private void BeginSaveAsPrompt()
+    {
+        _promptIsSaveAs = true;
+        _promptInitial = _filePath ?? DefaultSavePath();
+        _promptOpen = true;
+    }
+
+    private static string DefaultSavePath()
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (string.IsNullOrEmpty(documents)) documents = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(documents, "未命名.md");
+    }
+
+    private void RequestNewDocument()
+    {
+        if (IsDirty)
+        {
+            _pendingAfterDiscard = "new";
+            _confirmDiscardOpen = true;
+            return;
+        }
+        NewDocument();
+    }
+
+    private void RequestOpenDocument()
+    {
+        if (IsDirty)
+        {
+            _pendingAfterDiscard = "open";
+            _confirmDiscardOpen = true;
+            return;
+        }
+        BeginOpenPrompt();
+    }
+
+    private void BeginOpenPrompt()
+    {
+        _promptIsSaveAs = false;
+        _promptInitial = _filePath ?? "";
+        _promptOpen = true;
+    }
+
+    private void SubmitPathPrompt(string path)
+    {
+        _promptOpen = false;
+        if (_promptIsSaveAs) _ = SaveToPathAsync(path, _markdown);
+        else _ = OpenFileAsync(path);
+    }
+
+    private void CancelPathPrompt()
+    {
+        _promptOpen = false;
+        FocusEditorSoon();
+    }
+
+    private void ConfirmDiscard()
+    {
+        _confirmDiscardOpen = false;
+        var action = _pendingAfterDiscard;
+        _pendingAfterDiscard = "";
+        if (action == "new") NewDocument();
+        else BeginOpenPrompt();
+    }
+
+    private void CancelDiscard()
+    {
+        _confirmDiscardOpen = false;
+        _pendingAfterDiscard = "";
+        FocusEditorSoon();
+    }
+
+    private void NewDocument()
+    {
+        _openCts?.Cancel();
+        _openCts = null;
+        _isOpening = false;
+        _filePath = null;
+        _markdown = "";
+        _savedText = "";
+        _notice = "";
+        FocusEditorSoon();
+    }
+
+    private void DismissNotice() => _notice = "";
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (e.Handled || _promptOpen || _confirmDiscardOpen) return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) return;
+        if (e.Key == Key.O)
+        {
+            e.Handled = true;
+            RequestOpenDocument();
+        }
+        else if (e.Key == Key.N)
+        {
+            e.Handled = true;
+            RequestNewDocument();
+        }
+        else if (e.Key == Key.S)
+        {
+            e.Handled = true;
+            if ((e.KeyModifiers & KeyModifiers.Shift) != 0) BeginSaveAsPrompt();
+            else _ = SaveAsync();
+        }
+    }
+
+    private void FormatHeading() => WrapSelection("# ", "", "标题");
+    private void FormatBold() => WrapSelection("**", "**", "粗体");
+    private void FormatItalic() => WrapSelection("*", "*", "斜体");
+    private void FormatCode() => WrapSelection("`", "`", "代码");
+    private void FormatQuote() => WrapSelection("> ", "", "引用");
+    private void FormatList() => WrapSelection("- ", "", "列表项");
+    private void FormatLink() => WrapSelection("[", "](https://)", "链接文字");
+    private void FormatImage() => WrapSelection("![", "](path/to/image.png)", "图片说明");
+
+    private void WrapSelection(string prefix, string suffix, string placeholder)
+    {
+        if (Editor is not { } editor) return;
+        var text = _markdown;
+        var start = Math.Clamp(Math.Min(editor.SelectionStart, editor.SelectionEnd), 0, text.Length);
+        var end = Math.Clamp(Math.Max(editor.SelectionStart, editor.SelectionEnd), 0, text.Length);
+        var selected = text[start..end];
+        var content = selected.Length == 0 ? placeholder : selected;
+        _markdown = text[..start] + prefix + content + suffix + text[end..];
+        var selectionStart = start + prefix.Length;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed || Editor is null) return;
+            Editor.Focus();
+            Editor.CaretIndex = selectionStart + content.Length;
+            Editor.SelectionStart = selectionStart;
+            Editor.SelectionEnd = selectionStart + content.Length;
+        }, DispatcherPriority.Input);
+    }
+
+    private void FocusEditorSoon()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed) Editor?.Focus();
+        }, DispatcherPriority.Input);
+    }
+
+    private static string CleanPath(string path) => path.Trim().Trim('"').Trim();
+
+    private static int CountWords(string text)
+    {
+        var count = 0;
+        var inWord = false;
+        foreach (var c in text)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                inWord = false;
+                continue;
+            }
+            if (char.IsPunctuation(c) || char.IsSymbol(c))
+            {
+                inWord = false;
+                continue;
+            }
+            if (c >= '\u2E80' && c <= '\u9FFF')
+            {
+                count++;
+                inWord = false;
+                continue;
+            }
+            if (!inWord)
+            {
+                count++;
+                inWord = true;
+            }
+        }
+        return count;
+    }
+
+    public void StopForClose()
+    {
+        if (_closed) return;
+        _closed = true;
+        _promptOpen = false;
+        _confirmDiscardOpen = false;
+        _openCts?.Cancel();
+        _openCts = null;
+        _lifetimeCts.Cancel();
+        foreach (var image in this.GetLogicalDescendants().OfType<MarkdownImageBlock>())
+            image.StopForClose();
+    }
+
+    protected override void OnUnmount()
+    {
+        StopForClose();
+        base.OnUnmount();
+    }
+}

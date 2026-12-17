@@ -842,4 +842,64 @@ public sealed class GeneratorTests
         var unknown = Assert.Single(Errors(Run(true, ("/src/Unknown.arazor", "<StackPanel @foo=\"x\" />"))));
         Assert.Contains("@template", unknown.GetMessage().ToString());
     }
+
+    [Fact]
+    public void Inline_text_children_become_native_inline_objects_not_child_controls()
+    {
+        const string source = """
+            @using Avalonia.Controls.Documents
+
+            <StackPanel>
+                <TextBlock>
+                    <Run Text="hello" /><Bold><Run Text="@Name" /></Bold><Italic><Span><Run Text="nested" /></Span></Italic><LineBreak /><Underline><Run Text="under" /></Underline>
+                </TextBlock>
+            </StackPanel>
+
+            @code { [State] public string Name { get; set; } = "world"; }
+            """;
+
+        var run = Run(true, ("/src/Inline.arazor", source));
+        Assert.Empty(Errors(run));
+        AssertCode(@"new global::Avalonia\.Controls\.Documents\.Run\(\)", run.Generated);
+        AssertCode(@"new global::Avalonia\.Controls\.Documents\.Bold\(\)", run.Generated);
+        AssertCode(@"new global::Avalonia\.Controls\.Documents\.Italic\(\)", run.Generated);
+        AssertCode(@"new global::Avalonia\.Controls\.Documents\.LineBreak\(\)", run.Generated);
+        AssertCode(@"\.Inlines\.Add\(", run.Generated);
+        Assert.Contains(".Inlines.Add(", run.Generated);
+    }
+
+    [Fact]
+    public void Inline_text_rejects_controls_and_inline_control_flow_with_a_real_diagnostic()
+    {
+        const string control = """
+            @using Avalonia.Controls.Documents
+
+            <TextBlock><Run Text="ok" /><Button Content="not inline" /></TextBlock>
+            """;
+        var controlError = Assert.Single(Errors(Run(true, ("/src/BadInline.arazor", control))));
+        Assert.Equal("ARZ0002", controlError.Id);
+        Assert.Contains("内联内容", controlError.GetMessage().ToString());
+
+        const string flow = """
+            @using Avalonia.Controls.Documents
+
+            <TextBlock><Bold>@if (true) { <Run Text="x" /> }</Bold></TextBlock>
+            """;
+        var flowError = Assert.Single(Errors(Run(true, ("/src/BadInlineFlow.arazor", flow))));
+        Assert.Equal("ARZ0002", flowError.Id);
+        Assert.Contains("@if", flowError.GetMessage().ToString());
+    }
+
+    [Fact]
+    public void Image_source_string_binding_uses_the_runtime_image_helper()
+    {
+        const string source = """
+            <Image Source="@Path" />
+
+            @code { [State] public string Path { get; set; } = ""; }
+            """;
+        var run = Run(true, ("/src/PathImage.arazor", source));
+        Assert.Empty(Errors(run));
+        AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Path, typeof\(PathImage\)\.Assembly\);", run.Generated);
+    }
 }

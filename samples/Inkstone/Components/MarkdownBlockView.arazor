@@ -1,0 +1,66 @@
+@using Inkstone.Components
+@using Inkstone.Models
+
+<StackPanel>
+    @if (Block is MdHeading) {
+        <InlineText Markdown="@(((MdHeading)Block).Inlines)" Size="@HeadingSize(((MdHeading)Block).Level)" Weight="SemiBold"
+                    Family="Georgia" Ink="#29241E" Line="@HeadingLineHeight(((MdHeading)Block).Level)" />
+    } else if (Block is MdParagraph) {
+        <InlineText Markdown="@(((MdParagraph)Block).Inlines)" Size="15" Ink="#29241E" Line="26" />
+    } else if (Block is MdCode) {
+        <Border Background="#F0E8DA" BorderBrush="#DED4C2" BorderThickness="1" CornerRadius="6" Padding="14,10">
+            <StackPanel Spacing="6">
+                @if (((MdCode)Block).Language.Length > 0) {
+                    <TextBlock Text="@(((MdCode)Block).Language.ToUpperInvariant())" FontSize="10" Foreground="#8A7A65"
+                               LetterSpacing="1" />
+                }
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <TextBlock Text="@(((MdCode)Block).Code)" FontFamily="Menlo" FontSize="13" Foreground="#2C261F"
+                               TextWrapping="NoWrap" />
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+    } else if (Block is MdQuote) {
+        <Border BorderBrush="#B88746" BorderThickness="3,0,0,0" Padding="14,2,0,2">
+            <InlineText Markdown="@(((MdQuote)Block).Inlines)" Size="15" Italic="True" Ink="#5C4C3A" Line="26" />
+        </Border>
+    } else if (Block is MdList) {
+        <StackPanel Spacing="5">
+            @foreach (var item in ((MdList)Block).Items) {
+                <Grid ColumnDefinitions="28,*">
+                    <TextBlock Text="@item.Marker" Foreground="#8A3F2B" FontSize="13" FontWeight="SemiBold"
+                               Margin="0,3,0,0" VerticalAlignment="Top" />
+                    <InlineText Grid.Column="1" Markdown="@item.Inlines" Size="15" Ink="#29241E"
+                                Line="26" />
+                </Grid>
+            }
+        </StackPanel>
+    } else if (Block is MdImageBlock) {
+        <MarkdownImageBlock Block="@((MdImageBlock)Block)" />
+    } else if (Block is MdRule) {
+        <Border Height="1" Background="#D7CAB6" Margin="0,7" />
+    }
+</StackPanel>
+
+@code {
+    [Param] public MdBlock Block { get; set; } = new MdParagraph(Array.Empty<MdInline>());
+
+    private static double HeadingSize(int level) => level switch
+    {
+        1 => 32,
+        2 => 26,
+        3 => 22,
+        4 => 19,
+        5 => 17,
+        _ => 15,
+    };
+
+    private static double HeadingLineHeight(int level) => level switch
+    {
+        1 => 42,
+        2 => 36,
+        3 => 31,
+        4 => 28,
+        _ => 25,
+    };
+}
