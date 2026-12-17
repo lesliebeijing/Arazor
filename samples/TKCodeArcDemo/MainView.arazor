@@ -72,7 +72,7 @@
         <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="20">
             <Card Title="反馈 Feedback" Description="提示、进度和滑块。">
                 <StackPanel Spacing="10">
-                    <Alert Title="新版本可用" Content="Arazor 0.6.1 已发布。" Tone="Info" />
+                    <Alert Title="新版本可用" Content="Arazor 0.7.0 已发布。" Tone="Info" />
                     <Alert Title="已保存" Content="所有更改都已写入磁盘。" Tone="Success" />
                     <Progress Label="导入进度" Value="62" IsValueVisible="True" />
                     <ArcSlider Label="音量" Value="64" MaxWidth="360" HorizontalAlignment="Stretch" />

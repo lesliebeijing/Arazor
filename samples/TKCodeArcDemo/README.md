@@ -22,7 +22,7 @@ dotnet run --project samples/TKCodeArcDemo/TKCodeArcDemo.csproj
 
 | 包 | 版本 |
 |---|---|
-| Arazor | 0.6.1 |
+| Arazor | 0.7.0 |
 | Avalonia.Desktop / Avalonia.Fonts.Inter | 12.2.1 |
 | TKCode.Arc | 1.3.4 |
 | .NET | 10 |

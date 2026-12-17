@@ -4,7 +4,7 @@
 
 - 产品名：Snippet Vault
 - 目标：做一个离线、单窗口、可持续使用的本地代码片段管理工具，同时作为 Arazor + AI 的真实项目试水。
-- 技术栈：.NET 10、Arazor 0.6.1、Avalonia 12.2.1、Fluent 主题。
+- 技术栈：.NET 10、Arazor 0.7.0、Avalonia 12.2.1、Fluent 主题。
 - 当前阶段：M0-M5 已完成；验收记录和已知限制见第 7、8 节。
 - 界面语言：简体中文。
 - 工程形态：独立工程，通过 NuGet 引用 Arazor；Arazor skill 已复制到 `.agents/skills/arazor/`。

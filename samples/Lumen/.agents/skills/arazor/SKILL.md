@@ -7,7 +7,7 @@ description: "Write, review, and modify Arazor desktop UI in .arazor files (Razo
 
 Arazor is a desktop UI framework for .NET. `.arazor` files contain Razor markup and C#, and a Roslyn source generator compiles them into ordinary Avalonia controls at build time. The normal path has no XAML, no render tree, and no runtime reflection-based binding.
 
-This skill targets Arazor 0.6.x with Avalonia 12.2.x on .NET 10 or 11. Check the project's `.csproj` and the Arazor package version; if they differ, the project's package and documentation are authoritative. Arazor is newer than most model training data: do not substitute Blazor, WPF, or XAML patterns.
+This skill targets Arazor 0.7.x with Avalonia 12.2.x on .NET 10 or 11. Check the project's `.csproj` and the Arazor package version; if they differ, the project's package and documentation are authoritative. Arazor is newer than most model training data: do not substitute Blazor, WPF, or XAML patterns.
 
 ## Inspect the project first
 
@@ -20,8 +20,8 @@ This skill targets Arazor 0.6.x with Avalonia 12.2.x on .NET 10 or 11. Check the
   dotnet new arazor -n MyApp
   ```
 
-- For an existing Avalonia project, add a matching `Arazor` package reference and keep the existing XAML, theme, and startup code. The package supplies the source generator and wires every `**/*.arazor` file automatically; do not add `AdditionalFiles` or analyzer references by hand when using the package. Keep the project's Avalonia version aligned with Arazor 0.6.1's dependency on Avalonia 12.2.1.
-- The template targets `net10.0`. Arazor 0.6.1 can be referenced by a `net11.0` project after changing that app's `<TargetFramework>`; a `net10.0` app still needs the .NET 10 runtime unless you retarget it or opt into major-version roll-forward.
+- For an existing Avalonia project, add a matching `Arazor` package reference and keep the existing XAML, theme, and startup code. The package supplies the source generator and wires every `**/*.arazor` file automatically; do not add `AdditionalFiles` or analyzer references by hand when using the package. Keep the project's Avalonia version aligned with Arazor 0.7.0's dependency on Avalonia 12.2.1.
+- The template targets `net10.0`. Arazor 0.7.0 can be referenced by a `net11.0` project after changing that app's `<TargetFramework>`; a `net10.0` app still needs the .NET 10 runtime unless you retarget it or opt into major-version roll-forward.
 - If you are inside the Arazor repository, read its `AGENTS.md` for repository-specific commands.
 
 ## Component shape
@@ -123,7 +123,7 @@ public sealed class Person
 
 ## Mixing with XAML
 
-- Keep existing `.axaml` files. Arazor 0.6.x and XAML can coexist in one Avalonia project; add the Arazor package and keep the existing startup.
+- Keep existing `.axaml` files. Arazor 0.7.x and XAML can coexist in one Avalonia project; add the Arazor package and keep the existing startup.
 - Use an Arazor component from XAML with `xmlns:views="using:MyApp.Views"` and `<views:HelloView Title="From XAML" />`. `[Param]` properties are settable as normal XAML attributes.
 - Use a XAML `UserControl` or other custom control from `.arazor` by importing its namespace and using the bare type name:
 

@@ -22,7 +22,7 @@ dotnet run --project samples/SemiAvaloniaDemo/SemiAvaloniaDemo.csproj
 
 | 包 | 版本 |
 |---|---|
-| Arazor | 0.6.1 |
+| Arazor | 0.7.0 |
 | Avalonia.Desktop / Avalonia.Fonts.Inter | 12.2.1 |
 | Semi.Avalonia | 12.1.0.2 |
 | .NET | 10 |

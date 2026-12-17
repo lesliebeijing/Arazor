@@ -7,7 +7,7 @@
 
 两个可运行工程分别位于 [SemiAvaloniaDemo](SemiAvaloniaDemo/README.md) 和 [TKCodeArcDemo](TKCodeArcDemo/README.md)。
 
-验证环境：macOS，.NET SDK 10.0.405，Arazor 0.6.1，Avalonia 12.2.1。
+验证环境：macOS，.NET SDK 10.0.405，Arazor 0.7.0，Avalonia 12.2.1。
 
 ## 结论
 

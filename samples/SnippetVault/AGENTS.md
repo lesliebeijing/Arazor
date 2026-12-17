@@ -4,7 +4,7 @@ SnippetVault is a standalone Arazor desktop application. Read `SPEC.md` and `.ag
 
 ## Project
 
-- Target: .NET 10, Arazor 0.6.1, Avalonia 12.2.1, Fluent theme.
+- Target: .NET 10, Arazor 0.7.0, Avalonia 12.2.1, Fluent theme.
 - UI language: Simplified Chinese. Product name: Snippet Vault.
 - Main UI: `MainView.arazor`; domain types: `Models/`; business logic and persistence: `Services/`; reusable UI components: `Components/`.
 - There is no XAML, WebView, MVVM framework, dependency injection, or router. This is an Arazor application.
