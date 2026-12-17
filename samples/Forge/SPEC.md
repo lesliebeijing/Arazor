@@ -4,7 +4,7 @@
 
 - 项目：**Forge**，Arazor 专用 IDE。
 - 工作位置：`samples/Forge`（暂定，沿用仓库现有项目组织；未来独立分发时可以迁移，不影响设计）。
-- 当前阶段：**M4 完成（2026-12-17）；准备进入 M5**。M1–M4 的实现与测试见 [RECORD.md](RECORD.md)。
+- 当前阶段：**M5 完成（2026-12-17）**。M0–M5 的实现与测试见 [RECORD.md](RECORD.md)；正式分发打包仍待后续。
 - 技术基线：.NET 10、Avalonia 12.2.1、Arazor 0.7.0（仓库当前源码）、macOS arm64 优先。
 - M0 已验证的外部组件：`Avalonia.AvaloniaEdit` 12.0.0、`AvaloniaEdit.TextMate` 12.0.0、仓库自己的 `src/Arazor.LanguageServer`、`netcoredbg` 3.2.0-1092（DAP 调试器）。
 - 姊妹文档：[M0-PROBES.md](M0-PROBES.md) 是探针清单；**实际结果、证据和决定见 [RECORD.md](RECORD.md) 的 M0 段**。
@@ -345,9 +345,9 @@ samples/Forge/
 - [x] F9/F5/F10/F11/Shift+F11 和 Debug 面板正常；**`.arazor` 断点命中并显示正确源位置/局部变量**。
 - [ ] 关闭窗口清理 LSP/调试/构建子进程，重启后恢复状态。
 - [x] 命令面板、快速打开、工作区搜索、`forge.json` 启动配置可用。
-- [ ] 用 Forge 打开 Arazor 本仓库，能编辑 `.arazor` 并得到诊断/导航（dogfooding）。
-- [ ] 测试、截图、NativeAOT、README/AGENTS/RECORD/RETROSPECTIVE 完成。
-- [ ] 根 README 和 Arazor skill 的 Forge 入口/发现更新（收尾时）。
+- [x] 用 Forge 打开 Arazor 本仓库，能编辑 `.arazor` 并得到诊断/导航（dogfooding）。
+- [x] 测试、截图、NativeAOT、README/AGENTS/RECORD/RETROSPECTIVE 完成。
+- [x] 根 README 和 Arazor skill 的 Forge 入口/发现更新（收尾时）。
 
 ## 9. 里程碑
 
@@ -422,3 +422,10 @@ samples/Forge/
 - 2026-12-17 完成；31/31 测试通过；NativeAOT publish 0 警告。
 - F9 断点、F5 启动/继续、F10/F11/Shift+F11 单步、Shift+F5 停止、调用栈/变量/线程/断点/Debug Console、简单求值（watch 输入）均通过真实 netcoredbg + Arazor.DebugFixture 验证。
 - 已知边界：无 attach、条件断点、对象展开、watch 持久化；见 RECORD.md M4 段。
+
+
+## 17. M5 结果摘要
+
+- 2026-12-17 完成；33/33 测试通过；Forge 打开自身 `MainView.arazor` 得到真实 LSP 诊断，30 次连续整文档编辑后 LSP 仍可用。
+- 已新增 `Screenshot.png`、`RETROSPECTIVE.md`；M0→M5 的实现、证据、失败和收缩见 RECORD。
+- 正式分发打包（服务器 + netcoredbg）与 IME/TextMate 大文件压测仍留给后续；不阻塞 M5。

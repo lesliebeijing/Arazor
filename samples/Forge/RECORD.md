@@ -241,3 +241,27 @@ publish 成功、0 警告；产物 ~29 MB；以 FORGE_STATE_FILE 隔离状态启
 - 条件断点、logpoint、异常过滤器 UI、Watch 表达式持久化、变量对象展开尚未做；变量只显示当前选中帧的 scopes 顶层字段，嵌套对象需后续展开。简单求值/watch 输入已可用。
 - 断点绑定以行号为主；编辑导致的行位移不自动移动断点（源码位置变化需要用户重新设置）。多线程只显示线程列表，未做线程切换 UI。
 - 调试 UI 的“求值 / 监视”输入和 console 暂不持久化；这些不是 M4 的阻塞项。
+
+## M5 — 2026-12-17
+
+**状态：完成。** Forge 能打开自己的工作区，用 Forge 的 headless 窗口编辑 `MainView.arazor` 并拿到真实 Arazor LSP
+diagnostics；也通过了快速的连续编辑和最终验证。
+
+### Dogfooding / 稳定性结果
+
+- `ForgeM5Tests.Forge_dogfoods_its_own_MainView_with_the_arazor_language_server`：用真实 Forge 窗口打开
+  `samples/Forge`（工作区内有 Forge、Forge.Tests、Probes 多个工程与多个 .csproj），打开自己的
+  `MainView.arazor`，临时加一个 `<BrokenForgeDogfoodProbe />` 后得到真实 LSP diagnostics；随后恢复原文本。
+- `Rapid_edits_keep_the_view_responsive_and_lsp_diagnostics_current`：对 `Forge.DebugFixture` 的
+  `ProbeComponent.arazor` 做 30 次“坏文本→原文”快速整文档替换，Avalonia 调度器保持响应，LSP 仍是就绪、
+  `LanguageServer.IsRunning` 为 true；测试断言 30 次编辑 < 15 s。
+- 全量测试 **33/33** 通过，约 29 s。M5 没有修改 framework；在最终 M4 状态的 NativeAOT publish 0 警告。
+- M0 已有的性能基线继续有效：604 文件枚举 63 ms（不含 bin/obj/.git）；5.28 MB、60,000 行文本 set + layout tick 95 ms
+  （当时为未装 TextMate 的基线）。M5 没有重新做 TextMate 大文件、IME、2000 文件 UI 的严格基准；这些仍是后续 hardening 项。
+
+### 已确认的限制 / 后续 hardening
+
+- IME 组合输入未在 macOS 真实键盘做专门 stress；M0 只从 AvaloniaEdit/headless 与 TextMate 角度验证。
+- 没有专门的大 workspace（>1000 文件）UI 滚动/刷新基准，也没有 TextMate 全量 tokenization 的 5 MB 基线。
+- M6 的正式分发打包（服务器 + netcoredbg 随安装包）未做；当前开发版从仓库构建产物或环境变量找依赖。
+- M0–M4 记录里的范围限制仍有效（rename 文件操作、completion 手动触发、无 attach/条件断点/对象展开等）。

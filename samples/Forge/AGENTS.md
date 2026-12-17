@@ -42,5 +42,5 @@ that need netcoredbg skip when `FORGE_NETCOREDBG` is unset.
 
 ## Current scope
 
-M0, M1 and M2 are in `RECORD.md`. The next planned stage is M3 (build/run, search, output/problems),
-then M4 (debug UI). Do not start them as part of an M1/M2 maintenance change unless asked.
+M0–M5 are in `RECORD.md`. Remaining work is release packaging and the known hardening limits at the end of
+the M5 record. Use `FORGE_NETCOREDBG` for the debugger tests. Also remember: DAP stack frame id 0 is valid.

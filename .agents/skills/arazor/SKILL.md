@@ -215,3 +215,5 @@ public sealed class Person
 - [Lumen test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Lumen/tests/Lumen.Tests)
 - [Inkstone sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone)
 - [Inkstone test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone/tests/Inkstone.Tests)
+- [Forge — Arazor 专用 IDE](https://github.com/lesliebeijing/Arazor/tree/main/samples/Forge)
+- [Forge test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Forge/tests/Forge.Tests)
