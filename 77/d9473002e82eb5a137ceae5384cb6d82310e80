@@ -1,0 +1,32 @@
+samples/Forge/SPEC.md
+  s_6d1d11f1690e12::t_4475029fd52c8c 7
+samples/Forge/RECORD.md
+  s_6d1d11f1690e12::t_4475029fd52c8c 130-145,147-156,158-164
+  s_6d1d11f1690e12::t_99ff7c4ddc1dca 146,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "77d9473002e82eb5a137ceae5384cb6d82310e80",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":38,"deletions":3}},
+        "stats_total_additions": 38,
+        "stats_total_deletions": 3
+      }
+    }
+  }
+}
