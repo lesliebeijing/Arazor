@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Xunit;
@@ -41,5 +42,11 @@ internal static class TestUi
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(pollMs);
         }
+    }
+
+    public static void Key(Window window, PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.KeyPressQwerty(key, modifiers);
+        window.KeyReleaseQwerty(key, modifiers);
     }
 }

@@ -4,7 +4,7 @@
 
 - 项目：**Forge**，Arazor 专用 IDE。
 - 工作位置：`samples/Forge`（暂定，沿用仓库现有项目组织；未来独立分发时可以迁移，不影响设计）。
-- 当前阶段：**M0 探针完成（2026-12-17）；准备进入 M1**。M1 产品代码尚未开始。
+- 当前阶段：**M1 完成（2026-12-17）；准备进入 M2**。M1 的实现与测试见 [RECORD.md](RECORD.md)。
 - 技术基线：.NET 10、Avalonia 12.2.1、Arazor 0.7.0（仓库当前源码）、macOS arm64 优先。
 - M0 已验证的外部组件：`Avalonia.AvaloniaEdit` 12.0.0、`AvaloniaEdit.TextMate` 12.0.0、仓库自己的 `src/Arazor.LanguageServer`、`netcoredbg` 3.2.0-1092（DAP 调试器）。
 - 姊妹文档：[M0-PROBES.md](M0-PROBES.md) 是探针清单；**实际结果、证据和决定见 [RECORD.md](RECORD.md) 的 M0 段**。

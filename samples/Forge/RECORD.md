@@ -127,3 +127,38 @@ FORGE_PROBE_ARAZOR_GRAMMAR=/tmp/forge-arazor-grammar/package.json \
 - `FORGE_PROBE_ARAZOR_GRAMMAR` 指向临时目录的 `package.json`；其中 `contributes.grammars` 指向复制过来的 `arazor.tmLanguage.json` 和 `scopeName: source.arazor`。
 - `FORGE_NETCOREDBG` 指向解压后的 `netcoredbg`；未设置时 netcoredbg 测试跳过。
 - 未提交、未推送；所有 Forge 文件均为工作区新增文件。后续里程碑没开始。
+
+## M1 — 2026-12-17
+
+**状态：完成。** 产品工程已建立，可从空状态打开工作区、编辑并保存文件。下一阶段为 M2（Arazor LSP）。
+
+### 已落地
+
+- `Forge.csproj` + `App.axaml`（AvaloniaEdit Fluent 主题编译时引入）+ `Program.cs` + `MainWindow.cs`。
+- `MainView.arazor`：暗色 shell、工作区欢迎页、文件树、标签条、AvaloniaEdit、状态栏、外部修改 banner、命令面板/快速打开 overlay。
+- `Models/EditorTab.cs`：每个标签持有自己的 AvaloniaEdit `TextDocument`；脏标记是 `Signal<bool>`；文本变化经 Document 事件驱动。
+- `Services/WorkspaceTree.cs`：排除 `.git`/`bin`/`obj` 的目录扫描、可展开节点、flat rows、AllFiles 供快速打开；保留折叠/展开状态。
+- `Services/WorkspaceWatcher.cs`：FileSystemWatcher + 220 ms 防抖。干净文件外部修改自动重载；脏文件标出冲突并保留编辑文本；提供“重新加载”/“覆盖保存”。
+- `Services/ForgeStateStore.cs`：source-generated JSON（AOT 友好），保存 last workspace、recent、打开文件、活动文件、展开目录、窗口尺寸；`RestoreStateAsync` 恢复。
+- `Services/CommandRegistry.cs`：命令注册/启用条件/执行；M1 命令有打开工作区、刷新文件树、保存、强制保存、从磁盘重新加载、关闭标签、快速打开、命令面板。
+- 语法高亮：`Assets/arazor-package.json` 加载仓库 `.arazor` TextMate 语法；`AvaloniaEdit.TextMate` 按标签扩展切换 grammar（`.arazor` = `source.arazor`，`.cs` 等走 TextMateSharp 内建语言）。
+- 窗口级快捷键用 `Window.AddHandler(KeyDownEvent, ..., Tunnel)`；只挂在 MainView 上时 headless 测试里 Ctrl+P 不会经过它，挂到 Window 后通过。
+- headless 测试：`ForgeM1Tests` 6 个 + `ScreenshotTests` 1 个（仅 `FORGE_SCREENSHOT_PATH` 时写 png）。覆盖文件树展开、编辑/保存、脏标签拒绝关闭、快速打开与命令面板键盘操作、状态恢复、文件监视/冲突、`.arazor` grammar 激活。
+
+### 验证
+
+```
+FORGE_NETCOREDBG=... dotnet test samples/Forge/tests/Forge.Tests/Forge.Tests.csproj -p:NuGetAudit=false
+通过 19/19（12 个 M0 + 7 个 M1）；0 warnings
+dotnet publish samples/Forge/Forge.csproj -c Release -r osx-arm64 --self-contained true -p:PublishAot=true
+publish 成功、0 警告；产物 ~29 MB；以 FORGE_STATE_FILE 隔离状态启动 4 秒仍存活
+```
+
+截图检查：`FORGE_SCREENSHOT_PATH=/tmp/forge-m1.png` 下的 1360×860 headless画面显示暗色 shell、文件树、展开的 sub、活动标签、`.arazor` 高亮、状态栏。截图不是 M1 必须提交物（最终版仍会更新）。
+
+### M1 的边界/未做
+
+- 不做文件“新建/重命名/删除”UI；三个文件操作留给后续里程碑。语义上工作区树和打开/保存已可用。
+- 未做保存前的未保存确认弹窗：当前策略是拒绝关闭脏标签并显示状态，不会静默丢失改动。
+- 未做“另存为”命令、workspace-level `forge.json` 解析、搜索（M3）、构建/运行（M3）、调试（M4）。
+- M1 的窗口/打开文件/恢复/冲突走真实文件系统（FileSystemWatcher 测试用临时目录），但没有多窗口/多根 workspace。

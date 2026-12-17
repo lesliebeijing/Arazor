@@ -17,5 +17,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Probes\Forge.Probes.csproj" />
+    <ProjectReference Include="..\..\Forge.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\Assets\arazor-package.json" Link="Assets\arazor-package.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\ide\vscode\syntaxes\arazor.tmLanguage.json" Link="Assets\arazor.tmLanguage.json"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

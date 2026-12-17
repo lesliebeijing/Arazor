@@ -1,0 +1,891 @@
+@using Avalonia.Input
+@using Avalonia.Interactivity
+@using Avalonia.Platform.Storage
+@using Avalonia.Threading
+@using AvaloniaEdit
+@using AvaloniaEdit.Document
+@using AvaloniaEdit.TextMate
+@using TextMateSharp.Grammars
+@using Forge.Models
+@using Forge.Services
+@using System.Text
+
+<Border Background="#0B0F14">
+    <Grid RowDefinitions="48,*,26">
+        <Border Grid.Row="0" Background="#111820" BorderBrush="#202B38" BorderThickness="0,0,0,1" Padding="14,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="26" Height="26" CornerRadius="6" Background="#E8A33D">
+                        <TextBlock Text="F" FontWeight="Bold" Foreground="#111820" FontSize="16"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="FORGE" FontWeight="Bold" FontSize="15" LetterSpacing="3"
+                               Foreground="#F8FAFC" VerticalAlignment="Center" />
+                    <TextBlock Text="@WorkspaceName" FontSize="12" Foreground="#8B98A9"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"
+                               IsVisible="@HasWorkspace" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="@WorkspacePath" FontSize="11" Foreground="#506174"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           HorizontalAlignment="Center" IsVisible="@HasWorkspace" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <Button Content="打开工作区" @onClick="BeginOpenWorkspace" FontSize="12" />
+                    <Button Content="快速打开" @onClick="OpenQuickOpen" FontSize="12" />
+                    <Button Content="命令" @onClick="OpenCommandPalette" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="270,1,*" IsVisible="@HasWorkspace">
+            <Border Grid.Column="0" Background="#0E141B">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" Padding="14,12,10,8" BorderBrush="#1B2633" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="资源管理器" FontSize="11" LetterSpacing="1.2" Foreground="#93A4B8" />
+                                <TextBlock Text="@WorkspaceName" FontSize="13" Foreground="#E6EDF3"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="刷新" FontSize="11" Padding="7,3"
+                                    VerticalAlignment="Center" @onClick="RefreshWorkspaceFromUi" />
+                        </Grid>
+                    </Border>
+                    <ListBox Grid.Row="1" @ref="TreeList" ItemsSource="@FileRows" @template="row"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             @onSelectionChanged="OnTreeSelectionChanged">
+                        <Border Padding="@row.Indent" Background="Transparent">
+                            <TextBlock Text="@row.Label" FontSize="12.5" Foreground="#C9D5E3"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <Border Grid.Column="1" Background="#202B38" />
+            <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*">
+                <Border Grid.Row="0" Background="#0E141B" BorderBrush="#202B38" BorderThickness="0,0,0,1" Height="38">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal">
+                            @foreach (var tab in Tabs) {
+                                <Border @key="tab" Background="@tab.TabBackground" BorderBrush="#202B38"
+                                        BorderThickness="0,0,1,0">
+                                    <Grid ColumnDefinitions="Auto,Auto">
+                                        <Button Content="@tab.TabLabel" @onClick="() => ActivateTabFromUi(tab)"
+                                                Background="Transparent" BorderThickness="0" Foreground="@tab.TabForeground"
+                                                FontSize="12.5" Padding="13,8" CornerRadius="0" />
+                                        <Button Grid.Column="1" Content="×" @onClick="() => CloseTabFromUi(tab)"
+                                                Background="Transparent" BorderThickness="0" Foreground="#738396"
+                                                FontSize="14" Padding="7,5" CornerRadius="0" />
+                                    </Grid>
+                                </Border>
+                            }
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+                <Border Grid.Row="1" Background="#3A2B15" BorderBrush="#7A5A25" BorderThickness="0,0,0,1"
+                        Padding="12,7" IsVisible="@HasExternalConflict">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+                        <TextBlock Text="此文件已在磁盘上被外部修改。重新加载会丢弃当前编辑内容。"
+                                   Foreground="#F7D99A" FontSize="12" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="重新加载" FontSize="11" Padding="8,3"
+                                @onClick="ReloadActiveFromUi" />
+                        <Button Grid.Column="2" Content="覆盖保存" FontSize="11" Padding="8,3"
+                                @onClick="ForceSaveActiveFromUi" />
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="2">
+                    <TextEditor @ref="Editor" ShowLineNumbers="True" FontFamily="Menlo" FontSize="14"
+                                WordWrap="False" Background="#0B0F14" Foreground="#D7E0EA"
+                                HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                IsVisible="@(ActiveTab != null)" />
+                    <Border IsVisible="@(ActiveTab == null)" Background="#0B0F14">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9">
+                            <TextBlock Text="没有打开的文件" Foreground="#E6EDF3" FontSize="20"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="按 ⌘P 快速打开文件，或从左侧文件树中选择。"
+                                       Foreground="#8494A6" FontSize="13" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="@(!HasWorkspace)" Background="#0B0F14">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="560" Spacing="12">
+                <TextBlock Text="FORGE" FontSize="56" FontWeight="Bold" LetterSpacing="9"
+                           Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                <TextBlock Text="Arazor 专用 IDE" FontSize="16" LetterSpacing="2" Foreground="#E8A33D"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="打开一个工作区，开始编辑 .arazor 工程。" FontSize="13" Foreground="#8B98A9"
+                           HorizontalAlignment="Center" Margin="0,4,0,8" />
+                <Button Content="打开工作区…" @onClick="BeginOpenWorkspace" FontSize="14" Padding="20,9"
+                        HorizontalAlignment="Center" />
+                @if (RecentWorkspaces.Count > 0) {
+                    <Border BorderBrush="#1B2633" BorderThickness="1" CornerRadius="8" Background="#0E141B"
+                            Margin="0,12,0,0" Padding="8">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="最近的工作区" FontSize="11" Foreground="#728296" Margin="8,5,8,3" />
+                            @foreach (var recent in RecentWorkspaces) {
+                                <Button @key="recent" Content="@recent" @onClick="() => OpenWorkspaceFromUi(recent)"
+                                        Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left" Foreground="#B9C8D9" FontSize="12"
+                                        Padding="8,5" />
+                            }
+                        </StackPanel>
+                    </Border>
+                }
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#0F1620" BorderBrush="#1F2A36" BorderThickness="0,1,0,0" Padding="12,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Grid.Column="0" Text="@StatusMessage" Foreground="#8292A5" FontSize="11"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="@CaretStatus" Foreground="#7B8B9D" FontSize="11"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="0" Grid.RowSpan="3" Background="#88000000" IsVisible="@PaletteVisible">
+            <Border Width="680" Height="380" HorizontalAlignment="Center" VerticalAlignment="Top"
+                    Margin="0,86,0,0" Background="#101923" BorderBrush="#3A4D62" BorderThickness="1"
+                    CornerRadius="10">
+                <Grid RowDefinitions="Auto,Auto,*">
+                    <Border Grid.Row="0" Padding="14,9" BorderBrush="#243242" BorderThickness="0,0,0,1">
+                        <TextBlock Text="@PaletteTitle" FontSize="11" Foreground="#9AAEC3" LetterSpacing="1" />
+                    </Border>
+                    <TextBox Grid.Row="1" @ref="PaletteBox" FontSize="15" Margin="10,10,10,6"
+                             PlaceholderText="@PalettePlaceholder" />
+                    <Grid Grid.Row="2">
+                        <ListBox @ref="PaletteList" ItemsSource="@PaletteItems" @template="entry"
+                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                 SelectionMode="Single"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="@entry.Title" FontSize="13" Foreground="#E7EEF6"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="@entry.Detail" FontSize="11"
+                                           Foreground="#75869A" VerticalAlignment="Center" />
+                            </Grid>
+                        </ListBox>
+                        <TextBlock Text="没有匹配项" Foreground="#718196" FontSize="13" Margin="16,12"
+                                   IsVisible="@PaletteEmpty" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Border>
+    </Grid>
+</Border>
+
+@code {
+    public ForgeStateStore Store { get; set; } = ForgeStateStore.Default;
+
+    public bool RestoreSavedState { get; set; } = true;
+
+    public CommandRegistry Commands { get; } = new();
+
+    public ReactiveList<EditorTab> Tabs { get; } = new();
+
+    public ReactiveList<FileTreeRow> FileRows { get; } = new();
+
+    public ReactiveList<PaletteEntry> PaletteItems { get; } = new();
+
+    public ReactiveList<string> RecentWorkspaces { get; } = new();
+
+    [State] public bool HasWorkspace { get; set; }
+
+    [State] public string WorkspaceName { get; set; } = "";
+
+    [State] public string WorkspacePath { get; set; } = "";
+
+    [State] public string StatusMessage { get; set; } = "打开一个工作区开始";
+
+    [State] public string CaretStatus { get; set; } = "";
+
+    [State] public bool HasExternalConflict { get; set; }
+
+    [State] public string PaletteTitle { get; set; } = "";
+
+    [State] public string PalettePlaceholder { get; set; } = "";
+
+    [State] public bool PaletteVisible { get; set; }
+
+    [State] public bool PaletteEmpty { get; set; }
+
+    [State] public EditorTab? ActiveTab { get; set; }
+
+    public TextEditor? Editor { get; set; }
+
+    public string ActiveGrammarScope { get; private set; } = "";
+
+    public ListBox? TreeList { get; set; }
+
+    public TextBox? PaletteBox { get; set; }
+
+    public ListBox? PaletteList { get; set; }
+
+    private WorkspaceTree? _tree;
+
+    private WorkspaceWatcher? _watcher;
+
+    private RegistryOptions? _textMateRegistry;
+
+    private AvaloniaEdit.TextMate.TextMate.Installation? _textMate;
+
+    private bool _restoring;
+
+    private bool _attached;
+
+    private bool _suppressTreeSelection;
+
+    private PaletteKind _paletteKind;
+
+    private enum PaletteKind { Files, Commands }
+
+    public MainView()
+    {
+        RegisterCommands();
+    }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        if (_attached) return;
+        _attached = true;
+        if (TopLevel.GetTopLevel(this) is Window window)
+            window.AddHandler(KeyDownEvent, OnViewKeyDown, RoutingStrategies.Tunnel);
+        else
+            AddHandler(KeyDownEvent, OnViewKeyDown, RoutingStrategies.Tunnel);
+        if (Editor != null)
+        {
+            Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
+        }
+        InstallTextMate();
+        if (PaletteBox != null)
+        {
+            PaletteBox.TextChanged += (_, _) =>
+            {
+                if (PaletteVisible) RefreshPaletteItems();
+            };
+        }
+        if (RestoreSavedState)
+            Dispatcher.UIThread.Post(() => _ = RestoreStateAsync());
+    }
+
+    private void RegisterCommands()
+    {
+        Commands.Register("workspace.open", "打开工作区…", "⌘O", BeginOpenWorkspace);
+        Commands.Register("workspace.refresh", "刷新文件树", "", RefreshWorkspaceFromUi, () => HasWorkspace);
+        Commands.Register("file.save", "保存当前文件", "⌘S", SaveActiveTabAsync, () => ActiveTab != null);
+        Commands.Register("file.forceSave", "强制保存当前文件", "", ForceSaveActiveAsync, () => ActiveTab != null);
+        Commands.Register("file.reload", "从磁盘重新加载当前文件", "", ReloadActiveFromDiskAsync, () => ActiveTab != null && HasExternalConflict);
+        Commands.Register("file.close", "关闭当前标签", "⌘W", CloseActiveTabAsync, () => ActiveTab != null);
+        Commands.Register("palette.quickOpen", "快速打开文件…", "⌘P", OpenQuickOpen, () => HasWorkspace);
+        Commands.Register("palette.commands", "显示所有命令", "⇧⌘P", OpenCommandPalette);
+    }
+
+    public async Task RestoreStateAsync()
+    {
+        var state = Store.Load();
+        _restoring = true;
+        try
+        {
+            RecentWorkspaces.Clear();
+            foreach (var recent in state.RecentWorkspaces.Where(Directory.Exists).Distinct().Take(8))
+                RecentWorkspaces.Add(recent);
+            if (TopLevel.GetTopLevel(this) is Window window)
+            {
+                if (state.WindowWidth is >= 900 and <= 4000) window.Width = state.WindowWidth.Value;
+                if (state.WindowHeight is >= 560 and <= 3000) window.Height = state.WindowHeight.Value;
+            }
+            if (!string.IsNullOrWhiteSpace(state.LastWorkspace) && Directory.Exists(state.LastWorkspace))
+            {
+                await OpenWorkspaceAsync(state.LastWorkspace, state.ExpandedDirectories);
+                foreach (var file in state.OpenFiles)
+                {
+                    if (File.Exists(file)) await OpenFileAsync(file);
+                }
+                var active = state.ActiveFile == null
+                    ? null
+                    : Tabs.FirstOrDefault(tab => tab.FilePath == state.ActiveFile);
+                if (active != null) ActivateTab(active);
+            }
+        }
+        finally
+        {
+            _restoring = false;
+            SaveState();
+        }
+    }
+
+    public async Task OpenWorkspaceAsync(string path, IEnumerable<string>? expandedDirectories = null)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            StatusMessage = "找不到工作区目录：" + path;
+            return;
+        }
+        var fullPath = Path.GetFullPath(path);
+        if (HasWorkspace && string.Equals(fullPath, WorkspacePath, StringComparison.Ordinal))
+        {
+            StatusMessage = "工作区已经打开";
+            return;
+        }
+        if (Tabs.Any(tab => tab.IsDirty.Value))
+        {
+            StatusMessage = "有未保存的文件，请先保存再切换工作区。";
+            return;
+        }
+
+        CloseAllTabsWithoutPrompt();
+        _watcher?.Dispose();
+        _watcher = null;
+        _tree = new WorkspaceTree(fullPath, expandedDirectories);
+        WorkspaceName = _tree.Name;
+        WorkspacePath = fullPath;
+        HasWorkspace = true;
+        SyncTreeRows();
+        StartWatcher();
+        RememberWorkspace(fullPath);
+        StatusMessage = "已打开 " + fullPath;
+        SaveState();
+        await Task.CompletedTask;
+    }
+
+    public async Task OpenFileAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            StatusMessage = "找不到文件：" + path;
+            return;
+        }
+        var fullPath = Path.GetFullPath(path);
+        var existing = Tabs.FirstOrDefault(tab => string.Equals(tab.FilePath, fullPath, StringComparison.Ordinal));
+        if (existing != null)
+        {
+            ActivateTab(existing);
+            return;
+        }
+
+        string text;
+        DateTime writeTime;
+        try
+        {
+            text = await File.ReadAllTextAsync(fullPath);
+            writeTime = File.GetLastWriteTimeUtc(fullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "无法读取 " + fullPath + "：" + ex.Message;
+            return;
+        }
+
+        var tab = new EditorTab(fullPath, text, writeTime);
+        Tabs.Add(tab);
+        ActivateTab(tab);
+        StatusMessage = "已打开 " + tab.FileName;
+        SaveState();
+    }
+
+    public async Task<bool> SaveActiveTabAsync()
+    {
+        var tab = ActiveTab;
+        if (tab == null) return false;
+        if (tab.HasExternalChange.Value)
+        {
+            HasExternalConflict = true;
+            StatusMessage = "文件被外部修改。请选择“重新加载”或“覆盖保存”。";
+            return false;
+        }
+        try
+        {
+            var diskText = await File.ReadAllTextAsync(tab.FilePath);
+            if (diskText != tab.SavedText && diskText != tab.Document.Text)
+            {
+                tab.MarkExternalChange();
+                HasExternalConflict = true;
+                StatusMessage = "文件被外部修改。请选择“重新加载”或“覆盖保存”。";
+                return false;
+            }
+            await File.WriteAllTextAsync(tab.FilePath, tab.Document.Text, new UTF8Encoding(false));
+            var writeTime = File.GetLastWriteTimeUtc(tab.FilePath);
+            tab.MarkSaved(tab.Document.Text, writeTime);
+            HasExternalConflict = false;
+            StatusMessage = "已保存 " + tab.FileName;
+            SaveState();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "保存失败：" + ex.Message;
+            return false;
+        }
+    }
+
+    public async Task ForceSaveActiveAsync()
+    {
+        var tab = ActiveTab;
+        if (tab == null) return;
+        try
+        {
+            await File.WriteAllTextAsync(tab.FilePath, tab.Document.Text, new UTF8Encoding(false));
+            tab.MarkSaved(tab.Document.Text, File.GetLastWriteTimeUtc(tab.FilePath));
+            HasExternalConflict = false;
+            StatusMessage = "已强制保存 " + tab.FileName;
+            SaveState();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "保存失败：" + ex.Message;
+        }
+    }
+
+    public async Task ReloadActiveFromDiskAsync()
+    {
+        var tab = ActiveTab;
+        if (tab == null) return;
+        try
+        {
+            var text = await File.ReadAllTextAsync(tab.FilePath);
+            var writeTime = File.GetLastWriteTimeUtc(tab.FilePath);
+            tab.Document.Text = text;
+            tab.Document.UndoStack.ClearAll();
+            tab.MarkSaved(text, writeTime);
+            HasExternalConflict = false;
+            StatusMessage = "已从磁盘重新加载 " + tab.FileName;
+            SaveState();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "重新加载失败：" + ex.Message;
+        }
+    }
+
+    public async Task CloseActiveTabAsync()
+    {
+        if (ActiveTab != null) await CloseTabAsync(ActiveTab);
+    }
+
+    public async Task CloseTabAsync(EditorTab tab)
+    {
+        if (tab.IsDirty.Value)
+        {
+            StatusMessage = "文件有未保存的改动；请先保存 (⌘S) 再关闭。";
+            return;
+        }
+        var index = Tabs.IndexOf(tab);
+        if (index < 0) return;
+        var wasActive = ReferenceEquals(ActiveTab, tab);
+        if (wasActive) tab.IsActive.Value = false;
+        Tabs.Remove(tab);
+        if (wasActive)
+        {
+            if (Tabs.Count == 0)
+            {
+                ActiveTab = null;
+                if (Editor != null) Editor.Document = new TextDocument();
+                HasExternalConflict = false;
+                UpdateCaretStatus();
+            }
+            else
+            {
+                ActivateTab(Tabs[Math.Min(index, Tabs.Count - 1)]);
+            }
+        }
+        StatusMessage = "已关闭 " + tab.FileName;
+        SaveState();
+        await Task.CompletedTask;
+    }
+
+    public async Task RefreshWorkspaceFromUiAsync()
+    {
+        if (_tree == null) return;
+        var expanded = _tree.GetExpandedPaths();
+        _tree = new WorkspaceTree(_tree.RootPath, expanded);
+        SyncTreeRows();
+        StatusMessage = "已刷新文件树";
+        SaveState();
+        await Task.CompletedTask;
+    }
+
+    public void OpenQuickOpen()
+    {
+        if (!HasWorkspace)
+        {
+            StatusMessage = "请先打开一个工作区";
+            return;
+        }
+        OpenPalette(PaletteKind.Files);
+    }
+
+    public void OpenCommandPalette() => OpenPalette(PaletteKind.Commands);
+
+    private void OpenPalette(PaletteKind kind)
+    {
+        _paletteKind = kind;
+        PaletteTitle = kind == PaletteKind.Files ? "快速打开文件" : "命令面板";
+        PalettePlaceholder = kind == PaletteKind.Files ? "输入文件名或路径…" : "输入命令名称…";
+        PaletteVisible = true;
+        PaletteBox!.Text = "";
+        RefreshPaletteItems();
+        Dispatcher.UIThread.Post(() =>
+        {
+            PaletteBox?.Focus();
+            PaletteBox?.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    public void ClosePalette()
+    {
+        if (!PaletteVisible) return;
+        PaletteVisible = false;
+        PaletteEmpty = false;
+        PaletteBox?.Focus();
+        Dispatcher.UIThread.Post(() => Editor?.Focus());
+    }
+
+    private void RefreshPaletteItems()
+    {
+        if (!PaletteVisible) return;
+        var query = PaletteBox?.Text ?? "";
+        PaletteItems.Clear();
+        if (_paletteKind == PaletteKind.Files && _tree != null)
+        {
+            foreach (var file in _tree.AllFiles
+                         .Where(file => Path.GetRelativePath(_tree.RootPath, file)
+                             .Contains(query, StringComparison.OrdinalIgnoreCase))
+                         .OrderBy(file => Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)
+                         .Take(200))
+            {
+                var path = file;
+                PaletteItems.Add(new PaletteEntry(Path.GetFileName(path),
+                    Path.GetRelativePath(_tree.RootPath, path).Replace('\\', '/'), () => OpenFileAsync(path)));
+            }
+        }
+        else if (_paletteKind == PaletteKind.Commands)
+        {
+            foreach (var command in Commands.All
+                         .Where(command => command.CanExecute?.Invoke() != false)
+                         .Where(command => command.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                           command.Id.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            {
+                var captured = command;
+                PaletteItems.Add(new PaletteEntry(command.Title, command.Shortcut,
+                    () => Commands.ExecuteAsync(captured.Id)));
+            }
+        }
+        PaletteEmpty = PaletteItems.Count == 0;
+        if (PaletteList != null) PaletteList.SelectedIndex = PaletteItems.Count > 0 ? 0 : -1;
+    }
+
+    private void ActivateTabFromUi(EditorTab tab) => ActivateTab(tab);
+
+    private void ActivateTab(EditorTab tab)
+    {
+        if (ActiveTab != null && !ReferenceEquals(ActiveTab, tab)) ActiveTab.IsActive.Value = false;
+        ActiveTab = tab;
+        tab.IsActive.Value = true;
+        if (Editor != null)
+        {
+            Editor.Document = tab.Document;
+            Editor.Focus();
+        }
+        HasExternalConflict = tab.HasExternalChange.Value;
+        UpdateGrammarForActiveTab();
+        UpdateCaretStatus();
+        SaveState();
+    }
+
+    private void InstallTextMate()
+    {
+        if (Editor == null) return;
+        try
+        {
+            var registry = new RegistryOptions(ThemeName.DarkPlus);
+            var package = Path.Combine(AppContext.BaseDirectory, "Assets", "arazor-package.json");
+            if (File.Exists(package)) registry.LoadFromLocalFile("arazor", new FileInfo(package), true);
+            _textMateRegistry = registry;
+            _textMate = Editor.InstallTextMate(registry);
+            UpdateGrammarForActiveTab();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "TextMate 语法高亮未启用：" + ex.Message;
+        }
+    }
+
+    private void UpdateGrammarForActiveTab()
+    {
+        if (_textMate == null || _textMateRegistry == null || ActiveTab == null) return;
+        var extension = Path.GetExtension(ActiveTab.FilePath);
+        var scope = extension.Equals(".arazor", StringComparison.OrdinalIgnoreCase)
+            ? "source.arazor"
+            : _textMateRegistry.GetScopeByExtension(extension);
+        if (!string.IsNullOrEmpty(scope))
+        {
+            _textMate.SetGrammar(scope);
+            ActiveGrammarScope = scope;
+        }
+    }
+
+    private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressTreeSelection || TreeList?.SelectedItem is not FileTreeRow row) return;
+        _suppressTreeSelection = true;
+        TreeList.SelectedItem = null;
+        _suppressTreeSelection = false;
+        if (row.Node.IsDirectory)
+        {
+            row.Node.IsExpanded = !row.Node.IsExpanded;
+            SyncTreeRows();
+            SaveState();
+        }
+        else
+        {
+            Run(() => OpenFileAsync(row.Node.FullPath));
+        }
+    }
+
+    private void SyncTreeRows()
+    {
+        FileRows.Clear();
+        if (_tree == null) return;
+        foreach (var row in _tree.Rows()) FileRows.Add(row);
+    }
+
+    private void StartWatcher()
+    {
+        _watcher = new WorkspaceWatcher(WorkspacePath);
+        _watcher.Changed += paths => Dispatcher.UIThread.Post(() => _ = HandleExternalChangesAsync(paths));
+    }
+
+    private async Task HandleExternalChangesAsync(IReadOnlyList<string> paths)
+    {
+        if (_tree == null) return;
+        var relevant = paths.Where(path => !IsIgnoredWorkspacePath(path)).ToArray();
+        if (relevant.Length == 0) return;
+
+        var known = new HashSet<string>(_tree.AllFiles, StringComparer.Ordinal);
+        var structureChanged = relevant.Any(path => Directory.Exists(path) || !File.Exists(path) || !known.Contains(path));
+
+        foreach (var path in relevant)
+        {
+            var tab = Tabs.FirstOrDefault(candidate => string.Equals(candidate.FilePath, path, StringComparison.Ordinal));
+            if (tab == null || !File.Exists(path)) continue;
+            try
+            {
+                var diskText = await File.ReadAllTextAsync(path);
+                var writeTime = File.GetLastWriteTimeUtc(path);
+                if (diskText == tab.Document.Text)
+                {
+                    tab.MarkSaved(diskText, writeTime);
+                }
+                else if (tab.IsDirty.Value)
+                {
+                    tab.MarkExternalChange();
+                    if (ReferenceEquals(ActiveTab, tab))
+                    {
+                        HasExternalConflict = true;
+                        StatusMessage = "文件被外部修改；当前编辑内容未覆盖。";
+                    }
+                }
+                else
+                {
+                    tab.Document.Text = diskText;
+                    tab.Document.UndoStack.ClearAll();
+                    tab.MarkSaved(diskText, writeTime);
+                    if (ReferenceEquals(ActiveTab, tab))
+                    {
+                        HasExternalConflict = false;
+                        StatusMessage = "检测到外部修改，已重新加载 " + tab.FileName;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                StatusMessage = "文件变化处理失败：" + ex.Message;
+            }
+        }
+
+        if (structureChanged)
+        {
+            var expanded = _tree.GetExpandedPaths();
+            _tree = new WorkspaceTree(_tree.RootPath, expanded);
+            SyncTreeRows();
+            SaveState();
+        }
+    }
+
+    private bool IsIgnoredWorkspacePath(string path)
+    {
+        var relative = Path.GetRelativePath(WorkspacePath, path);
+        if (relative.StartsWith("..", StringComparison.Ordinal)) return true;
+        return relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries).Any(part => part is ".git" or "bin" or "obj");
+    }
+
+    private void OnCaretPositionChanged(object? sender, EventArgs e) => UpdateCaretStatus();
+
+    private void UpdateCaretStatus()
+    {
+        if (Editor == null || ActiveTab == null)
+        {
+            CaretStatus = "";
+            return;
+        }
+        var position = Editor.TextArea.Caret.Position;
+        CaretStatus = $"行 {position.Line}，列 {position.Column}";
+    }
+
+    private void OnViewKeyDown(object? sender, KeyEventArgs e)
+    {
+        var command = (e.KeyModifiers & KeyModifiers.Control) != 0 || (e.KeyModifiers & KeyModifiers.Meta) != 0;
+        if (PaletteVisible)
+        {
+            if (e.Key == Key.Escape) { ClosePalette(); e.Handled = true; }
+            else if (e.Key == Key.Up) { MovePaletteSelection(-1); e.Handled = true; }
+            else if (e.Key == Key.Down) { MovePaletteSelection(1); e.Handled = true; }
+            else if (e.Key == Key.Enter) { e.Handled = true; Run(ExecutePaletteSelectionAsync); }
+            return;
+        }
+        if (command && e.Key == Key.P)
+        {
+            if ((e.KeyModifiers & KeyModifiers.Shift) != 0) OpenCommandPalette();
+            else OpenQuickOpen();
+            e.Handled = true;
+        }
+        else if (command && e.Key == Key.S)
+        {
+            e.Handled = true;
+            Run(async () => { await SaveActiveTabAsync(); });
+        }
+        else if (command && e.Key == Key.W)
+        {
+            e.Handled = true;
+            Run(CloseActiveTabAsync);
+        }
+        else if (e.Key == Key.F1)
+        {
+            OpenCommandPalette();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && HasExternalConflict)
+        {
+            HasExternalConflict = false;
+        }
+    }
+
+    private void MovePaletteSelection(int delta)
+    {
+        if (PaletteList == null || PaletteItems.Count == 0) return;
+        var index = PaletteList.SelectedIndex;
+        index = index < 0 ? 0 : Math.Clamp(index + delta, 0, PaletteItems.Count - 1);
+        PaletteList.SelectedIndex = index;
+    }
+
+    private async Task ExecutePaletteSelectionAsync()
+    {
+        var entry = PaletteList?.SelectedItem as PaletteEntry ?? PaletteItems.FirstOrDefault();
+        if (entry == null) return;
+        ClosePalette();
+        try
+        {
+            await entry.Execute();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
+    }
+
+    private void BeginOpenWorkspace() => Run(ChooseWorkspaceAsync);
+
+    private async Task ChooseWorkspaceAsync()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage?.CanPickFolder != true)
+        {
+            StatusMessage = "无法使用系统文件夹选择器";
+            return;
+        }
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "打开工作区",
+            AllowMultiple = false,
+        });
+        var path = folders.Count == 0 ? null : folders[0].TryGetLocalPath();
+        if (!string.IsNullOrEmpty(path)) await OpenWorkspaceAsync(path);
+    }
+
+    private void OpenWorkspaceFromUi(string path) => Run(() => OpenWorkspaceAsync(path));
+
+    private void RefreshWorkspaceFromUi() => Run(RefreshWorkspaceFromUiAsync);
+
+    private void CloseTabFromUi(EditorTab tab) => Run(() => CloseTabAsync(tab));
+
+    private void ReloadActiveFromUi() => Run(ReloadActiveFromDiskAsync);
+
+    private void ForceSaveActiveFromUi() => Run(ForceSaveActiveAsync);
+
+    private void Run(Func<Task> action) => _ = RunAsync(action);
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
+    }
+
+    private void RememberWorkspace(string path)
+    {
+        var recent = RecentWorkspaces.Where(item => !string.Equals(item, path, StringComparison.Ordinal)).ToList();
+        recent.Insert(0, path);
+        RecentWorkspaces.Clear();
+        foreach (var item in recent.Take(8)) RecentWorkspaces.Add(item);
+    }
+
+    private void CloseAllTabsWithoutPrompt()
+    {
+        foreach (var tab in Tabs) tab.IsActive.Value = false;
+        Tabs.Clear();
+        ActiveTab = null;
+        HasExternalConflict = false;
+        if (Editor != null) Editor.Document = new TextDocument();
+        UpdateCaretStatus();
+    }
+
+    private void SaveState()
+    {
+        if (_restoring) return;
+        try
+        {
+            var window = TopLevel.GetTopLevel(this) as Window;
+            Store.Save(new ForgeState
+            {
+                LastWorkspace = HasWorkspace ? WorkspacePath : null,
+                RecentWorkspaces = RecentWorkspaces.ToList(),
+                OpenFiles = Tabs.Select(tab => tab.FilePath).ToList(),
+                ActiveFile = ActiveTab?.FilePath,
+                ExpandedDirectories = _tree?.GetExpandedPaths().ToList() ?? new List<string>(),
+                WindowWidth = window?.Width,
+                WindowHeight = window?.Height,
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "保存窗口状态失败：" + ex.Message;
+        }
+    }
+
+    public void Shutdown()
+    {
+        SaveState();
+        _watcher?.Dispose();
+        _watcher = null;
+    }
+}
