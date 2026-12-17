@@ -144,7 +144,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [SnippetJsonContext.cs](samples/SnippetVault/Services/SnippetJsonContext.cs) 演示了 JSON 源生成，并带有
 [headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。另一个完整示例是
 [FlowDeck](samples/FlowDeck/README.md)：鼠标拖拽、撤销/重做、异步保存和多看板，同样带
-[headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。
+[headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。第三个示例
+[LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。
 
 ### 真实窗口的验证
 
@@ -297,7 +298,8 @@ public static class HeadlessApp
 `AvaloniaHeadlessPlatform.ForceRenderTimerTick(3)`，再模拟点击、输入并断言控件树或模型。完整可运行样板见
 [SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
 导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
-右键菜单、多看板、撤销/重做和异步保存。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
+后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
 
 ---

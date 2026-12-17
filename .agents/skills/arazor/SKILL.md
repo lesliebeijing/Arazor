@@ -56,6 +56,7 @@ Minimal component:
 - Automatic object-property observation happens for a `@foreach` / `@template` row item, and for a `ReactiveList<T>` item when a binding or `[Derived]` reads it through the list (`Count`, indexer, enumeration). Rows listen to the row object itself, not to arbitrarily nested objects.
 - A `[Derived]` that must follow properties of list items has to read the item through the `ReactiveList<T>` itself (for example `Snippets.FirstOrDefault(item => item.Id == id)`). Do not first read another `[Derived]` that returns the same item reference, such as `SelectedSnippet`: that reference is unchanged, so the downstream `[Derived]` is not invalidated and values such as an `IsDirty` flag can stay stale.
 - For direct observation of a single object outside rows, either back its properties with the public `Signal<T>` type, subscribe to `PropertyChanged` and push values into `[State]` (unsubscribe in `OnUnmount`), or replace the whole object on change.
+- Several `[State]` writes that one effect must see together can be grouped with `Rx.Batch(() => { ... })`; the affected effects run once after the batch. Use `Rx.Untracked(...)` when a read should not register a dependency.
 
 Signal-backed model properties work with direct bindings:
 
@@ -107,7 +108,7 @@ public sealed class Person
 - Parent supplies content through slots. Slot properties are `Func<Control>?`; the default slot property is `ChildContent`, and a named slot is filled by `@slot="PropertyName"` on a direct child. The child invokes `Header()` / `ChildContent()` where it should render. Multiple elements in one named slot need a wrapper with `@slot` on the wrapper.
 - Child-to-parent notifications use a delegate-typed `[Param]` (for example `Action<string>? OnSend`) and the parent writes `@onSend="Receive"`. Callbacks are not CLR events and do not use `EventCallback<T>`; the child should null-check before invoking.
 - Optional slot properties are often marked `[Param]` so the parent can assign or null them; the default slot uses the conventional `ChildContent` name.
-- Lifecycle hooks are `OnInit`, `OnMount`, and `OnUnmount` overrides in `@code`. Use `OnUnmount` to release subscriptions and other resources.
+- Lifecycle hooks are `OnInit`, `OnMount`, and `OnUnmount` overrides in `@code`. Use `OnUnmount` to release subscriptions and other resources. `OnUnmount` is not called when the window closes; stop application-level background work and timers explicitly from `Window.Closing` (or dispose the view explicitly).
 
 ## Layout and styles
 
@@ -185,3 +186,5 @@ public sealed class Person
 - [SnippetVault test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault/tests/SnippetVault.Tests)
 - [FlowDeck sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck)
 - [FlowDeck test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck/tests/FlowDeck.Tests)
+- [LogLens sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens)
+- [LogLens test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens/tests/LogLens.Tests)
