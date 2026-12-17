@@ -1,0 +1,129 @@
+# Forge — RECORD
+
+## M0 — 2026-12-17
+
+**状态：完成，决定 GO → M1。** 所有 Gate 都有结果；没有需要先修改 Arazor 生成器/语言服务器才能继续的阻塞。少量非 Gate 的稳定性、性能和平台项留给 M1/M5（见最后）。
+
+### 环境
+
+| 项 | 值 |
+|---|---|
+| Repository HEAD | `809db62`（Forge 文件均为未提交的新增文件） |
+| OS / arch | macOS 26.6.2 / arm64 |
+| .NET SDK | 10.0.405；运行时 10.0.16 |
+| Avalonia / Arazor | 12.2.1 / 当前仓库 0.7.0 源码 |
+| Arazor.LanguageServer | `--version` → `0.7.0-preview`；Debug `bin` = 32 MB，116 个文件 |
+| AvaloniaEdit | `Avalonia.AvaloniaEdit` 12.0.0；`AvaloniaEdit.TextMate` 12.0.0；TextMateSharp/Grammars 2.0.3（传递依赖） |
+| 调试器 | [Samsung/netcoredbg](https://github.com/Samsung/netcoredbg) release `3.2.0-1092`；二进制自报 `3.2.0-1 (9744e1f, Release)`；MIT |
+| netcoredbg 包 | `netcoredbg-osx-arm64.zip`，3,389,504 bytes，SHA-256 `f4fa33b3ff874910cc184b4bb3b9c56d0abdf5c6521cee0b144d7c6e4a6e59ea`（与 GitHub API 的 digest 一致） |
+
+netcoredbg 从官方 release 下载到 `/tmp/forge-m0-tools/netcoredbg`，未加入仓库；测试通过环境变量 `FORGE_NETCOREDBG` 指向它。不设置该变量时，两个 netcoredbg 测试用 `Assert.Skip` 跳过。**未使用 vsdbg。**
+
+### 自动化结果
+
+```
+dotnet test samples/Forge/tests/Forge.Tests/Forge.Tests.csproj \
+  -p:NuGetAudit=false  (FORGE_NETCOREDBG=.../netcoredbg)
+通过 12/12；总耗时约 5.4 s；0 构建警告
+```
+
+探针工程和测试位于：
+
+- `samples/Forge/Probes/Forge.Probes.csproj` — Arazor + AvaloniaEdit 最小窗口、App.axaml 主题、`ProbeView.arazor`
+- `samples/Forge/Probes/Fixtures/Forge.DebugFixture/` — `.arazor` + C# 调试目标
+- `samples/Forge/tests/Forge.Tests/` — Editor / TextMate / LSP / DAP / decoration / perf 探针
+
+关键输出（可重现，不是静态数字）：
+
+- LSP initialize：**384 ms**；首个 diagnostics：**42 ms**；诊断 `ARZ0001`。
+- LSP 带项目：hover / definition / references / documentHighlight / prepareRename / rename 六个往返合计 **434 ms**。
+- LSP copied output  relocate 到含空格和中文的临时目录后：initialize 成功（116 个文件）。 
+- `.arazor` 断点（ProbeComponent.arazor:6）hit；栈顶 `Forge.DebugFixture.ProbeComponent.Compute()`；`Locals` 有 `a=2`, `b=3`, `sum=0`；`evaluate("a + b")` = `5`；Step Over 到 line 7，`sum=5`；之后命中的 C# 断点（Program.cs:5）；exit code 0。
+- 实际 Avalonia 窗口（`Forge.Probes`）的 `ProbeView.OnMount` line 27 被断点命中；之后 `disconnect { terminateDebuggee: true }` 结束目标，目标 PID 消失。
+- NativeAOT：`Forge.Probes` 29,875,216 bytes（约 28.5 MiB），0 警告，启动后打印 `ForgeProbeTextMate: OK source.arazor`。
+- 性能基线（不设 gate）：仓库文件枚举 604 个（排除 bin/obj/.git）= **63 ms**；5.28 MB、60,000 行文本 set + layout tick = **95 ms**（未装 TextMate 的 headless baseline）。
+
+### Gate 结论
+
+| Gate | 结果 | 证据摘要 |
+|---|---|---|
+| **G1** AvaloniaEdit + NativeAOT | **通过** | Arazor `.arazor` 中的 `TextEditor` 可编辑/选择/Undo/Redo；headless 测试通过；最终 NativeAOT publish 0 警告并可启动 |
+| **G2** Arazor LSP 子进程 | **通过** | `dotnet Arazor.LanguageServer.dll --stdio` initialize 返回 capabilities；didOpen/didChange 发布诊断并清除；completion、hover、definition、references、highlight、rename 都返回了有效结果 |
+| **G3** dotnet build | **通过** | `dotnet build ... -getProperty:TargetPath` 返回存在的 DLL；Debug 构建成功并可运行（AvaloniaApp debug 目标也已构建） |
+| **G4** netcoredbg DAP | **通过** | 3.2.0-1092 在 .NET 10/macOS arm64 上完成 initialize/launch/setBreakpoints/configurationDone/stopped/stack/变量/evaluate/step/continue/exit |
+| **G5** `.arazor` 源行断点 | **通过** | `ProbeComponent.arazor:6` / `ProbeView.arazor:27` 都 verified 并命中，stackTrace 的 source.path 与 line 正确 |
+| **G6** 生命周期 | **通过（部分）** | LSP shutdown/exit 与 DAP 正常退出/断开已测；**只杀 netcoredbg 会留下 debuggee，必须 `disconnect`（terminateDebuggee=true）再清理**；构建中途取消/LSP 崩溃重启未测 |
+
+### 被探针改变/确认的实现决定
+
+1. **AvaloniaEdit 主题必须走编译时 XAML，不能从 C# 直接 `new StyleInclude`。**
+   最初在 `App.OnFrameworkInitializationCompleted` 里加 `Styles.Add(new StyleInclude(...Fluent/AvaloniaEdit.xaml))`：headless/JIT 能用，但 NativeAOT publish 报 IL2026，运行时抛
+   `XamlLoadException: No precompiled XAML found for avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml`。
+   改成 `App.axaml`（`x:Class`）里 `<StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />`，并在 `Initialize` 调 `AvaloniaXamlLoader.Load(this)` 后，publish 0 警告且可运行。
+   **Forge 的 App 也要用可被 Avalonia XAML 编译的 App.axaml，不能退回 C# StyleInclude。**
+
+2. **自定义断点边栏可用，但点击命中需要给定非空/透明绘制面。**
+   `TextArea.LeftMargins.Insert(0, margin)`（自定义 `AbstractMargin`）和 `TextArea.TextView.BackgroundRenderers` 已通过 headless 测试；pointer 能拿到正确行号 3；编辑器继续可编辑。
+   初始 margin 的 Render 只画断点圆圈、没有填充，点它收不到 pointer；在 Render 里 `FillRectangle(Brushes.Transparent, new Rect(Bounds.Size))` 后命中。当前行高亮可用 `TextView.BackgroundRenderers`/`HighlightedLine`。最终实现应采用这些扩展点，不要改文本控件内部结构。
+
+3. **`.arazor` TextMate 语法可加载。**
+   `RegistryOptions.LoadFromLocalFile("arazor", <package.json>, true)` 在构建出的临时 package 中加载仓库 `arazor.tmLanguage.json` 后，`GetGrammar("source.arazor")` 和内置 `source.cs` 都存在；`InstallTextMate` 后 `SetGrammar("source.arazor")` 成功。AOT 中也验证了：`ForgeProbeTextMate: OK source.arazor`。
+   **不要为了高亮把 `.arazor` 语法改写为另一种格式或复制 C# grammar。**
+
+4. **Arazor LSP 不依赖 `workspaceFolders`/`rootUri` 来推导项目。**
+   参照 VS Code 扩展，initialize 发 `rootUri: null`、`workspaceFolders` 是可选上下文、`initializationOptions: { arazor: { diagnostics: true } }`；服务器从文件的绝对路径推导项目。探针在 `rootUri:null` 且打开 `samples/Inkstone` 内文件时正常工作。
+   Initialize 的 capabilities 实际键：`textDocumentSync`, `hoverProvider`, `completionProvider`, `definitionProvider`, `referencesProvider`, `documentHighlightProvider`, `renameProvider`, `executeCommandProvider`, `experimental`, `workspace`。没有 codeAction/formatting/signatureHelp/documentSymbols/semanticTokens。
+   服务器在没有项目时对 hover/definition 等诚实返回 null；不要伪造结果。
+
+5. **AvaloniaEdit.TextMate 12.0.0 和 AOT 可以共存**（在已解决 StyleInclude 的前提下）。AOT 二进制从没有主题的 21 MB / 崩坏状态，到带主题和 TextMate 的 29.9 MB 可运行状态；不要仅因为 bundle 大小就决定降级。
+
+6. **netcoredbg 的实际启动/停止契约。**
+   - 用 `--interpreter=vscode`，DAP 消息走 stdio（Content-Length framing）。
+   - `initialize` 前/附近会先来 `capabilities` event；事件与 response 可能交错，客户端要事件驱动，不能假设严格的一来一回。
+   - `setBreakpoints` 在 `configurationDone` 前可能先返回 `verified:false`（`The breakpoint is pending...`），等模块加载后通过 `breakpoint` event 才变 `verified:true`；UI 不能把初始 false 当失败。
+   - 实际验证：`initialize` → `launch { program = <built dll>, cwd, args, justMyCode:false }` → `initialized` event → `setBreakpoints` → `configurationDone` → `process` → `stopped` → ...
+   - **仅终止 adapter 进程不能保证终止 debuggee**：Python 探针在断点处 `terminate()` netcoredbg 后留下了 `dotnet Forge.Probes.dll` / `Forge.DebugFixture.dll` 孤儿进程。显式 `disconnect { restart:false, terminateDebuggee:true }` 返回成功，发出 `exited`/`terminated`，目标 PID 消失，adapter 退出。
+   - Forge 的 Stop 必须优先发 `disconnect`（terminateDebuggee=true），再对 adapter/debuggee 做超时后的进程树清理；不能只 `Kill()` adapter。
+   - netcoredbg 可以调试实际 Avalonia 窗口应用的 `OnMount` 断点，栈里能同时看到 `.arazor` 源、Arazor 运行时和 Avalonia 内部帧；没有遇到 macOS 权限/签名阻塞。
+
+7. **Build 与启动路径**
+   - `dotnet build <project> -c Debug --nologo -getProperty:TargetPath` 能产出构建并给出 `.../bin/Debug/net10.0/Forge.DebugFixture.dll`；Forge 可以据此给 DAP 的 `program`，不需要硬编码 glob。
+   - Debug 构建和直接 `dotnet <dll>` 都成功；stdout 符合预期。
+
+### 性能与稳定性（P1 部分）
+
+- 仓库文件枚举（排除 bin/obj/.git）604 文件 / 63 ms；未做实际 UI 文件树性能。 
+- headless AvaloniaEdit 设置 5.28 MB、60,000 行文本，然后一次 render tick：95 ms；状态栏断言不崩溃，文档 60,001 行（末尾换行）。这是**未装 TextMate 语法**的基线，不能当作 TextMate 大文件性能。
+- LSP 启动/首个诊断前的延迟已在上面记录。未做 `didChange` 大文件延迟、频繁编辑的 debounce/取消压力测试。
+- 未做 10 万行 build 输出在 Output 面板的 UI 性能测试。
+- 经过测试后确认无残留 `Forge.Probes` / `Forge.DebugFixture` / `netcoredbg` 进程；所有测试结束后的 `pgrep` 为空。
+
+### 尚未覆盖 / 留待
+
+- **UTF-16 行列转换**：已由 LSP 的 ASCII 诊断/导航位置验证基本往返，但中文、emoji、CRLF、BOM 的边界没有专门测试；M2 前要作为独立单元测试加进来。
+- LSP `workspace/didChangeWatchedFiles`、LSP 崩溃重启/旧请求取消：M0 未做端到端；服务器有 handler，M2 实现时验证。
+- Build 中途取消、build 进程树清理；M3 做。
+- debugger `attach`、异常断点、条件断点、watch 展开：M0 只做了基本 launch/断点/step/变量/evaluate；异常过滤器能力在 initialize capabilities 里有，但未跑通。
+- Windows/Linux；不在 v1 验收。
+- Forge 正式 UI、持久化、文件树、workspace search 等未开始（M1）。
+
+### 复现命令摘要
+
+```bash
+# M0 probe + tests (requires built LanguageServer and Forge.Probes)
+dotnet build src/Arazor.LanguageServer/Arazor.LanguageServer.csproj -p:NuGetAudit=false
+dotnet build samples/Forge/Probes/Forge.Probes.csproj -p:NuGetAudit=false
+FORGE_NETCOREDBG=/tmp/forge-m0-tools/netcoredbg/netcoredbg/netcoredbg \
+  dotnet test samples/Forge/tests/Forge.Tests/Forge.Tests.csproj -p:NuGetAudit=false
+
+# NativeAOT
+dotnet publish samples/Forge/Probes/Forge.Probes.csproj -c Release -r osx-arm64 \
+  --self-contained true -p:PublishAot=true -p:NuGetAudit=false
+FORGE_PROBE_TEXTMATE=1 \
+FORGE_PROBE_ARAZOR_GRAMMAR=/tmp/forge-arazor-grammar/package.json \
+  samples/Forge/Probes/bin/Release/net10.0/osx-arm64/publish/Forge.Probes
+```
+
+- `FORGE_PROBE_ARAZOR_GRAMMAR` 指向临时目录的 `package.json`；其中 `contributes.grammars` 指向复制过来的 `arazor.tmLanguage.json` 和 `scopeName: source.arazor`。
+- `FORGE_NETCOREDBG` 指向解压后的 `netcoredbg`；未设置时 netcoredbg 测试跳过。
+- 未提交、未推送；所有 Forge 文件均为工作区新增文件。后续里程碑没开始。
