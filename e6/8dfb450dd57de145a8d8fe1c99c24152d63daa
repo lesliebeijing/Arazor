@@ -1,0 +1,26 @@
+samples/Forge/RECORD.md
+  s_6d1d11f1690e12::t_1b274f1363f8a5 201-222
+samples/Forge/SPEC.md
+  s_6d1d11f1690e12::t_70119075c97eaa 7,347,411-417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "e68dfb450dd57de145a8d8fe1c99c24152d63daa",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>"
+    }
+  }
+}
