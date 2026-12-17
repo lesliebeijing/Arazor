@@ -1,0 +1,35 @@
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_bcf65a689b3f20 59,189-190
+  s_6d1d11f1690e12::t_8aa85a20ccb60b 1-58,60-110,112-188
+  s_6d1d11f1690e12::t_4e016408d16be2 111
+samples/LogLens/.gitignore
+  s_6d1d11f1690e12::t_38332bb7a7bb01 1-7
+samples/LogLens/app.manifest
+  s_6d1d11f1690e12::t_38332bb7a7bb01 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "c7a6c8138132f5a55a5d8cd4a2a85e5c8f70644e",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":396,"deletions":2}},
+        "stats_total_additions": 396,
+        "stats_total_deletions": 2
+      }
+    }
+  }
+}
