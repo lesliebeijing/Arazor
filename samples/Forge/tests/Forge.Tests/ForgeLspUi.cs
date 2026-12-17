@@ -22,7 +22,7 @@ internal sealed class ForgeLspUi : IDisposable
 
     public Window Window { get; }
 
-    public static async Task<ForgeLspUi> OpenAsync(string workspacePath)
+    public static async Task<ForgeLspUi> OpenAsync(string workspacePath, bool enableLanguageServer = true)
     {
         var root = Path.Combine(Path.GetTempPath(), "ForgeM2-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -30,7 +30,7 @@ internal sealed class ForgeLspUi : IDisposable
         {
             Store = new ForgeStateStore(Path.Combine(root, "state.json")),
             RestoreSavedState = false,
-            EnableLanguageServer = true,
+            EnableLanguageServer = enableLanguageServer,
             LanguageServerLogDirectory = Path.Combine(root, "logs"),
         };
         var window = new Window { Width = 1300, Height = 820, Content = view };

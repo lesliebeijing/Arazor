@@ -29,13 +29,17 @@
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360"
                                IsVisible="@HasWorkspace" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="@WorkspacePath" FontSize="11" Foreground="#506174"
+                <TextBlock Grid.Column="1" Text="@WorkspaceHeader" FontSize="11" Foreground="#506174"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            HorizontalAlignment="Center" IsVisible="@HasWorkspace" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Button Content="打开工作区" @onClick="BeginOpenWorkspace" FontSize="12" />
                     <Button Content="快速打开" @onClick="OpenQuickOpen" FontSize="12" />
                     <Button Content="命令" @onClick="OpenCommandPalette" FontSize="12" />
+                    <Button Content="搜索" @onClick="OpenWorkspaceSearch" FontSize="12" />
+                    <Button Content="构建" @onClick="BuildFromUi" FontSize="12" IsEnabled="@(!BuildInProgress)" />
+                    <Button Content="运行" @onClick="RunFromUi" FontSize="12"
+                            IsEnabled="@(!RunInProgress && !BuildInProgress)" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -119,32 +123,63 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
-                <Border Grid.Row="3" IsVisible="@ProblemsVisible" Height="185" Background="#0C1219"
+                <Border Grid.Row="3" IsVisible="@ProblemsVisible" Height="205" Background="#0C1219"
                         BorderBrush="#202B38" BorderThickness="0,1,0,0">
                     <Grid RowDefinitions="Auto,*">
                         <Border Grid.Row="0" Padding="12,7" BorderBrush="#1B2633" BorderThickness="0,0,0,1">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="@ProblemsButtonText" Foreground="#B9C8D9" FontSize="12"
-                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Content="@ProblemsButtonText" @onClick="ShowProblemsTabFromUi"
+                                            FontSize="12" Background="Transparent" BorderThickness="0" Padding="6,2" />
+                                    <Button Content="输出" @onClick="ShowOutputTabFromUi"
+                                            FontSize="12" Background="Transparent" BorderThickness="0" Padding="6,2" />
+                                    <Button Content="调试控制台" @onClick="ShowDebugConsoleFromUi"
+                                            FontSize="12" Background="Transparent" BorderThickness="0" Padding="6,2" />
+                                </StackPanel>
                                 <Button Grid.Column="1" Content="关闭" FontSize="11" Padding="6,2"
-                                        Background="Transparent" BorderThickness="0" @onClick="ToggleProblemsPanel" />
+                                        Background="Transparent" BorderThickness="0" @onClick="HideBottomPanel" />
                             </Grid>
                         </Border>
-                        <ListBox Grid.Row="1" @ref="ProblemsList" ItemsSource="@Diagnostics" @template="problem"
-                                 Background="Transparent" BorderThickness="0" Padding="0"
-                                 @onSelectionChanged="OnProblemSelectionChanged"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                <TextBlock Text="@problem.SeverityLabel" FontSize="11" Foreground="#9AAEC3"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                                    <TextBlock Text="@problem.LocationLabel" FontSize="12" Foreground="#E8A33D"
+                        <Grid Grid.Row="1">
+                            <ListBox @ref="ProblemsList" ItemsSource="@Diagnostics" @template="problem"
+                                     IsVisible="@IsProblemsMode"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     @onSelectionChanged="OnProblemSelectionChanged"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <TextBlock Text="@problem.SeverityLabel" FontSize="11" Foreground="#9AAEC3"
                                                VerticalAlignment="Center" />
-                                    <TextBlock Text="@problem.Message" FontSize="12" Foreground="#C9D5E3"
-                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="@problem.LocationLabel" FontSize="12" Foreground="#E8A33D"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="@problem.Message" FontSize="12" Foreground="#C9D5E3"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </ListBox>
+                            <Grid IsVisible="@IsOutputMode" RowDefinitions="Auto,*">
+                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,5,8,2">
+                                    <Button Content="构建" FontSize="11" Padding="8,3"
+                                            Background="Transparent" BorderThickness="0" @onClick="ShowBuildOutputFromUi" />
+                                    <Button Content="运行" FontSize="11" Padding="8,3"
+                                            Background="Transparent" BorderThickness="0" @onClick="ShowRunOutputFromUi" />
+                                    <TextBlock Text="@OutputChannel" FontSize="11" Foreground="#7B8B9D"
+                                               VerticalAlignment="Center" Margin="8,0,0,0" />
                                 </StackPanel>
+                                <ListBox Grid.Row="1" ItemsSource="@OutputLines" @template="outputLine"
+                                         Background="Transparent" BorderThickness="0" Padding="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                    <TextBlock Text="@outputLine" FontFamily="Menlo" FontSize="11.5"
+                                               Foreground="#B8C6D6" TextWrapping="NoWrap" />
+                                </ListBox>
                             </Grid>
-                        </ListBox>
+                            <ListBox IsVisible="@IsDebugConsoleMode" ItemsSource="@DebugConsoleLines" @template="debugLine"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                <TextBlock Text="@debugLine" FontFamily="Menlo" FontSize="11.5"
+                                           Foreground="#B8C6D6" TextWrapping="NoWrap" />
+                            </ListBox>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
@@ -185,6 +220,9 @@
                     <Button Content="@ProblemsButtonText" IsVisible="@HasWorkspace" FontSize="11"
                             Foreground="#90A2B7" Background="Transparent" BorderThickness="0"
                             Padding="4,2" @onClick="ToggleProblemsPanel" />
+                    <Button Content="输出" IsVisible="@HasWorkspace" FontSize="11"
+                            Foreground="#90A2B7" Background="Transparent" BorderThickness="0"
+                            Padding="4,2" @onClick="ShowOutputTabFromUi" />
                     <TextBlock Text="@LspStatus" Foreground="#7B8B9D" FontSize="11" VerticalAlignment="Center" />
                     <TextBlock Text="@CaretStatus" Foreground="#7B8B9D" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
@@ -195,13 +233,22 @@
             <Border Width="680" Height="380" HorizontalAlignment="Center" VerticalAlignment="Top"
                     Margin="0,86,0,0" Background="#101923" BorderBrush="#3A4D62" BorderThickness="1"
                     CornerRadius="10">
-                <Grid RowDefinitions="Auto,Auto,*">
+                <Grid RowDefinitions="Auto,Auto,Auto,*">
                     <Border Grid.Row="0" Padding="14,9" BorderBrush="#243242" BorderThickness="0,0,0,1">
                         <TextBlock Text="@PaletteTitle" FontSize="11" Foreground="#9AAEC3" LetterSpacing="1" />
                     </Border>
                     <TextBox Grid.Row="1" @ref="PaletteBox" FontSize="15" Margin="10,10,10,6"
                              PlaceholderText="@PalettePlaceholder" />
-                    <Grid Grid.Row="2">
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12" Margin="14,2,14,6"
+                                IsVisible="@SearchOptionsVisible">
+                        <CheckBox Content="区分大小写" FontSize="11" @bind-IsChecked="SearchCaseSensitive"
+                                  @onIsCheckedChanged="OnSearchOptionChanged" />
+                        <CheckBox Content="全词匹配" FontSize="11" @bind-IsChecked="SearchWholeWord"
+                                  @onIsCheckedChanged="OnSearchOptionChanged" />
+                        <CheckBox Content="正则" FontSize="11" @bind-IsChecked="SearchRegex"
+                                  @onIsCheckedChanged="OnSearchOptionChanged" />
+                    </StackPanel>
+                    <Grid Grid.Row="3">
                         <ListBox @ref="PaletteList" ItemsSource="@PaletteItems" @template="entry"
                                  Background="Transparent" BorderThickness="0" Padding="0"
                                  SelectionMode="Single"
@@ -258,6 +305,12 @@
 
     public ReactiveList<LspDiagnostic> Diagnostics { get; } = new();
 
+    public ReactiveList<string> OutputLines { get; } = new();
+
+    public ReactiveList<string> DebugConsoleLines { get; } = new();
+
+    public ForgeSettings Settings { get; private set; } = new();
+
     [State] public bool HasWorkspace { get; set; }
 
     [State] public string WorkspaceName { get; set; } = "";
@@ -295,6 +348,26 @@
     [State] public bool RenameVisible { get; set; }
 
     [State] public string RenameTitle { get; set; } = "重命名";
+
+    [State] public string StartupProjectPath { get; set; } = "";
+
+    [State] public string StartupProjectName { get; set; } = "未选择启动项目";
+
+    [State] public bool BuildInProgress { get; set; }
+
+    [State] public bool RunInProgress { get; set; }
+
+    [State] public string BottomMode { get; set; } = "problems";
+
+    [State] public string OutputChannel { get; set; } = "Build";
+
+    [State] public bool SearchOptionsVisible { get; set; }
+
+    [State] public bool SearchCaseSensitive { get; set; }
+
+    [State] public bool SearchWholeWord { get; set; }
+
+    [State] public bool SearchRegex { get; set; }
 
     public TextEditor? Editor { get; set; }
 
@@ -342,6 +415,22 @@
 
     private bool _suppressProblemSelection;
 
+    private readonly List<string> _buildOutput = new();
+
+    private readonly List<string> _runOutput = new();
+
+    private readonly List<string> _debugOutput = new();
+
+    private CancellationTokenSource? _buildCts;
+
+    private CancellationTokenSource? _runCts;
+
+    private CancellationTokenSource? _searchCts;
+
+    private string? _buildTargetPath;
+
+    private string _settingsError = "";
+
     private bool _restoring;
 
     private bool _attached;
@@ -350,7 +439,16 @@
 
     private PaletteKind _paletteKind;
 
-    private enum PaletteKind { Files, Commands, References, Completion }
+    private enum PaletteKind { Files, Commands, References, Completion, Search, Projects }
+
+    [Derived] private bool IsProblemsMode => BottomMode == "problems";
+
+    [Derived] private bool IsOutputMode => BottomMode == "output";
+
+    [Derived] private bool IsDebugConsoleMode => BottomMode == "debug";
+
+    [Derived] private string WorkspaceHeader =>
+        string.IsNullOrEmpty(StartupProjectPath) ? WorkspacePath : WorkspacePath + "   ·   " + StartupProjectName;
 
     public LanguageServerSession? LanguageServer => _lspSession;
 
@@ -381,7 +479,9 @@
         {
             PaletteBox.TextChanged += (_, _) =>
             {
-                if (PaletteVisible) RefreshPaletteItems();
+                if (!PaletteVisible) return;
+                if (_paletteKind == PaletteKind.Search) ScheduleWorkspaceSearch();
+                else RefreshPaletteItems();
             };
         }
         if (RestoreSavedState)
@@ -399,6 +499,13 @@
         Commands.Register("palette.quickOpen", "快速打开文件…", "⌘P", OpenQuickOpen, () => HasWorkspace);
         Commands.Register("palette.commands", "显示所有命令", "⇧⌘P", OpenCommandPalette);
         Commands.Register("view.problems", "切换“问题”面板", "", ToggleProblemsPanel, () => HasWorkspace);
+        Commands.Register("view.output", "显示输出面板", "", ShowOutputTabFromUi, () => HasWorkspace);
+        Commands.Register("build.project", "构建启动项目", "⇧⌘B", BuildFromUi, () => HasWorkspace);
+        Commands.Register("build.cancel", "停止构建", "", CancelBuildFromUi, () => BuildInProgress);
+        Commands.Register("run.project", "构建并运行启动项目", "⌃F5", RunFromUi, () => HasWorkspace);
+        Commands.Register("run.stop", "停止运行", "", StopRunFromUi, () => RunInProgress);
+        Commands.Register("workspace.search", "搜索工作区…", "⇧⌘F", OpenWorkspaceSearch, () => HasWorkspace);
+        Commands.Register("workspace.selectStartup", "选择启动项目…", "", ChooseStartupProject, () => HasWorkspace);
         Commands.Register("lsp.definition", "转到定义", "F12", GoToDefinitionAsync, CanUseLsp);
         Commands.Register("lsp.references", "查找引用", "⇧F12", FindReferencesAsync, CanUseLsp);
         Commands.Register("lsp.hover", "显示光标处的悬停信息", "", RequestHoverAtCaretAsync, CanUseLsp);
@@ -433,6 +540,9 @@
                     ? null
                     : Tabs.FirstOrDefault(tab => tab.FilePath == state.ActiveFile);
                 if (active != null) ActivateTab(active);
+                if (!string.IsNullOrEmpty(state.StartupProject) && File.Exists(state.StartupProject) &&
+                    _tree?.AllFiles.Contains(state.StartupProject) == true)
+                    SetStartupProject(state.StartupProject);
             }
         }
         finally
@@ -460,8 +570,14 @@
             StatusMessage = "有未保存的文件，请先保存再切换工作区。";
             return;
         }
+        if (BuildInProgress || RunInProgress)
+        {
+            StatusMessage = "请先停止正在运行的构建/程序，再切换工作区。";
+            return;
+        }
 
         await StopLanguageServerAsync();
+        StopWorkspaceProcesses();
         CloseAllTabsWithoutPrompt();
         _watcher?.Dispose();
         _watcher = null;
@@ -469,11 +585,12 @@
         WorkspaceName = _tree.Name;
         WorkspacePath = fullPath;
         HasWorkspace = true;
+        LoadWorkspaceSettings();
         SyncTreeRows();
         StartWatcher();
         RememberWorkspace(fullPath);
         await StartLanguageServerAsync();
-        StatusMessage = "已打开 " + fullPath;
+        StatusMessage = "已打开 " + fullPath + (_settingsError.Length > 0 ? "  ·  forge.json 解析失败" : "");
         SaveState();
     }
 
@@ -663,6 +780,8 @@
             PaletteKind.Commands => "命令面板",
             PaletteKind.References => "引用",
             PaletteKind.Completion => "补全建议",
+            PaletteKind.Search => "搜索工作区",
+            PaletteKind.Projects => "选择启动项目",
             _ => "",
         };
         PalettePlaceholder = kind switch
@@ -671,11 +790,23 @@
             PaletteKind.Commands => "输入命令名称…",
             PaletteKind.References => "筛选引用…",
             PaletteKind.Completion => "筛选补全项…",
+            PaletteKind.Search => "输入要搜索的文本…",
+            PaletteKind.Projects => "筛选 .csproj…",
             _ => "",
         };
+        SearchOptionsVisible = kind == PaletteKind.Search;
+        _searchCts?.Cancel();
         PaletteVisible = true;
         PaletteBox!.Text = "";
-        RefreshPaletteItems();
+        if (kind == PaletteKind.Search)
+        {
+            PaletteItems.Clear();
+            PaletteEmpty = false;
+        }
+        else
+        {
+            RefreshPaletteItems();
+        }
         Dispatcher.UIThread.Post(() =>
         {
             PaletteBox?.Focus();
@@ -688,6 +819,8 @@
         if (!PaletteVisible) return;
         PaletteVisible = false;
         PaletteEmpty = false;
+        _searchCts?.Cancel();
+        SearchOptionsVisible = false;
         PaletteBox?.Focus();
         Dispatcher.UIThread.Post(() => Editor?.Focus());
     }
@@ -722,7 +855,7 @@
                     () => Commands.ExecuteAsync(captured.Id)));
             }
         }
-        else if (_paletteKind is PaletteKind.References or PaletteKind.Completion)
+        else if (_paletteKind is PaletteKind.References or PaletteKind.Completion or PaletteKind.Projects)
         {
             foreach (var entry in _generatedPaletteEntries)
             {
@@ -978,6 +1111,21 @@
             e.Handled = true;
             Run(RequestCompletionAsync);
         }
+        else if (command && e.Key == Key.F && (e.KeyModifiers & KeyModifiers.Shift) != 0)
+        {
+            e.Handled = true;
+            OpenWorkspaceSearch();
+        }
+        else if (command && e.Key == Key.B && (e.KeyModifiers & KeyModifiers.Shift) != 0)
+        {
+            e.Handled = true;
+            BuildFromUi();
+        }
+        else if (command && e.Key == Key.F5)
+        {
+            e.Handled = true;
+            RunFromUi();
+        }
         else if (e.Key == Key.Escape && HasExternalConflict)
         {
             HasExternalConflict = false;
@@ -1217,7 +1365,53 @@
     private void ToggleProblemsPanel()
     {
         if (!HasWorkspace) return;
-        ProblemsVisible = !ProblemsVisible;
+        if (ProblemsVisible && BottomMode == "problems")
+        {
+            ProblemsVisible = false;
+            return;
+        }
+        BottomMode = "problems";
+        ProblemsVisible = true;
+    }
+
+    private void ShowBottomPanel(string mode)
+    {
+        if (!HasWorkspace) return;
+        BottomMode = mode;
+        ProblemsVisible = true;
+        if (mode == "output") RefreshOutputLines();
+    }
+
+    private void ShowProblemsTabFromUi() => ShowBottomPanel("problems");
+
+    private void ShowOutputTabFromUi() => ShowBottomPanel("output");
+
+    private void ShowDebugConsoleFromUi() => ShowBottomPanel("debug");
+
+    private void HideBottomPanel() => ProblemsVisible = false;
+
+    private void ShowBuildOutputFromUi()
+    {
+        OutputChannel = "Build";
+        ShowBottomPanel("output");
+    }
+
+    private void ShowRunOutputFromUi()
+    {
+        OutputChannel = "Run";
+        ShowBottomPanel("output");
+    }
+
+    private void RefreshOutputLines()
+    {
+        OutputLines.Clear();
+        var source = OutputChannel switch
+        {
+            "Run" => _runOutput,
+            "Debug" => _debugOutput,
+            _ => _buildOutput,
+        };
+        foreach (var line in source) OutputLines.Add(line);
     }
 
     private void OnDocumentTextChanged(EditorTab tab)
@@ -1626,6 +1820,339 @@
         }
     }
 
+    private void LoadWorkspaceSettings()
+    {
+        var result = ForgeSettingsStore.Load(WorkspacePath);
+        Settings = result.Settings;
+        _settingsError = result.Error ?? "";
+        Settings.Debug ??= new DebugSettings();
+        Settings.Debug.Args ??= new List<string>();
+        Settings.Debug.Env ??= new Dictionary<string, string>(StringComparer.Ordinal);
+        StartupProjectPath = "";
+        StartupProjectName = "未选择启动项目";
+        _buildTargetPath = null;
+        _buildOutput.Clear();
+        _runOutput.Clear();
+        _debugOutput.Clear();
+        OutputLines.Clear();
+        DebugConsoleLines.Clear();
+        OutputChannel = "Build";
+        BottomMode = "problems";
+        ProblemsVisible = false;
+
+        var projects = (_tree?.AllFiles ?? new List<string>())
+            .Where(IsProjectFile)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (!string.IsNullOrWhiteSpace(Settings.StartupProject))
+        {
+            var configured = Path.IsPathRooted(Settings.StartupProject)
+                ? Settings.StartupProject
+                : Path.Combine(WorkspacePath, Settings.StartupProject);
+            if (File.Exists(configured) && IsProjectFile(configured))
+                SetStartupProject(configured);
+            else
+                StatusMessage = "forge.json 的 startupProject 不存在：" + Settings.StartupProject;
+        }
+        if (string.IsNullOrEmpty(StartupProjectPath) && projects.Count == 1) SetStartupProject(projects[0]);
+        if (string.IsNullOrEmpty(StartupProjectPath) && projects.Count == 0)
+            StartupProjectName = "未找到 .csproj";
+        if (_settingsError.Length > 0) StatusMessage = "forge.json 解析失败：" + _settingsError;
+    }
+
+    private static bool IsProjectFile(string path)
+        => Path.GetExtension(path).Equals(".csproj", StringComparison.OrdinalIgnoreCase);
+
+    private void SetStartupProject(string path)
+    {
+        StartupProjectPath = Path.GetFullPath(path);
+        StartupProjectName = Path.GetRelativePath(WorkspacePath, StartupProjectPath).Replace('\\', '/');
+        _buildTargetPath = null;
+    }
+
+    private void ChooseStartupProject() => Run(ChooseStartupProjectAsync);
+
+    public Task ChooseStartupProjectAsync()
+    {
+        if (_tree == null) return Task.CompletedTask;
+        var projects = _tree.AllFiles.Where(IsProjectFile)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (projects.Count == 0)
+        {
+            StatusMessage = "工作区里没有 .csproj";
+            return Task.CompletedTask;
+        }
+        _generatedPaletteEntries = projects.Select(project => new PaletteEntry(
+            Path.GetFileName(project),
+            Path.GetRelativePath(WorkspacePath, project).Replace('\\', '/'),
+            () =>
+            {
+                SetStartupProject(project);
+                StatusMessage = "启动项目：" + StartupProjectName;
+                SaveState();
+                return Task.CompletedTask;
+            })).ToList();
+        OpenPalette(PaletteKind.Projects);
+        return Task.CompletedTask;
+    }
+
+    private bool TryGetStartupProject(out string project)
+    {
+        project = StartupProjectPath;
+        if (!string.IsNullOrEmpty(project) && File.Exists(project)) return true;
+        StatusMessage = "请先在命令面板里选择启动项目。";
+        return false;
+    }
+
+    private void BuildFromUi() => Run(async () => { await BuildCurrentProjectAsync(); });
+
+    private void RunFromUi() => Run(RunCurrentProjectAsync);
+
+    private void StopRunFromUi() => StopRunning();
+
+    private void CancelBuildFromUi()
+    {
+        if (!BuildInProgress) return;
+        _buildCts?.Cancel();
+        StatusMessage = "正在停止构建…";
+    }
+
+    public async Task<bool> BuildCurrentProjectAsync()
+    {
+        if (BuildInProgress)
+        {
+            StatusMessage = "构建正在进行";
+            return false;
+        }
+        if (!TryGetStartupProject(out var project)) return false;
+        var dotnet = LanguageServerLocator.FindDotnet();
+        if (dotnet == null)
+        {
+            StatusMessage = "未找到 dotnet；请安装 .NET 10 SDK 或设置 FORGE_DOTNET_PATH";
+            return false;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _buildCts = cancellation;
+        BuildInProgress = true;
+        _buildOutput.Clear();
+        _buildTargetPath = null;
+        OutputChannel = "Build";
+        ProblemsVisible = true;
+        BottomMode = "output";
+        RefreshOutputLines();
+        AppendOutputLine("Build", "$ dotnet build " + StartupProjectName + " -c Debug");
+        try
+        {
+            var result = await DotnetBuildService.BuildAsync(dotnet, project,
+                line => Dispatcher.UIThread.Post(() => AppendOutputLine("Build", line.Text)), cancellation.Token);
+            if (result.Cancelled)
+            {
+                AppendOutputLine("Build", "构建已取消。");
+                StatusMessage = "构建已取消";
+                return false;
+            }
+            if (result.ExitCode != 0)
+            {
+                AppendOutputLine("Build", $"构建失败，退出码 {result.ExitCode}。");
+                StatusMessage = $"构建失败（exit {result.ExitCode}）";
+                return false;
+            }
+            if (string.IsNullOrEmpty(result.TargetPath) || !File.Exists(result.TargetPath))
+            {
+                AppendOutputLine("Build", "构建完成，但没有取得 TargetPath。");
+                StatusMessage = "构建完成，但没有取得 TargetPath";
+                return false;
+            }
+            _buildTargetPath = result.TargetPath;
+            AppendOutputLine("Build", "构建成功：" + result.TargetPath);
+            StatusMessage = "构建成功";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppendOutputLine("Build", "构建失败：" + ex.Message);
+            StatusMessage = "构建失败：" + ex.Message;
+            return false;
+        }
+        finally
+        {
+            BuildInProgress = false;
+            _buildCts = null;
+            cancellation.Dispose();
+        }
+    }
+
+    public async Task RunCurrentProjectAsync()
+    {
+        if (RunInProgress)
+        {
+            StatusMessage = "已经在运行";
+            return;
+        }
+        if (!await BuildCurrentProjectAsync()) return;
+        if (string.IsNullOrEmpty(_buildTargetPath)) return;
+        var dotnet = LanguageServerLocator.FindDotnet();
+        if (dotnet == null)
+        {
+            StatusMessage = "未找到 dotnet";
+            return;
+        }
+        var cancellation = new CancellationTokenSource();
+        _runCts = cancellation;
+        RunInProgress = true;
+        _runOutput.Clear();
+        OutputChannel = "Run";
+        ProblemsVisible = true;
+        BottomMode = "output";
+        RefreshOutputLines();
+        AppendOutputLine("Run", "$ " + Path.GetFileName(_buildTargetPath));
+        try
+        {
+            var workingDirectory = ResolveWorkingDirectory();
+            var exitCode = await DotnetBuildService.RunAsync(dotnet, _buildTargetPath, workingDirectory,
+                Settings.Debug.Args ?? new List<string>(),
+                Settings.Debug.Env ?? new Dictionary<string, string>(),
+                line => Dispatcher.UIThread.Post(() => AppendOutputLine("Run", line.Text)),
+                cancellation.Token);
+            StatusMessage = exitCode == -1 ? "运行已停止" : $"运行结束（exit {exitCode}）";
+        }
+        catch (Exception ex)
+        {
+            AppendOutputLine("Run", "运行失败：" + ex.Message);
+            StatusMessage = "运行失败：" + ex.Message;
+        }
+        finally
+        {
+            RunInProgress = false;
+            _runCts = null;
+            cancellation.Dispose();
+        }
+    }
+
+    public void StopRunning()
+    {
+        if (!RunInProgress) return;
+        _runCts?.Cancel();
+        StatusMessage = "正在停止运行…";
+    }
+
+    private string ResolveWorkingDirectory()
+    {
+        var configured = Settings.Debug?.WorkingDirectory;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return Path.GetFullPath(Path.Combine(WorkspacePath, configured));
+        return Path.GetDirectoryName(StartupProjectPath) ?? WorkspacePath;
+    }
+
+    private void StopWorkspaceProcesses()
+    {
+        _buildCts?.Cancel();
+        _runCts?.Cancel();
+        _searchCts?.Cancel();
+        _buildCts = null;
+        _runCts = null;
+        _searchCts = null;
+    }
+
+    private void AppendOutputLine(string channel, string text)
+    {
+        var list = channel switch
+        {
+            "Run" => _runOutput,
+            "Debug" => _debugOutput,
+            _ => _buildOutput,
+        };
+        list.Add(text);
+        if (list.Count > 4000) list.RemoveRange(0, list.Count - 4000);
+        if (!string.Equals(channel, OutputChannel, StringComparison.Ordinal) || BottomMode != "output") return;
+        OutputLines.Add(text);
+        if (OutputLines.Count > 4000) OutputLines.RemoveAt(0);
+    }
+
+    public string? BuildTargetPath => _buildTargetPath;
+
+    public void OpenWorkspaceSearch()
+    {
+        if (!HasWorkspace)
+        {
+            StatusMessage = "请先打开一个工作区";
+            return;
+        }
+        OpenPalette(PaletteKind.Search);
+    }
+
+    private void OnSearchOptionChanged()
+    {
+        if (PaletteVisible && _paletteKind == PaletteKind.Search) ScheduleWorkspaceSearch();
+    }
+
+    private void ScheduleWorkspaceSearch()
+    {
+        _searchCts?.Cancel();
+        var query = PaletteBox?.Text ?? "";
+        if (string.IsNullOrEmpty(query))
+        {
+            PaletteItems.Clear();
+            PaletteEmpty = false;
+            PaletteTitle = "搜索工作区";
+            return;
+        }
+        var cancellation = new CancellationTokenSource();
+        _searchCts = cancellation;
+        PaletteTitle = "搜索工作区…";
+        _ = SearchWorkspaceAsync(query, cancellation);
+    }
+
+    private async Task SearchWorkspaceAsync(string query, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.Delay(200, cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (cancellation.IsCancellationRequested || _tree == null || !PaletteVisible || _paletteKind != PaletteKind.Search) return;
+        try
+        {
+            var matches = await WorkspaceSearchService.SearchAsync(_tree.RootPath, _tree.AllFiles, query,
+                SearchCaseSensitive, SearchWholeWord, SearchRegex, cancellation.Token);
+            if (cancellation.IsCancellationRequested || !PaletteVisible || _paletteKind != PaletteKind.Search) return;
+            PaletteItems.Clear();
+            foreach (var match in matches)
+            {
+                var path = match.FilePath;
+                var location = new LspLocation
+                {
+                    FilePath = path,
+                    Uri = LanguageServerSession.UriFromFilePath(path),
+                    Range = match.Range,
+                };
+                var text = match.LineText.Trim();
+                PaletteItems.Add(new PaletteEntry(
+                    string.IsNullOrEmpty(text) ? "(空行)" : text,
+                    $"{Path.GetRelativePath(WorkspacePath, path).Replace('\\', '/')}:{match.Range.Start.Line + 1}:{match.Range.Start.Character + 1}",
+                    () => RevealLocationAsync(location)));
+            }
+            PaletteEmpty = PaletteItems.Count == 0;
+            PaletteTitle = $"搜索工作区 — {matches.Count} 个结果";
+            if (PaletteList != null) PaletteList.SelectedIndex = PaletteItems.Count > 0 ? 0 : -1;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (cancellation.IsCancellationRequested) return;
+            PaletteItems.Clear();
+            PaletteEmpty = true;
+            StatusMessage = "搜索失败：" + ex.Message;
+        }
+    }
+
     private void BeginOpenWorkspace() => Run(ChooseWorkspaceAsync);
 
     private async Task ChooseWorkspaceAsync()
@@ -1699,6 +2226,7 @@
                 RecentWorkspaces = RecentWorkspaces.ToList(),
                 OpenFiles = Tabs.Select(tab => tab.FilePath).ToList(),
                 ActiveFile = ActiveTab?.FilePath,
+                StartupProject = string.IsNullOrEmpty(StartupProjectPath) ? null : StartupProjectPath,
                 ExpandedDirectories = _tree?.GetExpandedPaths().ToList() ?? new List<string>(),
                 WindowWidth = window?.Width,
                 WindowHeight = window?.Height,
@@ -1715,6 +2243,7 @@
         SaveState();
         _watcher?.Dispose();
         _watcher = null;
+        StopWorkspaceProcesses();
         CancelAllLspWaiters();
         var session = _lspSession;
         _lspSession = null;

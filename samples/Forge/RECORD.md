@@ -198,3 +198,25 @@ publish 成功、0 警告；产物 ~29 MB；以 FORGE_STATE_FILE 隔离状态启
 
 - `dotnet publish samples/Forge/Forge.csproj -c Release -r osx-arm64 --self-contained true -p:PublishAot=true`：0 警告，`Forge` 为 31,152,280 bytes。
 - 以 `FORGE_STATE_FILE=/tmp/forge-m2-state.json` 恢复 `demo/Arazor.Demo`，并打开 `Components/Card.arazor` 后运行 8 秒：应用保持运行，出现 `Arazor.LanguageServer.dll --stdio --dotnet ... --log .../arazor-lsp.log` 子进程，日志文件写入成功；结束后无残留语言服务器进程。
+
+## M3 — 2026-12-17
+
+**状态：完成。** 构建/运行、`forge.json` 启动配置、Output 面板和全工作区搜索已落地；下一阶段是 M4 调试器 UI。
+
+### 已落地
+
+- `Models/ForgeSettings.cs` + `Services/ForgeSettingsStore.cs`：source-generated JSON 读取 workspace 根 `forge.json`；支持 `startupProject`、`debug.args`、`debug.env`、`debug.workingDirectory`、`debug.stopAtEntry`；解析失败有可见状态，不崩。
+- 启动项目发现：`forge.json` → 工作区唯一 `.csproj` → 命令面板的“选择启动项目…”；选中的项目会随状态文件恢复（`ForgeState.StartupProject`）。顶部栏显示启动项目名。
+- `Services/DotnetBuildService.cs`：用 `ProcessStartInfo.ArgumentList` 调 `dotnet build <project> -c Debug --nologo -getProperty:TargetPath -p:NuGetAudit=false`，逐行回调 stdout/stderr，支持取消并终止构建树；从输出中取 TargetPath。`RunAsync` 用 `dotnet <target.dll>` 启动，支持 args/env/cwd、逐行输出、取消/杀进程树。
+- Output UI：底部面板可切换“问题 / 输出 / 调试控制台”。Output 有 Build/Run 两个 channel，ListBox 虚拟化显示，每个缓冲最多保留 4000 行；构建/运行启动时会自动打开对应 channel。ProblemsVisible 仍表示底部面板可见。
+- 命令：`build.project` (⇧⌘B)、`build.cancel`、`run.project` (⌃F5)、`run.stop`、`workspace.search` (⇧⌘F)、`workspace.selectStartup`、`view.output`；顶部栏有搜索/构建/运行按钮。运行与构建基于 `BuildTargetPath`，构建失败不会启动程序。
+- 全工作区搜索：`Services/WorkspaceSearchService.cs` 在 `Task.Run` 中逐行扫描 `_tree.AllFiles`，支持区分大小写、全词、正则（Regex，2 秒超时）；过滤二进制扩展名和空行，最多 500 条；Edit 输入按 200ms 防抖、取消上一搜索。结果进入共享 quick-pick overlay，按文件路径排序，显示 `相对路径:行:列`，Enter 打开并定位；搜索选项中切换会重新搜索。搜索失败（如非法正则）显示状态。
+- 状态测试：构建 + 运行真实 Forge.DebugFixture（输出 `result=10 after=11`），TargetPath 为实际存在的 DLL；构建中途取消测试；工作区搜索 UI + 服务选项测试；`forge.json` 相对路径和项目切换测试。
+- 全量测试 **28/28** 通过；NativeAOT publish 在 M3 代码后 0 警告。
+
+### M3 已知边界
+
+- 构建固定 Debug、单个 `startupProject`；不构建整个 solution，也不解析 MSBuild 错误成结构化 Problems（错误显示在 Output）。
+- `forge.json` 的 `startupProject` 只读取；用户从命令面板改启动项目时写入 Forge 状态文件，不写回 `forge.json`。
+- 搜索只做文本文件，跳过二进制扩展名；没有 include/exclude glob，也没有替换操作；最多 500 个结果。
+- 运行不使用 DAP；M4 将加 F5 调试器与断点/变量/调用栈界面。

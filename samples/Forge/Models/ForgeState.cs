@@ -11,6 +11,8 @@ public sealed class ForgeState
 
     public string? ActiveFile { get; set; }
 
+    public string? StartupProject { get; set; }
+
     public List<string> ExpandedDirectories { get; set; } = new();
 
     public double? WindowWidth { get; set; }
