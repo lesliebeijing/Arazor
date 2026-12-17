@@ -1,0 +1,89 @@
+samples/Forge/SPEC.md
+  h_b7c29c380c3993 7,9-10,89,91,97,113-115,130,140-142,254,340,368-369,372,382-384,386,390,392-393,398-403
+  s_6d1d11f1690e12::t_f458e5938ff90c 1-6,8,11-88,90,92-96,98-112,116-129,131-139,143-253,255-339,341-367,370-371,373-381,385,387-389,391,394-397
+samples/Forge/M0-PROBES.md
+  h_b7c29c380c3993 4,6,19-26,28
+  s_6d1d11f1690e12::t_aaeaf5f445b34a 11
+  s_6d1d11f1690e12::t_e7fb9491e6cd9e 1-3,5,7-10,12-18,27,29-233
+samples/Forge/RECORD.md
+  s_6d1d11f1690e12::t_5dab5a9d62c51c 1-129
+samples/Forge/Probes/Fixtures/Forge.DebugFixture/Forge.DebugFixture.csproj
+  s_60d564de891ad8::t_992af7ff1d3e79 1-20
+samples/Forge/Probes/App.axaml
+  h_b7c29c380c3993 1-9
+samples/Forge/Probes/App.cs
+  h_b7c29c380c3993 1-22
+samples/Forge/Probes/Fixtures/Forge.DebugFixture/ProbeComponent.arazor
+  h_b7c29c380c3993 1-10
+samples/Forge/Probes/Fixtures/Forge.DebugFixture/Program.cs
+  h_b7c29c380c3993 1-6
+samples/Forge/Probes/Forge.Probes.csproj
+  h_b7c29c380c3993 1-39
+samples/Forge/Probes/ProbeView.arazor
+  h_b7c29c380c3993 1-54
+samples/Forge/Probes/ProbeWindow.cs
+  h_b7c29c380c3993 1-14
+samples/Forge/Probes/Program.cs
+  h_b7c29c380c3993 1-12
+samples/Forge/Probes/app.manifest
+  h_b7c29c380c3993 1-9
+samples/Forge/tests/Forge.Tests/DapProbeClient.cs
+  h_b7c29c380c3993 1-239
+samples/Forge/tests/Forge.Tests/DapProbeTests.cs
+  h_b7c29c380c3993 1-216
+samples/Forge/tests/Forge.Tests/DebugFixture.cs
+  h_b7c29c380c3993 1-60
+samples/Forge/tests/Forge.Tests/DecorationProbeTests.cs
+  h_b7c29c380c3993 1-120
+samples/Forge/tests/Forge.Tests/EditorProbeTests.cs
+  h_b7c29c380c3993 1-100
+samples/Forge/tests/Forge.Tests/Forge.Tests.csproj
+  h_b7c29c380c3993 1-21
+samples/Forge/tests/Forge.Tests/HeadlessApp.cs
+  h_b7c29c380c3993 1-15
+samples/Forge/tests/Forge.Tests/LspProbeClient.cs
+  h_b7c29c380c3993 1-316
+samples/Forge/tests/Forge.Tests/LspProbeTests.cs
+  h_b7c29c380c3993 1-180
+samples/Forge/tests/Forge.Tests/PerformanceProbeTests.cs
+  h_b7c29c380c3993 1-58
+samples/Forge/tests/Forge.Tests/TestUi.cs
+  h_b7c29c380c3993 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "3a66b0164ff61bebd47831fa1cfcfc30318e0a9d",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_6d1d11f1690e12": 26
+      }
+    }
+  },
+  "sessions": {
+    "s_60d564de891ad8": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-1a779648-9438-4574-a49b-6875049e5647",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>"
+    },
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":752,"deletions":2}},
+        "stats_total_additions": 752,
+        "stats_total_deletions": 2
+      }
+    }
+  }
+}
