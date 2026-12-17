@@ -37,6 +37,7 @@ internal sealed class ForgeUi : IDisposable
         {
             Store = new ForgeStateStore(stateFile),
             RestoreSavedState = false,
+            EnableLanguageServer = false,
         };
         var window = new Window { Width = 1200, Height = 800, Content = view };
         window.Show();

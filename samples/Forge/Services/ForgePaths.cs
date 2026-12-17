@@ -22,5 +22,12 @@ public static class ForgePaths
         }
     }
 
-    public static string LogDirectory => Path.Combine(DataDirectory, "logs");
+    public static string LogDirectory
+    {
+        get
+        {
+            var overridden = Environment.GetEnvironmentVariable("FORGE_LOG_DIRECTORY");
+            return string.IsNullOrWhiteSpace(overridden) ? Path.Combine(DataDirectory, "logs") : overridden;
+        }
+    }
 }

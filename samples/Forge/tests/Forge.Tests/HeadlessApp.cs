@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Skia;
+using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(Forge.Tests.HeadlessApp))]
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace Forge.Tests;
 

@@ -4,7 +4,7 @@
 
 - 项目：**Forge**，Arazor 专用 IDE。
 - 工作位置：`samples/Forge`（暂定，沿用仓库现有项目组织；未来独立分发时可以迁移，不影响设计）。
-- 当前阶段：**M1 完成（2026-12-17）；准备进入 M2**。M1 的实现与测试见 [RECORD.md](RECORD.md)。
+- 当前阶段：**M2 完成（2026-12-17）；准备进入 M3**。M1/M2 的实现与测试见 [RECORD.md](RECORD.md)。
 - 技术基线：.NET 10、Avalonia 12.2.1、Arazor 0.7.0（仓库当前源码）、macOS arm64 优先。
 - M0 已验证的外部组件：`Avalonia.AvaloniaEdit` 12.0.0、`AvaloniaEdit.TextMate` 12.0.0、仓库自己的 `src/Arazor.LanguageServer`、`netcoredbg` 3.2.0-1092（DAP 调试器）。
 - 姊妹文档：[M0-PROBES.md](M0-PROBES.md) 是探针清单；**实际结果、证据和决定见 [RECORD.md](RECORD.md) 的 M0 段**。
@@ -338,8 +338,8 @@ samples/Forge/
 ### 8.2 验收
 
 - [x] M0 门禁（见 M0-PROBES）全部有“通过/失败/部分+决定”记录。
-- [ ] 打开 workspace 和文件树、标签页、AvaloniaEdit、`.arazor` 高亮工作。
-- [ ] LSP diagnostics/hover/definition/references/completion/rename/document highlight 可从 Forge 使用，位置准确。
+- [x] 打开 workspace 和文件树、标签页、AvaloniaEdit、`.arazor` 高亮工作。
+- [x] LSP diagnostics/hover/definition/references/completion/rename/document highlight 可从 Forge 使用，位置准确。
 - [ ] 外部文件修改、dirty 冲突、保存/另存为、关闭未保存确认正确。
 - [ ] 构建当前项目，有取消和输出；失败停止在 Output，不启动调试。
 - [ ] F9/F5/F10/F11/Shift+F11 和 Debug 面板正常；**`.arazor` 断点命中并显示正确源位置/局部变量**。
@@ -401,3 +401,10 @@ samples/Forge/
 - 2026-12-17 完成，Gate G1–G5 通过，G6 的 LSP/DAP 正常结束与 debuggee 终止通过（部分取消场景留待 M3）；决定进入 M1。
 - 12/12 探针测试通过；NativeAOT publish 0 警告；`.arazor` 断点命中已验证。
 - 详细证据、命令、版本/哈希和未覆盖项：[RECORD.md](RECORD.md)。
+
+
+## 14. M2 结果摘要
+
+- 2026-12-17 完成；23/23 测试通过；NativeAOT publish 0 警告。
+- 真实 Arazor.Demo 上 diagnostics、hover、definition、references、documentHighlight、prepareRename、completion 已走通；Forge 真实悬停/Problems/引用 quick-pick/重命名/重启/日志 UI 均有 headless 测试。
+- 已知收缩：rename 的文件操作不应用、completion 手动触发、无 additionalTextEdits；详见 RECORD.md M2 段。

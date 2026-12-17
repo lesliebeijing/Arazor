@@ -162,3 +162,39 @@ publish 成功、0 警告；产物 ~29 MB；以 FORGE_STATE_FILE 隔离状态启
 - 未做保存前的未保存确认弹窗：当前策略是拒绝关闭脏标签并显示状态，不会静默丢失改动。
 - 未做“另存为”命令、workspace-level `forge.json` 解析、搜索（M3）、构建/运行（M3）、调试（M4）。
 - M1 的窗口/打开文件/恢复/冲突走真实文件系统（FileSystemWatcher 测试用临时目录），但没有多窗口/多根 workspace。
+
+## M2 — 2026-12-17
+
+**状态：完成。** Forge 现在通过 Arazor 自己的语言服务器使用 LSP；下一阶段是 M3（构建/搜索/Output），尚未开始。
+
+### 已落地
+
+- `Lsp/LanguageServerSession.cs`：Content-Length JSON-RPC、`initialize`/`initialized`、请求/通知、服务器请求应答、`shutdown`/`exit` 与子进程清理；`textDocument/didOpen|didChange|didSave|didClose`、`workspace/didChangeWatchedFiles`；diagnostics / hover / definition / references / documentHighlight / completion / prepareRename / rename 的解析。任何 DOM/JSON 构造都避免反射型序列化；修复了 `JsonArray.Add<T>` 的 NativeAOT 警告（显式使用 `Add(JsonNode)` 重载）。
+- `Lsp/LspModels.cs` + `Lsp/LanguageServerLocator.cs`：LSP 数据模型；服务器发现顺序：`FORGE_ARAZOR_LSP` → `<app>/lsp/Arazor.LanguageServer.dll` → 向上找到 `Arazor.slnx` 后的 `src/Arazor.LanguageServer/bin/{Debug,Release}/net10.0`。dotnet 发现 `FORGE_DOTNET_PATH` → `DOTNET_ROOT` → `PATH`。
+- `Editor/TextLayers.cs`：当前文档的 LSP diagnostics 波浪下划线（按严重级颜色）与 documentHighlight 背景；`IBackgroundRenderer` 接在 `TextView.BackgroundRenderers`。
+- MainView M2 接入：LSP 状态栏，Problems 面板/诊断计数，按 .arazor 文件的 160 ms didChange 防抖与版本号，保存/关闭同步，文件监听通知，LSP 重启与日志命令，悬停信息层，转到定义、查找引用 quick-pick、补全 quick-pick、重命名输入框。
+- 命令：`lsp.definition` (F12)、`lsp.references` (⇧F12)、`lsp.hover`、`lsp.completion` (Ctrl+Space)、`lsp.rename` (F2)、`lsp.restart`、`lsp.log`、`view.problems`。悬停还挂在编辑器 pointer move 的 350 ms 防抖上。
+- 只向语言服务器同步 `.arazor` 文档（与 VS Code 扩展的 document selector 一致）；`.cs` 只作为 watched file 通知。`didChange` 发送全量文本（M0 探针已验证服务器接受），版本号只在真正发送时递增；`:version` 更旧的 diagnostics 被丢弃。
+- 测试：`LanguageServerSessionTests` 1 个（真实服务器/真实 demo 工程的 diagnostics、hover、definition、references、highlight、prepareRename、completion）；`ForgeM2Tests` 3 个（真实 headless Forge/LSP：diagnostics+Problems+悬停+定义+引用+highlight；补全与重命名 UI；杀掉进程后重启与日志）；全量 **23/23**，约 19 s。
+- 悬停 UI 的文本层测试、Problems 列表、诊断渲染在 headless 下走真实 LSP（demo/Arazor.Demo）。重命名在 Forge.DebugFixture 的 `sum → total` 上验证：内存中的两处都被改写、文件没有被自动写盘（未保存编辑）。
+
+### 实际验证的关键点
+
+- 首轮 LSP 启动后 `LspStatus` 为 `LSP: 就绪 0.7.0-preview`；初始 `publishDiagnostics` 可能先给出空列表，之后项目加载完才给非空诊断（测试必须等非空，不能把第一次空结果当最终答案）。
+- Forge 对当前文件的 diagnostics 按 file path 过滤；Problems 面板的列表和诊断计数来自同一份数据；切换活动标签会换掉下划线层。
+- `textDocument/definition` 的实际结果能把 `Card.arazor` 里的 `<Counter` 打开到 `Counter.arazor`；`references` 返回多个文件位置并进入 quick-pick。
+- 失败恢复：杀掉 `netcoredbg` 无关；对语言服务器直接 `Process.Kill()` 后，`LspStatus` 变为 `LSP: 已退出`，`RestartLanguageServerAsync` 能启动新会话（`LanguageServer` 对象不同），随后能打开日志命令。
+- 以 `FORGE_SCREENSHOT_PATH` 的 M1 截图仍可生成；M2 的 Problems 面板默认收起，按 F1/命令面板的“切换‘问题’面板”显示。
+
+### 还没做/边界
+
+- `WorkspaceEdit` 的回退文件操作（rename file/create/delete）当前只识别 `HasFileOperations=true` 并明确拒绝应用；支持普通文本重命名（包括多文件文本编辑），不应用组件文件重命名。这是 M2 的已知收缩。
+- completion 需要手动 Ctrl+Space，尚未在 `.`/`@` 后自动触发；不支持 `additionalTextEdits` 和完整 snippet 语义（只去掉简单 `$1`/`${1:...}` 占位）。
+- 未做 M3 的构建/运行、全工作区搜索、Output/Problems 构建错误；未做 M4 调试器。文件新建/重命名/删除 UI 也仍待后续。
+- LSP 服务器与 netcoredbg 还没有随应用打包；当前开发运行从仓库构建产物或环境变量定位（M6 再打包）。
+- 工作区改变、应用关闭会停止 LSP；UI 通知失败只显示状态，不重试网络请求。
+
+### M2 的最终 AOT 检查
+
+- `dotnet publish samples/Forge/Forge.csproj -c Release -r osx-arm64 --self-contained true -p:PublishAot=true`：0 警告，`Forge` 为 31,152,280 bytes。
+- 以 `FORGE_STATE_FILE=/tmp/forge-m2-state.json` 恢复 `demo/Arazor.Demo`，并打开 `Components/Card.arazor` 后运行 8 秒：应用保持运行，出现 `Arazor.LanguageServer.dll --stdio --dotnet ... --log .../arazor-lsp.log` 子进程，日志文件写入成功；结束后无残留语言服务器进程。

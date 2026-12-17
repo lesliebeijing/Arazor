@@ -101,7 +101,7 @@ public sealed class ForgeM1Tests
         var workspace = ForgeUi.CreateWorkspaceRoot(rootLease.DirectoryPath);
         var stateFile = Path.Combine(rootLease.DirectoryPath, "state.json");
 
-        var first = new MainView { Store = new ForgeStateStore(stateFile), RestoreSavedState = false };
+        var first = new MainView { Store = new ForgeStateStore(stateFile), RestoreSavedState = false, EnableLanguageServer = false };
         var firstWindow = new Window { Width = 1200, Height = 800, Content = first };
         firstWindow.Show();
         TestUi.Settle(firstWindow);
@@ -116,7 +116,7 @@ public sealed class ForgeM1Tests
         firstWindow.Close();
         TestUi.Settle(firstWindow);
 
-        var restored = new MainView { Store = new ForgeStateStore(stateFile), RestoreSavedState = false };
+        var restored = new MainView { Store = new ForgeStateStore(stateFile), RestoreSavedState = false, EnableLanguageServer = false };
         var restoredWindow = new Window { Width = 1200, Height = 800, Content = restored };
         restoredWindow.Show();
         TestUi.Settle(restoredWindow);
