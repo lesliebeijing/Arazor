@@ -81,13 +81,14 @@ public sealed class Person
 - Subscribe with `@onEventName`: `Click` -> `@onClick`, `KeyDown` -> `@onKeyDown`. Handlers may be method groups, lambdas, or single statements. Only events that exist on that control type are accepted; `Border` has no `Click`, so use pointer events.
 - Two-way binding uses `@bind-PropertyName`, for example `@bind-Text="_draft"` or `@bind-IsChecked="item.Done"`. `@bind` without a property name uses the control's default property (for example `SelectedIndex` on `ListBox` / `TabControl`).
 - The binding target must be a readable and writable member. `@bind` is for Avalonia controls, not custom component parameters, and currently has no format strings or converters.
+- `ContextMenu` and `Flyout` have no markup form; construct them in C# and pass them with an expression such as `ContextMenu="@CardMenu(...)"`.
 - Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
 - XAML binding syntax (`{Binding}`, `{StaticResource}`) and `<Style>` elements are not valid in `.arazor` markup.
 
 ## Control flow and lists
 
 - Use `@if` / `@else` / `@switch`; only the selected branch exists. Switching a branch disposes the old controls and component state.
-- Use `@foreach` with a stable, unique `@key` on the row root. Keyed reconciliation also handles filtered and reordered sources. Keep data you need across branch switches in the parent or model.
+- Use `@foreach` with a stable, unique `@key` on the row root. Keyed reconciliation also handles filtered and reordered sources. Arazor reuses a row only when both the key and the row item are equal (`Equals`). Replacing an outer item (for example an immutable record whose nested collection changed) rebuilds that row and the rows inside it; keep child data stable (`ReactiveList.Move`, in-place updates) when control reuse matters. Keep data you need across branch switches in the parent or model.
 - Classic `@for` is not supported. Use `@foreach (var i in Enumerable.Range(0, count))`.
 - For large lists use `@template` on an `ItemsControl`-derived control:
 
@@ -113,6 +114,7 @@ public sealed class Person
 - Use Avalonia layout controls and properties directly, including attached properties such as `Grid.Row` and `Grid.ColumnSpan`.
 - Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and C# `Styles.Add(new Style(...))` in application startup; Arazor has no markup `<Style>` blocks or CSS.
 - Shapes such as `Path` need `@using Avalonia.Controls.Shapes`.
+- Literal conversions (including `#RRGGBB` colors) apply only to literals. An `@(...)` expression is compiled with its C# type; a conditional expression returning `string` cannot bind to `IBrush`. Expose an `IBrush` property or use a brush expression.
 - Prefer existing Avalonia controls and Arazor controls over custom drawing or hand-built visual trees.
 
 ## Mixing with XAML
@@ -156,6 +158,7 @@ public sealed class Person
   ```
 
 - Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
+- Pointer capture and drag can be tested headlessly: `window.MouseDown` / `MouseMove` (with `RawInputModifiers.LeftMouseButton`) / `MouseUp`. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
 - Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
 
 ## Verify before finishing
@@ -180,3 +183,5 @@ public sealed class Person
 - [Demo components](https://github.com/lesliebeijing/Arazor/tree/main/demo/Arazor.Demo/Components)
 - [SnippetVault sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault)
 - [SnippetVault test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault/tests/SnippetVault.Tests)
+- [FlowDeck sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck)
+- [FlowDeck test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck/tests/FlowDeck.Tests)

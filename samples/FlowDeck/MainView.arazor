@@ -1,0 +1,1004 @@
+@using FlowDeck.Components
+@using FlowDeck.Models
+@using FlowDeck.Services
+@using Avalonia.Threading
+@using Avalonia.VisualTree
+
+<Panel>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" IsEnabled="@(!_loading)">
+        <Border Grid.Row="0" Background="#111827" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="18,12">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="FlowDeck" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
+                    <TextBlock Text="本地看板" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBox Grid.Column="1" Width="220" HorizontalAlignment="Right" VerticalAlignment="Center"
+                         IsEnabled="@(!IsDragging)" PlaceholderText="搜索卡片…"
+                         @ref="SearchBox" @bind-Text="_search" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0"
+                           Text="@CounterText" Foreground="#94A3B8" FontSize="12" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,1,0,1" Padding="14,6">
+            <Grid ColumnDefinitions="*,Auto">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        @foreach (var board in _workspace.Boards) {
+                            <Button @key="board.Id"
+                                    Classes="board-tab @(board.Id == _activeBoardId ? "active" : "")"
+                                    Content="@board.Title" IsEnabled="@(!IsDragging)"
+                                    @onClick="() => SwitchBoard(board.Id)" />
+                        }
+                        <Button Content="＋ 看板" Classes="ghost" IsEnabled="@(!IsDragging)" @onClick="BeginAddBoard" />
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                            Margin="12,0,0,0">
+                    <Button Content="＋ 列" Classes="ghost" IsEnabled="@(!IsDragging)" @onClick="BeginAddColumn" />
+                    <Button Content="重命名看板" Classes="ghost" IsEnabled="@(!IsDragging)" @onClick="BeginRenameBoard" />
+                    <Button Content="删除看板" Classes="ghost" IsEnabled="@CanDeleteBoard" @onClick="BeginDeleteBoard" />
+                    <Button Content="撤销" Classes="ghost" IsEnabled="@CanUndoCommand" @onClick="Undo" />
+                    <Button Content="重做" Classes="ghost" IsEnabled="@CanRedoCommand" @onClick="Redo" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="14" Margin="18,16" VerticalAlignment="Stretch">
+                @foreach (var column in ActiveBoard.Columns) {
+                    <Border @key="column.Id" Classes="board-column @(column.Id == _dropColumnId ? "drop-target" : "")"
+                            Tag="@column.Id"
+                            Width="300" VerticalAlignment="Stretch"
+                            Background="#111827" CornerRadius="10">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <Border Grid.Row="0" Padding="12,10" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
+                                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="@column.Title" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="#F8FAFC" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="1" Background="#1E293B" CornerRadius="10" Padding="8,2"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="@ColumnCountText(column)" FontSize="11" Foreground="#CBD5E1" />
+                                    </Border>
+                                    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="2"
+                                                Margin="0,6,0,0">
+                                        <Button Content="改名" Classes="ghost small"
+                                                IsEnabled="@(!IsDragging)"
+                                                @onClick="() => BeginRenameColumn(column)" />
+                                        <Button Content="删除" Classes="ghost small"
+                                                IsEnabled="@(!IsDragging)"
+                                                @onClick="() => BeginDeleteColumn(column)" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Classes="card-stack" Margin="10" Spacing="8">
+                                    @foreach (var card in VisibleCards(column)) {
+                                        <Border @key="card.Id" Classes="card" Tag="@card.Id"
+                                                Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                                CornerRadius="8" Padding="12" Cursor="Hand" Focusable="True"
+                                                Opacity="@(_draggingCardId == card.Id ? 0.3 : 1)"
+                                                ContextMenu="@CardMenu(column.Id, card.Id)"
+                                                @onPointerPressed="(sender, e) => CardPointerPressed(card.Id, sender, e)"
+                                                @onPointerMoved="(sender, e) => CardPointerMoved(card.Id, e)"
+                                                @onPointerReleased="(sender, e) => CardPointerReleased(column.Id, card.Id, e)"
+                                                @onPointerCaptureLost="(sender, e) => CardPointerCaptureLost()"
+                                                @onKeyDown="(sender, e) => CardKeyDown(column.Id, card.Id, e)">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="@card.Title" FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="#F8FAFC" TextWrapping="Wrap" />
+                                                @if (card.Notes.Length > 0) {
+                                                    <TextBlock Text="@card.Notes" FontSize="12" Foreground="#94A3B8"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                }
+                                            </StackPanel>
+                                        </Border>
+                                    }
+                                    @if (VisibleCards(column).Count == 0) {
+                                        <TextBlock Text="@(column.Cards.Count == 0 ? "暂无卡片" : "无匹配卡片")"
+                                                   Foreground="#64748B" FontSize="12"
+                                                   HorizontalAlignment="Center" Margin="0,14" />
+                                    }
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <Button Grid.Row="2" Content="＋ 卡片" Classes="ghost"
+                                    HorizontalAlignment="Left" Margin="10,4,10,10"
+                                    IsEnabled="@(!IsDragging && !IsFiltering)"
+                                    @onClick="() => BeginAddCard(column.Id)" />
+                        </Grid>
+                    </Border>
+                }
+                @if (ActiveBoard.Columns.Count == 0) {
+                    <Border Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10"
+                            Padding="28" VerticalAlignment="Top">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="这个看板还没有列。" Foreground="#F8FAFC" FontWeight="SemiBold" />
+                            <TextBlock Text="点击顶部的“＋ 列”创建第一列。" Foreground="#94A3B8" FontSize="12" />
+                        </StackPanel>
+                    </Border>
+                }
+            </StackPanel>
+        </ScrollViewer>
+
+        @if (IsFiltering && VisibleCardCount == 0) {
+            <Border Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
+                    Background="#E6111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="8"
+                    Padding="14,7" IsHitTestVisible="False">
+                <TextBlock Text="没有匹配的卡片" Foreground="#CBD5E1" FontSize="12" />
+            </Border>
+        }
+
+        <Border Grid.Row="3" Background="#111827" BorderBrush="#1E293B" BorderThickness="0,1,0,0" Padding="18,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="@_message" Foreground="#94A3B8" FontSize="12"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="@_saveStatus" FontSize="12" VerticalAlignment="Center"
+                           Foreground="@SaveStatusBrush" />
+            </Grid>
+        </Border>
+    </Grid>
+
+    <Canvas IsHitTestVisible="False" IsVisible="@IsDragging">
+        <Border Classes="drop-indicator" Canvas.Left="@_dropX" Canvas.Top="@_dropY"
+                Width="@_dropWidth" Height="3" Background="#38BDF8" CornerRadius="2"
+                IsVisible="@_dropVisible" />
+        <Border Classes="drag-ghost" Canvas.Left="@_dragX" Canvas.Top="@_dragY"
+                Width="230" Background="#E61E293B" BorderBrush="#38BDF8" BorderThickness="1"
+                CornerRadius="8" Padding="10">
+            <TextBlock Text="@_dragTitle" Foreground="#F8FAFC" FontSize="13" FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+        </Border>
+    </Canvas>
+
+    @if (_loading) {
+        <Border Background="#B30B1220">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                <TextBlock Text="正在加载看板…" Foreground="#F8FAFC" FontSize="16" />
+                <TextBlock Text="数据读取完成后才能编辑。" Foreground="#94A3B8" FontSize="12" />
+            </StackPanel>
+        </Border>
+    }
+
+    @if (_cardEditorOpen) {
+        <CardEditorDialog Heading="@_cardEditorHeading"
+                          InitialTitle="@_cardEditorInitialTitle"
+                          InitialNotes="@_cardEditorInitialNotes"
+                          CanDelete="@(!_cardEditorIsNew)"
+                          @onSave="SaveCard"
+                          @onDelete="DeleteEditingCard"
+                          @onCancel="CancelCardEditor" />
+    }
+
+    @if (_promptOpen) {
+        <TextPromptDialog Heading="@_promptHeading"
+                          Label="@_promptLabel"
+                          Placeholder="@_promptPlaceholder"
+                          InitialText="@_promptInitial"
+                          ConfirmText="@_promptConfirmText"
+                          @onSubmit="SubmitPrompt"
+                          @onCancel="CancelPrompt" />
+    }
+
+    @if (_confirmOpen) {
+        <ConfirmDialog Heading="@_confirmHeading"
+                       Message="@_confirmMessage"
+                       ConfirmText="@_confirmText"
+                       @onConfirm="ConfirmDialogConfirmed"
+                       @onCancel="ConfirmDialogCancelled" />
+    }
+</Panel>
+
+@code {
+    [State] private Workspace _workspace = BoardOps.CreateDefaultWorkspace();
+    [State] private Guid _activeBoardId;
+    [State] private bool _loading = true;
+    [State] private string _message = "正在加载看板…";
+    [State] private string _saveStatus = "加载中…";
+    [State] private bool _saveFailed;
+
+    [State] private bool _cardEditorOpen;
+    [State] private bool _cardEditorIsNew;
+    [State] private Guid _cardEditorColumnId;
+    [State] private Guid _cardEditorCardId;
+    [State] private string _cardEditorHeading = "编辑卡片";
+    [State] private string _cardEditorInitialTitle = "";
+    [State] private string _cardEditorInitialNotes = "";
+
+    [State] private bool _promptOpen;
+    [State] private string _promptHeading = "";
+    [State] private string _promptLabel = "";
+    [State] private string _promptPlaceholder = "";
+    [State] private string _promptInitial = "";
+    [State] private string _promptConfirmText = "确定";
+
+    [State] private bool _confirmOpen;
+    [State] private string _confirmHeading = "";
+    [State] private string _confirmMessage = "";
+    [State] private string _confirmText = "删除";
+
+    [State] private Guid _draggingCardId;
+    [State] private string _dragTitle = "";
+    [State] private double _dragX;
+    [State] private double _dragY;
+    [State] private Guid _dropColumnId;
+    [State] private bool _dropVisible;
+    [State] private double _dropX;
+    [State] private double _dropY;
+    [State] private double _dropWidth;
+    [State] private string _search = "";
+    [State] private bool _canUndo;
+    [State] private bool _canRedo;
+
+    private readonly FlowDeckStore _store = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly UndoHistory _history = new();
+    private Action<string>? _promptAction;
+    private Action? _confirmAction;
+    private IPointer? _pressPointer;
+    private Point _pressPosition;
+    private Guid _pressedCardId;
+    private bool _pressMoved;
+    private int _dropIndex = -1;
+    private int _saveScheduled;
+    private int _saveVersion;
+    private int _savedVersion;
+    private bool _saving;
+    private bool _closing;
+
+    [Derived] private Board ActiveBoard =>
+        _workspace.Boards.FirstOrDefault(board => board.Id == _activeBoardId) ?? _workspace.Boards[0];
+
+    [Derived] private int CardCount => ActiveBoard.Columns.Sum(column => column.Cards.Count);
+
+    [Derived] private bool IsDragging => _draggingCardId != Guid.Empty;
+
+    [Derived] private bool IsFiltering => _search.Trim().Length > 0;
+
+    [Derived] private int VisibleCardCount => ActiveBoard.Columns.Sum(column => VisibleCards(column).Count);
+
+    [Derived] private bool CanUndoCommand => _canUndo && !IsDragging;
+
+    [Derived] private bool CanRedoCommand => _canRedo && !IsDragging;
+
+    [Derived] private bool CanDeleteBoard => _workspace.Boards.Count > 1 && !IsDragging;
+
+    [Derived] private string CounterText =>
+        IsFiltering
+            ? $"{ActiveBoard.Columns.Count} 列 · 匹配 {VisibleCardCount}/{CardCount} 张"
+            : $"{ActiveBoard.Columns.Count} 列 · {CardCount} 张卡片";
+
+    [Derived] private IBrush SaveStatusBrush =>
+        _saveFailed
+            ? new SolidColorBrush(Color.Parse("#F87171"))
+            : new SolidColorBrush(Color.Parse("#94A3B8"));
+
+    public MainView()
+    {
+        _activeBoardId = _workspace.Boards[0].Id;
+    }
+
+    public TextBox? SearchBox { get; set; }
+
+    internal Workspace WorkspaceForTests => _workspace;
+
+    internal bool IsLoadingForTests => _loading;
+
+    internal bool HasPendingSaveForTests => _saving || _savedVersion < _saveVersion;
+
+    internal string SaveStatusForTests => _saveStatus;
+
+    internal bool SaveFailedForTests => _saveFailed;
+
+    internal string MessageForTests => _message;
+
+    internal Guid ActiveBoardIdForTests => _activeBoardId;
+
+    internal void ShowWorkspaceForTests(Workspace workspace)
+    {
+        if (workspace.Boards.Count == 0) throw new ArgumentException("A workspace keeps at least one board.", nameof(workspace));
+        _workspace = workspace;
+        _activeBoardId = workspace.Boards[0].Id;
+        _history.Clear();
+        UpdateHistoryFlags();
+    }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _ = LoadWorkspaceAsync();
+    }
+
+    protected override void OnUnmount()
+    {
+        _lifetime.Cancel();
+        base.OnUnmount();
+    }
+
+    private async Task LoadWorkspaceAsync()
+    {
+        try
+        {
+            var result = await _store.LoadAsync(_lifetime.Token);
+            if (_closing) return;
+            _workspace = result.Workspace;
+            _activeBoardId = result.ActiveBoardId;
+            _history.Clear();
+            UpdateHistoryFlags();
+            _loading = false;
+            _saveStatus = result.Error == null ? "已保存" : "未保存";
+            _saveFailed = result.Error != null;
+            _message = result.Error ?? "就绪。";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _loading = false;
+            _message = $"加载失败：{ex.Message}";
+            _saveStatus = "未保存";
+            _saveFailed = true;
+        }
+    }
+
+    private void Commit(Workspace next)
+    {
+        if (ReferenceEquals(next, _workspace)) return;
+        _history.Record(_workspace);
+        _workspace = next;
+        EnsureActiveBoard();
+        UpdateHistoryFlags();
+        RequestSave();
+    }
+
+    private void UpdateHistoryFlags()
+    {
+        _canUndo = _history.CanUndo;
+        _canRedo = _history.CanRedo;
+    }
+
+    private void Undo()
+    {
+        if (_loading || IsDragging || !_history.CanUndo) return;
+        var previous = _history.Undo(_workspace);
+        if (previous == null) return;
+        _workspace = previous;
+        EnsureActiveBoard();
+        UpdateHistoryFlags();
+        RequestSave();
+        _message = "已撤销。";
+    }
+
+    private void Redo()
+    {
+        if (_loading || IsDragging || !_history.CanRedo) return;
+        var next = _history.Redo(_workspace);
+        if (next == null) return;
+        _workspace = next;
+        EnsureActiveBoard();
+        UpdateHistoryFlags();
+        RequestSave();
+        _message = "已重做。";
+    }
+
+    private IReadOnlyList<BoardCard> VisibleCards(BoardColumn column)
+    {
+        var query = _search.Trim();
+        if (query.Length == 0) return column.Cards;
+        return column.Cards
+            .Where(card => card.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                           card.Notes.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    private string ColumnCountText(BoardColumn column)
+        => IsFiltering ? $"{VisibleCards(column).Count}/{column.Cards.Count}" : column.Cards.Count.ToString();
+
+    private bool EnsureActiveBoard()
+    {
+        if (_workspace.Boards.Any(board => board.Id == _activeBoardId)) return false;
+        _activeBoardId = _workspace.Boards[0].Id;
+        _search = "";
+        return true;
+    }
+
+    private void RequestSave()
+    {
+        _saveVersion++;
+        var scheduled = ++_saveScheduled;
+        _saveStatus = "保存中…";
+        _saveFailed = false;
+        _ = DebouncedSaveAsync(scheduled);
+    }
+
+    private async Task DebouncedSaveAsync(int scheduled)
+    {
+        try
+        {
+            await Task.Delay(300, _lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (_closing || scheduled != _saveScheduled) return;
+        await SaveLoopAsync();
+    }
+
+    private async Task SaveLoopAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        try
+        {
+            while (!_closing && _savedVersion < _saveVersion)
+            {
+                var version = _saveVersion;
+                var workspace = _workspace;
+                var activeBoardId = _activeBoardId;
+                _saveStatus = "保存中…";
+                _saveFailed = false;
+                try
+                {
+                    await _store.SaveAsync(workspace, activeBoardId, _lifetime.Token);
+                    _savedVersion = version;
+                    if (_closing) break;
+                    _saveStatus = "已保存";
+                    _saveFailed = false;
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _saveStatus = $"保存失败：{ex.Message}";
+                    _saveFailed = true;
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    internal void FlushBeforeClose()
+    {
+        _closing = true;
+        _lifetime.Cancel();
+        if (_loading || _savedVersion >= _saveVersion) return;
+        try
+        {
+            _store.Save(_workspace, _activeBoardId);
+            _savedVersion = _saveVersion;
+        }
+        catch (Exception)
+        {
+            // The window is already closing; the failure was already shown by the autosave path when it could be.
+        }
+    }
+
+    private void SwitchBoard(Guid boardId)
+    {
+        if (_loading || IsDragging) return;
+        var board = _workspace.Boards.FirstOrDefault(item => item.Id == boardId);
+        if (board == null || board.Id == _activeBoardId) return;
+        _activeBoardId = boardId;
+        _search = "";
+        RequestSave();
+        _message = $"已切换到看板「{board.Title}」。";
+    }
+
+    private void BeginAddBoard()
+    {
+        if (_loading || IsDragging) return;
+        OpenPrompt("新建看板", "看板名称", "例如：工作", "", "创建", name =>
+        {
+            var boardId = Guid.NewGuid();
+            var next = BoardOps.AddBoard(_workspace, boardId, name);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _activeBoardId = boardId;
+            _search = "";
+            RequestSave();
+            _message = $"已创建看板「{name.Trim()}」。";
+        });
+    }
+
+    private void BeginRenameBoard()
+    {
+        if (_loading || IsDragging) return;
+        var board = ActiveBoard;
+        OpenPrompt("重命名看板", "看板名称", "输入看板名称", board.Title, "保存", name =>
+        {
+            var next = BoardOps.RenameBoard(_workspace, board.Id, name);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _message = $"已重命名看板为「{name.Trim()}」。";
+        });
+    }
+
+    private void BeginDeleteBoard()
+    {
+        if (_loading || IsDragging || _workspace.Boards.Count <= 1) return;
+        var board = ActiveBoard;
+        var cardCount = board.Columns.Sum(column => column.Cards.Count);
+        RequestConfirm("删除看板",
+            $"确定删除看板「{board.Title}」及其中的 {board.Columns.Count} 列、{cardCount} 张卡片吗？删除后可以撤销。",
+            "删除", () =>
+            {
+                var next = BoardOps.DeleteBoard(_workspace, board.Id);
+                if (ReferenceEquals(next, _workspace)) return;
+                Commit(next);
+                _message = $"已删除看板「{board.Title}」。";
+            });
+    }
+
+    private void BeginAddColumn()
+    {
+        if (_loading) return;
+        OpenPrompt("新建列", "列名称", "例如：待办", "", "创建", name =>
+        {
+            var next = BoardOps.AddColumn(_workspace, ActiveBoard.Id, Guid.NewGuid(), name);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _message = $"已创建列「{name.Trim()}」。";
+        });
+    }
+
+    private void BeginRenameColumn(BoardColumn column)
+    {
+        if (_loading) return;
+        OpenPrompt("重命名列", "列名称", "输入列名称", column.Title, "保存", name =>
+        {
+            var next = BoardOps.RenameColumn(_workspace, ActiveBoard.Id, column.Id, name);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _message = $"已重命名列为「{name.Trim()}」。";
+        });
+    }
+
+    private void BeginDeleteColumn(BoardColumn column)
+    {
+        if (_loading) return;
+        RequestConfirm("删除列",
+            $"确定删除列「{column.Title}」及其中的 {column.Cards.Count} 张卡片吗？删除后可以撤销。",
+            "删除", () =>
+            {
+                var next = BoardOps.DeleteColumn(_workspace, ActiveBoard.Id, column.Id);
+                if (ReferenceEquals(next, _workspace)) return;
+                Commit(next);
+                _message = $"已删除列「{column.Title}」。";
+            });
+    }
+
+    private void BeginAddCard(Guid columnId)
+    {
+        if (_loading) return;
+        _cardEditorIsNew = true;
+        _cardEditorColumnId = columnId;
+        _cardEditorCardId = Guid.Empty;
+        _cardEditorHeading = "新建卡片";
+        _cardEditorInitialTitle = "";
+        _cardEditorInitialNotes = "";
+        _cardEditorOpen = true;
+    }
+
+    private void BeginEditCard(Guid columnId, Guid cardId)
+    {
+        if (_loading) return;
+        var card = BoardOps.FindCard(_workspace, cardId);
+        if (card == null) return;
+        _cardEditorIsNew = false;
+        _cardEditorColumnId = columnId;
+        _cardEditorCardId = cardId;
+        _cardEditorHeading = "编辑卡片";
+        _cardEditorInitialTitle = card.Title;
+        _cardEditorInitialNotes = card.Notes;
+        _cardEditorOpen = true;
+    }
+
+    private void SaveCard(string title, string notes)
+    {
+        if (_cardEditorIsNew)
+        {
+            var next = BoardOps.AddCard(_workspace, ActiveBoard.Id, _cardEditorColumnId, Guid.NewGuid(), title, notes);
+            if (ReferenceEquals(next, _workspace)) return;
+            _cardEditorOpen = false;
+            Commit(next);
+            _message = $"已添加卡片「{title}」。";
+            return;
+        }
+
+        var updated = BoardOps.UpdateCard(_workspace, ActiveBoard.Id, _cardEditorCardId, title, notes);
+        _cardEditorOpen = false;
+        if (ReferenceEquals(updated, _workspace))
+        {
+            _message = "卡片没有修改。";
+            return;
+        }
+        Commit(updated);
+        _message = $"已更新卡片「{title}」。";
+    }
+
+    private void CancelCardEditor() => _cardEditorOpen = false;
+
+    private void DeleteEditingCard()
+    {
+        if (_cardEditorIsNew) return;
+        var cardId = _cardEditorCardId;
+        var columnId = _cardEditorColumnId;
+        _cardEditorOpen = false;
+        RequestDeleteCard(columnId, cardId);
+    }
+
+    private void RequestDeleteCard(Guid columnId, Guid cardId)
+    {
+        var card = BoardOps.FindCard(_workspace, cardId);
+        if (card == null) return;
+        RequestConfirm("删除卡片", $"确定删除卡片「{card.Title}」吗？删除后可以撤销。", "删除", () =>
+        {
+            var next = BoardOps.DeleteCard(_workspace, ActiveBoard.Id, columnId, cardId);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _message = $"已删除卡片「{card.Title}」。";
+        });
+    }
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (e.Handled) return;
+        if (e.Key == Key.Escape && IsDragging)
+        {
+            e.Handled = true;
+            CancelDrag();
+            return;
+        }
+        if (IsDragging || _loading) return;
+        if (_cardEditorOpen || _promptOpen || _confirmOpen) return;
+
+        var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (!command) return;
+        var shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        var textFocused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox;
+
+        if (e.Key == Key.Z)
+        {
+            if (textFocused) return;
+            e.Handled = true;
+            if (shift) Redo(); else Undo();
+        }
+        else if (e.Key == Key.Y)
+        {
+            if (textFocused) return;
+            e.Handled = true;
+            Redo();
+        }
+        else if (e.Key == Key.F)
+        {
+            e.Handled = true;
+            SearchBox?.Focus();
+            SearchBox?.SelectAll();
+        }
+    }
+
+    private void CardPointerPressed(Guid cardId, object? sender, PointerPressedEventArgs e)
+    {
+        if (_loading || IsDragging || sender is not Control control) return;
+        if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed) return;
+
+        _pressPointer = e.Pointer;
+        _pressPosition = e.GetPosition(this);
+        _pressedCardId = cardId;
+        _pressMoved = false;
+        control.Focus();
+        e.Pointer.Capture(control);
+    }
+
+    private void CardPointerMoved(Guid cardId, PointerEventArgs e)
+    {
+        if (_pressPointer == null || !ReferenceEquals(e.Pointer, _pressPointer)) return;
+        if (_pressedCardId == Guid.Empty) return;
+
+        var position = e.GetPosition(this);
+        if (_draggingCardId == Guid.Empty)
+        {
+            var dx = position.X - _pressPosition.X;
+            var dy = position.Y - _pressPosition.Y;
+            if (dx * dx + dy * dy < 4 * 4) return;
+            if (IsFiltering)
+            {
+                _pressMoved = true;
+                return;
+            }
+            BeginDrag(_pressedCardId, position);
+        }
+        if (_draggingCardId == Guid.Empty) return;
+        UpdateDrag(position);
+    }
+
+    private void CardPointerReleased(Guid columnId, Guid cardId, PointerReleasedEventArgs e)
+    {
+        if (_pressPointer == null || !ReferenceEquals(e.Pointer, _pressPointer)) return;
+
+        var draggingCardId = _draggingCardId;
+        var dropColumnId = _dropColumnId;
+        var dropIndex = _dropIndex;
+        var wasClick = draggingCardId == Guid.Empty && _pressedCardId == cardId && !_pressMoved;
+        var pointer = e.Pointer;
+        ClearPointerState();
+        pointer.Capture(null);
+
+        if (wasClick)
+        {
+            BeginEditCard(columnId, cardId);
+            return;
+        }
+        if (draggingCardId == Guid.Empty) return;
+        if (dropColumnId == Guid.Empty)
+        {
+            _message = "已取消卡片移动。";
+            return;
+        }
+
+        var next = BoardOps.MoveCard(_workspace, ActiveBoard.Id, draggingCardId, dropColumnId, dropIndex);
+        if (ReferenceEquals(next, _workspace))
+        {
+            _message = "卡片位置没有变化。";
+            return;
+        }
+        Commit(next);
+        _message = "已移动卡片。";
+        FocusCardLater(draggingCardId);
+    }
+
+    private void CardPointerCaptureLost()
+    {
+        if (_pressPointer == null) return;
+        var wasDragging = _draggingCardId != Guid.Empty;
+        ClearPointerState();
+        if (wasDragging) _message = "拖拽已取消。";
+    }
+
+    private void BeginDrag(Guid cardId, Point position)
+    {
+        var card = BoardOps.FindCard(_workspace, cardId);
+        if (card == null)
+        {
+            ClearPointerState();
+            return;
+        }
+        _draggingCardId = cardId;
+        _dragTitle = card.Title;
+        _dragX = position.X + 14;
+        _dragY = position.Y + 14;
+        _dropVisible = false;
+        _dropColumnId = Guid.Empty;
+        _dropIndex = -1;
+        _message = "拖到目标列后松手；按 Esc 取消。";
+    }
+
+    private void UpdateDrag(Point position)
+    {
+        _dragX = position.X + 14;
+        _dragY = position.Y + 14;
+        var columnControl = ColumnUnder(position);
+        if (columnControl == null || columnControl.Tag is not Guid columnId ||
+            ActiveBoard.Columns.All(column => column.Id != columnId))
+        {
+            ClearDropTarget();
+            return;
+        }
+
+        var cards = CardVisuals(columnControl);
+        var index = 0;
+        while (index < cards.Count && position.Y > cards[index].Top + cards[index].Height / 2) index++;
+
+        var origin = columnControl.TranslatePoint(new Point(0, 0), this) ?? new Point(0, 0);
+        double y;
+        if (cards.Count == 0)
+        {
+            var stack = columnControl.GetVisualDescendants().OfType<StackPanel>()
+                .FirstOrDefault(panel => panel.Classes.Contains("card-stack"));
+            y = (stack?.TranslatePoint(new Point(0, 0), this)?.Y ?? origin.Y + 70) + 6;
+        }
+        else if (index == 0)
+        {
+            y = cards[0].Top - 5;
+        }
+        else if (index >= cards.Count)
+        {
+            y = cards[^1].Top + cards[^1].Height + 5;
+        }
+        else
+        {
+            y = cards[index].Top - 5;
+        }
+
+        var minY = origin.Y + 64;
+        var maxY = origin.Y + columnControl.Bounds.Height - 18;
+        if (maxY >= minY) y = Math.Clamp(y, minY, maxY);
+
+        _dropIndex = index;
+        if (_dropColumnId != columnId) _dropColumnId = columnId;
+        _dropVisible = true;
+        _dropX = origin.X + 12;
+        _dropWidth = Math.Max(40, columnControl.Bounds.Width - 24);
+        _dropY = y;
+    }
+
+    private void ClearDropTarget()
+    {
+        _dropIndex = -1;
+        _dropVisible = false;
+        if (_dropColumnId != Guid.Empty) _dropColumnId = Guid.Empty;
+    }
+
+    private void ClearPointerState()
+    {
+        _draggingCardId = Guid.Empty;
+        _dragTitle = "";
+        _dropVisible = false;
+        _dropColumnId = Guid.Empty;
+        _dropIndex = -1;
+        _pressPointer = null;
+        _pressedCardId = Guid.Empty;
+        _pressMoved = false;
+    }
+
+    private void CancelDrag()
+    {
+        if (_draggingCardId == Guid.Empty) return;
+        var pointer = _pressPointer;
+        ClearPointerState();
+        pointer?.Capture(null);
+        _message = "已取消拖拽。";
+    }
+
+    private Border? ColumnUnder(Point position)
+    {
+        if (this.InputHitTest(position) is not Visual visual) return null;
+        for (var current = visual; current != null; current = current.GetVisualParent())
+        {
+            if (current is Border border && border.Classes.Contains("board-column") &&
+                border.Tag is Guid columnId && ActiveBoard.Columns.Any(column => column.Id == columnId))
+                return border;
+        }
+        return null;
+    }
+
+    private List<(double Top, double Height)> CardVisuals(Control columnControl)
+    {
+        var cards = new List<(double Top, double Height)>();
+        foreach (var border in columnControl.GetVisualDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("card") || border.Tag is not Guid cardId || cardId == _draggingCardId) continue;
+            var top = border.TranslatePoint(new Point(0, 0), this);
+            if (top is { } point) cards.Add((point.Y, border.Bounds.Height));
+        }
+        cards.Sort((left, right) => left.Top.CompareTo(right.Top));
+        return cards;
+    }
+
+    private void CardKeyDown(Guid columnId, Guid cardId, KeyEventArgs e)
+    {
+        if (_loading) return;
+        if (IsDragging)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CancelDrag();
+            }
+            return;
+        }
+
+        var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (command && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            e.Handled = true;
+            if (IsFiltering) return;
+            var direction = e.Key switch
+            {
+                Key.Up => MoveDirection.Up,
+                Key.Down => MoveDirection.Down,
+                Key.Left => MoveDirection.Left,
+                _ => MoveDirection.Right,
+            };
+            var next = BoardOps.MoveCardInDirection(_workspace, ActiveBoard.Id, cardId, direction);
+            if (ReferenceEquals(next, _workspace)) return;
+            Commit(next);
+            _message = "已移动卡片。";
+            FocusCardLater(cardId);
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            BeginEditCard(columnId, cardId);
+        }
+        else if (e.Key is Key.Delete or Key.Back)
+        {
+            e.Handled = true;
+            RequestDeleteCard(columnId, cardId);
+        }
+    }
+
+    private void FocusCardLater(Guid cardId)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var card = this.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(border => border.Classes.Contains("card") &&
+                                          border.Tag is Guid id && id == cardId);
+            card?.Focus();
+        }, DispatcherPriority.Background);
+    }
+
+    private ContextMenu CardMenu(Guid columnId, Guid cardId)
+    {
+        var edit = new MenuItem { Header = "编辑" };
+        edit.Click += (_, _) => BeginEditCard(columnId, cardId);
+        var delete = new MenuItem { Header = "删除" };
+        delete.Click += (_, _) => RequestDeleteCard(columnId, cardId);
+        var menu = new ContextMenu();
+        menu.Items.Add(edit);
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private void OpenPrompt(
+        string heading, string label, string placeholder, string initial, string confirmText, Action<string> submit)
+    {
+        _promptHeading = heading;
+        _promptLabel = label;
+        _promptPlaceholder = placeholder;
+        _promptInitial = initial;
+        _promptConfirmText = confirmText;
+        _promptAction = submit;
+        _promptOpen = true;
+    }
+
+    private void SubmitPrompt(string text)
+    {
+        var action = _promptAction;
+        _promptAction = null;
+        _promptOpen = false;
+        action?.Invoke(text);
+    }
+
+    private void CancelPrompt()
+    {
+        _promptAction = null;
+        _promptOpen = false;
+    }
+
+    private void RequestConfirm(string heading, string message, string confirmText, Action action)
+    {
+        _confirmHeading = heading;
+        _confirmMessage = message;
+        _confirmText = confirmText;
+        _confirmAction = action;
+        _confirmOpen = true;
+    }
+
+    private void ConfirmDialogConfirmed()
+    {
+        var action = _confirmAction;
+        _confirmAction = null;
+        _confirmOpen = false;
+        action?.Invoke();
+    }
+
+    private void ConfirmDialogCancelled()
+    {
+        _confirmAction = null;
+        _confirmOpen = false;
+    }
+}

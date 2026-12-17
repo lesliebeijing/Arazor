@@ -1,0 +1,84 @@
+<Border Background="#99000000" KeyboardNavigation.TabNavigation="Cycle" @onKeyDown="OnKey"
+        @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="460" Padding="20" CornerRadius="12" Background="#111827"
+            BorderBrush="#334155" BorderThickness="1"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        <StackPanel Spacing="10">
+            <TextBlock Text="@Heading" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" />
+
+            <TextBlock Text="标题" FontSize="12" Foreground="#94A3B8" />
+            <TextBox @bind-Text="_title" PlaceholderText="卡片标题" @autofocus />
+            @if (_error.Length > 0) {
+                <TextBlock Text="@_error" Foreground="#F87171" FontSize="12" TextWrapping="Wrap" />
+            }
+
+            <TextBlock Text="备注" FontSize="12" Foreground="#94A3B8" />
+            <TextBox @bind-Text="_notes" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="120" PlaceholderText="补充说明（可选）" />
+
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,4,0,0">
+                @if (CanDelete) {
+                    <Button Grid.Column="0" Content="删除" Classes="danger small" @onClick="Delete" />
+                }
+                <Button Grid.Column="2" Content="取消" Classes="ghost" Margin="0,0,8,0" @onClick="Cancel" />
+                <Button Grid.Column="3" Content="保存" Classes="primary" @onClick="Save" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    [Param] public string Heading { get; set; } = "编辑卡片";
+    [Param] public string InitialTitle { get; set; } = "";
+    [Param] public string InitialNotes { get; set; } = "";
+    [Param] public bool CanDelete { get; set; }
+
+    [Param] public Action<string, string>? OnSave { get; set; }
+    [Param] public Action? OnDelete { get; set; }
+    [Param] public Action? OnCancel { get; set; }
+
+    [State] private string _title = "";
+    [State] private string _notes = "";
+    [State] private string _error = "";
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _title = InitialTitle;
+        _notes = InitialNotes;
+    }
+
+    private void Save()
+    {
+        var title = _title.Trim();
+        if (title.Length == 0)
+        {
+            _error = "标题不能为空。";
+            return;
+        }
+        OnSave?.Invoke(title, _notes);
+    }
+
+    private void Cancel() => OnCancel?.Invoke();
+
+    private void Delete() => OnDelete?.Invoke();
+
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Cancel();
+            return;
+        }
+        if (e.Key == Key.Enter && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            e.Handled = true;
+            Save();
+        }
+    }
+
+    private void ReleasedOnBackdrop(object? sender, PointerReleasedEventArgs e) => Cancel();
+
+    private void ReleasedOnBox(object? sender, PointerReleasedEventArgs e) => e.Handled = true;
+}

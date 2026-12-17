@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FlowDeck</RootNamespace>
+    <AssemblyName>FlowDeck</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledAnimationsByDefault>true</AvaloniaUseCompiledAnimationsByDefault>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!--
+    This sample deliberately references the runtime and generator in this repository instead of the published
+    Arazor package: its job is to put the current source under a real application and make a bug found here
+    fixable and verifiable in the same checkout.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arazor.Runtime\Arazor.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowDeck.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <Watch Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <CompilerVisibleProperty Include="RootNamespace" />
+  </ItemGroup>
+
+</Project>

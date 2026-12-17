@@ -1,0 +1,39 @@
+<Border Background="#99000000" KeyboardNavigation.TabNavigation="Cycle" @onKeyDown="OnKey"
+        @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="380" Padding="20" CornerRadius="12" Background="#111827"
+            BorderBrush="#334155" BorderThickness="1"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        <StackPanel Spacing="12">
+            <TextBlock Text="@Heading" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+            <TextBlock Text="@Message" TextWrapping="Wrap" Foreground="#CBD5E1" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Content="取消" Classes="ghost" @onClick="Cancel" @autofocus />
+                <Button Content="@ConfirmText" Classes="danger" @onClick="Confirm" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    [Param] public string Heading { get; set; } = "";
+    [Param] public string Message { get; set; } = "";
+    [Param] public string ConfirmText { get; set; } = "删除";
+
+    [Param] public Action? OnConfirm { get; set; }
+    [Param] public Action? OnCancel { get; set; }
+
+    private void Confirm() => OnConfirm?.Invoke();
+
+    private void Cancel() => OnCancel?.Invoke();
+
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        Cancel();
+    }
+
+    private void ReleasedOnBackdrop(object? sender, PointerReleasedEventArgs e) => Cancel();
+
+    private void ReleasedOnBox(object? sender, PointerReleasedEventArgs e) => e.Handled = true;
+}

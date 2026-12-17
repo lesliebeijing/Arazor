@@ -142,7 +142,9 @@ $env:ARAZOR_SCREENSHOTS=1; dotnet test tests/Arazor.Tests    # Windows PowerShel
 （Windows 用 `win-x64`）。Arazor 的运行时和生成代码不需要反射；应用自己用 `System.Text.Json` 等反射机制的地方要按 .NET 的
 AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示例是 [SnippetVault](samples/SnippetVault/README.md)，它的
 [SnippetJsonContext.cs](samples/SnippetVault/Services/SnippetJsonContext.cs) 演示了 JSON 源生成，并带有
-[headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。
+[headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。另一个完整示例是
+[FlowDeck](samples/FlowDeck/README.md)：鼠标拖拽、撤销/重做、异步保存和多看板，同样带
+[headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。
 
 ### 真实窗口的验证
 
@@ -294,7 +296,8 @@ public static class HeadlessApp
 测试用 `[AvaloniaFact]` 标记。`new MainWindow().Show()` 后先运行 `Dispatcher.UIThread.RunJobs()` 和
 `AvaloniaHeadlessPlatform.ForceRenderTimerTick(3)`，再模拟点击、输入并断言控件树或模型。完整可运行样板见
 [SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
-导入导出和 2000 行虚拟化。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
+右键菜单、多看板、撤销/重做和异步保存。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
 
 ---
@@ -385,6 +388,10 @@ var selected = _selectedId is Guid id
 | 有 `string` 构造函数的类型 | `*,Auto` | `new global::Avalonia.Controls.ColumnDefinitions("*,Auto")` |
 | 其它 | C# 表达式：`Brushes.Red`、`FontFamily.Default` | 原样 |
 
+字面量转换只作用于字面量；带 `@` 的表达式按 C# 的实际类型编译。例如
+`Foreground="@(Active ? "#38BDF8" : "#94A3B8")"` 的条件表达式是 `string`，不能赋给 `IBrush`，会报 `CS0029`；
+把颜色作为 `IBrush` 属性暴露，或直接写 `Brushes` / `SolidColorBrush` 表达式。
+
 `RenderTransform` 的语法在编译期按 Avalonia 的解析规则校验（`translate(8, 0)` 这种漏写单位的会直接报 `ARZ0007`）；
 其余 `Parse` 类字面量要到组件构建时才解析，写错会在运行时抛异常，组件显示占位文本并把异常交给 `Rx.OnError`。
 
@@ -469,6 +476,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   而且只有这一行会更新；对象不发通知时，改它的属性不会反映到界面上。
   移动条目请用 `ReactiveList.Move`（一次变更通知，行只被重新排列）；先删后插是两次变更，行会重建。不带 `@key` 时按位置对齐。
   带 `@key` 时 key 要稳定且唯一；过滤或排序后的列表也会按 key 复用已有行。
+  复用要求 key **和行数据都 `Equals` 相等**：行数据换成新对象时，这一行会重建；外层行重建时，里面的行也一起重建。
+  例如用不可变 record 替换整棵状态、而外层 record 的嵌套集合已变化，外层行和其中的子行都会重建。
+  要保留子行控件，优先用 `ReactiveList` 的 `Move` / 原地修改，或让需要跨更新保留的行数据对象保持相等。
   每一行都是真实的控件，行数上几百时改用 `@template`（见下一节）。
 - 经典 `@for (…; …; …)` 暂不支持，用 `@foreach (var i in Enumerable.Range(0, n))`。
 
