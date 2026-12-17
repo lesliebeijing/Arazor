@@ -1,0 +1,124 @@
+samples/Inkstone/SPEC.md
+  s_6d1d11f1690e12::t_22ebba57181dd8 1-5,7-15,17-77,79-106,109-130,132-138,150-198,200-226,238-279,281-286
+  s_6d1d11f1690e12::t_25581b4563c9fa 295
+  h_b7c29c380c3993 6,16,78,107-108,131,139-149,199,227-237,280,287-294,296
+samples/Inkstone/README.md
+  s_6d1d11f1690e12::t_98f0e0db5c504b 3-92,94-165,167-185
+  h_b7c29c380c3993 93,166
+  h_b7c29c380c3993 1-2
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_af7916c93418b0 1-217
+.agents/skills/arazor/SKILL.md
+  h_b7c29c380c3993 90-101,105,123,154-155,216-217
+README.md
+  h_b7c29c380c3993 150-151,307-308,409-414,443,447-466,1082-1083,1090-1091,1110-1111
+samples/Inkstone/.gitignore
+  h_b7c29c380c3993 1-7
+samples/Inkstone/AGENTS.md
+  h_b7c29c380c3993 1-44
+samples/Inkstone/App.cs
+  h_b7c29c380c3993 1-95
+samples/Inkstone/Components/ConfirmDialog.arazor
+  h_b7c29c380c3993 1-45
+samples/Inkstone/Components/DynamicImageProbe.arazor
+  h_b7c29c380c3993 1-5
+samples/Inkstone/Components/InlineProbe.arazor
+  h_b7c29c380c3993 1-9
+samples/Inkstone/Components/InlineText.arazor
+  h_b7c29c380c3993 1-37
+samples/Inkstone/Components/MarkdownBlockView.arazor
+  h_b7c29c380c3993 1-66
+samples/Inkstone/Components/MarkdownImageBlock.arazor
+  h_b7c29c380c3993 1-129
+samples/Inkstone/Components/PathPromptDialog.arazor
+  h_b7c29c380c3993 1-70
+samples/Inkstone/Inkstone.csproj
+  h_b7c29c380c3993 1-39
+samples/Inkstone/MainView.arazor
+  h_b7c29c380c3993 1-567
+samples/Inkstone/MainWindow.cs
+  h_b7c29c380c3993 1-21
+samples/Inkstone/Models/MarkdownModels.cs
+  h_b7c29c380c3993 1-49
+samples/Inkstone/Program.cs
+  h_b7c29c380c3993 1-12
+samples/Inkstone/RECORD.md
+  h_b7c29c380c3993 1-69
+samples/Inkstone/RETROSPECTIVE.md
+  h_b7c29c380c3993 1-154
+samples/Inkstone/Services/InlineRenderer.cs
+  h_b7c29c380c3993 1-81
+samples/Inkstone/Services/MarkdownParser.cs
+  h_b7c29c380c3993 1-499
+samples/Inkstone/app.manifest
+  h_b7c29c380c3993 1-10
+samples/Inkstone/tests/Inkstone.Tests/AppUiTests.cs
+  h_b7c29c380c3993 1-87
+samples/Inkstone/tests/Inkstone.Tests/FileOperationsUiTests.cs
+  h_b7c29c380c3993 1-296
+samples/Inkstone/tests/Inkstone.Tests/HeadlessApp.cs
+  h_b7c29c380c3993 1-15
+samples/Inkstone/tests/Inkstone.Tests/ImageBlocksUiTests.cs
+  h_b7c29c380c3993 1-96
+samples/Inkstone/tests/Inkstone.Tests/Inkstone.Tests.csproj
+  h_b7c29c380c3993 1-20
+samples/Inkstone/tests/Inkstone.Tests/InlineProbeTests.cs
+  h_b7c29c380c3993 1-31
+samples/Inkstone/tests/Inkstone.Tests/MarkdownParserTests.cs
+  h_b7c29c380c3993 1-130
+samples/Inkstone/tests/Inkstone.Tests/PerformanceTests.cs
+  h_b7c29c380c3993 1-61
+samples/Inkstone/tests/Inkstone.Tests/ScreenshotTests.cs
+  h_b7c29c380c3993 1-72
+samples/Inkstone/tests/Inkstone.Tests/SmokeTests.cs
+  h_b7c29c380c3993 1-16
+samples/Inkstone/tests/Inkstone.Tests/TestSupport.cs
+  h_b7c29c380c3993 1-41
+samples/Inkstone/tests/Inkstone.Tests/TestUi.cs
+  h_b7c29c380c3993 1-132
+src/Arazor.Generator/Binder.cs
+  h_b7c29c380c3993 30-32,161,191,299-306,319-326,781-790
+src/Arazor.Generator/Emitter.cs
+  h_b7c29c380c3993 1083-1087,1234-1238,1266-1324
+src/Arazor.Runtime/Helpers.cs
+  h_b7c29c380c3993 4,69-94
+tests/Arazor.Tests/DynamicImageSourceTests.cs
+  h_b7c29c380c3993 1-50
+tests/Arazor.Tests/Fixtures/ImageStringSource.arazor
+  h_b7c29c380c3993 1-6
+tests/Arazor.Tests/Fixtures/InlineText.arazor
+  h_b7c29c380c3993 1-12
+tests/Arazor.Tests/GeneratorTests.cs
+  h_b7c29c380c3993 845-904
+tests/Arazor.Tests/InlineTextTests.cs
+  h_b7c29c380c3993 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "4ed3721a1b6f5912e046331aa4f309ee8bf21d73",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_6d1d11f1690e12": 30
+      }
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":709,"deletions":3}},
+        "stats_total_additions": 709,
+        "stats_total_deletions": 3
+      }
+    }
+  }
+}
