@@ -1,0 +1,12 @@
+<StackPanel Spacing="2">
+    <TextBlock Text="@($"depth {Depth}")" />
+    @if (Depth > 0) {
+        <Border Margin="16,0,0,0" BorderBrush="#CBD5E1" BorderThickness="1,0,0,0" Padding="6,0,0,0">
+            <RecursionProbe Depth="@(Depth - 1)" />
+        </Border>
+    }
+</StackPanel>
+
+@code {
+    [Param] public int Depth { get; set; } = 4;
+}

@@ -105,6 +105,7 @@ public sealed class Person
 ## Components
 
 - Parent-to-child data uses `[Param]` on a readable and writable auto-property. The parent passes it with the same attribute name; parent expressions update the child automatically. Component files in other folders need `@using` in the parent.
+- A component can use its own tag inside its markup to render a recursive tree. Keyed recursive rows support `@key` just like ordinary rows: sibling insertion and `ReactiveList.Move` keep unchanged component instances, while collapsing/deleting a subtree disposes its descendant components. Keep expand/tree data in the model (signals), not in per-node `[State]`, so collapse/recreate does not lose it. See [Branch](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch).
 - Parent supplies content through slots. Slot properties are `Func<Control>?`; the default slot property is `ChildContent`, and a named slot is filled by `@slot="PropertyName"` on a direct child. The child invokes `Header()` / `ChildContent()` where it should render. Multiple elements in one named slot need a wrapper with `@slot` on the wrapper.
 - Child-to-parent notifications use a delegate-typed `[Param]` (for example `Action<string>? OnSend`) and the parent writes `@onSend="Receive"`. Callbacks are not CLR events and do not use `EventCallback<T>`; the child should null-check before invoking.
 - Optional slot properties are often marked `[Param]` so the parent can assign or null them; the default slot uses the conventional `ChildContent` name.
@@ -159,6 +160,7 @@ public sealed class Person
   ```
 
 - Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
+- In that headless test driver, `DispatcherTimer` did not Tick from `RunJobs`/`ForceRenderTimerTick` alone (Branch uses a 600 ms `Task.Delay` debounce + `Dispatcher.UIThread.Post` and tests it that way). This is a test-driver limitation, not an app bug; avoid testing debounce via DispatcherTimer unless you also drive its clock.
 - Pointer capture and drag can be tested headlessly: `window.MouseDown` / `MouseMove` (with `RawInputModifiers.LeftMouseButton`) / `MouseUp`. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
 - Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
 
@@ -188,3 +190,5 @@ public sealed class Person
 - [FlowDeck test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck/tests/FlowDeck.Tests)
 - [LogLens sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens)
 - [LogLens test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens/tests/LogLens.Tests)
+- [Branch sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch)
+- [Branch test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Branch/tests/Branch.Tests)

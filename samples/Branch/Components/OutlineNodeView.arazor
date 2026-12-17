@@ -1,0 +1,95 @@
+@using Branch.Models
+@using Branch.Services
+@using Avalonia.Threading
+
+<StackPanel>
+    <Border Classes="node-row @(Node.IsSelected ? "selected" : "")">
+        <Grid ColumnDefinitions="26,*">
+            <Button Classes="node-toggle"
+                    IsVisible="@(Node.Children.Count > 0)"
+                    Content="@(Node.Expanded ? "▾" : "▸")"
+                    @onClick="ToggleExpanded" />
+            <TextBlock Classes="node-bullet"
+                       IsVisible="@(Node.Children.Count == 0)"
+                       Text="•" />
+            <TextBox @ref="TitleBox"
+                     Grid.Column="1"
+                     Classes="node-title"
+                     @bind-Text="Node.Title"
+                     @onGotFocus="OnTitleFocused"
+                     @onKeyDown="OnTitleKeyDown" />
+        </Grid>
+    </Border>
+
+    @if (Node.Expanded && Node.Children.Count > 0) {
+        <Border Classes="node-children">
+            <StackPanel>
+                @foreach (var child in Node.Children) {
+                    <OutlineNodeView @key="child.Id" Node="@child" Session="@Session" />
+                }
+            </StackPanel>
+        </Border>
+    }
+</StackPanel>
+
+@code {
+    [Param] public OutlineNode Node { get; set; } = null!;
+
+    [Param] public OutlineSession Session { get; set; } = null!;
+
+    public TextBox? TitleBox { get; set; }
+
+    private void ToggleExpanded() => Session.ToggleExpanded(Node);
+
+    private void OnTitleFocused() => Session.Select(Node);
+
+    private void OnTitleKeyDown(object? sender, KeyEventArgs e)
+    {
+        var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            if (command) Session.AddChild(Node);
+            else Session.AddSiblingAfter(Node);
+            return;
+        }
+        if (e.Key == Key.Tab)
+        {
+            e.Handled = true;
+            if ((e.KeyModifiers & KeyModifiers.Shift) != 0) Session.Outdent(Node);
+            else Session.Indent(Node);
+            return;
+        }
+        if ((e.Key == Key.Up || e.Key == Key.Down) && (e.KeyModifiers & KeyModifiers.Alt) != 0)
+        {
+            e.Handled = true;
+            if (e.Key == Key.Up) Session.MoveUp(Node);
+            else Session.MoveDown(Node);
+        }
+    }
+
+    [Effect] private void FocusRequestedChanged()
+    {
+        var request = Session.FocusRequested.Value;
+        if (request == null || !ReferenceEquals(request.Node, Node)) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(Session.FocusRequested.Value, request)) return;
+            Session.ConsumeFocusRequest(request);
+            TitleBox?.Focus();
+            if (request.SelectAll) TitleBox?.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        Session.NodeViewMounted();
+    }
+
+    protected override void OnUnmount()
+    {
+        Session.NodeViewUnmounted();
+        base.OnUnmount();
+    }
+}

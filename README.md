@@ -145,7 +145,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。另一个完整示例是
 [FlowDeck](samples/FlowDeck/README.md)：鼠标拖拽、撤销/重做、异步保存和多看板，同样带
 [headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。第三个示例
-[LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。
+[LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。第四个示例
+[Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。
 
 ### 真实窗口的验证
 
@@ -299,8 +300,13 @@ public static class HeadlessApp
 [SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
 导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
 右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
-后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。
+[Branch 测试工程](samples/Branch/tests/Branch.Tests) 覆盖递归组件、keyed 复用、子树卸载、100 层深链和 1000 节点性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
+
+在这个 headless 测试驱动里，`DispatcherTimer` 不会随 `RunJobs` + `ForceRenderTimerTick` 自动 Tick。要测试去抖/节流之类的
+定时逻辑，用 `Task.Delay` + `Dispatcher.UIThread.Post` 或自己推进测试时钟；Branch 的自动保存就是这样测试的。这是测试驱动
+的限制，不是 Arazor 或应用代码的 bug。
 
 ---
 
@@ -666,6 +672,10 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 | `OnInit()` | 构造函数末尾。状态信号已初始化；参数还没赋值，控件还没创建。 | 只适合准备数据。 |
 | `OnMount()` | 组件第一次进入可视化树。参数都已赋值，控件树刚刚构建完。 | 适合订阅、启动计时器。**内容此刻还没进可视化树，也没布局**：不能在这里 `Focus()` 或量尺寸，把焦点交给某个控件用 `@autofocus`。 |
 | `OnUnmount()` | 组件被释放前，也就是被 `@if` / `@foreach` 从树上移除时。 | 释放在 `OnMount` 里申请的资源。窗口关闭不会触发它（根组件不是被移除的，要自己 `Dispose()`）。 |
+
+组件可以在自己的标记里再次使用自己的标签来递归渲染层级（如树、大纲）。递归行也支持 `@key`：keyed 行在
+同层插入或 `ReactiveList.Move` 时会保留未改动的组件实例，折叠/删除子树时会释放其组件。完整示例见
+[Branch](samples/Branch/README.md)。
 
 ### 弹窗（Dialog）
 

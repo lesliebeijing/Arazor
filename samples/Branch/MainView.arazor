@@ -1,0 +1,517 @@
+@using Branch.Components
+@using Branch.Models
+@using Branch.Services
+@using Avalonia.Threading
+
+<Panel Background="#F7F4EE">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Background="#FFFDF8" BorderBrush="#E4DCCF" BorderThickness="0,0,0,1" Padding="22,11">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="Branch" FontFamily="Georgia, Times New Roman" FontSize="26"
+                               FontWeight="Bold" Foreground="#0F3D3A" />
+                    <TextBlock Text="层级大纲笔记" FontSize="12" Foreground="#6B7280" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Content="新建…" Classes="ghost" @onClick="BeginNewPrompt" />
+                    <Button Content="打开…" Classes="ghost" @onClick="BeginOpenPrompt" />
+                    <Button Content="保存" Classes="primary" @onClick="SaveNow" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="#F1ECE2" BorderBrush="#E4DCCF" BorderThickness="0,0,0,1" Padding="16,6">
+            <WrapPanel Orientation="Horizontal">
+                <Button Content="添加子项" Classes="toolbar" IsEnabled="@HasSelection" @onClick="AddChild" />
+                <Button Content="添加同级" Classes="toolbar" IsEnabled="@HasSelection" @onClick="AddSibling" />
+                <Button Content="添加顶层项" Classes="toolbar" @onClick="AddTopLevel" />
+                <Button Content="缩进" Classes="toolbar" IsEnabled="@CanIndentSelected" @onClick="IndentSelected" />
+                <Button Content="反缩进" Classes="toolbar" IsEnabled="@CanOutdentSelected" @onClick="OutdentSelected" />
+                <Button Content="上移" Classes="toolbar" IsEnabled="@CanMoveUpSelected" @onClick="MoveUpSelected" />
+                <Button Content="下移" Classes="toolbar" IsEnabled="@CanMoveDownSelected" @onClick="MoveDownSelected" />
+                <Button Content="删除" Classes="toolbar" IsEnabled="@CanDeleteSelected" @onClick="DeleteSelected" />
+                <Button Content="全部展开" Classes="toolbar" @onClick="ExpandAll" />
+                <Button Content="全部折叠" Classes="toolbar" @onClick="CollapseAll" />
+            </WrapPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+            @if (_session.Roots.Count == 0) {
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                    <TextBlock Text="这个大纲是空的" FontSize="18" FontWeight="SemiBold" Foreground="#1F2933" />
+                    <TextBlock Text="从一条想法开始，之后可以无限嵌套。" FontSize="13" Foreground="#6B7280" />
+                    <Button Content="添加顶层项" Classes="primary" HorizontalAlignment="Center"
+                            @onClick="AddTopLevel" />
+                </StackPanel>
+            } else {
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,12,20,28" Spacing="2">
+                        @foreach (var node in _session.Roots) {
+                            <OutlineNodeView @key="node.Id" Node="@node" Session="@_session" />
+                        }
+                    </StackPanel>
+                </ScrollViewer>
+            }
+
+            @if (_notice.Length > 0) {
+                <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
+                        Background="#FDF2E9" BorderBrush="#E8C6A7" BorderThickness="1" CornerRadius="8"
+                        Padding="14,7" IsHitTestVisible="False">
+                    <TextBlock Text="@_notice" Foreground="#9A4A16" FontSize="12" />
+                </Border>
+            }
+        </Grid>
+
+        <Border Grid.Row="3" Background="#FFFDF8" BorderBrush="#E4DCCF" BorderThickness="0,1,0,0" Padding="20,8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="18">
+                <TextBlock Text="@_session.DocumentPath" FontSize="11" Foreground="#6B7280"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="@SelectionPath" FontSize="11" Foreground="#6B7280"
+                           MaxWidth="340" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="@CountsText" FontSize="11" Foreground="#6B7280"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+
+    @if (_pendingDelete is { } pending) {
+        <ConfirmDialog Heading="删除节点"
+                       Message="@DeleteMessage"
+                       ConfirmText="删除"
+                       @onConfirm="ConfirmDelete"
+                       @onCancel="CancelDelete" />
+    }
+
+    @if (_promptOpen) {
+        <TextPromptDialog Heading="@PromptHeading"
+                          Label="@PromptLabel"
+                          Placeholder="@PromptPlaceholder"
+                          InitialText="@_promptInitial"
+                          ConfirmText="@PromptConfirm"
+                          @onSubmit="SubmitPath"
+                          @onCancel="CancelPrompt" />
+    }
+</Panel>
+
+@code {
+    [State] private OutlineSession _session = null!;
+    [State] private string _notice = "";
+    [State] private OutlineNode? _pendingDelete;
+    [State] private bool _promptOpen;
+    [State] private PromptMode _promptMode = PromptMode.Open;
+    [State] private string _promptInitial = "";
+    [State] private string _saveStatus = "已保存";
+    [State] private bool _saveFailed;
+    [State] private bool _autoSaveEnabled = true;
+
+    private CancellationTokenSource? _autoSaveDelay;
+
+    private enum PromptMode
+    {
+        Open,
+        New,
+    }
+
+    public MainView()
+    {
+        LoadInitialDocument();
+    }
+
+    [Derived] private int NodeCount => _session.CountNodes();
+
+    [Derived] private int TopLevelCount => _session.Roots.Count;
+
+    [Derived] private string CountsText =>
+        $"{NodeCount} 个节点 · {TopLevelCount} 个顶层 · {SaveStatusText}";
+
+    [Derived] private string SaveStatusText
+    {
+        get
+        {
+            if (_saveFailed) return "保存失败";
+            if (!_autoSaveEnabled) return "自动保存已暂停";
+            if (_session.Dirty.Value) return "等待保存…";
+            return _saveStatus;
+        }
+    }
+
+    [Derived] private string SelectionPath =>
+        _session.Selected.Value is { } node ? $"选中：{_session.PathOf(node)}" : "未选择节点";
+
+    [Derived] private bool HasSelection => _session.Selected.Value != null;
+
+    [Derived] private bool CanIndentSelected => _session.CanIndent(_session.Selected.Value);
+
+    [Derived] private bool CanOutdentSelected => _session.CanOutdent(_session.Selected.Value);
+
+    [Derived] private bool CanMoveUpSelected => _session.CanMoveUp(_session.Selected.Value);
+
+    [Derived] private bool CanMoveDownSelected => _session.CanMoveDown(_session.Selected.Value);
+
+    [Derived] private bool CanDeleteSelected => _session.CanDelete(_session.Selected.Value);
+
+    [Derived] private string DeleteMessage
+    {
+        get
+        {
+            if (_pendingDelete is not { } node) return "";
+            var descendants = _session.CountSubtree(node) - 1;
+            return descendants > 0
+                ? $"确定删除“{node.Title}”以及它下面的 {descendants} 个节点吗？删除后无法撤销。"
+                : $"确定删除“{node.Title}”吗？删除后无法撤销。";
+        }
+    }
+
+    internal OutlineSession SessionForTests => _session;
+
+    internal string NoticeForTests => _notice;
+
+    internal string SaveStatusForTests => SaveStatusText;
+
+    public void StopForClose()
+    {
+        CancelAutoSaveDelay();
+        if (_autoSaveEnabled && _session.Dirty.Value) PersistCurrent();
+    }
+
+    protected override void OnUnmount()
+    {
+        StopForClose();
+        base.OnUnmount();
+    }
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (e.Handled || _promptOpen || _pendingDelete != null) return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) return;
+        if (e.Key == Key.S)
+        {
+            e.Handled = true;
+            SaveNow();
+        }
+        else if (e.Key == Key.O)
+        {
+            e.Handled = true;
+            BeginOpenPrompt();
+        }
+        else if (e.Key == Key.N)
+        {
+            e.Handled = true;
+            BeginNewPrompt();
+        }
+    }
+
+    private void AddTopLevel() => _session.AddTopLevel();
+
+    private void AddChild()
+    {
+        if (_session.Selected.Value is { } node) _session.AddChild(node);
+    }
+
+    private void AddSibling()
+    {
+        if (_session.Selected.Value is { } node) _session.AddSiblingAfter(node);
+    }
+
+    private void IndentSelected()
+    {
+        if (_session.Selected.Value is { } node) _session.Indent(node);
+    }
+
+    private void OutdentSelected()
+    {
+        if (_session.Selected.Value is { } node) _session.Outdent(node);
+    }
+
+    private void MoveUpSelected()
+    {
+        if (_session.Selected.Value is { } node) _session.MoveUp(node);
+    }
+
+    private void MoveDownSelected()
+    {
+        if (_session.Selected.Value is { } node) _session.MoveDown(node);
+    }
+
+    private void DeleteSelected()
+    {
+        if (_session.Selected.Value is { } node) _pendingDelete = node;
+    }
+
+    private void ConfirmDelete()
+    {
+        var node = _pendingDelete;
+        _pendingDelete = null;
+        if (node != null) _session.Delete(node);
+    }
+
+    private void CancelDelete()
+    {
+        _pendingDelete = null;
+        _session.RequestFocus(_session.Selected.Value);
+    }
+
+    private void ExpandAll() => _session.ExpandAll();
+
+    private void CollapseAll() => _session.CollapseAll();
+
+    [Derived] private string PromptHeading =>
+        _promptMode == PromptMode.Open ? "打开大纲文件" : "新建大纲文件";
+
+    [Derived] private string PromptLabel =>
+        _promptMode == PromptMode.Open ? "已有大纲文件路径" : "新大纲文件路径";
+
+    [Derived] private string PromptConfirm => _promptMode == PromptMode.Open ? "打开" : "新建";
+
+    private const string PromptPlaceholder = "例如：/tmp/notes.branch.json";
+
+    [Effect] private void AutoSaveChanged()
+    {
+        _ = _session.Revision.Value;
+        CancelAutoSaveDelay();
+        if (!_autoSaveEnabled || !_session.Dirty.Value) return;
+        var source = new CancellationTokenSource();
+        _autoSaveDelay = source;
+        _ = ScheduleAutoSaveAsync(_session, source);
+    }
+
+    private async Task ScheduleAutoSaveAsync(OutlineSession session, CancellationTokenSource source)
+    {
+        try
+        {
+            await Task.Delay(600, source.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_autoSaveDelay, source)) return;
+            if (!ReferenceEquals(_session, session)) return;
+            _autoSaveDelay = null;
+            source.Dispose();
+            if (!_autoSaveEnabled || !_session.Dirty.Value) return;
+            var error = PersistCurrent();
+            _notice = error ?? "";
+        });
+    }
+
+    private void CancelAutoSaveDelay()
+    {
+        var pending = _autoSaveDelay;
+        _autoSaveDelay = null;
+        if (pending == null) return;
+        pending.Cancel();
+        pending.Dispose();
+    }
+
+    private void LoadInitialDocument()
+    {
+        var path = OutlineDocumentStore.ResolveStartupPath();
+        if (!File.Exists(path))
+        {
+            _session = OutlineSession.CreateStarter(path);
+            var error = OutlineDocumentStore.Save(path, _session);
+            if (error == null)
+            {
+                _session.MarkSaved();
+                _saveStatus = $"已保存 {DateTime.Now:HH:mm:ss}";
+            }
+            else
+            {
+                _saveFailed = true;
+                _notice = error;
+            }
+            return;
+        }
+
+        var result = OutlineDocumentStore.Load(path);
+        if (result.Session != null)
+        {
+            _session = result.Session;
+            _saveStatus = "已载入";
+            return;
+        }
+
+        var backup = MakeBackupPath(path);
+        try
+        {
+            File.Move(path, backup);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _session = OutlineSession.CreateStarter(path);
+            _autoSaveEnabled = false;
+            _saveStatus = "自动保存已暂停";
+            _notice = $"{result.Error} 原文件无法备份：{ex.Message}";
+            return;
+        }
+
+        _session = OutlineSession.CreateStarter(path);
+        var saveError = OutlineDocumentStore.Save(path, _session);
+        if (saveError == null)
+        {
+            _session.MarkSaved();
+            _saveStatus = $"已保存 {DateTime.Now:HH:mm:ss}";
+        }
+        else
+        {
+            _saveFailed = true;
+        }
+        _notice = $"大纲文件无法读取，已把原文件备份为 {Path.GetFileName(backup)}，并新建示例大纲。";
+        if (saveError != null) _notice += " " + saveError;
+    }
+
+    private static string MakeBackupPath(string path)
+    {
+        var basePath = path + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var candidate = basePath;
+        for (var suffix = 2; File.Exists(candidate); suffix++) candidate = basePath + "-" + suffix;
+        return candidate;
+    }
+
+    private void SaveNow()
+    {
+        var error = PersistCurrent();
+        _notice = error ?? "";
+    }
+
+    private string? PersistCurrent()
+    {
+        CancelAutoSaveDelay();
+        var error = OutlineDocumentStore.Save(_session.DocumentPath, _session);
+        if (error == null)
+        {
+            _session.MarkSaved();
+            _saveFailed = false;
+            _saveStatus = $"已保存 {DateTime.Now:HH:mm:ss}";
+        }
+        else
+        {
+            _saveFailed = true;
+        }
+        return error;
+    }
+
+    private bool EnsureCurrentSaved()
+    {
+        CancelAutoSaveDelay();
+        if (!_session.Dirty.Value) return true;
+        var error = PersistCurrent();
+        if (error != null)
+        {
+            _notice = error;
+            return false;
+        }
+        return true;
+    }
+
+    private void BeginOpenPrompt()
+    {
+        if (_promptOpen || _pendingDelete != null) return;
+        _promptMode = PromptMode.Open;
+        _promptInitial = _session.DocumentPath;
+        _promptOpen = true;
+    }
+
+    private void BeginNewPrompt()
+    {
+        if (_promptOpen || _pendingDelete != null) return;
+        _promptMode = PromptMode.New;
+        _promptInitial = "";
+        _promptOpen = true;
+    }
+
+    private void SubmitPath(string path)
+    {
+        if (_promptMode == PromptMode.Open) OpenFromPrompt(path);
+        else NewFromPrompt(path);
+    }
+
+    private void CancelPrompt()
+    {
+        _promptOpen = false;
+        _session.RequestFocus(_session.Selected.Value);
+    }
+
+    private void OpenFromPrompt(string rawPath)
+    {
+        _promptOpen = false;
+        if (!TryFullPath(rawPath, out var path)) return;
+        if (Directory.Exists(path))
+        {
+            _notice = $"这是一个文件夹，不是大纲文件：{path}";
+            return;
+        }
+        if (!File.Exists(path))
+        {
+            _notice = $"找不到文件：{path}";
+            return;
+        }
+        if (!EnsureCurrentSaved()) return;
+        var result = OutlineDocumentStore.Load(path);
+        if (result.Session == null)
+        {
+            _notice = result.Error ?? "读取大纲失败。";
+            return;
+        }
+        SwitchSession(result.Session, "已载入");
+        _notice = "";
+    }
+
+    private void NewFromPrompt(string rawPath)
+    {
+        _promptOpen = false;
+        if (!TryFullPath(rawPath, out var path)) return;
+        if (Directory.Exists(path))
+        {
+            _notice = $"这是一个文件夹，不能作为大纲文件：{path}";
+            return;
+        }
+        if (File.Exists(path))
+        {
+            _notice = $"文件已存在：{path}";
+            return;
+        }
+        if (!EnsureCurrentSaved()) return;
+
+        var created = new OutlineSession(path);
+        created.AddTopLevel();
+        var error = OutlineDocumentStore.Save(path, created);
+        if (error != null)
+        {
+            _notice = error;
+            return;
+        }
+        created.MarkSaved();
+        SwitchSession(created, $"已保存 {DateTime.Now:HH:mm:ss}");
+        _notice = "";
+    }
+
+    private bool TryFullPath(string rawPath, out string path)
+    {
+        try
+        {
+            path = Path.GetFullPath(rawPath);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            path = "";
+            _notice = $"路径无效：{ex.Message}";
+            return false;
+        }
+    }
+
+    private void SwitchSession(OutlineSession session, string status)
+    {
+        CancelAutoSaveDelay();
+        _autoSaveEnabled = true;
+        _pendingDelete = null;
+        _session = session;
+        _saveFailed = false;
+        _saveStatus = status;
+    }
+}
