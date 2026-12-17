@@ -1,0 +1,126 @@
+samples/Lumen/SPEC.md
+  s_6d1d11f1690e12::t_477ef9f9554af4 311-312
+  h_b7c29c380c3993 11,142,193,224,259,271,273,280-288,291-300,302-307,309-310,313
+  s_6d1d11f1690e12::t_3b977516a461dc 18
+  s_6d1d11f1690e12::t_f3c045df039808 1-10,12-17,19-141,143-192,194-223,225-258,260-270,272,274-279,289-290,301,308
+samples/Lumen/AGENTS.md
+  h_b7c29c380c3993 10,18,23-24,27,29-30,38-42
+  s_6d1d11f1690e12::t_7a9504f6846961 1-9,11-17,19-22,25-26,28,31-37,43-49
+samples/Lumen/README.md
+  s_6d1d11f1690e12::t_7a9504f6846961 1-2
+  h_b7c29c380c3993 3-173
+samples/Lumen/RECORD.md
+  s_6d1d11f1690e12::t_7a9504f6846961 1-4
+  h_b7c29c380c3993 5-12,14-74
+  s_6d1d11f1690e12::t_de3068516f9d1c 13
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_6d1d11f1690e12::t_0b915724c63807 1-59,61-104,106-113,115-138,141-198
+  s_6d1d11f1690e12::t_5f3444214823f5 60,105,114,139-140,199-200
+.agents/skills/arazor/SKILL.md
+  h_b7c29c380c3993 60,105,114,139-140,199-200
+README.md
+  h_b7c29c380c3993 149-150,305-306,310,369-370,526-528,687-690
+samples/Lumen/.gitignore
+  h_b7c29c380c3993 1-7
+samples/Lumen/App.cs
+  h_b7c29c380c3993 1-58
+samples/Lumen/Components/ImageDetailView.arazor
+  h_b7c29c380c3993 1-183
+samples/Lumen/Components/ImageProbe.arazor
+  h_b7c29c380c3993 1-10
+samples/Lumen/Components/TextPromptDialog.arazor
+  h_b7c29c380c3993 1-71
+samples/Lumen/Components/ThumbnailTile.arazor
+  h_b7c29c380c3993 1-78
+samples/Lumen/Controls/ZoomableImage.cs
+  h_b7c29c380c3993 1-250
+samples/Lumen/ImageDetailWindow.cs
+  h_b7c29c380c3993 1-24
+samples/Lumen/Lumen.csproj
+  h_b7c29c380c3993 1-39
+samples/Lumen/MainView.arazor
+  h_b7c29c380c3993 1-571
+samples/Lumen/MainWindow.cs
+  h_b7c29c380c3993 1-21
+samples/Lumen/Models/ImageEntry.cs
+  h_b7c29c380c3993 1-36
+samples/Lumen/Program.cs
+  h_b7c29c380c3993 1-12
+samples/Lumen/RETROSPECTIVE.md
+  h_b7c29c380c3993 1-144
+samples/Lumen/Services/ImageLoader.cs
+  h_b7c29c380c3993 1-12
+samples/Lumen/Services/ImageScanner.cs
+  h_b7c29c380c3993 1-30
+samples/Lumen/Services/PhotoLibrary.cs
+  h_b7c29c380c3993 1-23
+samples/Lumen/Services/ThumbnailService.cs
+  h_b7c29c380c3993 1-212
+samples/Lumen/app.manifest
+  h_b7c29c380c3993 1-11
+samples/Lumen/tests/Lumen.Tests/FolderPromptUiTests.cs
+  h_b7c29c380c3993 1-84
+samples/Lumen/tests/Lumen.Tests/HeadlessApp.cs
+  h_b7c29c380c3993 1-15
+samples/Lumen/tests/Lumen.Tests/ImageBrowserUiTests.cs
+  h_b7c29c380c3993 1-98
+samples/Lumen/tests/Lumen.Tests/ImageProbeTests.cs
+  h_b7c29c380c3993 1-46
+samples/Lumen/tests/Lumen.Tests/ImageScannerTests.cs
+  h_b7c29c380c3993 1-43
+samples/Lumen/tests/Lumen.Tests/Lumen.Tests.csproj
+  h_b7c29c380c3993 1-20
+samples/Lumen/tests/Lumen.Tests/LumenLifecycleUiTests.cs
+  h_b7c29c380c3993 1-95
+samples/Lumen/tests/Lumen.Tests/MultiWindowTests.cs
+  h_b7c29c380c3993 1-59
+samples/Lumen/tests/Lumen.Tests/PerformanceTests.cs
+  h_b7c29c380c3993 1-57
+samples/Lumen/tests/Lumen.Tests/ScreenshotTests.cs
+  h_b7c29c380c3993 1-40
+samples/Lumen/tests/Lumen.Tests/SlideshowTests.cs
+  h_b7c29c380c3993 1-35
+samples/Lumen/tests/Lumen.Tests/SmokeTests.cs
+  h_b7c29c380c3993 1-20
+samples/Lumen/tests/Lumen.Tests/TestImages.cs
+  h_b7c29c380c3993 1-61
+samples/Lumen/tests/Lumen.Tests/TestSupport.cs
+  h_b7c29c380c3993 1-24
+samples/Lumen/tests/Lumen.Tests/TestUi.cs
+  h_b7c29c380c3993 1-108
+samples/Lumen/tests/Lumen.Tests/ThumbnailServiceTests.cs
+  h_b7c29c380c3993 1-128
+samples/Lumen/tests/Lumen.Tests/ViewerToolbarUiTests.cs
+  h_b7c29c380c3993 1-82
+samples/Lumen/tests/Lumen.Tests/ZoomableImageTests.cs
+  h_b7c29c380c3993 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "c71bf7dddc636765277a2d7e27350b9c055693a3",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>",
+      "overridden": {
+        "s_6d1d11f1690e12": 8
+      }
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":301,"deletions":5}},
+        "stats_total_additions": 301,
+        "stats_total_deletions": 5
+      }
+    }
+  }
+}
