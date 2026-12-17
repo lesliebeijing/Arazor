@@ -1,0 +1,78 @@
+@using Avalonia.Media.Imaging
+@using Lumen.Models
+@using Lumen.Services
+
+<Border Classes="thumb-row" Padding="6">
+    <Grid ColumnDefinitions="86,*" ColumnSpacing="10">
+        <Border Width="86" Height="60" CornerRadius="5" ClipToBounds="True" Background="#111827">
+            @if (_bitmap != null) {
+                <Image Source="@_bitmap" Stretch="UniformToFill" />
+            } else if (_failed) {
+                <TextBlock Text="!" FontSize="20" Foreground="#FCA5A5"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            } else {
+                <TextBlock Text="…" FontSize="20" Foreground="#64748B"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            }
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="@Entry.FileName" Foreground="#E5E7EB" FontSize="13"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="@($"{Entry.Extension} · {Entry.SizeText}")" Foreground="#64748B"
+                       FontSize="11" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+    </Grid>
+</Border>
+
+@code {
+    [Param] public ImageEntry Entry { get; set; } = null!;
+
+    [Param] public ThumbnailService Thumbnails { get; set; } = null!;
+
+    [State] private Bitmap? _bitmap;
+    [State] private bool _failed;
+
+    private CancellationTokenSource? _cts;
+    private ThumbnailLease? _lease;
+    private bool _closed;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _cts = new CancellationTokenSource();
+        _ = LoadAsync(_cts.Token);
+    }
+
+    private async Task LoadAsync(CancellationToken token)
+    {
+        try
+        {
+            var lease = await Thumbnails.AcquireAsync(Entry.Path, token);
+            if (token.IsCancellationRequested || _closed)
+            {
+                lease.Dispose();
+                return;
+            }
+            _lease = lease;
+            _bitmap = lease.Bitmap;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            if (!token.IsCancellationRequested && !_closed) _failed = true;
+        }
+    }
+
+    protected override void OnUnmount()
+    {
+        _closed = true;
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+        _lease?.Dispose();
+        _lease = null;
+        base.OnUnmount();
+    }
+}

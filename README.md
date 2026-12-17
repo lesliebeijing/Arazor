@@ -146,7 +146,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [FlowDeck](samples/FlowDeck/README.md)：鼠标拖拽、撤销/重做、异步保存和多看板，同样带
 [headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。第三个示例
 [LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。第四个示例
-[Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。
+[Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。第五个示例
+[Lumen](samples/Lumen/README.md) 演示自绘控件、异步图片解码、缩略图缓存和多窗口。
 
 ### 真实窗口的验证
 
@@ -301,11 +302,12 @@ public static class HeadlessApp
 导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
 右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
 后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。
-[Branch 测试工程](samples/Branch/tests/Branch.Tests) 覆盖递归组件、keyed 复用、子树卸载、100 层深链和 1000 节点性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
+[Branch 测试工程](samples/Branch/tests/Branch.Tests) 覆盖递归组件、keyed 复用、子树卸载、100 层深链和 1000 节点性能探针。
+[Lumen 测试工程](samples/Lumen/tests/Lumen.Tests) 用临时生成的 PNG 覆盖异步缩略图服务、虚拟化行租约、自绘滚轮/拖动缩放、多窗口清理、幻灯片和 300 图探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
 
 在这个 headless 测试驱动里，`DispatcherTimer` 不会随 `RunJobs` + `ForceRenderTimerTick` 自动 Tick。要测试去抖/节流之类的
-定时逻辑，用 `Task.Delay` + `Dispatcher.UIThread.Post` 或自己推进测试时钟；Branch 的自动保存就是这样测试的。这是测试驱动
+定时逻辑，用 `Task.Delay` + `Dispatcher.UIThread.Post` 或自己推进测试时钟；Branch 的自动保存和 Lumen 的幻灯片就是这样测试的。这是测试驱动
 的限制，不是 Arazor 或应用代码的 bug。
 
 ---
@@ -363,6 +365,8 @@ var selected = _selectedId is Guid id
 
 如果写成 `var selected = SelectedSnippet;`（`SelectedSnippet` 是另一个 `[Derived]`，返回同一个 `Snippet` 引用），
 条目属性变化不会让 `IsDirty` 之类的下游派生值失效。
+
+依赖跟踪覆盖 effect 同步调用到的代码。在 `[Effect]` 里直接调一个 `async` 方法时，它在第一个 `await` 之前读的 `[State]` 也会登记为依赖；如果这个方法接着又写这些状态，就可能重入并取消自己（Lumen 的图片选中加载遇到过）。异步副作用应该在 effect 里 `Dispatcher.UIThread.Post` 后再启动，或用 `Rx.Untracked` 包住不应登记依赖的调用段。
 
 ### 属性
 
@@ -519,6 +523,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 - **是否虚拟化由控件决定**：`ListBox` 默认虚拟化；`ComboBox` 只为打开的下拉列表建行；`ItemsControl` 要加上
   `ItemsPanel="@ArazorRuntime.VirtualizingPanel()"`；`TabControl` 不虚拟化，写了 `@template` 也是每一项一行。
   这些控件上行的创建和释放都有测试；滚动只在 `ListBox` 上验证过。
+- **模板行的根可以是一个组件**：把 `<ThumbnailTile Entry="@entry" … />` 写成行根，组件会随可视行的创建/销毁拿到 `OnMount`/`OnUnmount`。
+  Avalonia 的 `ListBox.SelectedItem` 是 `object`，直接 `@bind-SelectedItem` 到 `ImageEntry?` 这样的类型会报 `CS0266`；
+  可以写 `SelectedItem="@_selectedEntry"` 的单向绑定 + `@onSelectionChanged`，或者用 `object` 状态接住选中项。
 
 同一个 CheckBox 行的两种写法，`Arazor.Demo --bench-lists` 在这台机器上量的（NativeAOT，每项 15 次取中位数；
 数据对象在计时之前建好，不计入）：
@@ -676,6 +683,10 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 组件可以在自己的标记里再次使用自己的标签来递归渲染层级（如树、大纲）。递归行也支持 `@key`：keyed 行在
 同层插入或 `ReactiveList.Move` 时会保留未改动的组件实例，折叠/删除子树时会释放其组件。完整示例见
 [Branch](samples/Branch/README.md)。
+
+普通 Avalonia `Control` 子类也可以直接当标签用，只要 `@using` 它的命名空间。Lumen 的
+[ZoomableImage](samples/Lumen/Controls/ZoomableImage.cs) 就是一个用 `Render(DrawingContext)` 自绘、处理滚轮和指针事件的控件；
+`StyledProperty<T>` 可以用普通的 `@expression` 绑定。窗口关闭时，窗口内子组件的 `OnUnmount` 也不保证会跑（Lumen 的缩略图租约因此需要在 `Window.Closing` 显式清理），窗口级服务的资源要由窗口层收尾。
 
 ### 弹窗（Dialog）
 

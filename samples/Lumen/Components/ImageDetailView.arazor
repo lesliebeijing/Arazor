@@ -1,0 +1,183 @@
+@using Avalonia.Media.Imaging
+@using Lumen.Controls
+@using Lumen.Services
+
+<Panel Background="#05080D">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Background="#0D141C" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="16,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <TextBlock Text="@ImagePath" Foreground="#CBD5E1" FontSize="12"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Button Content="−" Classes="viewer-tool" IsEnabled="@(_bitmap != null)"
+                            @onClick="ZoomOutAction" />
+                    <Button Content="适应" Classes="viewer-tool" IsEnabled="@(_bitmap != null)"
+                            @onClick="FitAction" />
+                    <Button Content="100%" Classes="viewer-tool" IsEnabled="@(_bitmap != null)"
+                            @onClick="ActualSizeAction" />
+                    <Button Content="+" Classes="viewer-tool" IsEnabled="@(_bitmap != null)"
+                            @onClick="ZoomInAction" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <ZoomableImage @ref="ImageViewer" Source="@_bitmap" />
+            @if (_loading) {
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                    <ProgressBar IsIndeterminate="True" Width="180" />
+                    <TextBlock Text="正在加载图片…" Foreground="#94A3B8" FontSize="12" />
+                </StackPanel>
+            } else if (_error.Length > 0) {
+                <TextBlock Text="@_error" Foreground="#FCA5A5" FontSize="13" TextWrapping="Wrap"
+                           TextAlignment="Center" Margin="40"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            }
+        </Grid>
+
+        <Border Grid.Row="2" Background="#0D141C" BorderBrush="#1E293B" BorderThickness="0,1,0,0" Padding="16,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="@ImagePath" Foreground="#64748B" FontSize="11"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="@InfoText" Foreground="#94A3B8" FontSize="11"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</Panel>
+
+@code {
+    [Param] public string ImagePath { get; set; } = "";
+
+    [State] private Bitmap? _bitmap;
+    [State] private bool _loading;
+    [State] private string _error = "";
+    [State] private int _width;
+    [State] private int _height;
+
+    private CancellationTokenSource? _cts;
+    private bool _closed;
+
+    public ZoomableImage? ImageViewer { get; set; }
+
+    internal Bitmap? BitmapForTests => _bitmap;
+
+    internal bool IsLoadingForTests => _loading;
+
+    internal string ErrorForTests => _error;
+
+    internal bool IsClosedForTests => _closed;
+
+    [Derived] private string InfoText
+    {
+        get
+        {
+            if (_loading) return "正在加载…";
+            if (_error.Length > 0) return "加载失败";
+            var parts = new List<string>();
+            if (_width > 0 && _height > 0) parts.Add($"{_width} × {_height}");
+            parts.Add(Path.GetExtension(ImagePath).TrimStart('.').ToUpperInvariant());
+            try
+            {
+                var size = new FileInfo(ImagePath).Length;
+                parts.Add(size switch
+                {
+                    < 1024 => $"{size} B",
+                    < 1024 * 1024 => $"{size / 1024.0:0.#} KB",
+                    _ => $"{size / (1024.0 * 1024.0):0.#} MB",
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+            return string.Join(" · ", parts);
+        }
+    }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _cts = new CancellationTokenSource();
+        _ = LoadAsync(_cts.Token);
+    }
+
+    private async Task LoadAsync(CancellationToken token)
+    {
+        _loading = true;
+        _error = "";
+        try
+        {
+            var bitmap = await Task.Run(() => ImageLoader.LoadFull(ImagePath), token);
+            if (token.IsCancellationRequested || _closed)
+            {
+                bitmap.Dispose();
+                return;
+            }
+            _width = bitmap.PixelSize.Width;
+            _height = bitmap.PixelSize.Height;
+            _bitmap = bitmap;
+            _loading = false;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!_closed)
+            {
+                _loading = false;
+                _error = $"无法加载 {Path.GetFileName(ImagePath)}：{ex.Message}";
+            }
+        }
+    }
+
+    public void StopForClose()
+    {
+        if (_closed) return;
+        _closed = true;
+        _cts?.Cancel();
+        _cts = null;
+        var bitmap = _bitmap;
+        _bitmap = null;
+        bitmap?.Dispose();
+    }
+
+    protected override void OnUnmount()
+    {
+        StopForClose();
+        base.OnUnmount();
+    }
+
+    private void ZoomInAction() => ImageViewer?.ZoomIn();
+
+    private void ZoomOutAction() => ImageViewer?.ZoomOut();
+
+    private void FitAction() => ImageViewer?.FitToWindow();
+
+    private void ActualSizeAction() => ImageViewer?.ZoomToActual();
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (e.Handled) return;
+        if (e.Key == Key.OemPlus || e.Key == Key.Add)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomIn();
+        }
+        else if (e.Key == Key.OemMinus || e.Key == Key.Subtract)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomOut();
+        }
+        else if (e.Key == Key.D0)
+        {
+            e.Handled = true;
+            ImageViewer?.FitToWindow();
+        }
+        else if (e.Key == Key.D1)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomToActual();
+        }
+    }
+}

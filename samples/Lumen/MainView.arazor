@@ -1,0 +1,571 @@
+@using Avalonia.Media.Imaging
+@using Avalonia.Threading
+@using Lumen.Components
+@using Lumen.Controls
+@using Lumen.Models
+@using Lumen.Services
+
+<Panel Background="#080C12">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Background="#0D141C" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="22,12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="Lumen" FontFamily="Georgia, Times New Roman" FontSize="26"
+                               FontWeight="Bold" Foreground="#FBBF24" />
+                    <TextBlock Text="本地图片浏览器" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="@FolderText" FontSize="12" Foreground="#94A3B8"
+                           HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="打开文件夹…" Classes="primary" @onClick="BeginOpenFolderPrompt" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="300,*">
+            <Border Grid.Column="0" Background="#0B1118" BorderBrush="#1E293B" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" Padding="14,11" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
+                        <TextBlock Text="@SidebarTitle" FontSize="12" Foreground="#94A3B8" />
+                    </Border>
+                    <Grid Grid.Row="1">
+                        @if (_library == null) {
+                            <TextBlock Text="还没有打开文件夹" Foreground="#64748B" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        } else if (_library.Entries.Count == 0) {
+                            <TextBlock Text="这个文件夹里没有支持的图片" Foreground="#64748B" FontSize="12"
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="18"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        } else {
+                            <ListBox ItemsSource="@_library.Entries" @template="entry"
+                                     SelectedItem="@_selectedEntry"
+                                     @onSelectionChanged="OnSelectionChanged"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     AutoScrollToSelectedItem="True">
+                                <ThumbnailTile Entry="@entry" Thumbnails="@_library.Thumbnails" />
+                            </ListBox>
+                        }
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" Background="#05080D">
+                @if (_library == null) {
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                        <TextBlock Text="打开一个文件夹开始浏览图片" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="#E5E7EB" />
+                        <TextBlock Text="PNG · JPEG · WebP · BMP" FontSize="12" Foreground="#64748B" />
+                        <Button Content="打开文件夹…" Classes="primary" HorizontalAlignment="Center"
+                                @onClick="BeginOpenFolderPrompt" />
+                    </StackPanel>
+                } else if (_library.Entries.Count == 0) {
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                        <TextBlock Text="这个文件夹里没有支持的图片" FontSize="16" Foreground="#94A3B8" />
+                        <Button Content="打开文件夹…" Classes="primary" HorizontalAlignment="Center"
+                                @onClick="BeginOpenFolderPrompt" />
+                    </StackPanel>
+                } else {
+                    <Grid RowDefinitions="Auto,*">
+                        <Border Grid.Row="0" Background="#0D141C" BorderBrush="#1E293B"
+                                BorderThickness="0,0,0,1" Padding="12,7">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <Button Content="‹ 上一张" Classes="viewer-tool"
+                                            IsEnabled="@HasMultipleImages" @onClick="PreviousImage" />
+                                    <Button Content="下一张 ›" Classes="viewer-tool"
+                                            IsEnabled="@HasMultipleImages" @onClick="NextImage" />
+                                    <Button Content="新窗口" Classes="viewer-tool"
+                                            IsEnabled="@HasFullImage" @onClick="OpenInNewWindow" />
+                                    <Button Content="@SlideshowLabel" Classes="viewer-tool"
+                                            IsEnabled="@HasMultipleImages" @onClick="ToggleSlideshow" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="@ViewerTitle" Foreground="#E5E7EB"
+                                           FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2"
+                                            VerticalAlignment="Center">
+                                    <Button Content="−" Classes="viewer-tool" IsEnabled="@HasFullImage"
+                                            @onClick="ZoomOutAction" />
+                                    <Button Content="适应" Classes="viewer-tool" IsEnabled="@HasFullImage"
+                                            @onClick="FitAction" />
+                                    <Button Content="100%" Classes="viewer-tool" IsEnabled="@HasFullImage"
+                                            @onClick="ActualSizeAction" />
+                                    <Button Content="+" Classes="viewer-tool" IsEnabled="@HasFullImage"
+                                            @onClick="ZoomInAction" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Grid Grid.Row="1">
+                            <ZoomableImage @ref="ImageViewer" Source="@_fullImage" />
+                            @if (_selectedEntry != null) {
+                                <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="16,14"
+                                        Background="#B80B1118" CornerRadius="7" Padding="11,7"
+                                        IsHitTestVisible="False">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="@_selectedEntry.FileName" Foreground="#F8FAFC" FontSize="13" />
+                                        <TextBlock Text="@ImageInfoText" Foreground="#94A3B8" FontSize="11" />
+                                    </StackPanel>
+                                </Border>
+                            }
+                            @if (_imageLoading) {
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                                    <ProgressBar IsIndeterminate="True" Width="180" />
+                                    <TextBlock Text="正在加载图片…" Foreground="#94A3B8" FontSize="12"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            } else if (_imageError.Length > 0) {
+                                <TextBlock Text="@_imageError" Foreground="#FCA5A5" FontSize="13"
+                                           TextWrapping="Wrap" TextAlignment="Center" Margin="40"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            } else if (_fullImage == null) {
+                                <TextBlock Text="选择一张图片" FontSize="16" Foreground="#64748B"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            }
+                        </Grid>
+                    </Grid>
+                }
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#0D141C" BorderBrush="#1E293B" BorderThickness="0,1,0,0" Padding="18,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="@FolderText" FontSize="11" Foreground="#64748B"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="@StatusText" FontSize="11" Foreground="#94A3B8"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+
+    @if (_notice.Length > 0) {
+        <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,64,0,0"
+                Background="#3A1D1D" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8"
+                Padding="14,7" IsHitTestVisible="False">
+            <TextBlock Text="@_notice" Foreground="#FCA5A5" FontSize="12" />
+        </Border>
+    }
+
+    @if (_promptOpen) {
+        <TextPromptDialog Heading="打开文件夹"
+                          Label="本地图片文件夹路径"
+                          Placeholder="例如：/Users/you/Pictures"
+                          InitialText="@_promptInitial"
+                          ConfirmText="打开"
+                          @onSubmit="SubmitFolderPrompt"
+                          @onCancel="CancelFolderPrompt" />
+    }
+</Panel>
+
+@code {
+    [State] private PhotoLibrary? _library;
+    [State] private ImageEntry? _selectedEntry;
+    [State] private Bitmap? _fullImage;
+    [State] private bool _scanning;
+    [State] private bool _imageLoading;
+    [State] private string _imageError = "";
+    [State] private string _notice = "";
+    [State] private int _imageWidth;
+    [State] private int _imageHeight;
+    [State] private bool _promptOpen;
+    [State] private string _promptInitial = "";
+
+    private CancellationTokenSource? _scanCts;
+    private CancellationTokenSource? _imageCts;
+    private CancellationTokenSource? _slideshowCts;
+    private readonly List<Window> _childWindows = new();
+    [State] private bool _slideShowRunning;
+    private bool _closed;
+
+    public ZoomableImage? ImageViewer { get; set; }
+
+    public MainView()
+    {
+        var folder = Environment.GetEnvironmentVariable("LUMEN_FOLDER");
+        if (!string.IsNullOrWhiteSpace(folder)) _ = OpenFolderAsync(folder);
+    }
+
+    [Derived] private string FolderText => _library?.FolderPath ?? "未打开文件夹";
+
+    [Derived] private string SidebarTitle =>
+        _library == null ? "图片" : _scanning ? "正在扫描…" : $"{_library.Entries.Count} 张图片";
+
+    [Derived] private string StatusText
+    {
+        get
+        {
+            if (_library == null) return "未打开文件夹";
+            if (_scanning) return "正在扫描文件夹…";
+            var count = _library.Entries.Count;
+            var cache = _library.Thumbnails.CacheCount.Value;
+            if (_selectedEntry == null)
+                return $"{count} 张图片 · 缓存 {cache}/{_library.Thumbnails.Capacity}";
+            var index = _library.Entries.IndexOf(_selectedEntry);
+            return index >= 0
+                ? $"{count} 张图片 · 第 {index + 1} / {count} 张 · 缓存 {cache}/{_library.Thumbnails.Capacity}"
+                : $"{count} 张图片 · 缓存 {cache}/{_library.Thumbnails.Capacity}";
+        }
+    }
+
+    [Derived] private bool HasMultipleImages => _library is { Entries.Count: > 1 };
+
+    [Derived] private bool HasFullImage => _fullImage != null;
+
+    [Derived] private string ViewerTitle => _selectedEntry?.FileName ?? "未选择图片";
+
+    [Derived] private string ImageInfoText
+    {
+        get
+        {
+            if (_selectedEntry == null) return "";
+            var parts = new List<string>();
+            if (_imageWidth > 0 && _imageHeight > 0) parts.Add($"{_imageWidth} × {_imageHeight}");
+            parts.Add(_selectedEntry.Extension);
+            parts.Add(_selectedEntry.SizeText);
+            return string.Join(" · ", parts);
+        }
+    }
+
+    internal PhotoLibrary? LibraryForTests => _library;
+
+    internal ImageEntry? SelectedEntryForTests => _selectedEntry;
+
+    internal Bitmap? FullImageForTests => _fullImage;
+
+    internal bool IsLoadingImageForTests => _imageLoading;
+
+    internal string ImageErrorForTests => _imageError;
+
+    internal string NoticeForTests => _notice;
+
+    internal bool IsScanningForTests => _scanning;
+
+    internal IReadOnlyList<Window> ChildWindowsForTests => _childWindows;
+
+    internal bool IsSlideshowRunningForTests => _slideShowRunning;
+
+    [Derived] private string SlideshowLabel => _slideShowRunning ? "停止" : "幻灯片";
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox list && list.SelectedItem is ImageEntry entry)
+            _selectedEntry = entry;
+    }
+
+    private void PreviousImage() => MoveSelection(-1);
+
+    private void NextImage() => MoveSelection(1);
+
+    private void MoveSelection(int delta)
+    {
+        if (_library is not { } library || _selectedEntry is not { } selected) return;
+        var entries = library.Entries;
+        if (entries.Count <= 1) return;
+        var index = entries.IndexOf(selected);
+        if (index < 0) return;
+        index = (index + delta + entries.Count) % entries.Count;
+        _selectedEntry = entries[index];
+    }
+
+    private void ZoomInAction() => ImageViewer?.ZoomIn();
+
+    private void ZoomOutAction() => ImageViewer?.ZoomOut();
+
+    private void FitAction() => ImageViewer?.FitToWindow();
+
+    private void ActualSizeAction() => ImageViewer?.ZoomToActual();
+
+    public void HandleWindowKey(KeyEventArgs e)
+    {
+        if (e.Handled || _promptOpen) return;
+        if (e.Key == Key.Escape && _slideShowRunning)
+        {
+            e.Handled = true;
+            StopSlideshow();
+            return;
+        }
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            if (e.Key == Key.O)
+            {
+                e.Handled = true;
+                BeginOpenFolderPrompt();
+            }
+            return;
+        }
+        if (e.Key == Key.Left)
+        {
+            e.Handled = true;
+            MoveSelection(-1);
+        }
+        else if (e.Key == Key.Right)
+        {
+            e.Handled = true;
+            MoveSelection(1);
+        }
+        else if (e.Key == Key.OemPlus || e.Key == Key.Add)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomIn();
+        }
+        else if (e.Key == Key.OemMinus || e.Key == Key.Subtract)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomOut();
+        }
+        else if (e.Key == Key.D0)
+        {
+            e.Handled = true;
+            ImageViewer?.FitToWindow();
+        }
+        else if (e.Key == Key.D1)
+        {
+            e.Handled = true;
+            ImageViewer?.ZoomToActual();
+        }
+    }
+
+    private void BeginOpenFolderPrompt()
+    {
+        _promptInitial = _library?.FolderPath ?? Environment.GetEnvironmentVariable("LUMEN_FOLDER") ?? "";
+        _promptOpen = true;
+    }
+
+    private void ToggleSlideshow()
+    {
+        if (_slideShowRunning)
+        {
+            StopSlideshow();
+            return;
+        }
+        if (_library is not { Entries.Count: > 1 }) return;
+        _slideShowRunning = true;
+        var cts = new CancellationTokenSource();
+        _slideshowCts = cts;
+        _ = RunSlideshowAsync(cts.Token);
+    }
+
+    private async Task RunSlideshowAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await Task.Delay(2500, token).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (token.IsCancellationRequested || _closed || !_slideShowRunning) return;
+                    MoveSelection(1);
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void StopSlideshow()
+    {
+        _slideShowRunning = false;
+        var cts = _slideshowCts;
+        _slideshowCts = null;
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    private void SubmitFolderPrompt(string path)
+    {
+        _promptOpen = false;
+        _ = OpenFolderAsync(path);
+    }
+
+    private void CancelFolderPrompt()
+    {
+        _promptOpen = false;
+        FocusViewerSoon();
+    }
+
+    private void OpenInNewWindow()
+    {
+        if (_selectedEntry is not { } entry) return;
+        var child = new ImageDetailWindow(entry.Path);
+        child.Closed += (_, _) => _childWindows.Remove(child);
+        _childWindows.Add(child);
+        child.Show();
+    }
+
+    private void FocusViewerSoon()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed) ImageViewer?.Focus();
+        }, DispatcherPriority.Input);
+    }
+
+    public void StopForClose()
+    {
+        if (_closed) return;
+        _closed = true;
+        _promptOpen = false;
+        StopSlideshow();
+        _scanCts?.Cancel();
+        _scanCts = null;
+        _imageCts?.Cancel();
+        _imageCts = null;
+        _imageLoading = false;
+        var image = _fullImage;
+        _fullImage = null;
+        image?.Dispose();
+        _library?.Thumbnails.DisposeAll();
+        foreach (var child in _childWindows.ToArray()) child.Close();
+        _childWindows.Clear();
+    }
+
+    protected override void OnUnmount()
+    {
+        StopForClose();
+        base.OnUnmount();
+    }
+
+    private async Task OpenFolderAsync(string rawPath)
+    {
+        string folder;
+        try
+        {
+            folder = Path.GetFullPath(rawPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            _notice = $"路径无效：{ex.Message}";
+            return;
+        }
+        if (!Directory.Exists(folder))
+        {
+            _notice = $"找不到文件夹：{folder}";
+            return;
+        }
+
+        _scanCts?.Cancel();
+        _scanCts = null;
+        var cts = new CancellationTokenSource();
+        _scanCts = cts;
+        _scanning = true;
+        _notice = "";
+        try
+        {
+            var entries = await Task.Run(() => ImageScanner.Scan(folder, cts.Token), cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_scanCts, cts) || _closed) return;
+            _scanning = false;
+            ApplyFolder(folder, entries);
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_scanCts, cts)) _scanning = false;
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_scanCts, cts))
+            {
+                _scanning = false;
+                _notice = $"扫描文件夹失败：{ex.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_scanCts, cts)) _scanCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void ApplyFolder(string folder, IReadOnlyList<ImageEntry> entries)
+    {
+        var next = new PhotoLibrary(folder, entries);
+        var old = _library;
+        StopSlideshow();
+        CancelImageLoad();
+        SetFullImage(null);
+        Rx.Batch(() =>
+        {
+            _library = next;
+            _selectedEntry = next.Entries.FirstOrDefault();
+            _imageError = "";
+            _notice = "";
+        });
+        if (old != null) Dispatcher.UIThread.Post(() => old.Dispose(), DispatcherPriority.Background);
+        FocusViewerSoon();
+    }
+
+    [Effect] private void SelectedEntryChanged()
+    {
+        var entry = _selectedEntry;
+        Dispatcher.UIThread.Post(() => { _ = LoadSelectedImageAsync(entry); }, DispatcherPriority.Background);
+    }
+
+    private async Task LoadSelectedImageAsync(ImageEntry? entry)
+    {
+        if (_closed) return;
+        CancelImageLoad();
+        SetFullImage(null);
+        _imageError = "";
+        if (entry == null)
+        {
+            _imageLoading = false;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _imageCts = cts;
+        _imageLoading = true;
+        _imageWidth = 0;
+        _imageHeight = 0;
+        try
+        {
+            var bitmap = await Task.Run(() => ImageLoader.LoadFull(entry.Path), cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_imageCts, cts) || _closed)
+            {
+                bitmap.Dispose();
+                return;
+            }
+            _imageWidth = bitmap.PixelSize.Width;
+            _imageHeight = bitmap.PixelSize.Height;
+            SetFullImage(bitmap);
+            _imageLoading = false;
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_imageCts, cts)) _imageLoading = false;
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_imageCts, cts))
+            {
+                _imageLoading = false;
+                _imageError = $"无法加载 {entry.FileName}：{ex.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_imageCts, cts)) _imageCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void CancelImageLoad()
+    {
+        var cts = _imageCts;
+        _imageCts = null;
+        _imageLoading = false;
+        if (cts != null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void SetFullImage(Bitmap? bitmap)
+    {
+        var old = _fullImage;
+        if (ReferenceEquals(old, bitmap)) return;
+        _fullImage = bitmap;
+        if (old != null) Dispatcher.UIThread.Post(() => old.Dispose(), DispatcherPriority.Background);
+    }
+}
