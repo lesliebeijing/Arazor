@@ -1,0 +1,38 @@
+samples/Forge/AGENTS.md
+  s_6d1d11f1690e12::t_eff3bdf19b9a6f 45-46
+samples/Forge/RETROSPECTIVE.md
+  s_6d1d11f1690e12::t_eff3bdf19b9a6f 1-27
+samples/Forge/RECORD.md
+  s_6d1d11f1690e12::t_eff3bdf19b9a6f 244-267
+samples/Forge/SPEC.md
+  s_6d1d11f1690e12::t_f8486802c72f3c 348,350
+  s_6d1d11f1690e12::t_eff3bdf19b9a6f 7,349,425-431
+samples/Forge/README.md
+  s_6d1d11f1690e12::t_aa844e83e458d2 3,5-9,11,13-21,25,39,42-45,53-54,58-61,64-65,70,79-80,84-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "9e44dfa4388f8fac63bef1343476312bba726f61",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":103,"deletions":34}},
+        "stats_total_additions": 103,
+        "stats_total_deletions": 34
+      }
+    }
+  }
+}
