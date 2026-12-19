@@ -174,25 +174,25 @@ internal sealed class ArzBinder
     {
         _compilation = merged;
         _componentBase = Required(merged, "Arazor.Runtime.ArazorComponent");
-        _control = Required(merged, "Avalonia.Controls.Control");
-        _panel = Required(merged, "Avalonia.Controls.Panel");
-        _decorator = Required(merged, "Avalonia.Controls.Decorator");
-        _contentControl = Required(merged, "Avalonia.Controls.ContentControl");
-        _contentAttribute = Required(merged, "Avalonia.Metadata.ContentAttribute");
+        _control = Required(merged, ArzTarget.Control);
+        _panel = Required(merged, ArzTarget.Panel);
+        _decorator = Required(merged, ArzTarget.Decorator);
+        _contentControl = Required(merged, ArzTarget.ContentControl);
+        _contentAttribute = Required(merged, ArzTarget.ContentAttribute);
         _iList = merged.GetTypeByMetadataName("System.Collections.IList") ?? throw new InvalidOperationException("Missing type System.Collections.IList");
-        _brush = merged.GetTypeByMetadataName("Avalonia.Media.IBrush");
-        _brushes = merged.GetTypeByMetadataName("Avalonia.Media.Brushes");
-        _color = merged.GetTypeByMetadataName("Avalonia.Media.Color");
-        _colors = merged.GetTypeByMetadataName("Avalonia.Media.Colors");
-        _solidColorBrush = merged.GetTypeByMetadataName("Avalonia.Media.SolidColorBrush")?.ToDisplayString(Fq) ?? "global::Avalonia.Media.SolidColorBrush";
-        _gridUnitType = merged.GetTypeByMetadataName("Avalonia.Controls.GridUnitType")?.ToDisplayString(Fq) ?? "global::Avalonia.Controls.GridUnitType";
-        _transform = merged.GetTypeByMetadataName("Avalonia.Media.ITransform");
-        _image = merged.GetTypeByMetadataName("Avalonia.Media.IImage");
-        _inline = merged.GetTypeByMetadataName("Avalonia.Controls.Documents.Inline");
-        _classes = merged.GetTypeByMetadataName("Avalonia.Controls.Classes");
+        _brush = merged.GetTypeByMetadataName(ArzTarget.Brush);
+        _brushes = merged.GetTypeByMetadataName(ArzTarget.Brushes);
+        _color = merged.GetTypeByMetadataName(ArzTarget.Color);
+        _colors = merged.GetTypeByMetadataName(ArzTarget.Colors);
+        _solidColorBrush = merged.GetTypeByMetadataName(ArzTarget.SolidColorBrush)?.ToDisplayString(Fq) ?? ArzTarget.Global(ArzTarget.SolidColorBrush);
+        _gridUnitType = merged.GetTypeByMetadataName(ArzTarget.GridUnitType)?.ToDisplayString(Fq) ?? ArzTarget.Global(ArzTarget.GridUnitType);
+        _transform = merged.GetTypeByMetadataName(ArzTarget.Transform);
+        _image = merged.GetTypeByMetadataName(ArzTarget.Image);
+        _inline = merged.GetTypeByMetadataName(ArzTarget.Inline);
+        _classes = merged.GetTypeByMetadataName(ArzTarget.Classes);
         _host = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorHost");
-        _transformOperations = merged.GetTypeByMetadataName("Avalonia.Media.Transformation.TransformOperations")?.ToDisplayString(Fq)
-                              ?? "global::Avalonia.Media.Transformation.TransformOperations";
+        _transformOperations = merged.GetTypeByMetadataName(ArzTarget.TransformOperations)?.ToDisplayString(Fq)
+                              ?? ArzTarget.Global(ArzTarget.TransformOperations);
 
         foreach (var (declaration, tree) in declarations)
         {
@@ -217,7 +217,7 @@ internal sealed class ArzBinder
     public static ArzBinder? Create(Compilation compilation, IReadOnlyList<ArzDeclaration> declarations)
     {
         if (compilation.GetTypeByMetadataName("Arazor.Runtime.ArazorComponent") == null) return null;
-        if (compilation.GetTypeByMetadataName("Avalonia.Controls.Control") == null) return null;
+        if (compilation.GetTypeByMetadataName(ArzTarget.Control) == null) return null;
 
         try
         {
@@ -707,7 +707,7 @@ internal sealed class ArzBinder
     {
         var settable = SettableProperties(file, tag);
         var result = settable.Where(member => ResolveEvent(tag, member.Name + "Changed") != null && IsAValue(member)).ToList();
-        if (Emitter.DefaultBindPropertyOf(tag.Name) is { } byDefault && result.All(member => member.Name != byDefault))
+        if (ArzTarget.DefaultBindPropertyOf(tag.Name) is { } byDefault && result.All(member => member.Name != byDefault))
         {
             if (settable.FirstOrDefault(member => member.Name == byDefault) is { } member) result.Add(member);
         }
@@ -848,17 +848,17 @@ internal sealed class ArzBinder
 
         switch (type.ToDisplayString())
         {
-            case "Avalonia.Thickness":
+            case ArzTarget.Thickness:
                 return ConvertNumbers(text, new[] { 1, 2, 4 }, "new " + display + "({0})", "'16'、'16,8' 或 '左,上,右,下'", out error);
-            case "Avalonia.CornerRadius":
+            case ArzTarget.CornerRadius:
                 return ConvertNumbers(text, new[] { 1, 2, 4 }, "new " + display + "({0})", "'8'、'8,4' 或 '左上,右上,右下,左下'", out error);
-            case "Avalonia.Point":
+            case ArzTarget.Point:
                 return ConvertNumbers(text, new[] { 2 }, "new " + display + "({0})", "'x,y'", out error);
-            case "Avalonia.Size":
+            case ArzTarget.Size:
                 return ConvertNumbers(text, new[] { 2 }, "new " + display + "({0})", "'宽,高'", out error);
-            case "Avalonia.Rect":
+            case ArzTarget.Rect:
                 return ConvertNumbers(text, new[] { 4 }, "new " + display + "({0})", "'x,y,宽,高'", out error);
-            case "Avalonia.Controls.GridLength":
+            case ArzTarget.GridLength:
                 return ConvertGridLength(text, display, out error);
             case "System.TimeSpan":
                 return "global::System.TimeSpan.Parse(" + ArzCode.Str(text) + ", global::System.Globalization.CultureInfo.InvariantCulture)";
@@ -889,11 +889,11 @@ internal sealed class ArzBinder
             c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1 && c.Parameters[0].Type.SpecialType == SpecialType.System_String);
         if (stringConstructor != null) return "new " + display + "(" + ArzCode.Str(text) + ")";
 
-        // An Avalonia type that reads its own XAML literal form: Geometry, BoxShadows, KeyGesture, RelativePoint…
+        // A type of the UI framework that reads its own XAML literal form: Geometry, BoxShadows, KeyGesture, RelativePoint…
         var parser = (type as INamedTypeSymbol)?.GetMembers("Parse").OfType<IMethodSymbol>().FirstOrDefault(method =>
             method.IsStatic && method.DeclaredAccessibility == Accessibility.Public && method.Parameters.Length == 1 &&
             method.Parameters[0].Type.SpecialType == SpecialType.System_String && IsImplicit(method.ReturnType, type));
-        if (parser != null && constructor == null && text.Length > 0 && type.ContainingNamespace?.ToDisplayString().StartsWith("Avalonia", StringComparison.Ordinal) == true)
+        if (parser != null && constructor == null && text.Length > 0 && type.ContainingNamespace?.ToDisplayString().StartsWith(ArzTarget.RootNamespace, StringComparison.Ordinal) == true)
             return display + ".Parse(" + ArzCode.Str(text) + ")";
 
         var expression = TryExpression(file, text, member.Type);

@@ -8,8 +8,8 @@ Arazor is a desktop UI framework for .NET. `.arazor` files combine Razor markup 
 
 | Path | Role |
 |---|---|
-| `src/Arazor.Generator` | Parser, binder, and emitter; a `netstandard2.0` Roslyn source generator |
-| `src/Arazor.Runtime` | Component base, signals and effects, slots, reactive collections, hot reload; `net10.0` |
+| `src/Arazor.Generator` | Parser, binder, and emitter; a `netstandard2.0` Roslyn source generator. The parser front-end (`Lexer.cs`, `ArzParser.cs`, `Model.cs`, `Code.cs`) knows no UI framework, and what a tag stands for is named in `Target.cs` alone |
+| `src/Arazor.Runtime` | Component base, signals and effects, slots, reactive collections, hot reload; `net10.0`. The reactive core (`Signals.cs`, `ReactiveCollections.cs`, `Attributes.cs`, `ItemListener.cs`) knows no control type and no Avalonia type; the rest is the control layer |
 | `src/Arazor.LanguageServer` | Language server built on the same parser, binder, and emitter; `net10.0` |
 | `demo/Arazor.Demo` | Showcase application and runtime checks |
 | `tests/Arazor.Tests` | xUnit v3 tests, including Avalonia.Headless tests with real Skia rendering |
@@ -52,6 +52,7 @@ The Arazor package can be consumed by a `net11.0` app too, but that is an applic
 - Keep generated code plain, compile-time C#. The normal runtime and generator path must not add reflection, dynamic code generation, or runtime binding. Hot reload is the documented exception.
 - The generator resolves tags, properties, events, and literals at compile time. Do not introduce a render tree or an interpreted XAML layer in the normal path.
 - The parser, binder, and emitter are shared by the generator and the language server. A change to syntax, binding, or diagnostics must keep `dotnet build` and the language server in agreement, with tests on both sides.
+- Keep the reactive core and the parser front-end free of the UI framework, for the sake of the architecture and not for other backends: no Avalonia type, no control type and no UI-thread call in `Signals.cs`, `ReactiveCollections.cs`, `Attributes.cs`, `ItemListener.cs` or the parser front-end. A scope gets its thread by being bound to an `IReactiveDispatcher` (`ArazorComponent` binds Avalonia's, `UiDispatcher`), and a name of the UI framework goes in `ArzTarget` (`Target.cs`). `ArchitectureTests` builds those files on their own and fails when this is broken.
 - Keep target frameworks stable: `Arazor.Generator` is `netstandard2.0`; `Arazor.Runtime` and `Arazor.LanguageServer` are `net10.0`. Do not change them without an explicit request.
 - Never edit generated files under `bin/` or `obj/`, and do not commit build output. If generated output needs inspection, enable or locate generator output rather than copying it into source.
 - Prefer the existing types and runtime primitives over new dependencies. In particular, avoid adding a reflection-based helper to the runtime or generator for convenience.

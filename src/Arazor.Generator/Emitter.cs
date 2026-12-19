@@ -10,46 +10,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Arazor.Generator;
 
-internal static class ArzCode
-{
-    /// <summary>C# regular string literal.</summary>
-    public static string Str(string text)
-    {
-        var builder = new StringBuilder(text.Length + 2).Append('"');
-        foreach (var c in text)
-        {
-            switch (c)
-            {
-                case '\\': builder.Append("\\\\"); break;
-                case '"': builder.Append("\\\""); break;
-                case '\n': builder.Append("\\n"); break;
-                case '\r': builder.Append("\\r"); break;
-                case '\t': builder.Append("\\t"); break;
-                default:
-                    if (char.IsControl(c)) builder.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                    else builder.Append(c);
-                    break;
-            }
-        }
-        return builder.Append('"').ToString();
-    }
-
-    /// <summary>Builds a string expression from alternating literal / expression parts (XAML-like text interpolation).</summary>
-    public static string Concat(IReadOnlyList<ArzPart> parts)
-    {
-        if (parts.Count == 0) return "\"\"";
-        if (parts.Count == 1) return parts[0].IsExpr ? "(" + parts[0].Text + ")" : Str(parts[0].Text);
-        var builder = new StringBuilder();
-        for (var i = 0; i < parts.Count; i++)
-        {
-            if (i == 0 && parts[0].IsExpr) builder.Append("\"\" + ");
-            if (i > 0) builder.Append(" + ");
-            builder.Append(parts[i].IsExpr ? "(" + parts[i].Text + ")" : Str(parts[i].Text));
-        }
-        return builder.ToString();
-    }
-}
-
 /// <summary>How the children of an element are placed.</summary>
 internal enum Place { Root, Children, Items, Content, Child, Text }
 
@@ -57,7 +17,9 @@ internal enum Place { Root, Children, Items, Content, Child, Text }
 internal sealed class Emitter
 {
     private const string Rt = "global::Arazor.Runtime";
-    private const string Ctrl = "global::Avalonia.Controls.Control";
+
+    /// <summary>The control type of the target (<see cref="ArzTarget.Control"/>), as generated code writes it.</summary>
+    private static readonly string Ctrl = ArzTarget.Global(ArzTarget.Control);
     private const string WrapperPrefix = "class __ArazorWrapper__\n{\n";
 
     /// <summary>Every [State] / [Param] member named X is backed by a private signal with this prefix.</summary>
@@ -68,57 +30,8 @@ internal sealed class Emitter
     private static readonly Regex ClassName = new Regex(@"^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
     private static readonly CSharpParseOptions ExpressionOptions = new CSharpParseOptions(LanguageVersion.Latest);
 
-    // --- syntactic fallbacks, used only when the semantic model has no answer (tag type unresolved, or Arazor / Avalonia not referenced) ---
-
-    /// <summary>Where the children of a well-known control go, by tag name.</summary>
-    private static readonly Dictionary<string, ArzKind> ContentTable = new Dictionary<string, ArzKind>(StringComparer.Ordinal)
-    {
-        { "Panel", ArzKind.Children }, { "StackPanel", ArzKind.Children }, { "Grid", ArzKind.Children }, { "DockPanel", ArzKind.Children },
-        { "WrapPanel", ArzKind.Children }, { "Canvas", ArzKind.Children }, { "UniformGrid", ArzKind.Children }, { "RelativePanel", ArzKind.Children },
-        { "VirtualizingStackPanel", ArzKind.Children }, { "ReversibleStackPanel", ArzKind.Children }, { "SimpleGrid", ArzKind.Children },
-        { "Border", ArzKind.Child }, { "Viewbox", ArzKind.Child }, { "Decorator", ArzKind.Child }, { "LayoutTransformControl", ArzKind.Child },
-        { "VisualLayerManager", ArzKind.Child }, { "InsetClip", ArzKind.Child },
-        { "TextBlock", ArzKind.Text }, { "SelectableTextBlock", ArzKind.Text }, { "Run", ArzKind.Text },
-        { "ItemsControl", ArzKind.Items }, { "ListBox", ArzKind.Items }, { "ComboBox", ArzKind.Items }, { "Menu", ArzKind.Items },
-        { "TreeView", ArzKind.Items }, { "TabControl", ArzKind.Items }, { "MenuItem", ArzKind.Items }, { "TabItem", ArzKind.Items },
-        { "ContentControl", ArzKind.Content }, { "Button", ArzKind.Content }, { "RepeatButton", ArzKind.Content }, { "ToggleButton", ArzKind.Content },
-        { "CheckBox", ArzKind.Content }, { "RadioButton", ArzKind.Content }, { "HyperlinkButton", ArzKind.Content }, { "DropDownButton", ArzKind.Content },
-        { "SplitButton", ArzKind.Content }, { "ToggleSplitButton", ArzKind.Content }, { "UserControl", ArzKind.Content }, { "ScrollViewer", ArzKind.Content },
-        { "Expander", ArzKind.Content }, { "GroupBox", ArzKind.Content }, { "HeaderedContentControl", ArzKind.Content }, { "SplitView", ArzKind.Content },
-        { "TransitioningContentControl", ArzKind.Content }, { "ContentPresenter", ArzKind.Content }, { "Label", ArzKind.Content },
-    };
-
-    /// <summary>Property that <c>@bind</c> (without a name) binds for the given tag.</summary>
-    private static readonly Dictionary<string, string> DefaultBindProperty = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        { "TextBox", "Text" }, { "PasswordBox", "Password" }, { "CheckBox", "IsChecked" }, { "RadioButton", "IsChecked" },
-        { "ToggleButton", "IsChecked" }, { "Switch", "IsChecked" }, { "Slider", "Value" }, { "NumericUpDown", "Value" },
-        { "ListBox", "SelectedIndex" }, { "ComboBox", "SelectedIndex" }, { "TabControl", "SelectedIndex" },
-        { "DatePicker", "SelectedDate" }, { "TimePicker", "SelectedTime" },
-    };
-
-    /// <summary>
-    /// Properties whose "XxxChanged" event is not raised with the change but posted for a later pass of the UI
-    /// thread, as Avalonia does with <c>TextBox.TextChanged</c>. A state bound through such an event is a pass
-    /// behind what the control shows (Enter pressed right after typing reads the text without its last character),
-    /// so these are bound to the property itself. Keyed by the static <c>XxxProperty</c> field.
-    /// </summary>
-    private static readonly HashSet<string> ChangedEventsPostedForLater = new(StringComparer.Ordinal)
-    {
-        "global::Avalonia.Controls.TextBox.TextProperty",
-    };
-
-    /// <summary>Enum-typed properties whose bare member names (Horizontal, Bold, …) get qualified when the property type is unknown.</summary>
-    private static readonly Dictionary<string, string> EnumProperties = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        { "Orientation", "global::Avalonia.Layout.Orientation" },
-        { "HorizontalAlignment", "global::Avalonia.Layout.HorizontalAlignment" },
-        { "VerticalAlignment", "global::Avalonia.Layout.VerticalAlignment" },
-        { "HorizontalContentAlignment", "global::Avalonia.Layout.HorizontalAlignment" },
-        { "VerticalContentAlignment", "global::Avalonia.Layout.VerticalAlignment" },
-        { "FontWeight", "global::Avalonia.Media.FontWeight" },
-        { "TextWrapping", "global::Avalonia.Media.TextWrapping" },
-    };
+    // The tables of the syntactic fallbacks (where the children of a well-known control go, what @bind binds on it
+    // by default, …) are the target's: they are in ArzTarget, the one place that names the UI framework.
 
     private enum HandlerForm { Lambda, MethodGroup, Statements }
 
@@ -280,11 +193,7 @@ internal sealed class Emitter
     /// </summary>
     internal static List<string> UsingsOf(ArzDocument document)
     {
-        var usings = new List<string>
-        {
-            "System", "Avalonia", "Avalonia.Controls", "Avalonia.Controls.Primitives", "Avalonia.Layout", "Avalonia.Media",
-            "Avalonia.Input", "Avalonia.Interactivity", "Arazor", "Arazor.Runtime",
-        };
+        var usings = new List<string>(ArzTarget.Usings);
         foreach (var directive in document.Usings)
         {
             var text = directive;
@@ -293,10 +202,6 @@ internal sealed class Emitter
         }
         return usings;
     }
-
-    /// <summary>Property that <c>@bind</c> without a name binds on a control, when this table knows the control.</summary>
-    internal static string? DefaultBindPropertyOf(string tag)
-        => DefaultBindProperty.TryGetValue(tag, out var property) ? property : null;
 
     private void CloseClass()
     {
@@ -755,7 +660,7 @@ internal sealed class Emitter
         }
         else
         {
-            L("return new global::Avalonia.Controls.TextBlock { Text = \"[Arazor] The template of this component could not be parsed.\" };");
+            L("return new " + ArzTarget.Global(ArzTarget.TextBlock) + " { Text = \"[Arazor] The template of this component could not be parsed.\" };");
         }
         L("}");
     }
@@ -803,7 +708,7 @@ internal sealed class Emitter
     }
 
     private static ArzKind FallbackKind(string tag)
-        => ContentTable.TryGetValue(tag, out var kind) ? kind : ArzKind.Component;
+        => ArzTarget.ContentTable.TryGetValue(tag, out var kind) ? kind : ArzKind.Component;
 
     private static Place PlacementOf(ArzKind kind)
     {
@@ -864,7 +769,7 @@ internal sealed class Emitter
                 if (text.IndexOf('.') < 0) return Rt + ".Literals.Brush(" + ArzCode.Str(text) + ")";
                 break;
         }
-        if (EnumProperties.TryGetValue(shortName, out var enumType) && text.IndexOf('.') < 0 && IdentifierChain.IsMatch(text))
+        if (ArzTarget.EnumProperties.TryGetValue(shortName, out var enumType) && text.IndexOf('.') < 0 && IdentifierChain.IsMatch(text))
         {
             return enumType + "." + text;
         }
@@ -1164,7 +1069,8 @@ internal sealed class Emitter
             Warn("ARZ0008", "组件上的 @bind 暂不支持：用 @属性=\"值\" 传值，用 @on回调 接收变更", bind.Offset);
             return;
         }
-        if (property == null && !DefaultBindProperty.TryGetValue(tag.Name, out property))
+        property ??= ArzTarget.DefaultBindPropertyOf(tag.Name);
+        if (property == null)
         {
             Warn("ARZ0008", "<" + tag.Name + "> 没有默认绑定属性，请显式写出，例如 @bind-Text=\"Draft\"", bind.Offset);
             return;
@@ -1191,7 +1097,7 @@ internal sealed class Emitter
         if (eventName == null && (member == null || _binder!.ResolveEvent(semantic!, property + "Changed") != null)) eventName = property + "Changed";
         // …unless that event comes later than the property (TextBox.TextChanged), which would leave the state a pass
         // behind. An event asked for with @bind:event is taken as it is.
-        if (bind.EventOverride == null && eventName != null && member?.PropertyKey is { } key && ChangedEventsPostedForLater.Contains(key)) eventName = null;
+        if (bind.EventOverride == null && eventName != null && member?.PropertyKey is { } key && ArzTarget.ChangedEventsPostedForLater.Contains(key)) eventName = null;
         if (eventName != null && tag.Resolved && _binder!.ResolveEvent(semantic!, eventName) == null)
         {
             Warn("ARZ0006", "类型 '" + tag.Name + "' 上没有事件 '" + eventName + "'", bind.Offset);
@@ -1240,7 +1146,7 @@ internal sealed class Emitter
         switch (tag.Kind)
         {
             case ArzKind.Children:
-                L("var " + list + " = " + Rt + ".ChildList.Of((global::Avalonia.Controls.Panel)" + v + ");");
+                L("var " + list + " = " + Rt + ".ChildList.Of((" + ArzTarget.Global(ArzTarget.Panel) + ")" + v + ");");
                 break;
             case ArzKind.Items:
                 L("var " + list + " = " + Rt + ".ChildList.OfItems((global::System.Collections.IList)" + v + "." + property + ");");
@@ -1249,12 +1155,12 @@ internal sealed class Emitter
                 // The cast-based adapters cover the standard bases; anything else goes through property accessors.
                 L(tag.Semantic != null && !tag.Semantic.ContentIsDecorator
                     ? "var " + list + " = " + SingleProperty(v, property, tag.Semantic.Type!.ToDisplayString(), false) + ";"
-                    : "var " + list + " = " + Rt + ".ChildList.OfChild((global::Avalonia.Controls.Decorator)" + v + ");");
+                    : "var " + list + " = " + Rt + ".ChildList.OfChild((" + ArzTarget.Global(ArzTarget.Decorator) + ")" + v + ");");
                 break;
             case ArzKind.Content:
                 L(tag.Semantic != null && !tag.Semantic.ContentIsContentControl
                     ? "var " + list + " = " + SingleProperty(v, property, tag.Semantic.Type!.ToDisplayString(), true) + ";"
-                    : "var " + list + " = " + Rt + ".ChildList.OfContent((global::Avalonia.Controls.ContentControl)" + v + ");");
+                    : "var " + list + " = " + Rt + ".ChildList.OfContent((" + ArzTarget.Global(ArzTarget.ContentControl) + ")" + v + ");");
                 break;
             default:
                 break; // Text: assigned straight to the Text property.
@@ -1291,7 +1197,7 @@ internal sealed class Emitter
                 {
                     var run = Id("__r");
                     Unmap();
-                    L("var " + run + " = new global::Avalonia.Controls.Documents.Run();");
+                    L("var " + run + " = new " + ArzTarget.Global(ArzTarget.Run) + "();");
                     EmitText(run, "Text", text, ctx);
                     L(v + ".Inlines.Add(" + run + ");");
                     break;
@@ -1474,8 +1380,8 @@ internal sealed class Emitter
         {
             var panel = Id("__c");
             var list = Id("__l");
-            L("var " + panel + " = new global::Avalonia.Controls.Panel();");
-            L("var " + list + " = " + Rt + ".ChildList.Of((global::Avalonia.Controls.Panel)" + panel + ");");
+            L("var " + panel + " = new " + ArzTarget.Global(ArzTarget.Panel) + "();");
+            L("var " + list + " = " + Rt + ".ChildList.Of((" + ArzTarget.Global(ArzTarget.Panel) + ")" + panel + ");");
             inner.List = list;
             EmitUnits(nodes, inner, panel, Place.Children, "Children");
             Unmap();
@@ -1628,7 +1534,7 @@ internal sealed class Emitter
         {
             var node = NewNode(ref previous);
             var control = Id("__c");
-            L("var " + control + " = new global::Avalonia.Controls.TextBlock();");
+            L("var " + control + " = new " + ArzTarget.Global(ArzTarget.TextBlock) + "();");
             L(node + ".Bind(" + control + ");");
             AddTo(parent, control, place, ctx);
             EmitText(control, "Text", text, ctx);
@@ -1662,7 +1568,7 @@ internal sealed class Emitter
         else if (text != null)
         {
             var control = Id("__c");
-            L("var " + control + " = new global::Avalonia.Controls.TextBlock();");
+            L("var " + control + " = new " + ArzTarget.Global(ArzTarget.TextBlock) + "();");
             EmitText(control, "Text", text, ctx);
             Unmap();
             L(parent + "." + property + " = " + control + ";");

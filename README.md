@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 549 个测试：14 个响应式核心 + 25 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 448 个语言服务
+dotnet test  tests/Arazor.Tests                  # 560 个测试：17 个响应式核心 + 3 个架构边界 + 28 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 450 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -1017,6 +1017,11 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 源生成器拿不到「包含自己生成代码」的编译产物，所以把所有 `.arazor` 的类外壳加进一份**编译产物副本**里做查找——
 这样组件的 `[Param]` 和 Avalonia 控件的属性就能在同一趟里按真实类型解析。副本只用于查找，不会进入用户的编译。
 
+**解析与绑定、发射之间有一条线。** ① 解析出来的语法树只知道「标记和 C#」，不知道 Avalonia：`Lexer`、`ArzParser`、`Model`、`Code`
+四个文件连 Roslyn 都不依赖。标签是什么类型、字面量怎么转换、生成的代码里写哪些类型，这些对目标的假设只放在生成器的
+`Target.cs`（`ArzTarget`）一处，绑定和发射都去那里取。`ArchitectureTests` 把这四个文件单独拿去只用 BCL 编译，并检查其它文件里
+不再出现 `Avalonia`。这样分不是为了预留别的后端，是为了让「哪些是语法、哪些是 Avalonia」一眼能看出来。
+
 ### 运行时（约 3100 行，其中 540 行是热重载；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
@@ -1032,6 +1037,12 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
 | `HotReload` / `ReusePool` | [热重载](#热重载)：登记活着的实例，收到 .NET 的更新后把旧实例换成新版本的，新视图从旧视图里接管子组件。只在 `dotnet watch` 启动的进程里走得到。 |
+
+**响应式核心不依赖控件。** 上表从 `Signal<T>` 到 `ReactiveObject` 的那几行，连同 `[State]` 等特性，都在 `Signals.cs`、`ReactiveCollections.cs`、
+`Attributes.cs`、`ItemListener.cs` 四个文件里，不引用任何 Avalonia 类型，也不引用 `Control`；`ArchitectureTests` 把它们单独拿去只用 BCL 编译。
+核心和 UI 线程之间只隔着一个两方法的接口 `IReactiveDispatcher`（`CheckAccess` / `Post`）：`ArazorComponent` 把自己的作用域绑定到
+Avalonia 的 UI 线程（`UiDispatcher`），调度器只认这个接口，所以核心在没有 UI 框架的地方（控制台程序、单元测试）照样能跑。
+其余几个（`Slot`、`RowTemplate<T>`、`ArazorComponent`、`HotReload`）是控件层，本来就是 Avalonia 的。
 
 没有虚拟 DOM，也没有 diff：每个绑定就是一个直接写控件属性的 effect，信号变化时精确地重跑受影响的那几个。
 

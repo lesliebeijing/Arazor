@@ -22,6 +22,37 @@ public sealed class SignalsTests
         }
     }
 
+    /// <summary>
+    /// A dispatcher a test is the thread of. What is posted to it is kept until the test runs it, on a thread it
+    /// then says is its own: the core only asks a dispatcher, and needs no UI framework to.
+    /// </summary>
+    private sealed class ManualDispatcher : IReactiveDispatcher
+    {
+        private readonly Queue<Action> _posted = new();
+
+        /// <summary>The thread it says it is (0: none, so nothing is its thread).</summary>
+        public int Thread { get; set; }
+
+        /// <summary>How many times it was asked to run what was posted to it.</summary>
+        public int Asks { get; private set; }
+
+        public bool CheckAccess() => Thread != 0 && Environment.CurrentManagedThreadId == Thread;
+
+        public void Post(Action action)
+        {
+            Asks++;
+            _posted.Enqueue(action);
+        }
+
+        /// <summary>Runs what was posted, as the dispatcher's thread.</summary>
+        public void RunPosted()
+        {
+            Thread = Environment.CurrentManagedThreadId;
+            while (_posted.TryDequeue(out var action)) action();
+            Thread = 0;
+        }
+    }
+
     [Fact]
     public void Effect_reruns_only_when_a_dependency_really_changed()
     {
@@ -316,5 +347,79 @@ public sealed class SignalsTests
             source.Value = 1;
             Assert.Equal((1, writer), (observed, observedOn)); // ran on the writing thread, before the write returned
         }, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task An_effect_of_a_scope_bound_to_a_dispatcher_waits_for_its_thread()
+    {
+        // What a component relies on: its effects change its controls, so a write from another thread must not
+        // run them there. The core knows the dispatcher only, which is why this needs no UI framework.
+        var dispatcher = new ManualDispatcher();
+        var source = new Signal<int>(0);
+        var runs = 0;
+        using var scope = new ReactiveScope();
+        scope.BindTo(dispatcher);
+        scope.Effect(() => { runs++; _ = source.Value; });
+        Assert.Equal(1, runs); // made here, and its first run is here
+
+        await Task.Run(() => source.Value = 1, TestContext.Current.CancellationToken);
+        Assert.Equal(1, runs); // not on the thread that wrote
+        Assert.Equal(1, dispatcher.Asks); // and the dispatcher was asked to run it
+
+        await Task.Run(() => source.Value = 2, TestContext.Current.CancellationToken);
+        Assert.Equal(1, dispatcher.Asks); // once, until it picks that up
+
+        dispatcher.RunPosted();
+        Assert.Equal(2, runs); // the effect ran once, for the last write
+
+        await Task.Run(() => source.Value = 3, TestContext.Current.CancellationToken);
+        Assert.Equal(2, runs);
+        Assert.Equal(2, dispatcher.Asks); // asked again for what came after
+        dispatcher.RunPosted();
+        Assert.Equal(3, runs);
+    }
+
+    [Fact]
+    public async Task A_child_scope_runs_its_effects_where_the_scope_above_is_bound_to()
+    {
+        var dispatcher = new ManualDispatcher();
+        var source = new Signal<int>(0);
+        var runs = 0;
+        using var parent = new ReactiveScope();
+        parent.BindTo(dispatcher);
+        var child = parent.CreateChild();
+        var grandchild = child.CreateChild();
+        child.Effect(() => { runs++; _ = source.Value; });
+        grandchild.Effect(() => { runs++; _ = source.Value; });
+
+        await Task.Run(() => source.Value = 1, TestContext.Current.CancellationToken);
+        Assert.Equal(2, runs); // each ran once, on making it: neither on the thread that wrote
+        Assert.Equal(1, dispatcher.Asks); // and one ask covers both
+
+        dispatcher.RunPosted();
+        Assert.Equal(4, runs);
+    }
+
+    [Fact]
+    public async Task Only_what_is_bound_to_a_dispatcher_waits_for_one()
+    {
+        // In one round, the effect of a plain scope runs where the write happens, while the one of a bound scope
+        // waits for its thread.
+        var dispatcher = new ManualDispatcher();
+        var source = new Signal<int>(0);
+        var plain = 0;
+        var bound = 0;
+        using var free = new ReactiveScope();
+        free.Effect(() => { plain++; _ = source.Value; });
+        using var tied = new ReactiveScope();
+        tied.BindTo(dispatcher);
+        tied.Effect(() => { bound++; _ = source.Value; });
+
+        await Task.Run(() => source.Value = 1, TestContext.Current.CancellationToken);
+        Assert.Equal((2, 1), (plain, bound));
+        Assert.Equal(1, dispatcher.Asks);
+
+        dispatcher.RunPosted();
+        Assert.Equal((2, 2), (plain, bound));
     }
 }

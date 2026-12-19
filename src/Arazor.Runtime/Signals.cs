@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
-using Avalonia.Threading;
 
 namespace Arazor.Runtime;
 
@@ -174,8 +173,12 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     /// </summary>
     internal int FlushOwner;
 
-    /// <summary>Effects below a component change its controls: they only run on the UI thread.</summary>
-    internal bool UiThreadBound;
+    /// <summary>
+    /// Where the effect runs when its scope is bound to a dispatcher: the effects below a component change its
+    /// controls, so they run on that dispatcher's thread only. Null for the effect of a plain scope, which owns
+    /// no controls and runs where it is queued.
+    /// </summary>
+    internal IReactiveDispatcher? BoundTo;
 
     public bool IsDisposed => _disposed;
 
@@ -305,6 +308,20 @@ internal interface IReactiveSubscriber
     void NotifyChanged();
 }
 
+/// <summary>
+/// The one thread the effects of a scope bound to it run on, and the way there. The reactive core knows no UI
+/// framework and needs none: what gives a component its thread is the control layer, which binds the component's
+/// scope to a dispatcher of its own (<c>UiDispatcher</c>, Avalonia's UI thread).
+/// </summary>
+internal interface IReactiveDispatcher
+{
+    /// <summary>True when the calling thread is the one the bound effects run on.</summary>
+    bool CheckAccess();
+
+    /// <summary>Runs the action on that thread, after what it is doing.</summary>
+    void Post(Action action);
+}
+
 /// <summary>The sources an effect / computed read during its last run, with the versions it observed.</summary>
 internal sealed class DependencyList
 {
@@ -342,9 +359,9 @@ internal sealed class DependencyList
 }
 
 /// <summary>
-/// Reactive scheduling. A signal may be written from any thread. The effects below a component change
-/// its controls, so they run on the UI thread only: written from elsewhere, they wait for it. The effects
-/// of a plain scope own no controls and run where the write happens, before it returns.
+/// Reactive scheduling. A signal may be written from any thread. The effects of a scope bound to a dispatcher
+/// (a component's: they change its controls) run on that dispatcher's thread only: written from elsewhere, they
+/// wait for it. The effects of a plain scope own no controls and run where the write happens, before it returns.
 /// </summary>
 public static class Rx
 {
@@ -358,7 +375,9 @@ public static class Rx
     private static readonly HashSet<int> FlushingThreads = new();
     [ThreadStatic] private static int _batchDepth;
     [ThreadStatic] private static bool _flushing;
-    private static bool _uiFlushScheduled;
+
+    /// <summary>Under <see cref="Gate"/>: the dispatchers asked to run what only their thread may, and not running it yet.</summary>
+    private static readonly HashSet<IReactiveDispatcher> Asked = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Uncaught exceptions thrown by effects. Defaults to rethrowing.</summary>
     public static Action<Exception>? OnError { get; set; }
@@ -429,8 +448,8 @@ public static class Rx
     }
 
     /// <summary>
-    /// Runs the queued effects until there is nothing left it may run (the UI thread is asked to run what only
-    /// it may). One effect that throws does not keep the rest of its round from running, nor leave them queued:
+    /// Runs the queued effects until there is nothing left it may run (a dispatcher is asked to run what only its
+    /// thread may). One effect that throws does not keep the rest of its round from running, nor leave them queued:
     /// all of them run, then the first error is raised.
     /// An effect is this flush's from the moment it takes the effect until it has nothing left to run: no other
     /// thread runs the effect in between, so what it has to say is said here, where it was queued.
@@ -444,8 +463,8 @@ public static class Rx
             var guard = 0;
             while (true)
             {
-                var batch = TakeBatch(out var askUiThread);
-                if (askUiThread) AskUiThreadToFlush();
+                var batch = TakeBatch(out var ask);
+                if (ask != null) AskToFlush(ask);
                 if (batch.Length == 0) break;
                 if (++guard > 10_000)
                 {
@@ -485,15 +504,16 @@ public static class Rx
     private static void LetGo() => FlushingThreads.Remove(Environment.CurrentManagedThreadId);
 
     /// <summary>
-    /// Takes the effects queued for this thread to run, in order. The effects of components wait for the
-    /// UI thread when this is not it, an effect that is running on another thread is left to it, and so is
-    /// one that another thread's flush took and is not done with. What is taken is this flush's from then,
-    /// until a look here finds nothing for it: it lets go in that same look, so that an effect queued after
-    /// it is found free.
+    /// Takes the effects queued for this thread to run, in order. The effects bound to a dispatcher wait for its
+    /// thread when this is not it, an effect that is running on another thread is left to it, and so is one that
+    /// another thread's flush took and is not done with. What is taken is this flush's from then, until a look
+    /// here finds nothing for it: it lets go in that same look, so that an effect queued after it is found free.
+    /// What is left bound to another thread is that thread's dispatcher's to run: it comes back in
+    /// <paramref name="ask"/>, each dispatcher once until it picks that up.
     /// </summary>
-    private static Effect[] TakeBatch(out bool askUiThread)
+    private static Effect[] TakeBatch(out List<IReactiveDispatcher>? ask)
     {
-        askUiThread = false;
+        ask = null;
         lock (Gate)
         {
             if (Queue.Count == 0)
@@ -502,17 +522,11 @@ public static class Rx
                 return Array.Empty<Effect>();
             }
 
-            var forComponents = false;
-            foreach (var effect in Queue)
-            {
-                if (effect.UiThreadBound) { forComponents = true; break; }
-            }
-            var here = !forComponents || Dispatcher.UIThread.CheckAccess();
             var thread = Environment.CurrentManagedThreadId;
             var count = 0;
             foreach (var effect in Queue)
             {
-                if (MayRunHere(effect, here, thread)) count++;
+                if (MayRunHere(effect, thread)) count++;
             }
 
             if (count == Queue.Count)
@@ -532,7 +546,7 @@ public static class Rx
             for (var i = Queue.Count - 1; i >= 0; i--) // from the end: removal keeps the lower indices
             {
                 var effect = Queue[i];
-                if (!MayRunHere(effect, here, thread)) continue;
+                if (!MayRunHere(effect, thread)) continue;
                 effect.Queued = false;
                 effect.FlushOwner = thread;
                 mine.Add(effect);
@@ -542,31 +556,35 @@ public static class Rx
             if (mine.Count == 0) LetGo();
             else FlushingThreads.Add(thread);
 
-            if (!here && Queue.Count > 0 && !_uiFlushScheduled)
+            foreach (var effect in Queue)
             {
-                _uiFlushScheduled = true;
-                askUiThread = true;
+                if (effect.BoundTo is { } dispatcher && !dispatcher.CheckAccess() && Asked.Add(dispatcher))
+                    (ask ??= new List<IReactiveDispatcher>()).Add(dispatcher);
             }
             return mine.Count == 0 ? Array.Empty<Effect>() : mine.ToArray();
         }
     }
 
-    private static bool MayRunHere(Effect effect, bool uiThreadHere, int thread)
+    private static bool MayRunHere(Effect effect, int thread)
     {
-        if (!uiThreadHere && effect.UiThreadBound) return false;
+        // The effects bound to a dispatcher are its thread's alone.
+        if (effect.BoundTo is { } dispatcher && !dispatcher.CheckAccess()) return false;
         // Between two of its runs an effect is queued and runs nowhere: it is its flush's thread's all the same.
         if (effect.FlushOwner != thread && FlushingThreads.Contains(effect.FlushOwner)) return false;
         return effect.RunningOn == 0 || effect.RunningOn == thread;
     }
 
-    /// <summary>Runs once on the UI thread what other threads queued for it (once at a time).</summary>
-    private static void AskUiThreadToFlush()
+    /// <summary>Runs once on the thread of each what other threads queued for it (once at a time).</summary>
+    private static void AskToFlush(List<IReactiveDispatcher> dispatchers)
     {
-        Dispatcher.UIThread.Post(() =>
+        foreach (var dispatcher in dispatchers)
         {
-            lock (Gate) _uiFlushScheduled = false;
-            Flush();
-        });
+            dispatcher.Post(() =>
+            {
+                lock (Gate) Asked.Remove(dispatcher);
+                Flush();
+            });
+        }
     }
 
     /// <summary>
@@ -586,39 +604,38 @@ public static class Rx
 /// <summary>
 /// Owns effects, child scopes and slots. Disposing a scope disposes everything created inside it.
 /// Also carries the deferred-initialisation queue used by slots (content is placed first, nested blocks start after).
+/// The control layer adds what it is to a slot (<c>OwnerSlot</c>, in Slots.cs); what the reactive core keeps of a
+/// scope is its effects and the thread they run on.
 /// </summary>
-public sealed class ReactiveScope : IDisposable
+public sealed partial class ReactiveScope : IDisposable
 {
     private readonly ReactiveScope? _parent;
     private readonly List<IDisposable> _owned = new();
     private List<Action>? _pending;
-    private bool _onUiThread;
+    private IReactiveDispatcher? _dispatcher;
 
     public bool IsDisposed { get; private set; }
 
-    /// <summary>True below a component: its effects change controls, which only the UI thread may touch.</summary>
-    internal bool UsesUiThread => _onUiThread || _parent?.UsesUiThread == true;
+    /// <summary>
+    /// The thread the effects of this scope run on: the one it is bound to (<see cref="BindTo"/>), else that of the
+    /// scope above it. A component binds its scope, for its effects change its controls. Null for a plain scope.
+    /// </summary>
+    internal IReactiveDispatcher? Dispatcher => _dispatcher ?? _parent?.Dispatcher;
 
-    /// <summary>Makes this scope and every scope below it run their effects on the UI thread only.</summary>
-    internal void UseUiThread() => _onUiThread = true;
+    /// <summary>Makes this scope and every scope below it run their effects on the dispatcher's thread only.</summary>
+    internal void BindTo(IReactiveDispatcher dispatcher) => _dispatcher = dispatcher;
 
-    /// <summary>The slot (row / branch) this scope renders content for, if any.</summary>
-    public Slot? OwnerSlot { get; }
-
-    public ReactiveScope() : this(null, null)
+    public ReactiveScope() : this(null)
     {
     }
 
-    private ReactiveScope(ReactiveScope? parent, Slot? ownerSlot)
+    private ReactiveScope(ReactiveScope? parent)
     {
         _parent = parent;
-        OwnerSlot = ownerSlot;
         parent?._owned.Add(this);
     }
 
-    public ReactiveScope CreateChild() => new(this, null);
-
-    internal ReactiveScope CreateChild(Slot owner) => new(this, owner);
+    public ReactiveScope CreateChild() => new(this);
 
     /// <summary>Creates an effect owned by this scope (runs immediately).</summary>
     public Effect Effect(Action run) => Add(global::Arazor.Runtime.Effect.Create(run));
@@ -628,7 +645,7 @@ public sealed class ReactiveScope : IDisposable
         if (disposable is Effect effect)
         {
             effect.Scope = this;
-            effect.UiThreadBound = UsesUiThread;
+            effect.BoundTo = Dispatcher;
         }
         if (IsDisposed) disposable.Dispose();
         else _owned.Add(disposable);

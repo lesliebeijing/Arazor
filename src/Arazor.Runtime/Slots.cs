@@ -100,6 +100,19 @@ public abstract class ChildList
 }
 
 /// <summary>
+/// What slots need of a scope, the slot layer's part of the class. The reactive core (Signals.cs) keeps a scope to
+/// its effects and the thread they run on, and knows no slot.
+/// </summary>
+public sealed partial class ReactiveScope
+{
+    /// <summary>The slot (row / branch) this scope renders content for, if any.</summary>
+    public Slot? OwnerSlot { get; private set; }
+
+    /// <summary>Makes a scope for the content of a slot: a branch of an <see cref="IfSlot"/>, a row of a <see cref="ForEachSlot{T}"/>.</summary>
+    internal ReactiveScope CreateChild(Slot owner) => new(this) { OwnerSlot = owner };
+}
+
+/// <summary>
 /// Base class of dynamic blocks. A slot owns a contiguous run of controls in a <see cref="ChildList"/>;
 /// the run starts at <see cref="First"/> and ends right before the first control that follows the
 /// slot in document order (computed from the Prev/Next node links, so nested blocks stay consistent).

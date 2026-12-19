@@ -170,7 +170,7 @@ internal static class Completion
     {
         yield return new Candidate("@autofocus", KeywordKind, null, Help("@autofocus"), "2@autofocus") { Flag = true };
         // What a control binds by default is known by its name, types or no types.
-        if (tag?.Kind != ArzKind.Component && Emitter.DefaultBindPropertyOf(spot.Tag) is { } byDefault)
+        if (tag?.Kind != ArzKind.Component && ArzTarget.DefaultBindPropertyOf(spot.Tag) is { } byDefault)
             yield return new Candidate("@bind", KeywordKind, "默认属性 " + byDefault, "**双向绑定**，默认绑定的是 `" + byDefault + "`（写 `@bind-\"" + byDefault + "\"` 一样）：控件上的值写回目标，目标变了控件跟着变。", "2@bind");
         // The event bound to is one of the control's events.
         if (spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))

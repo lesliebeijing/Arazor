@@ -203,11 +203,11 @@ public sealed class BinderTests
         {
             var tag = Tag(binder, page, tagName);
             var names = binder.BindableProperties(page, tag).Select(member => member.Name).ToList();
-            Assert.Contains(Emitter.DefaultBindPropertyOf(tagName)!, names);
+            Assert.Contains(ArzTarget.DefaultBindPropertyOf(tagName)!, names);
             foreach (var name in names)
             {
                 Assert.Contains(binder.SettableProperties(page, tag), member => member.Name == name);
-                Assert.True(binder.ResolveEvent(tag, name + "Changed") != null || name == Emitter.DefaultBindPropertyOf(tagName), tagName + "." + name);
+                Assert.True(binder.ResolveEvent(tag, name + "Changed") != null || name == ArzTarget.DefaultBindPropertyOf(tagName), tagName + "." + name);
             }
         }
         var checkBox = Tag(binder, page, "CheckBox");

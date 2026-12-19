@@ -51,8 +51,9 @@ public abstract class ArazorComponent : ContentControl, IDisposable
 
     protected ArazorComponent()
     {
-        // The effects of the component change its controls: whatever thread writes its state, they run here.
-        Scope.UseUiThread();
+        // The effects of the component change its controls: whatever thread writes its state, they run here, on
+        // Avalonia's UI thread. This binding is the reactive core's one way to the UI framework.
+        Scope.BindTo(UiDispatcher.Instance);
         // Kept only where hot reload can ask for it: one look at a flag for every component of an app that is not under it.
         if (HotReload.Tracking) HotReload.Track(this);
         OnInit();
@@ -176,7 +177,7 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         var pool = ReusePool.Of(old);
         Content = null;
         Scope = new ReactiveScope();
-        Scope.UseUiThread();
+        Scope.BindTo(UiDispatcher.Instance);
         Pool = pool;
         try
         {
