@@ -1,4 +1,7 @@
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using AvaloniaEdit;
 using Xunit;
 
@@ -33,6 +36,12 @@ public sealed class ForgeCSharpLspTests
         Assert.True(view.HoverVisible, view.StatusMessage);
         Assert.Contains("result", view.HoverText, StringComparison.Ordinal);
         Assert.Contains("int", view.HoverText, StringComparison.Ordinal);
+        TestUi.Settle(ui.Window);
+        Assert.NotNull(view.HoverPanel);
+        Assert.True(view.HoverPanel!.Bounds.Width > 0);
+        Assert.Equal(view.HoverLeft, Avalonia.Controls.Canvas.GetLeft(view.HoverPanel), 1);
+        Assert.True(view.HoverLeft < editor.Bounds.Width / 2, $"hover is still on the right: {view.HoverLeft}");
+        Assert.True(view.HoverTop < editor.Bounds.Height / 2, $"hover is far from the source line: {view.HoverTop}");
 
         var usage = text.IndexOf("result + 1", StringComparison.Ordinal);
         editor.CaretOffset = usage;
@@ -42,6 +51,19 @@ public sealed class ForgeCSharpLspTests
         Assert.Equal(program, view.ActiveTab!.FilePath);
         Assert.Equal(declaration, editor.SelectionStart);
         Assert.Equal("result".Length, editor.SelectionLength);
+
+        editor.CaretOffset = usage;
+        TestUi.Settle(ui.Window);
+        var caret = editor.TextArea.Caret.CalculateCaretRectangle();
+        var inWindow = editor.TextArea.TextView.TranslatePoint(new Point(caret.X + 2, caret.Y + caret.Height / 2), ui.Window);
+        Assert.NotNull(inWindow);
+        var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        ui.Window.MouseMove(inWindow.Value, modifier);
+        TestUi.Settle(ui.Window);
+        TestUi.WaitUntil(() => view.HoverText.Contains("单击", StringComparison.Ordinal), 10000);
+        ui.Window.MouseDown(inWindow.Value, MouseButton.Left, modifier);
+        ui.Window.MouseUp(inWindow.Value, MouseButton.Left, modifier);
+        TestUi.WaitUntil(() => editor.SelectionStart == declaration && editor.SelectionLength == "result".Length, 10000);
 
         var edited = text.Replace("var after = result + 1;",
             "var after = result + 1;\nvar delta = after * 2;\nConsole.WriteLine(delta);", StringComparison.Ordinal);

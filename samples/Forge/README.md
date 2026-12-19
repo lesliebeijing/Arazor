@@ -53,7 +53,7 @@ dotnet 从 `FORGE_DOTNET_PATH`、`DOTNET_ROOT` 或 `PATH` 找。状态文件默�
 | 保存 / 关闭标签 | `Super/Ctrl+S` / `Super/Ctrl+W` |
 | 搜索工作区 | `Super/Ctrl+Shift+F` |
 | 构建 / 开始运行 | `Super/Ctrl+Shift+B` / `Ctrl+F5` |
-| 转到定义 / 查找引用 | `F12` / `Shift+F12` |
+| 转到定义 / 查找引用 | `F12` / `Shift+F12`；或 `⌘/Ctrl+单击` 符号 |
 | 重命名符号 | `F2` |
 | 触发补全 | `Ctrl+Space` |
 | 开始/继续调试 | `F5` |

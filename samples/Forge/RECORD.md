@@ -287,3 +287,13 @@ diagnostics；也通过了快速的连续编辑和最终验证。
   hover 变量得到 `int result`，从 `result + 1` 转到 `var result` 的声明，再做未保存 `.cs` 编辑后验证新
   变量仍能 hover/definition。
 - 全量验证：`tests/Arazor.Tests` **562/562**，`Forge.Tests` **34/34**（带 netcoredbg）。
+
+
+## M5 follow-up — 悬停定位与 Cmd+单击跳转（2026-12-19）
+
+**状态：完成。**
+
+- 悬停弹层之前是编辑器区域右上角的固定 overlay（`HorizontalAlignment=Right, VerticalAlignment=Top`），与鼠标/变量无关。现在改为 Canvas 按锚点定位：鼠标悬停用指针位置，命令/键盘触发的悬停用 caret 的视觉矩形；先测量弹层尺寸，优先放在变量上方，顶部放不下时放到下方，并夹在编辑器边界内；弹层不拦截指针。悬停位置状态 `HoverLeft/HoverTop` 不再固定。
+- 增加 **⌘+单击**（Windows/Linux 为 Ctrl+单击）转到定义：TextArea tunnel 的 PointerPressed 用 `Meta/Ctrl` + 左键，按指针所在 TextView 位置发 `textDocument/definition`；与 F12 走同一 `GoToDefinitionAtAsync`。按住 ⌘ 悬停时编辑器显示手形光标，悬停文本追加“⌘+单击 转到定义”提示。
+- 回归测试扩展 `ForgeCSharpLspTests`：真实鼠标 Cmd+hover 出现提示，断言弹层位于编辑器左侧（不再固定在右上方）且 Canvas.Left 与状态一致；Cmd+单击 `Program.cs` 的 `result` 用法后选区落到 `var result` 声明；未保存 C# 编辑后的 delta 仍可 hover/definition。
+- 验证：Forge.Tests **34/34**；`Arazor.slnx` 构建 0 警告；NativeAOT publish 0 警告。

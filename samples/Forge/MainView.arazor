@@ -115,14 +115,16 @@
                                        Foreground="#8494A6" FontSize="13" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <Border IsVisible="@HoverVisible" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Margin="18" MaxWidth="480" MaxHeight="330" Background="#111923"
-                            BorderBrush="#3A4D62" BorderThickness="1" CornerRadius="8" Padding="12,10">
-                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                            <SelectableTextBlock Text="@HoverText" TextWrapping="Wrap" FontSize="12.5"
-                                                 Foreground="#DCE7F3" />
-                        </ScrollViewer>
-                    </Border>
+                    <Canvas IsVisible="@HoverVisible" IsHitTestVisible="False" ClipToBounds="False">
+                        <Border @ref="HoverPanel" Canvas.Left="@HoverLeft" Canvas.Top="@HoverTop"
+                                MaxWidth="480" MaxHeight="330" Background="#111923"
+                                BorderBrush="#3A4D62" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <SelectableTextBlock Text="@HoverText" TextWrapping="Wrap" FontSize="12.5"
+                                                     Foreground="#DCE7F3" />
+                            </ScrollViewer>
+                        </Border>
+                    </Canvas>
                 </Grid>
                 <Border Grid.Row="3" IsVisible="@ProblemsVisible" Height="260" Background="#0C1219"
                         BorderBrush="#202B38" BorderThickness="0,1,0,0">
@@ -412,6 +414,10 @@
 
     [State] public string HoverText { get; set; } = "";
 
+    [State] public double HoverLeft { get; set; } = 18;
+
+    [State] public double HoverTop { get; set; } = 18;
+
     [State] public bool RenameVisible { get; set; }
 
     [State] public string RenameTitle { get; set; } = "重命名";
@@ -445,6 +451,8 @@
     [State] public string DebugLocation { get; set; } = "";
 
     public TextEditor? Editor { get; set; }
+
+    public Border? HoverPanel { get; set; }
 
     public string ActiveGrammarScope { get; private set; } = "";
 
@@ -499,6 +507,8 @@
     private readonly Dictionary<string, CancellationTokenSource> _didChangeDelays = new(StringComparer.Ordinal);
 
     private CancellationTokenSource? _hoverDelay;
+
+    private Cursor? _goToDefinitionCursor;
 
     private CancellationTokenSource? _highlightDelay;
 
@@ -574,6 +584,7 @@
             Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
             Editor.TextArea.PointerMoved += OnEditorPointerMoved;
             Editor.TextArea.PointerExited += OnEditorPointerExited;
+            Editor.TextArea.AddHandler(InputElement.PointerPressedEvent, OnEditorPointerPressed, RoutingStrategies.Tunnel);
             Editor.TextArea.TextView.BackgroundRenderers.Add(_highlightRenderer);
             Editor.TextArea.TextView.BackgroundRenderers.Add(_diagnosticRenderer);
             Editor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
@@ -1696,19 +1707,31 @@
 
     private void OnEditorPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (Editor == null || !CanUseLsp() || PaletteVisible || RenameVisible) return;
+        if (Editor == null) return;
+        if (!CanUseLsp() || PaletteVisible || RenameVisible)
+        {
+            Editor.Cursor = null;
+            return;
+        }
+        var withGoTo = IsGoToDefinitionModifier(e.KeyModifiers);
+        Editor.Cursor = withGoTo ? _goToDefinitionCursor ??= new Cursor(StandardCursorType.Hand) : null;
         var position = Editor.TextArea.TextView.GetPosition(e.GetPosition(Editor.TextArea.TextView));
         if (position is not { } textPosition) return;
         var lspPosition = new LspPosition(Math.Max(0, textPosition.Line - 1), Math.Max(0, textPosition.Column - 1));
+        var anchor = e.GetPosition(Editor);
         _hoverDelay?.Cancel();
         var delay = new CancellationTokenSource();
         _hoverDelay = delay;
-        _ = ShowHoverAfterDelayAsync(lspPosition, delay);
+        _ = ShowHoverAfterDelayAsync(lspPosition, anchor, withGoTo, delay);
     }
 
-    private void OnEditorPointerExited(object? sender, PointerEventArgs e) => HideHover();
+    private void OnEditorPointerExited(object? sender, PointerEventArgs e)
+    {
+        if (Editor != null) Editor.Cursor = null;
+        HideHover();
+    }
 
-    private async Task ShowHoverAfterDelayAsync(LspPosition position, CancellationTokenSource delay)
+    private async Task ShowHoverAfterDelayAsync(LspPosition position, Point anchor, bool withGoTo, CancellationTokenSource delay)
     {
         try
         {
@@ -1725,12 +1748,11 @@
             if (delay.IsCancellationRequested || !ReferenceEquals(ActiveTab, tab)) return;
             if (hover == null)
             {
-                HoverVisible = false;
-                HoverText = "";
+                HideHover();
                 return;
             }
-            HoverText = hover.Text;
-            HoverVisible = true;
+            var gap = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl";
+            ShowHover(withGoTo ? hover.Text + "\n\n`" + gap + "+单击` 转到定义" : hover.Text, anchor);
         }
         catch (Exception ex) when (ex is OperationCanceledException or LspRequestException or ObjectDisposedException)
         {
@@ -1752,8 +1774,7 @@
                 StatusMessage = "这里没有可显示的悬停信息";
                 return;
             }
-            HoverText = hover.Text;
-            HoverVisible = true;
+            ShowHover(hover.Text, HoverAnchorForCaret());
         }
         catch (Exception ex) when (ex is LspRequestException or ObjectDisposedException or OperationCanceledException)
         {
@@ -1766,6 +1787,7 @@
         _hoverDelay?.Cancel();
         HoverVisible = false;
         HoverText = "";
+        if (Editor != null) Editor.Cursor = null;
     }
 
     public async Task GoToDefinitionAsync()
@@ -1775,9 +1797,15 @@
             StatusMessage = "请先把光标放在 .arazor 或 .cs 文件中";
             return;
         }
+        await GoToDefinitionAtAsync(tab, position);
+    }
+
+    private async Task GoToDefinitionAtAsync(EditorTab tab, LspPosition position)
+    {
+        if (_lspSession is not { IsRunning: true } session) return;
         try
         {
-            var locations = await _lspSession!.DefinitionAsync(tab.FilePath, position);
+            var locations = await session.DefinitionAsync(tab.FilePath, position);
             if (locations.Count == 0) { StatusMessage = "没有找到定义"; return; }
             await RevealLocationAsync(locations[0]);
         }
@@ -1785,6 +1813,53 @@
         {
             StatusMessage = "LSP 转到定义失败：" + ex.Message;
         }
+    }
+
+    private void OnEditorPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Editor == null || ActiveTab is not { } tab || !CanUseLsp()) return;
+        if (!e.GetCurrentPoint(Editor).Properties.IsLeftButtonPressed || !IsGoToDefinitionModifier(e.KeyModifiers)) return;
+        var position = Editor.TextArea.TextView.GetPosition(e.GetPosition(Editor.TextArea.TextView));
+        if (position is not { } textPosition) return;
+        e.Handled = true;
+        var lspPosition = new LspPosition(Math.Max(0, textPosition.Line - 1), Math.Max(0, textPosition.Column - 1));
+        Run(() => GoToDefinitionAtAsync(tab, lspPosition));
+    }
+
+    private static bool IsGoToDefinitionModifier(KeyModifiers modifiers)
+        => (modifiers & (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) != 0;
+
+    private void ShowHover(string text, Point anchor)
+    {
+        HoverText = text;
+        HoverVisible = true;
+        PositionHover(anchor);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (HoverVisible) PositionHover(anchor);
+        }, DispatcherPriority.Background);
+    }
+
+    private void PositionHover(Point anchor)
+    {
+        if (Editor == null || HoverPanel == null) return;
+        var width = HoverPanel.Bounds.Width > 1
+            ? HoverPanel.Bounds.Width
+            : Math.Min(480, Math.Max(220, Editor.Bounds.Width - 16));
+        var height = HoverPanel.Bounds.Height > 1 ? HoverPanel.Bounds.Height : 90;
+        var maxLeft = Math.Max(8, Editor.Bounds.Width - width - 8);
+        HoverLeft = Math.Clamp(anchor.X - 10, 8, maxLeft);
+        var above = anchor.Y - height - 10;
+        HoverTop = above >= 8
+            ? above
+            : Math.Min(Math.Max(8, anchor.Y + 24), Math.Max(8, Editor.Bounds.Height - height - 8));
+    }
+
+    private Point HoverAnchorForCaret()
+    {
+        if (Editor == null) return new Point(18, 18);
+        var caret = Editor.TextArea.Caret.CalculateCaretRectangle();
+        return Editor.TextArea.TextView.TranslatePoint(caret.TopLeft, Editor) ?? new Point(18, 18);
     }
 
     public async Task FindReferencesAsync()
