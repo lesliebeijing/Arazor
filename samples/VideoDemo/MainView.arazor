@@ -1,0 +1,81 @@
+@using Avalonia.Platform.Storage
+@using ArcVideoPlayer = TKCode.Arc.VideoPlayer
+@using ArcVideoSource = TKCode.Arc.VideoSource
+
+<Grid RowDefinitions="Auto,*,Auto" Margin="24" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+            <TextBlock Text="VideoPlayer 控件" FontSize="26" FontWeight="Bold" />
+            <TextBlock Text="TKCode.Arc.Video 的 VideoPlayer：自带播放、进度、音量、倍速和全屏。" FontSize="12"
+                       Foreground="#93A4B8" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="选择本地视频…" @onClick="ChooseVideo" VerticalAlignment="Center" />
+    </Grid>
+
+    <Border Grid.Row="1" Background="#0B1220" BorderBrush="#263245" BorderThickness="1"
+            CornerRadius="12" ClipToBounds="True">
+        <ArcVideoPlayer Source="@_source" Title="Arazor Video Demo" Volume="0.8"
+                        IsLooping="True" ShowControls="Always" />
+    </Border>
+
+    <TextBlock Grid.Row="2" Text="@_status" FontSize="12" Foreground="#8FA2B8" TextWrapping="Wrap" />
+</Grid>
+
+@code {
+    [State] private ArcVideoSource? _source;
+    [State] private string _status = "正在加载示例视频…";
+
+    private static readonly FilePickerFileType VideoFileType = new("视频")
+    {
+        Patterns = new[] { "*.mp4", "*.mov", "*.m4v", "*.webm" },
+    };
+
+    private static string SamplePath =>
+        Path.Combine(AppContext.BaseDirectory, "Assets", "sample.mp4");
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        if (File.Exists(SamplePath))
+        {
+            _source = ArcVideoSource.FromFile(SamplePath);
+            _status = "已加载 Assets/sample.mp4。播放、进度、音量和全屏由控件处理。";
+        }
+        else
+        {
+            _status = "找不到 Assets/sample.mp4；可点击右上角选择本地视频。";
+        }
+    }
+
+    private async void ChooseVideo()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage == null)
+        {
+            _status = "当前环境不支持文件选择器。";
+            return;
+        }
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "选择视频",
+                AllowMultiple = false,
+                FileTypeFilter = new[] { VideoFileType },
+            });
+            if (files.Count == 0) return;
+            var path = files[0].TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                _status = "请选择本地视频文件。";
+                return;
+            }
+            _source = ArcVideoSource.FromFile(path);
+            _status = "已打开：" + Path.GetFileName(path);
+        }
+        catch (Exception ex)
+        {
+            _status = "选择视频失败：" + ex.Message;
+        }
+    }
+}

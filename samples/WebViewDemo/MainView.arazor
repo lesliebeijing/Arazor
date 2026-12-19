@@ -1,0 +1,105 @@
+@using Avalonia.Input
+@using Avalonia.Threading
+
+<Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="12">
+    <StackPanel Spacing="4">
+        <TextBlock Text="内嵌 WebView" FontSize="26" FontWeight="Bold" />
+        <TextBlock Text="Avalonia.Controls.WebView 的 NativeWebView：原生引擎，不是打包进来的 Chromium。" FontSize="12"
+                   Foreground="#93A4B8" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+        <Button Content="后退" @onClick="GoBack" IsEnabled="@_canGoBack" />
+        <Button Grid.Column="1" Content="前进" @onClick="GoForward" IsEnabled="@_canGoForward" />
+        <Button Grid.Column="2" Content="刷新" @onClick="RefreshPage" />
+        <TextBox Grid.Column="3" @bind-Text="_address" PlaceholderText="https://example.com/"
+                 @onKeyDown="OnAddressKeyDown" />
+        <Button Grid.Column="4" Content="打开" @onClick="NavigateFromAddress" />
+        <Button Grid.Column="5" Content="本地演示" @onClick="ShowLocalPage" />
+    </Grid>
+
+    <Border Grid.Row="2" Background="#0B1220" BorderBrush="#263245" BorderThickness="1"
+            CornerRadius="10" ClipToBounds="True">
+        <NativeWebView @ref="_webView" Source="@_webSource"
+                       @onNavigationCompleted="OnNavigationCompleted"
+                       @onWebMessageReceived="OnWebMessageReceived" />
+    </Border>
+
+    <TextBlock Grid.Row="3" Text="@_status" FontSize="12" Foreground="#8FA2B8" TextWrapping="Wrap" />
+</Grid>
+
+@code {
+    [State] private Uri? _webSource = new("about:blank");
+    [State] private string _address = "https://avaloniaui.net/";
+    [State] private string _status = "正在载入本地演示页…";
+    [State] private bool _canGoBack;
+    [State] private bool _canGoForward;
+    private NativeWebView? _webView;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        // NativeWebView picks its platform adapter when it is attached; navigate once that has happened.
+        Dispatcher.UIThread.Post(ShowLocalPage, DispatcherPriority.Loaded);
+    }
+
+    private static string LocalPagePath =>
+        Path.Combine(AppContext.BaseDirectory, "Assets", "webview-demo.html");
+
+    private void ShowLocalPage()
+    {
+        if (!File.Exists(LocalPagePath))
+        {
+            _status = "找不到 Assets/webview-demo.html。";
+            return;
+        }
+        var uri = new Uri(LocalPagePath);
+        if (_webView != null) _webView.Navigate(uri);
+        else _webSource = uri;
+    }
+
+    private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
+    {
+        _address = e.Request.IsFile ? "本地演示页" : e.Request.ToString();
+        _status = e.IsSuccess ? "已加载：" + _address : "加载失败：" + e.Request;
+        _canGoBack = _webView?.CanGoBack == true;
+        _canGoForward = _webView?.CanGoForward == true;
+    }
+
+    private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
+    {
+        _status = "C# 收到页面消息：" + e.Body;
+    }
+
+    private void GoBack() => _webView?.GoBack();
+
+    private void GoForward() => _webView?.GoForward();
+
+    private void RefreshPage() => _webView?.Refresh();
+
+    private void NavigateFromAddress()
+    {
+        var text = _address.Trim();
+        if (text == "本地演示页")
+        {
+            ShowLocalPage();
+            return;
+        }
+        if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            _status = "请输入 http 或 https 地址。";
+            return;
+        }
+        _status = "正在打开：" + uri;
+        _webView?.Navigate(uri);
+    }
+
+    private void OnAddressKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        NavigateFromAddress();
+    }
+}

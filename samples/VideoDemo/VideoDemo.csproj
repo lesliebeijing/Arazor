@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>VideoDemo</RootNamespace>
+    <AssemblyName>VideoDemo</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledAnimationsByDefault>true</AvaloniaUseCompiledAnimationsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arazor.Runtime\Arazor.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageReference Include="TKCode.Arc" Version="1.3.4" />
+    <PackageReference Include="TKCode.Arc.Video" Version="1.3.4" />
+    <PackageReference Include="TKCode.Arc.Video.Native" Version="1.3.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**\*.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <Watch Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <CompilerVisibleProperty Include="RootNamespace" />
+  </ItemGroup>
+
+</Project>

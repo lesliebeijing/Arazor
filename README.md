@@ -151,6 +151,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [Inkstone](samples/Inkstone/README.md) 演示 `TextBlock` 内联元素、动态图片路径绑定和本地 Markdown 笔记编辑器。
 第七个是 [Forge](samples/Forge/README.md)：用 Arazor 写的 Arazor 专用 IDE，集成仓库语言服务器、构建/运行、
 全工作区搜索和 netcoredbg 调试器，也是 Arazor LSP/DAP 的端到端示例。
+只想看一个控件的用法可以读 [WebViewDemo](samples/WebViewDemo/README.md)（内嵌原生 WebView）和
+[VideoDemo](samples/VideoDemo/README.md)（`TKCode.Arc.Video` 的 `VideoPlayer`）。
 
 ### 真实窗口的验证
 

@@ -217,3 +217,5 @@ public sealed class Person
 - [Inkstone test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Inkstone/tests/Inkstone.Tests)
 - [Forge — Arazor 专用 IDE](https://github.com/lesliebeijing/Arazor/tree/main/samples/Forge)
 - [Forge test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Forge/tests/Forge.Tests)
+- [WebViewDemo — embedded NativeWebView](https://github.com/lesliebeijing/Arazor/tree/main/samples/WebViewDemo)
+- [VideoDemo — TKCode.Arc.Video VideoPlayer](https://github.com/lesliebeijing/Arazor/tree/main/samples/VideoDemo)
