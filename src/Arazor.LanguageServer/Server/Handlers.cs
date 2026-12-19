@@ -24,8 +24,12 @@ namespace Arazor.LanguageServer.Server;
 internal static class ArazorDocuments
 {
     public const string Language = "arazor";
+    public const string CSharpLanguage = "csharp";
 
     public static readonly TextDocumentSelector Selector = new(new Document.TextDocumentFilter { Language = Language, Scheme = "file" });
+    public static readonly TextDocumentSelector AllSelector = new(
+        new Document.TextDocumentFilter { Language = Language, Scheme = "file" },
+        new Document.TextDocumentFilter { Language = CSharpLanguage, Scheme = "file" });
 
     public static TextPosition Position(Document.Position position) => new(position.Line, position.Character);
 }
@@ -33,7 +37,10 @@ internal static class ArazorDocuments
 /// <summary>Keeps the session's documents in step with the editor's: nothing is done here but converting.</summary>
 public sealed class DocumentSyncHandler(ArazorSession session) : TextDocumentSyncHandlerBase
 {
-    public override TextDocumentAttributes GetTextDocumentAttributes(Protocol.DocumentUri uri) => new(uri, "file", ArazorDocuments.Language);
+    public override TextDocumentAttributes GetTextDocumentAttributes(Protocol.DocumentUri uri)
+        => new(uri, "file", uri.GetFileSystemPath().EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            ? ArazorDocuments.CSharpLanguage
+            : ArazorDocuments.Language);
 
     public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
@@ -61,7 +68,7 @@ public sealed class DocumentSyncHandler(ArazorSession session) : TextDocumentSyn
     }
 
     protected override TextDocumentSyncRegistrationOptions CreateRegistrationOptions(TextSynchronizationCapability capability, ClientCapabilities clientCapabilities)
-        => new(TextDocumentSyncKind.Incremental) { DocumentSelector = ArazorDocuments.Selector, Save = new SaveOptions { IncludeText = false } };
+        => new(TextDocumentSyncKind.Incremental) { DocumentSelector = ArazorDocuments.AllSelector, Save = new SaveOptions { IncludeText = false } };
 }
 
 public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
@@ -78,7 +85,7 @@ public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
     }
 
     protected override HoverRegistrationOptions CreateRegistrationOptions(HoverCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = ArazorDocuments.Selector };
+        => new() { DocumentSelector = ArazorDocuments.AllSelector };
 }
 
 /// <summary>
@@ -96,7 +103,7 @@ public sealed class DefinitionHandler(ArazorSession session) : DefinitionHandler
     }
 
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(DefinitionCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = ArazorDocuments.Selector };
+        => new() { DocumentSelector = ArazorDocuments.AllSelector };
 }
 
 /// <summary>

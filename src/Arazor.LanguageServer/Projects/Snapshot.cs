@@ -138,7 +138,7 @@ internal sealed class SnapshotBuilder
         }
 
         var options = OptionsOf(project);
-        var compilation = CompilationOf(project, options, token);
+        var compilation = CompilationOf(project, options, openDocuments, token);
         var arz = ArzCompiler.Run(files, compilation, token);
         // Without the types of Arazor the generated code is not what the build compiles; that the project does not
         // reference them is said apart.
@@ -174,13 +174,13 @@ internal sealed class SnapshotBuilder
         }
     }
 
-    private Compilation CompilationOf(ProjectSnapshot project, Options options, CancellationToken token)
+    private Compilation CompilationOf(ProjectSnapshot project, Options options, IReadOnlyDictionary<string, string> openDocuments, CancellationToken token)
     {
         var trees = new List<SyntaxTree>(project.Sources.Count);
         foreach (var path in project.Sources)
         {
             token.ThrowIfCancellationRequested();
-            if (Tree(path, options.Parse) is { } tree) trees.Add(tree);
+            if (Tree(path, options.Parse, openDocuments) is { } tree) trees.Add(tree);
         }
         // The options have to be seen even by a project without C# files of its own.
         if (trees.Count == 0) trees.Add(CSharpSyntaxTree.ParseText("// This project has no C# of its own; this file only carries the options.", options.Parse));
@@ -205,13 +205,24 @@ internal sealed class SnapshotBuilder
         return _compilation;
     }
 
-    private SyntaxTree? Tree(string path, CSharpParseOptions options)
+    private SyntaxTree? Tree(string path, CSharpParseOptions options, IReadOnlyDictionary<string, string> openDocuments)
     {
-        if (Read(path) is not { } source) return null;
-        if (!_sources.TryGetValue(path, out var cached) || cached.Stamp != source.Stamp)
+        string text;
+        string stamp;
+        if (openDocuments.TryGetValue(path, out var open))
         {
-            _sources[path] = (source.Stamp, CSharpSyntaxTree.ParseText(source.Text, options, path));
+            // A C# file in the editor is ahead of it on disk: hover, definition and the compiler see the text the editor has.
+            text = open;
+            stamp = "open:" + open.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + open.GetHashCode(StringComparison.Ordinal).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
+        else if (Read(path) is { } source)
+        {
+            text = source.Text;
+            stamp = source.Stamp;
+        }
+        else return null;
+        if (!_sources.TryGetValue(path, out var cached) || cached.Stamp != stamp)
+            _sources[path] = (stamp, CSharpSyntaxTree.ParseText(text, options, path));
         return _sources[path].Tree;
     }
 

@@ -268,6 +268,19 @@ public sealed class ArazorSession : IDisposable
     public async Task<HoverResult?> HoverAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
+        if (IsCSharpDocument(path))
+        {
+            if (await SettledCSharpAsync(path, SettleTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+            await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                return CSharpDocuments.Hover(document.Markup, document.Document, path, document.Document.OffsetAt(position));
+            }
+            finally
+            {
+                _answers.Release();
+            }
+        }
         if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
@@ -288,6 +301,19 @@ public sealed class ArazorSession : IDisposable
     public async Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
+        if (IsCSharpDocument(path))
+        {
+            if (await SettledCSharpAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+            await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                return CSharpDocuments.Definition(document.Markup, document.Document, path, document.Document.OffsetAt(position));
+            }
+            finally
+            {
+                _answers.Release();
+            }
+        }
         if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
         if (await NameAtAsync(looked, position, cancellation).ConfigureAwait(false) is not { } named) return null;
         return Definition.At(looked.Markup, looked.File, named);
@@ -567,6 +593,34 @@ public sealed class ArazorSession : IDisposable
     /// </summary>
     private Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, CancellationToken cancellation)
         => SettledAsync(path, SettleTimeout, cancellation);
+
+    private static bool IsCSharpDocument(string path) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A C# document of the project, once the project was looked at and its tree has the text the editor has.
+    /// Unlike a .arazor document it has no markup file; the tree in the compilation is what says where names are.
+    /// </summary>
+    private async Task<(MarkupSnapshot Markup, DocumentText Document)?> SettledCSharpAsync(
+        string path, TimeSpan wait, CancellationToken cancellation)
+    {
+        DocumentText? document;
+        ProjectState? project;
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue(path, out document)) return null;
+            project = ProjectOf(path);
+        }
+        if (document == null || project == null) return null;
+
+        await WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + wait).ConfigureAwait(false);
+        MarkupSnapshot? markup;
+        lock (_gate) markup = project.Markup;
+        if (markup == null) return null;
+        var compilation = markup.Compiled ?? markup.UserCompilation;
+        var tree = compilation.SyntaxTrees.FirstOrDefault(candidate => Paths.Comparison.Equals(candidate.FilePath, path));
+        if (tree == null || tree.GetText().ToString() != document.Text) return null;
+        return (markup, document);
+    }
 
     /// <summary>As <see cref="SettledAsync(string, CancellationToken)"/>, waiting as long as <paramref name="wait"/> for it.</summary>
     private async Task<(MarkupSnapshot Markup, ArzFile File, DocumentText Document)?> SettledAsync(string path, TimeSpan wait, CancellationToken cancellation)

@@ -13,8 +13,9 @@ Forge 是用 Arazor + Avalonia 写的桌面 IDE：用 **AvaloniaEdit** 做文本
 - 工作区、可展开文件树、标签页、AvaloniaEdit、`.arazor` TextMate 高亮；
 - dirty/保存、外部修改自动重载或冲突提示、工作区/标签/活动文件/展开目录/窗口尺寸/断点恢复；
 - 命令面板、快速打开、工作区搜索（区分大小写 / 全词 / 正则）；
-- Arazor LSP：diagnostics（Problems + 波浪下划线）、hover、转到定义、查找引用、documentHighlight、
-  completion、rename；状态、重启、语言服务器日志、文件变化通知；
+- Arazor LSP：`.arazor` 的 diagnostics（Problems + 波浪下划线）、hover、转到定义、查找引用、
+  documentHighlight、completion、rename；`.cs` 文件的 hover 和转到定义（含本地变量、
+  工程内类型和元数据符号），并同步编辑器里的未保存 C# 文本；状态、重启、语言服务器日志、文件变化通知；
 - `forge.json` 启动配置、启动项目选择、Debug 构建、运行、输出 channel 和取消；
 - netcoredbg 调试：gutter/F9 断点、断点列表与持久化、F5 启动/继续、F10/F11/Shift+F11 单步、Shift+F5 停止；
   线程、调用栈、变量、Debug Console 和求值/watch 输入；`.arazor` 断点映射到源码行；

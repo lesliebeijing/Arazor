@@ -36,7 +36,9 @@ that need netcoredbg skip when `FORGE_NETCOREDBG` is unset.
   debuggee alive.
 - LSP full-text didChange is debounced 160 ms; the document version increments only when the change is
   actually sent. Ignore diagnostics with a version older than the tab's current version.
-- Language-server documents use `.arazor` only. `.cs` is only sent as watched-file metadata.
+- Language-server documents include `.arazor` and `.cs`. Both get hover and go-to-definition; `.cs`
+  documents use the project's C# compilation and see the editor's unsaved text. The remaining Arazor
+  language features (completion, references, rename, highlights) are still `.arazor`-only.
 - Do not add reflection-heavy JSON serialization. Use `JsonNode` with non-generic `JsonArray.Add(JsonNode)`;
   generic `Add<T>` triggers trim/AOT warnings.
 

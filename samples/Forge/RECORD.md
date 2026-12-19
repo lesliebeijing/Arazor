@@ -265,3 +265,25 @@ diagnostics；也通过了快速的连续编辑和最终验证。
 - 没有专门的大 workspace（>1000 文件）UI 滚动/刷新基准，也没有 TextMate 全量 tokenization 的 5 MB 基线。
 - M6 的正式分发打包（服务器 + netcoredbg 随安装包）未做；当前开发版从仓库构建产物或环境变量找依赖。
 - M0–M4 记录里的范围限制仍有效（rename 文件操作、completion 手动触发、无 attach/条件断点/对象展开等）。
+
+## M5 follow-up — C# 悬停与变量跳转（2026-12-19）
+
+**状态：完成。**
+
+用户报告 Forge 中的 `.cs` 文件不能悬停、变量不能跳转。根本原因是 Forge 只向语言服务器同步 `.arazor`
+文档；Arazor 语言服务器的 selector 也只接受 `arazor`，`Session.HoverAsync` / `DefinitionAsync` 会从
+`.arazor` 的标记快照里找工作区文件，而 `.cs` 在项目里只有 C# 语法树。修复分两层：
+
+- **Forge**：开放 `.arazor` 和 `.cs` 的文档同步（didOpen / didChange / didSave / didClose、重连后 resync，
+  变更仍在 160 ms 防抖后下发）。悬停/转到定义对 `.cs` 生效；文档高亮、补全、引用、
+  rename 仍只对 `.arazor` 发请求，避免向不支持的文档发无意义请求。
+- **语言服务器**：`DocumentSelector` 同时接受 `arazor`、`csharp`（hover、definition、文档同步）；
+  `Session` 对 `.cs` 用项目的 C# compilation 回答问题。`SnapshotBuilder` 现在把编辑器打开的 C# 文本也放进
+  编译（原本只把打开文本喂给 .arazor），因此未保存的 `.cs` 编辑也能被 hover / definition 看到。
+  新增 `CSharpDocuments`：token 在 semantic model 里取符号，hover 用已有 `CSharpCompletion.Describe`，
+  definition 复用已有的 `Definition.At` 映射（包括工程内变量、类型、元数据符号，以及 `.arazor` 源位置）。
+- 回归测试：`DefinitionTests` 新增 2 个（`.cs` 的 local hover + definition、编辑器未保存的 C# 文本也会生效）；
+  `ForgeCSharpLspTests` 真实 Forge headless 窗口 + 真实 LSP + Forge.DebugFixture：打开 `Program.cs`，
+  hover 变量得到 `int result`，从 `result + 1` 转到 `var result` 的声明，再做未保存 `.cs` 编辑后验证新
+  变量仍能 hover/definition。
+- 全量验证：`tests/Arazor.Tests` **562/562**，`Forge.Tests` **34/34**（带 netcoredbg）。

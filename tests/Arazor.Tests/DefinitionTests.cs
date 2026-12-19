@@ -44,6 +44,19 @@ public sealed class DefinitionTests : IDisposable
         }
         """;
 
+    private const string Worker = """
+        namespace App;
+
+        public static class Worker
+        {
+            public static int Add(int first, int second)
+            {
+                var total = first + second;
+                return total;
+            }
+        }
+        """;
+
     private const string Counter = """
         <TextBlock Text="@Step" />
 
@@ -265,6 +278,56 @@ public sealed class DefinitionTests : IDisposable
         // A character is a UTF-16 unit, as the editor counts them: the emoji in the comment before it on the line is
         // two of them, which is why the name does not start one character further left.
         Assert.Equal(new TextRange(new TextPosition(5, 34), new TextPosition(5, 39)), place.Range);
+    }
+
+    [Fact]
+    public async Task A_variable_in_a_C_sharp_document_hovers_and_goes_to_its_declaration()
+    {
+        Write("Services/Worker.cs", Worker);
+        using var editor = Editor(sources: ["Services/Worker.cs"]);
+        editor.Open("Services/Worker.cs", Worker);
+        await editor.SettleAsync();
+        var usage = On(Worker, "return total;", 7);
+
+        var hover = await editor.HoverAsync("Services/Worker.cs", usage.Line, usage.Character);
+        Assert.NotNull(hover);
+        Assert.Contains("total", hover!.Markdown, StringComparison.Ordinal);
+        Assert.Equal(Written(Worker, "total", 2), hover.Range);
+
+        var place = await OnePlace(editor, "Services/Worker.cs", usage);
+        Assert.Equal(Full("Services/Worker.cs"), place.Path);
+        Assert.Equal(Written(Worker, "total", 1), place.Range);
+    }
+
+    [Fact]
+    public async Task A_C_sharp_document_uses_the_text_the_editor_has_for_hover_and_definition()
+    {
+        Write("Services/Worker.cs", Worker);
+        const string edited = """
+            namespace App;
+
+            public static class Worker
+            {
+                public static int Add(int first, int second)
+                {
+                    var total = first + second;
+                    var changed = total + 1;
+                    return changed;
+                }
+            }
+            """;
+        using var editor = Editor(sources: ["Services/Worker.cs"]);
+        editor.Open("Services/Worker.cs", Worker);
+        await editor.SettleAsync();
+        editor.Replace("Services/Worker.cs", edited);
+        await editor.SettleAsync();
+        var usage = On(edited, "return changed;", 8);
+
+        var hover = await editor.HoverAsync("Services/Worker.cs", usage.Line, usage.Character);
+        Assert.NotNull(hover);
+        Assert.Contains("changed", hover!.Markdown, StringComparison.Ordinal);
+        var place = await OnePlace(editor, "Services/Worker.cs", usage);
+        Assert.Equal(Written(edited, "changed", 1), place.Range);
     }
 
     [Fact]
