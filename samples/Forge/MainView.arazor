@@ -1885,7 +1885,7 @@
         }
     }
 
-    private async Task RevealLocationAsync(LspLocation location)
+    public async Task RevealLocationAsync(LspLocation location)
     {
         if (string.IsNullOrEmpty(location.FilePath) || !File.Exists(location.FilePath))
         {
@@ -1898,9 +1898,25 @@
         var start = OffsetOf(tab.Document, location.Range.Start);
         var end = OffsetOf(tab.Document, location.Range.End);
         if (start < 0) return;
-        if (end > start) Editor.Select(start, end - start);
-        else Editor.CaretOffset = start;
-        Editor.ScrollTo(location.Range.Start.Line + 1, location.Range.Start.Character + 1);
+        var line = location.Range.Start.Line + 1;
+        var column = location.Range.Start.Character + 1;
+        RevealLocation(tab, start, end, line, column);
+        // A newly opened document has its visual lines after layout. Scroll once more then, and never let the
+        // click that started the jump put the caret back where it came from.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(ActiveTab, tab) && Editor != null)
+                RevealLocation(tab, start, end, line, column, select: false);
+        }, DispatcherPriority.Background);
+    }
+
+    private void RevealLocation(EditorTab tab, int start, int end, int line, int column, bool select = true)
+    {
+        if (Editor == null || !ReferenceEquals(ActiveTab, tab)) return;
+        if (select && end > start) Editor.Select(start, end - start);
+        Editor.CaretOffset = start;
+        Editor.ScrollTo(line, column);
+        Editor.TextArea.Caret.BringCaretToView();
         Editor.Focus();
     }
 

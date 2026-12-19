@@ -3,12 +3,49 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using AvaloniaEdit;
+using Forge.Lsp;
 using Xunit;
 
 namespace Forge.Tests;
 
 public sealed class ForgeCSharpLspTests
 {
+    [AvaloniaFact]
+    public async Task Revealing_a_location_moves_the_caret_and_scrolls_a_far_line_into_view()
+    {
+        using var ui = ForgeUi.Open();
+        var lines = Enumerable.Range(0, 400).Select(index => "// filler " + index).ToList();
+        var target = "public static int FarTarget() => 7;";
+        lines[349] = target;
+        var longPath = Path.Combine(ui.WorkspacePath, "Long.cs");
+        await File.WriteAllLinesAsync(longPath, lines);
+        await ui.View.OpenWorkspaceAsync(ui.WorkspacePath);
+        await ui.View.OpenFileAsync(Path.Combine(ui.WorkspacePath, "hello.txt"));
+        TestUi.Settle(ui.Window);
+
+        var text = await File.ReadAllTextAsync(longPath);
+        var targetOffset = text.IndexOf(target, StringComparison.Ordinal);
+        await ui.View.RevealLocationAsync(new LspLocation
+        {
+            FilePath = longPath,
+            Uri = LanguageServerSession.UriFromFilePath(longPath),
+            Range = new LspRange(new LspPosition(349, 0), new LspPosition(349, target.Length)),
+        });
+        TestUi.Settle(ui.Window);
+        var editor = ui.Editor;
+
+        Assert.Equal(longPath, ui.View.ActiveTab!.FilePath);
+        Assert.Equal(targetOffset, editor.CaretOffset);
+        Assert.Equal(targetOffset, editor.SelectionStart);
+        Assert.Equal(target.Length, editor.SelectionLength);
+        var textView = editor.TextArea.TextView;
+        TestUi.WaitUntil(() => textView.ScrollOffset.Y > 0, 5000);
+        var visual = textView.GetVisualLine(350);
+        Assert.NotNull(visual);
+        Assert.True(visual!.VisualTop - textView.ScrollOffset.Y < textView.Bounds.Height);
+        Assert.True(visual.VisualTop + visual.Height - textView.ScrollOffset.Y > 0);
+    }
+
     [AvaloniaFact]
     public async Task C_sharp_documents_hover_and_jump_to_local_variables()
     {
@@ -51,6 +88,7 @@ public sealed class ForgeCSharpLspTests
         Assert.Equal(program, view.ActiveTab!.FilePath);
         Assert.Equal(declaration, editor.SelectionStart);
         Assert.Equal("result".Length, editor.SelectionLength);
+        Assert.Equal(declaration, editor.CaretOffset);
 
         editor.CaretOffset = usage;
         TestUi.Settle(ui.Window);

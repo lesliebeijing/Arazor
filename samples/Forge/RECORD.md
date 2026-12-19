@@ -297,3 +297,13 @@ diagnostics；也通过了快速的连续编辑和最终验证。
 - 增加 **⌘+单击**（Windows/Linux 为 Ctrl+单击）转到定义：TextArea tunnel 的 PointerPressed 用 `Meta/Ctrl` + 左键，按指针所在 TextView 位置发 `textDocument/definition`；与 F12 走同一 `GoToDefinitionAtAsync`。按住 ⌘ 悬停时编辑器显示手形光标，悬停文本追加“⌘+单击 转到定义”提示。
 - 回归测试扩展 `ForgeCSharpLspTests`：真实鼠标 Cmd+hover 出现提示，断言弹层位于编辑器左侧（不再固定在右上方）且 Canvas.Left 与状态一致；Cmd+单击 `Program.cs` 的 `result` 用法后选区落到 `var result` 声明；未保存 C# 编辑后的 delta 仍可 hover/definition。
 - 验证：Forge.Tests **34/34**；`Arazor.slnx` 构建 0 警告；NativeAOT publish 0 警告。
+
+### 跳到定义后的光标与滚动（2026-12-19 后续）
+
+- `RevealLocationAsync` 在 `Editor.Select` 后显式 `CaretOffset = start`，把插入光标放到定义起点；再
+  `ScrollTo` + `Caret.BringCaretToView()`。打开另一个文件/刚换 Document 的情况下，视觉行要等一次布局，
+  因此在 `DispatcherPriority.Background` 再定位一次；点击后迟到的指针事件也不会把光标打回原处。
+- 回归测试：`ForgeCSharpLspTests` 断言 F12 后 `CaretOffset == 定义起点`；新增
+  `Revealing_a_location_moves_the_caret_and_scrolls_a_far_line_into_view`，从短文件跳到 400 行的 `Long.cs`
+  第 350 行，断言光标、选区起点、`ScrollOffset.Y > 0` 且目标行在视口内。
+- Forge.Tests 现为 **35/35**，构建与 NativeAOT 0 警告。
