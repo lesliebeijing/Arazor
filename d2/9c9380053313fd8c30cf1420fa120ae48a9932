@@ -1,0 +1,42 @@
+.agents/skills/arazor/SKILL.md
+  h_b6170ff743a2db 220-221
+README.md
+  h_b6170ff743a2db 154-155
+samples/VideoDemo/App.cs
+  h_b6170ff743a2db 1-16
+samples/VideoDemo/MainView.arazor
+  h_b6170ff743a2db 1-81
+samples/VideoDemo/MainWindow.cs
+  h_b6170ff743a2db 1-16
+samples/VideoDemo/Program.cs
+  h_b6170ff743a2db 1-20
+samples/VideoDemo/README.md
+  h_b6170ff743a2db 1-58
+samples/VideoDemo/VideoDemo.csproj
+  h_b6170ff743a2db 1-38
+samples/WebViewDemo/App.cs
+  h_b6170ff743a2db 1-21
+samples/WebViewDemo/Assets/webview-demo.html
+  h_b6170ff743a2db 1-51
+samples/WebViewDemo/MainView.arazor
+  h_b6170ff743a2db 1-105
+samples/WebViewDemo/MainWindow.cs
+  h_b6170ff743a2db 1-16
+samples/WebViewDemo/Program.cs
+  h_b6170ff743a2db 1-12
+samples/WebViewDemo/README.md
+  h_b6170ff743a2db 1-49
+samples/WebViewDemo/WebViewDemo.csproj
+  h_b6170ff743a2db 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "d29c9380053313fd8c30cf1420fa120ae48a9932",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
