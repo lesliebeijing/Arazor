@@ -1,0 +1,108 @@
+src/Arazor.Runtime/Signals.cs
+  s_2bd95f5092d01b::t_241c898e8332ee 176-181
+  s_2bd95f5092d01b::t_c60ab8df544fc6 507-512,514,516,529,549,559,561-562,568,570-571,577-578,580,582-587
+  s_2bd95f5092d01b::t_3c6dfc158fe72e 311-324
+  s_2bd95f5092d01b::t_7d16960ef751d3 451-452,466-467
+  s_2bd95f5092d01b::t_5185a792fa515b 607-608,610,615,619-623,625-626,628,632,638,648
+  s_2bd95f5092d01b::t_26b3b19f329bc1 362-364,378-380
+src/Arazor.Generator/Target.cs
+  s_2bd95f5092d01b::t_2762cd31e2d3b9 1-147
+tests/Arazor.Tests/SignalsTests.cs
+  s_2bd95f5092d01b::t_ff69a3d7652d45 25-55
+  s_2bd95f5092d01b::t_0b9e542ba0c5f8 351-424
+src/Arazor.Generator/Emitter.cs
+  s_2bd95f5092d01b::t_a565ef0706a031 1072-1073
+  s_2bd95f5092d01b::t_4b95517cbfb223 1149
+  s_2bd95f5092d01b::t_30aa71c6c4cf46 663
+  s_2bd95f5092d01b::t_f768044c9c65d6 1100
+  s_2bd95f5092d01b::t_0901afe1506f3f 772
+  s_2bd95f5092d01b::t_b0224372680544 1571
+  s_2bd95f5092d01b::t_d87af5bdb841e3 1383-1384
+  s_2bd95f5092d01b::t_0cb3ff6e8320a9 196
+  s_2bd95f5092d01b::t_19b0f17e79ccf0 1163
+  s_2bd95f5092d01b::t_9176629643d623 1158
+  s_2bd95f5092d01b::t_8227af058831fa 20-22,33-34
+  s_2bd95f5092d01b::t_c46116599ffbf9 1200
+  s_2bd95f5092d01b::t_dc9757d59f0650 711
+  s_2bd95f5092d01b::t_73402299901e2c 1537
+src/Arazor.Runtime/UiDispatcher.cs
+  s_2bd95f5092d01b::t_c4ccf671c0cf45 1-24
+src/Arazor.Generator/Binder.cs
+  s_2bd95f5092d01b::t_2bd27d278858b5 710
+  s_2bd95f5092d01b::t_a1e2b9c608fdce 851,853,855,857,859,861
+  s_2bd95f5092d01b::t_38a95570a5fad1 892,896
+  s_2bd95f5092d01b::t_4a0861a5daed63 177-181,183-192,194-195
+  s_2bd95f5092d01b::t_5082751be2a0f2 220
+AGENTS.md
+  s_2bd95f5092d01b::t_03c971d933aaf0 11-12
+  s_2bd95f5092d01b::t_6e6dbd38bd05e5 55
+src/Arazor.Runtime/Slots.cs
+  s_2bd95f5092d01b::t_e862ec0a2be7f0 103-114
+src/Arazor.Generator/Code.cs
+  s_2bd95f5092d01b::t_b7576e6174bf73 1-50
+tests/Arazor.Tests/BinderTests.cs
+  s_2bd95f5092d01b::t_549f845cf39d97 206,210
+src/Arazor.LanguageServer/Completion.cs
+  s_2bd95f5092d01b::t_4d33702f0f79dd 173
+tests/Arazor.Tests/ArchitectureTests.cs
+  s_2bd95f5092d01b::t_56c7a761e96387 1-50,53-96
+  s_2bd95f5092d01b::t_da1a8bcbefe359 51-52
+src/Arazor.Runtime/ArazorComponent.cs
+  s_2bd95f5092d01b::t_3ddedca5de73e5 180
+  s_2bd95f5092d01b::t_850ae44459c251 54-56
+README.md
+  s_2bd95f5092d01b::t_d4ab8ee73fadb5 95
+  s_2bd95f5092d01b::t_020606df15014d 1020-1024
+  s_2bd95f5092d01b::t_7c22fb6c134853 1041-1046
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "bf3c03fee70a44259a333a7b1e2e7bd79c095712",
+  "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_2bd95f5092d01b": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_ad676a6d-0675-407c-a0b3-89908d49b9dc",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":578,"deletions":207}},
+        "stats_total_additions": 578,
+        "stats_total_deletions": 207
+      }
+    },
+    "s_86e3fafea43243": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-87b21dd6-24e1-4d56-a466-da243278008c",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":1255,"deletions":2}},
+        "stats_total_additions": 1255,
+        "stats_total_deletions": 2
+      }
+    },
+    "s_99da76d4922822": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-ba83c45a-4179-41b1-816e-7f4c01487032",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":31}},
+        "stats_total_additions": 31
+      }
+    }
+  }
+}
