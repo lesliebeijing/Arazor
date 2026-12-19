@@ -1,0 +1,86 @@
+samples/Forge/RECORD.md
+  s_8537fcdd746ce0::t_0619c1bd075db8 435-454,456-485
+  s_8537fcdd746ce0::t_a0a53d75ca0f6a 486-487
+  s_8537fcdd746ce0::t_0143660c421067 455
+samples/Forge/Models/CompletionRow.cs
+  s_8537fcdd746ce0::t_ea8f66e9f24f98 1-9
+src/Arazor.LanguageServer/Session.cs
+  s_8537fcdd746ce0::t_6da6be5911c3fd 681,683-684
+  s_8537fcdd746ce0::t_3251e25d686bd5 672-680,682,685-697
+samples/Forge/tests/Forge.Tests/ForgeM2Tests.cs
+  s_8537fcdd746ce0::t_7a5434670f9422 101-104,106,109
+samples/Forge/Lsp/LspModels.cs
+  s_8537fcdd746ce0::t_21980b06a4990a 7-9
+  s_8537fcdd746ce0::t_026e82da986b2d 71-82
+samples/Forge/README.md
+  s_8537fcdd746ce0::t_8622056e0eb269 72-75
+  s_8537fcdd746ce0::t_e6864abca98c17 17-19
+  s_8537fcdd746ce0::t_a3bcd9bd786f16 97
+  s_8537fcdd746ce0::t_9db0aa063cdbd6 60
+samples/Forge/Lsp/LanguageServerSession.cs
+  s_8537fcdd746ce0::t_3305e8b3d89969 323-324,328-333
+samples/Forge/tests/Forge.Tests/ForgeCompletionTests.cs
+  s_8537fcdd746ce0::t_c543beb6456d98 1,3-55,57-66,70-71,76-77,91-93,95-96,98-108,110,114-119,121-144,146-149,151-154,156,158,160-170,199-200,202-203,205-206,208,210,214,216,218,221,227-233,235-236,238-246,249-292
+  h_b6170ff743a2db 56,67-69,72-75,78-90,94,97,109,111-113,120,145,150,155,157,159,201,204,207,209,211-213,215,217,219-220,222-226,234,237,247-248
+  s_8537fcdd746ce0::t_6e15dfac3bc487 171-198
+  s_8537fcdd746ce0::t_9e9cc09d48f9d5 2
+src/Arazor.LanguageServer/CSharpCompletion.cs
+  s_8537fcdd746ce0::t_8475fdf2562437 166,176-178,182,187
+  s_8537fcdd746ce0::t_043bf7a21b3720 140,145-151
+  s_8537fcdd746ce0::t_d54034ce304670 179
+  s_8537fcdd746ce0::t_6b23cf8ab3c17c 20-25
+  s_8537fcdd746ce0::t_497eab48232990 682,689-690
+  s_8537fcdd746ce0::t_7881716a20492b 492-493,495
+  s_8537fcdd746ce0::t_c4a0209088efd7 201,203-204
+  s_8537fcdd746ce0::t_a1d3435553af0a 139,144,152-165,167-175,180-181,183-186,188-200,202,205-213
+  h_b6170ff743a2db 19
+tests/Arazor.Tests/CSharpDocumentCompletionTests.cs
+  s_8537fcdd746ce0::t_53f92a5df9c82b 254
+  h_b6170ff743a2db 92-93,98
+  s_8537fcdd746ce0::t_53c5e176e66f61 183
+  s_8537fcdd746ce0::t_59c28c21eb179e 1-72,76-90,101-123,130,133-145,149-157,159-162,164-167,169-170,172-176,179-180,184-185,188,192-198,209-213,216,218,220-222,225-228,231-233,236-237,239-243,245-250,252,255-256
+  s_8537fcdd746ce0::t_420eb86e5cd210 91,94-97,99-100
+  s_8537fcdd746ce0::t_563e37c97979d9 234-235
+  s_8537fcdd746ce0::t_5e00f43bdf98a4 73-75,124-129,131-132,146-148,158,163,168,171,177-178,181-182,199-200,202-204,214-215,217,219,223-224,229-230,238,244,251,253
+  s_8537fcdd746ce0::t_ae300d36a2423c 186-187,189-191
+  s_8537fcdd746ce0::t_b330bcad888158 201
+  s_8537fcdd746ce0::t_416e6e4dd3d67a 205-208
+samples/Forge/AGENTS.md
+  s_8537fcdd746ce0::t_f19867a1f55f70 40-43
+  s_8537fcdd746ce0::t_e7ff3a6a873b3a 66-75
+  s_8537fcdd746ce0::t_930fbf6105ec30 92-94
+samples/Forge/MainView.arazor
+  s_8537fcdd746ce0::t_ae468f88089b04 127-143,441-452,489-492,609-628,661,731,741-742,784,899,1001,1074,1101,1134,1157-1158,1165,1327-1332,1364-1372,1437-1439,1753,1766-1767,1825-1830,1837,1856,1937,2095-2096,2400,2403-2408,2411,2413,2416-2417,2420,2428-2552,2554-2617,2621-2635,2638-2652,2676,2696,2717
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "065375c6c32721788f939b218ba23c13a4e53de5",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_8537fcdd746ce0": 41
+      }
+    },
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
+  "sessions": {
+    "s_8537fcdd746ce0": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_63a34be3-89b1-4895-8e4b-b1593d921d75",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":1125,"deletions":88}},
+        "stats_total_additions": 1125,
+        "stats_total_deletions": 88
+      }
+    }
+  }
+}
