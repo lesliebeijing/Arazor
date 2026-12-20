@@ -129,6 +129,13 @@ public static class ArazorRuntime
     }
 
     /// <summary>
+    /// What one attribute of a rule in a <c>@style</c> block sets: a setter typed by the property, so that the value
+    /// has to be of the property's type for the code to compile, as an attribute's value has. An expression in a
+    /// rule is thus checked when the project is built, not when the style is first shown.
+    /// </summary>
+    public static global::Avalonia.Styling.Setter Setter<T>(global::Avalonia.AvaloniaProperty<T> property, T value) => new(property, value);
+
+    /// <summary>
     /// Gives a control the focus the first time it joins a window (<c>@autofocus</c>); one that is in a window
     /// already is asked for right away. Not at that moment itself: a control has no size until it is laid out and
     /// Avalonia focuses only what has a size, so the focus is asked for in the next pass of the UI thread. A
