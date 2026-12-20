@@ -6,8 +6,10 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -163,6 +165,32 @@ public static class ArazorRuntime
         => Dispatcher.UIThread.Post(() => control.Focus(), DispatcherPriority.Background);
 
     /// <summary>
+    /// What the nearest component above <paramref name="from"/> offers under <paramref name="type"/> (<c>[Provide]</c>):
+    /// looked for from the one that holds it up to the window, through as many components as it takes, and out of a
+    /// popup to what the popup was opened on. Null where nobody offers it — and, when <paramref name="required"/> is
+    /// true, an exception that says what is missing: the view is then not built, as with any exception of a build.
+    /// </summary>
+    public static object? ContextOf(ArazorComponent from, Type type, bool required)
+    {
+        var at = Above(from);
+        while (at != null)
+        {
+            // Out of a popup: to what it was opened on, which is asked like any other.
+            if (at is Popup { PlacementTarget: { } target }) at = target;
+            if (at is ArazorComponent component && component.__offers(type, out var value)) return value;
+            // The window is as far as a view goes: above it is the platform's, and that leads back to it.
+            if (at is TopLevel) break;
+            at = Above(at);
+        }
+        if (!required) return null;
+        throw new InvalidOperationException("No component above a " + from.GetType().Name + " offers a " + type.Name +
+                                            " ([Provide]). Offer it in a component that contains this one, or make the [Context] nullable.");
+    }
+
+    /// <summary>What holds <paramref name="element"/>: logically where it has a logical parent, else visually.</summary>
+    private static StyledElement? Above(StyledElement element) => element.Parent ?? (element as Visual)?.GetVisualParent() as StyledElement;
+
+    /// <summary>
     /// The template of the rows of an items control (<c>@template</c>): a row is made when its item comes into
     /// view and released when the item leaves view or the list. The source is passed for its type only: it names
     /// the type of an item, and is not read.
@@ -225,7 +253,8 @@ public static class ArazorHandlers
     public static void Lambda<TArgs>(object? sender, TArgs args, Func<TArgs, Task> handler) => Observe(handler(args));
     public static void Lambda<TSender, TArgs>(TSender sender, TArgs args, Func<TSender, TArgs, Task> handler) => Observe(handler(sender, args));
 
-    private static async void Observe(Task task)
+    /// <summary>What a handler that awaits throws goes to <see cref="Rx.OnError"/>, as a synchronous handler's exception would; rethrown where nobody takes it.</summary>
+    internal static async void Observe(Task task)
     {
         try
         {

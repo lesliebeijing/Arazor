@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -62,6 +64,93 @@ public abstract class ArazorComponent : ContentControl, IDisposable
 
     /// <summary>Builds the control tree. Implemented by the Arazor source generator.</summary>
     protected abstract Control Build();
+
+    /// <summary>
+    /// What this component offers to everything inside it (<c>[Provide]</c>): for the type asked for, its current value,
+    /// or false. The generator writes the override of a component whose file offers anything; this one offers nothing.
+    /// Asked of a component by the runtime through <see cref="__offers"/>.
+    /// </summary>
+    protected virtual bool __provides(Type type, out object? value)
+    {
+        value = null;
+        return false;
+    }
+
+    /// <summary>What <see cref="__provides"/> of this component says: the one way the runtime asks, whoever wrote the component.</summary>
+    internal bool __offers(Type type, out object? value) => __provides(type, out value);
+
+    // --- shortcuts: what [Shortcut] of the file says, for as long as the component is shown in a window ---
+
+    /// <summary>What <c>[Shortcut]</c> of the file says, as <see cref="Build"/> wrote it: a gesture and what runs when it is pressed.</summary>
+    private List<(KeyGesture Gesture, Action Run)>? _shortcuts;
+
+    /// <summary>The window whose keys this component's shortcuts are asked about; null while it is shown in none.</summary>
+    private TopLevel? _shortcutWindow;
+
+    /// <summary>
+    /// Runs <paramref name="run"/> when <paramref name="gesture"/> is pressed anywhere in the window this component is
+    /// shown in, for as long as it is shown there. The generator calls it from <see cref="Build"/>, once for each
+    /// <c>[Shortcut]</c> method of the file.
+    /// </summary>
+    protected void __shortcut(KeyGesture gesture, Action run) => (_shortcuts ??= new()).Add((gesture, run));
+
+    /// <summary>The same for a method that awaits: what it throws is given to <see cref="Rx.OnError"/>, as with an event handler.</summary>
+    protected void __shortcut(KeyGesture gesture, Func<Task> run) => __shortcut(gesture, () => ArazorHandlers.Observe(run()));
+
+    /// <summary>
+    /// The components of one window that have shortcuts, the nearest one first — it is attached after the ones that
+    /// hold it — so that, of two that want the same keys, the one the focus lies in runs.
+    /// </summary>
+    private sealed class ShortcutWindow
+    {
+        public readonly List<ArazorComponent> Components = new();
+
+        public void OnKey(object? sender, KeyEventArgs e)
+        {
+            if (e.Handled) return;
+            // Where the key goes: the control that has the focus, or the window itself when no control has it.
+            var source = e.Source as Visual;
+            foreach (var component in Components)
+            {
+                if (component.IsDisposed || component._shortcuts is not { } shortcuts) continue;
+                // A shortcut belongs to the component the focused control lies in; with the focus on no control of the
+                // window, to every one of them.
+                if (source != null && !ReferenceEquals(source, sender) && !ReferenceEquals(source, component) && !component.IsVisualAncestorOf(source)) continue;
+                foreach (var (gesture, run) in shortcuts)
+                {
+                    if (!gesture.Matches(e)) continue;
+                    // A key with no modifier is a character the user may be typing.
+                    if (gesture.KeyModifiers == KeyModifiers.None && source is Visual from && from.FindAncestorOfType<TextBox>(includeSelf: true) != null) continue;
+                    e.Handled = true;
+                    run();
+                    return;
+                }
+            }
+        }
+    }
+
+    private static readonly AttachedProperty<ShortcutWindow?> ShortcutsIn = AvaloniaProperty.RegisterAttached<ArazorComponent, TopLevel, ShortcutWindow?>("ArazorShortcuts");
+
+    private void HookShortcuts()
+    {
+        if (_shortcuts == null || TopLevel.GetTopLevel(this) is not { } window) return;
+        if (window.GetValue(ShortcutsIn) is not { } known)
+        {
+            known = new ShortcutWindow();
+            window.SetValue(ShortcutsIn, known);
+            window.AddHandler(KeyDownEvent, known.OnKey);
+        }
+        known.Components.Remove(this);
+        known.Components.Insert(0, this);
+        _shortcutWindow = window;
+    }
+
+    private void UnhookShortcuts()
+    {
+        if (_shortcutWindow is not { } window) return;
+        _shortcutWindow = null;
+        if (window.GetValue(ShortcutsIn) is { } known) known.Components.Remove(this);
+    }
 
     /// <summary>Called at the end of the constructor (state signals are initialised).</summary>
     protected virtual void OnInit()
@@ -193,6 +282,8 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         Pool = pool;
         try
         {
+            // What the view built before asked for is not asked for now: the new view says what is.
+            _shortcuts?.Clear();
             var content = Build();
             Content = content;
             Scope.RunPending();
@@ -235,6 +326,7 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         {
             try
             {
+                _shortcuts?.Clear();
                 var content = Build();
                 _built = true;
                 Content = content;
@@ -244,6 +336,7 @@ public abstract class ArazorComponent : ContentControl, IDisposable
             {
                 // A half-built tree must not survive: its effects would stay subscribed to the state.
                 _built = true;
+                _shortcuts = null;
                 Scope.Dispose();
                 Content = new TextBlock
                 {
@@ -269,6 +362,13 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         // A window that closes takes nothing out of any tree: nothing else would let go of what is in it.
         WindowRelease.WhenClosed(this);
         OnMount();
+        HookShortcuts();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        UnhookShortcuts();
+        base.OnDetachedFromVisualTree(e);
     }
 
     public void Dispose()
@@ -276,6 +376,7 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         if (_disposed) return;
         _disposed = true;
         GC.SuppressFinalize(this);
+        UnhookShortcuts();
         try
         {
             // What was handed the scope's token is told first: it must not go on using what OnUnmount lets go of below.

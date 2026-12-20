@@ -38,3 +38,37 @@ public sealed class DerivedAttribute : Attribute
 public sealed class EffectAttribute : Attribute
 {
 }
+
+/// <summary>
+/// Marks an instance field or auto-property of a component as what it offers to everything inside it: a store, a
+/// service, the selection of the page. A component anywhere below takes it with <see cref="ContextAttribute"/>, with
+/// nothing passed from one component to the next by hand. Written with <c>[State]</c> or <c>[Param]</c> on the same
+/// member, it is that state that is handed down as it changes.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ProvideAttribute : Attribute
+{
+}
+
+/// <summary>
+/// Marks an instance field or auto-property of a component as taken from the nearest component above it that offers
+/// it (<see cref="ProvideAttribute"/>). The type is what is asked for: written nullable, the member stays null where
+/// nobody offers it; otherwise a component that offers it has to be there, or the view cannot be built.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ContextAttribute : Attribute
+{
+}
+
+/// <summary>
+/// Marks a method of a component that takes nothing as what runs when a key is pressed anywhere in the window the
+/// component is shown in: <c>[Shortcut("Ctrl+S")] void Save() { ... }</c>. The gesture is a key with its modifiers
+/// (<c>"Ctrl+Shift+K"</c>, <c>"Alt+F4"</c>, <c>"Delete"</c>); it may return a <c>Task</c>. Of two components that
+/// ask for the same gesture, the one the focused control lies in runs.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ShortcutAttribute(string gesture) : Attribute
+{
+    /// <summary>The gesture as it was written.</summary>
+    public string Gesture { get; } = gesture;
+}
