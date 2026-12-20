@@ -1,0 +1,28 @@
+tests/Arazor.Tests/CSharpCompletionTests.cs
+  s_d3d792f6c49638::t_d8013325ce5504 682-692
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7d3459116090308a7747a06ce2064758f5748abe",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":2}},
+        "stats_total_additions": 2
+      }
+    }
+  }
+}
