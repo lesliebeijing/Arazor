@@ -228,7 +228,7 @@ internal static class HeadlessUiCheck
         var pill = Find<Border>(visuals, border => border.Classes.Contains("pill"));
         Expect("Image Source=\"/Assets/logo.png\" → embedded resource decoded", (logo.Source as Bitmap)?.PixelSize == new PixelSize(96, 96), $"Source = {logo.Source}");
         Expect("PathIcon Data=\"M …\" → geometry", Find<PathIcon>(visuals).Data != null, "Data is null");
-        Expect("Classes=\"pill @expr\" + styles written in C#", pill.Classes.Contains("bright") &&
+        Expect("Classes=\"pill @expr\" + a rule of AppStyles.arazor", pill.Classes.Contains("bright") &&
             pill.CornerRadius == new CornerRadius(999) && pill.Background is ISolidColorBrush { Color: var color } && color == Color.Parse("#4338CA"),
             $"classes = {string.Join(" ", pill.Classes)}, background = {pill.Background}");
         Click(window, Find<Avalonia.Controls.Primitives.ToggleButton>(visuals));
@@ -359,48 +359,9 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (Styles.Count == 0) Styles.Add(new FluentTheme());
-        // Styles are plain C#; a control written in .arazor joins them through Classes="…".
-        Styles.Add(new Style(border => border.OfType<Border>().Class("pill"))
-        {
-            Setters =
-            {
-                new Setter(Border.CornerRadiusProperty, new CornerRadius(999)),
-                new Setter(Border.BorderThicknessProperty, new Thickness(1)),
-            },
-        });
-        Styles.Add(new Style(border => border.OfType<Border>().Class("pill").Class("bright"))
-        {
-            Setters =
-            {
-                new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.Parse("#4338CA"))),
-                new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.Parse("#818CF8"))),
-            },
-        });
-        Styles.Add(new Style(border => border.OfType<Border>().Class("dim"))
-        {
-            Setters = { new Setter(Border.OpacityProperty, 0.5) },
-        });
-        // The strip of the Tabs component: plain buttons that join these styles through Classes="tab active".
-        Styles.Add(new Style(button => button.OfType<Button>().Class("tab"))
-        {
-            Setters =
-            {
-                new Setter(Button.BackgroundProperty, Brushes.Transparent),
-                new Setter(Button.ForegroundProperty, new SolidColorBrush(Color.Parse("#94A3B8"))),
-                new Setter(Button.BorderBrushProperty, new SolidColorBrush(Color.Parse("#334155"))),
-                new Setter(Button.BorderThicknessProperty, new Thickness(0, 0, 0, 2)),
-                new Setter(Button.CornerRadiusProperty, new CornerRadius(0)),
-                new Setter(Button.PaddingProperty, new Thickness(12, 6)),
-            },
-        });
-        Styles.Add(new Style(button => button.OfType<Button>().Class("tab").Class("active"))
-        {
-            Setters =
-            {
-                new Setter(Button.ForegroundProperty, Brushes.White),
-                new Setter(Button.BorderBrushProperty, new SolidColorBrush(Color.Parse("#38BDF8"))),
-            },
-        });
+        // The styles of the application are a style sheet file (AppStyles.arazor): its rules are markup. A control
+        // joins a rule through Classes="…".
+        Styles.Add(new AppStyles());
         RequestedThemeVariant = ThemeVariant.Dark;
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

@@ -1,0 +1,12 @@
+@* The styles of the application, in markup. A file with a @style block and no view of its own is a style sheet:
+   Program.cs adds it to the application next to the theme, as any Styles is. A rule is a tag with the classes it
+   selects by and the properties it sets; a control joins it by its classes (Classes="pill", Classes="tab active"). *@
+@style {
+    <Border Classes="pill" CornerRadius="999" BorderThickness="1" />
+    <Border Classes="pill bright" Background="#4338CA" BorderBrush="#818CF8" />
+    <Border Classes="dim" Opacity="0.5" />
+
+    @* The strip of the Tabs component: plain buttons, by their classes. *@
+    <Button Classes="tab" Background="Transparent" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="0,0,0,2" CornerRadius="0" Padding="12,6" />
+    <Button Classes="tab active" Foreground="White" BorderBrush="#38BDF8" />
+}

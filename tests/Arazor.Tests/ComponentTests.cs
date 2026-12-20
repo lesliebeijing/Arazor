@@ -466,7 +466,7 @@ public sealed class ComponentTests
     {
         var visuals = new Visuals();
         var window = new Window { Width = 560, Height = 200, Content = visuals };
-        // Styles are C#; the selector reaches a control built from markup through Classes="…".
+        // Styles written in C# go the same way as ever: the selector reaches a control built from markup through Classes="…".
         window.Styles.Add(new Style(border => border.OfType<Border>().Class("pill"))
         {
             Setters = { new Setter(Border.BorderThicknessProperty, new Thickness(3)), new Setter(Border.BorderBrushProperty, Brushes.Orange) },

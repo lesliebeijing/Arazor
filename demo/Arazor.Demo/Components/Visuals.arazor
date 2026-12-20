@@ -3,7 +3,8 @@
 
 @* What XAML reads through type converters is decided here at compile time: an assembly resource for the image,
    a geometry literal for the icon, a transform literal. Classes has no setter: names are appended, and a bound
-   Classes="… @expr" replaces them on every change, which is how a control joins styles written in C#. *@
+   Classes="… @expr" replaces them on every change, which is how a control joins a rule: one of the application's
+   style sheet (AppStyles.arazor), or one of the @style block below, which reaches this view only. *@
 <StackPanel Orientation="Horizontal" Spacing="16">
     <Image @ref="Logo" Source="/Assets/logo.png" Width="64" Height="64" />
     <StackPanel Spacing="8" VerticalAlignment="Center">
@@ -12,13 +13,17 @@
             <TextBlock Text="Image / PathIcon / Classes / RenderTransform" FontWeight="Bold" Foreground="#F8FAFC" />
         </StackPanel>
         <Border Classes="pill @(Bright ? "bright" : "dim")" Padding="12,4" HorizontalAlignment="Left">
-            <TextBlock Text="@LogoStatus" Foreground="#E2E8F0" />
+            <TextBlock Classes="caption" Text="@LogoStatus" />
         </Border>
         <ToggleButton Content="高亮" @bind-IsChecked="Bright" HorizontalAlignment="Left" />
         <Ellipse Width="72" Height="10" Fill="#A855F7" HorizontalAlignment="Left" Margin="0,0,0,8"
                  RenderTransform="rotate(-8deg)" RenderTransformOrigin="50%,50%" />
     </StackPanel>
 </StackPanel>
+
+@style {
+    <TextBlock Classes="caption" Foreground="#E2E8F0" />
+}
 
 @code {
     public Image? Logo { get; set; }

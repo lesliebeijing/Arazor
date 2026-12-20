@@ -1,12 +1,12 @@
 @* What the window shows: Razor syntax, C# state, Avalonia controls. The file becomes the class MainView, which
    MainWindow.cs puts into the window. *@
 <StackPanel Margin="24" Spacing="12" MaxWidth="420">
-    <TextBlock Text="Hello from Arazor" FontSize="26" FontWeight="Bold" />
+    <TextBlock Classes="title" Text="Hello from Arazor" />
     <TextBlock Text="This window is an .arazor file: Razor syntax with C# state, compiled into Avalonia controls."
                TextWrapping="Wrap" />
 
     <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="+1" @onClick="Count++" />
+        <Button Classes="accent" Content="+1" @onClick="Count++" />
         <Button Content="Reset" @onClick="Count = 0" IsEnabled="@(Count > 0)" />
         <TextBlock Text="@($"Count: {Count}")" VerticalAlignment="Center" />
     </StackPanel>
@@ -17,6 +17,12 @@
     <TextBox PlaceholderText="What is your name?" @bind-Text="_name" />
     <TextBlock Text="@Greeting" />
 </StackPanel>
+
+@* The rules of this view: the tag is the type, Classes the class a rule selects by, the other attributes what it
+   sets. They reach this view only; what the whole application shares is in AppStyles.arazor. *@
+@style {
+    <TextBlock Classes="title" FontSize="26" FontWeight="Bold" />
+}
 
 @code {
     [State] public int Count { get; set; }

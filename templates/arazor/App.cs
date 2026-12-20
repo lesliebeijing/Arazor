@@ -14,8 +14,9 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        // The theme is added the way every style is added in an Arazor application: in C#.
+        // The theme, and the styles of the application: a style sheet file (AppStyles.arazor), added as any Styles is.
         Styles.Add(new FluentTheme());
+        Styles.Add(new AppStyles());
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
