@@ -679,4 +679,15 @@ public sealed class CSharpCompletionTests : IDisposable
         Assert.True(warm < TimeSpan.FromSeconds(1), "The word took " + warm.TotalMilliseconds + " ms.");
         Assert.True(afterDot < TimeSpan.FromSeconds(1), "The members took " + afterDot.TotalMilliseconds + " ms.");
     }
+
+    // --- @style ---
+
+    [Fact]
+    public async Task The_expression_of_a_rule_is_C_sharp_as_the_value_of_an_attribute_is()
+    {
+        // What the rule's value may name: the members of the component, as anywhere in its markup; and behind a dot,
+        // the members of what stands before it.
+        Assert.Contains("name", Labels(await Offered("<StackPanel />\n\n@style {\n    <Button Background=\"@(nam|)\" />\n}\n\n" + Code)));
+        Assert.Contains("Title", Labels(await Offered("<StackPanel />\n\n@style {\n    <Button Background=\"@(Rows[0].|)\" />\n}\n\n" + Code)));
+    }
 }
