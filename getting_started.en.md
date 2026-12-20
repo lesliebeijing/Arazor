@@ -67,6 +67,7 @@ Hello/
 ├── App.cs
 ├── MainWindow.cs
 ├── MainView.arazor
+├── AppStyles.arazor
 └── app.manifest
 ```
 
@@ -74,9 +75,10 @@ Hello/
 |---|---|
 | `Hello.csproj` | References `Arazor`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, and `Avalonia.Fonts.Inter` |
 | `Program.cs` | Configures and starts Avalonia |
-| `App.cs` | Adds the Fluent theme and creates the main window |
+| `App.cs` | Adds the Fluent theme and the application's own style sheet, and creates the main window |
 | `MainWindow.cs` | The window itself; sets the UI with `Content = new MainView();` |
 | `MainView.arazor` | The UI shown in the window |
+| `AppStyles.arazor` | The application's style sheet: style rules written in markup (see section 10) |
 | `app.manifest` | Windows application manifest |
 
 The `Arazor` NuGet package contains both the runtime and the source generator, so there is no need to add `AdditionalFiles` or analyzer references by hand. Projects generated from the template automatically reference the same version of `Arazor` as the template package.
@@ -527,22 +529,33 @@ Simple visuals can be set directly with properties:
 </Border>
 ```
 
-For reusable visuals, Arazor does not use `<Style>` in markup; write styles in C# and have controls join them through `Classes`. For example, add `using Avalonia.Media;` at the top of `App.cs`, then add this after `Styles.Add(new FluentTheme());`:
+For reusable visuals, write the style rules in an `@style` block. A rule is a tag with the classes it selects by, followed by the properties it sets; names and values are checked at compile time exactly as a control's attributes are:
 
-```csharp
-Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary"))
-{
-    Setters = { new Setter(Button.BackgroundProperty, Brushes.DodgerBlue) },
-});
+```razor
+<Button Classes="primary" Content="Save" />
+
+@style {
+    <Button Classes="primary" Background="#2563EB" Foreground="White" CornerRadius="6" />
+    <Border Classes="card" Background="#1E293B">
+        <TextBlock Classes="title" FontWeight="Bold" />      @* a nested rule selects the controls inside the card *@
+    </Border>
+}
 ```
 
-Then use it from `.arazor`:
+An `@style` block in a component file reaches that component's view only. For styles the whole application shares, use a **style sheet file**: an `.arazor` with a `@style` block and no root element (`AppStyles.arazor` in the template project). Add it once in `App.cs`; it applies wherever it is added:
+
+```csharp
+Styles.Add(new FluentTheme());
+Styles.Add(new AppStyles());          // AppStyles.arazor
+```
+
+A control joins a rule through `Classes`:
 
 ```razor
 <Button Classes="primary" Content="Save" />
 ```
 
-Arazor has no XAML facilities such as `<Style>`, `{StaticResource}`, or `{Binding}`. Use properties for simple styling; construct reusable styles, resources, converters, popups, and similar objects in C# and pass them in. Dynamic `Classes` syntax (for example, `Classes="tab @(...)"`) is described in the README's [section on attributes](README.md#属性).
+Styles can still be written in C# (`Styles.Add(new Style(...))`). Arazor has no XAML markup extensions such as `{StaticResource}` or `{Binding}`: construct resources, converters, popups, and similar objects in C# and pass them in. What else a rule can say (pseudo-classes, `@child` / `@template`, values from expressions) and hot reload are described in the README's [section on styles](README.md#样式); dynamic `Classes` syntax (for example, `Classes="tab @(...)"`) in its [section on attributes](README.md#属性).
 
 ## 11. Complete exercise: a todo list
 
@@ -667,7 +680,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 | `@bind` does not work | The target is not a readable and writable member, or you are trying to use `@bind` with a component parameter, format string, or converter—these are not supported for now. |
 | You want to write `@for (int i = 0; ...)` | Classic `@for` is not supported yet. Use `@foreach (var i in Enumerable.Range(0, n))`. |
 | You wrote `@page`, `@inject`, or `@layout` | These are Blazor-specific directives. Arazor has no render tree, dependency injection container, or router, and reports them explicitly. |
-| You want to write `<Style>`, `{Binding}`, or `{StaticResource}` in markup | Not supported. Use properties, `Classes`, and styles and resources built in C#. |
+| You want to write `{Binding}`, `{StaticResource}`, or `{OnPlatform}` in markup | Not supported. Write styles in an `@style` block (see section 10); construct resources and converters in C# and pass them in. |
 | C# errors inside `.arazor` | C# in markup is checked by the C# compiler too, and errors point back to the original line and column in the `.arazor` file. Fix the first error; later errors are often cascading. |
 
 When looking at build errors, prioritize diagnostics starting with `ARZ` (they come from Arazor's own parsing and binding) and the line and column information from the C# compiler. If a tag or attribute name is wrong, first check the spelling, namespace imports, and whether the control actually declares that event.

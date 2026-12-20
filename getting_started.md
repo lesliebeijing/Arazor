@@ -67,6 +67,7 @@ Hello/
 ├── App.cs
 ├── MainWindow.cs
 ├── MainView.arazor
+├── AppStyles.arazor
 └── app.manifest
 ```
 
@@ -74,9 +75,10 @@ Hello/
 |---|---|
 | `Hello.csproj` | 引用 `Arazor`、`Avalonia.Desktop`、`Avalonia.Themes.Fluent` 和 `Avalonia.Fonts.Inter` |
 | `Program.cs` | 配置并启动 Avalonia |
-| `App.cs` | 添加 Fluent 主题，创建主窗口 |
+| `App.cs` | 添加 Fluent 主题和应用自己的样式表，创建主窗口 |
 | `MainWindow.cs` | 窗口本身，通过 `Content = new MainView();` 放入界面 |
 | `MainView.arazor` | 窗口中显示的界面 |
+| `AppStyles.arazor` | 应用的样式表：样式规则写在标记里（见第 10 节） |
 | `app.manifest` | Windows 应用清单 |
 
 `Arazor` 这个 NuGet 包同时包含运行时和源生成器，因此不需要再手工添加 `AdditionalFiles` 或分析器引用。模板生成的工程会自动使用与模板包相同版本的 `Arazor`。
@@ -528,22 +530,33 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 </Border>
 ```
 
-需要复用时，Arazor 不在标记里写 `<Style>`，而是把样式写成 C#，再让控件通过 `Classes` 加入样式。例如在 `App.cs` 顶部加上 `using Avalonia.Media;`，然后在 `Styles.Add(new FluentTheme());` 后面添加：
+需要复用时，把样式规则写在 `@style` 块里。一条规则就是一个带类名的标签，加上它要设置的属性；属性名和属性值与控件属性一样，在编译期检查：
 
-```csharp
-Styles.Add(new Style(selector => selector.OfType<Button>().Class("primary"))
-{
-    Setters = { new Setter(Button.BackgroundProperty, Brushes.DodgerBlue) },
-});
+```razor
+<Button Classes="primary" Content="保存" />
+
+@style {
+    <Button Classes="primary" Background="#2563EB" Foreground="White" CornerRadius="6" />
+    <Border Classes="card" Background="#1E293B">
+        <TextBlock Classes="title" FontWeight="Bold" />      @* 嵌套的规则选的是 card 里面的控件 *@
+    </Border>
+}
 ```
 
-之后在 `.arazor` 里这样使用：
+写在组件文件里的 `@style` 只作用于这个组件的视图。整个应用共用的样式放进一个**样式表文件**：没有根元素、只有 `@style` 的 `.arazor`（模板工程里的 `AppStyles.arazor` 就是），在 `App.cs` 里加一次，加在哪里就作用于哪里：
+
+```csharp
+Styles.Add(new FluentTheme());
+Styles.Add(new AppStyles());          // AppStyles.arazor
+```
+
+控件用 `Classes` 加入规则：
 
 ```razor
 <Button Classes="primary" Content="保存" />
 ```
 
-Arazor 没有 XAML 里的 `<Style>`、`{StaticResource}`、`{Binding}` 这类标记扩展。简单样式用属性解决；可复用的样式、资源、转换器、弹出层等用 C# 构造后传入。动态样式的 `Classes` 写法（如 `Classes="tab @(...)"`）在 [README](README.md#属性) 里有说明。
+样式也照旧可以用 C# 写（`Styles.Add(new Style(...))`）。Arazor 没有 XAML 里的 `{StaticResource}`、`{Binding}` 这类标记扩展：资源、转换器、弹出层等用 C# 构造后传入。规则里还能写什么（伪类、`@child` / `@template`、带表达式的值）、热重载，见 [README](README.md#样式)；动态 `Classes` 的写法（如 `Classes="tab @(...)"`）在 [README](README.md#属性) 里有说明。
 
 ## 11. 完整练习：待办清单
 
@@ -668,7 +681,7 @@ dotnet run
 | `@bind` 不生效 | 绑定目标不是可读写的成员；或者试图用 `@bind` 绑定组件参数、格式化字符串或转换器——这些当前不支持 |
 | 想写 `@for (int i = 0; ...)` | 当前不支持经典 `@for`，改用 `@foreach (var i in Enumerable.Range(0, n))` |
 | 写了 `@page`、`@inject`、`@layout` | 这些是 Blazor 专有指令，Arazor 没有 RenderTree、依赖注入容器和路由，会明确报错 |
-| 想在标记里写 `<Style>`、`{Binding}`、`{StaticResource}` | 不支持。用普通属性、`Classes`，以及 C# 中的样式和资源 |
+| 想在标记里写 `{Binding}`、`{StaticResource}`、`{OnPlatform}` | 不支持。样式写在 `@style` 块里（见第 10 节），资源、转换器用 C# 构造后传入 |
 | `.arazor` 里报 C# 错误 | 标记里的 C# 也由 C# 编译器检查，错误会指回 `.arazor` 的原始行列；先看第一个错误，后面的常是连带错误 |
 
 查看构建错误时，优先找 `ARZ` 开头的诊断（它们来自 Arazor 自己的解析和绑定）以及 C# 编译器给出的行列信息。遇到标签或属性名错误时，先确认拼写、命名空间导入和对应控件是否真的声明了这个事件。

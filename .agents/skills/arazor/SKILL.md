@@ -27,7 +27,7 @@ This skill targets Arazor 0.7.x with Avalonia 12.2.x on .NET 10 or 11. Check the
 ## Component shape
 
 - One `.arazor` file is one component class. File name = class name; namespace = `RootNamespace` + folder unless `@namespace` overrides it. Component tags are not registered anywhere.
-- A file must have exactly one root element. Wrap multiple siblings in a `StackPanel`, `Grid`, or `Border`.
+- A file must have exactly one root element. Wrap multiple siblings in a `StackPanel`, `Grid`, or `Border`. The exception is a style sheet: a file with only a `@style` block and no root element becomes a `StyleSheet` class (see Layout and styles).
 - The tag name is the Avalonia control type name. An uppercase tag that is not a built-in control is another Arazor component.
 - Markup expressions and `@code` are ordinary C#. `@* *@` is a Razor comment; write `@@` for a literal `@`.
 - Default namespaces include `System`, `Avalonia`, `Avalonia.Controls`, `Avalonia.Controls.Primitives`, `Avalonia.Layout`, `Avalonia.Media`, `Avalonia.Input`, `Avalonia.Interactivity`, `Arazor`, and `Arazor.Runtime`. Add `@using` for anything else, including a parent folder's components.
@@ -91,7 +91,7 @@ public sealed class Person
 - The binding target must be a readable and writable member. `@bind` is for Avalonia controls, not custom component parameters, and currently has no format strings or converters.
 - `ContextMenu` and `Flyout` have no markup form; construct them in C# and pass them with an expression such as `ContextMenu="@CardMenu(...)"`.
 - Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
-- XAML binding syntax (`{Binding}`, `{StaticResource}`) and `<Style>` elements are not valid in `.arazor` markup.
+- XAML binding syntax (`{Binding}`, `{StaticResource}`) and XAML `<Style>` elements are not valid in `.arazor` markup; styles go in an `@style` block (see Layout and styles).
 
 ## Inline text in TextBlock
 
@@ -136,7 +136,7 @@ public sealed class Person
 ## Layout and styles
 
 - Use Avalonia layout controls and properties directly, including attached properties such as `Grid.Row` and `Grid.ColumnSpan`.
-- Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and C# `Styles.Add(new Style(...))` in application startup; Arazor has no markup `<Style>` blocks or CSS.
+- Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and rules in an `@style` block. A rule is a tag with `Classes` (what it selects: names, and pseudo-classes such as `:pointerover`, alone or glued to a name as `primary:pointerover`), `Name` for template parts, and the properties it sets, checked at compile time like attributes. A nested rule selects the controls inside; `@child` on the outer rule narrows that to direct children, `@template` to the control's template parts. An `@style` block reaches its component's view only; an application-wide style sheet is an `.arazor` with only a `@style` block (`AppStyles.arazor`), added once with `Styles.Add(new AppStyles())` next to the theme. A rule value may be an `@(...)`: the block's rules are rebuilt when what it reads changes. C# `Styles.Add(new Style(...))` still works; Arazor has no CSS and no XAML `<Style>` element.
 - Shapes such as `Path` need `@using Avalonia.Controls.Shapes`.
 - Literal conversions (including `#RRGGBB` colors) apply only to literals. An `@(...)` expression is compiled with its C# type; a conditional expression returning `string` cannot bind to `IBrush`. Expose an `IBrush` property or use a brush expression.
 - Prefer existing Avalonia controls and Arazor controls over custom drawing or hand-built visual trees.

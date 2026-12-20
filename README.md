@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 593 个测试：39 个响应式核心 + 3 个架构边界 + 30 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 430 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 626 个测试：39 个响应式核心 + 3 个架构边界 + 39 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 441 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -338,8 +338,13 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 @* 可选：生成类的可见性，默认 public *@
 @accessibility internal
 
-@* 必须是单个根元素 *@
+@* 组件必须是单个根元素 *@
 <StackPanel> …模板… </StackPanel>
+
+@* 可选：样式规则，见「样式」 *@
+@style {
+    <Button Classes="primary" Background="#2563EB" />
+}
 
 @code {
     // 普通的 C# 类成员
@@ -351,6 +356,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
   注释写在上一行。
 - 模板里的 C# 出错时，编译器错误会通过 `#line` 指回 `.arazor` 的原始行列。
 - Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
+- `@style` 和 `@code` 一样只能写在文件顶层，一个文件最多一个。没有根元素、只有 `@style` 的文件不是组件，是**样式表**（见[样式](#样式)）。
 
 ### 响应式状态（写在 `@code` 里）
 
@@ -409,7 +415,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | `@onClick="Add"`<br>`@onClick="(sender, e) => …"`<br>`@onClick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@on` 后面照类型上声明的写（`@onClick`、`@onKeyDown`；首字母小写的 `@onclick` 是同一个事件）。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
 | `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
-| `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式本身用 C# 写（`Styles.Add(...)`）。 |
+| `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式规则写在 `@style` 块里（见[样式](#样式)），也照旧可以用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
 | `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。见[虚拟列表](#虚拟列表)。 |
 | `@autofocus` | 控件**第一次进入窗口时**获得焦点，不带值。Avalonia 只给有尺寸的控件焦点，而控件要布局后才有尺寸，所以聚焦发生在下一轮 UI 线程。`@if` 显示的控件每次都是新建的，弹窗因此每次打开都能拿到焦点；只用 `IsVisible` 切换显示的不会。 |
@@ -503,7 +509,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | `Attribute="{StaticResource X}"`、`{DynamicResource X}` | `Attribute="@字段或属性"`；资源字典用 C# 取 |
 | `<Button.Content><StackPanel /></Button.Content>` | 直接写子元素，内容属性不用写出来（属性元素语法不支持） |
 | `<Grid.ColumnDefinitions><ColumnDefinition …/></Grid.ColumnDefinitions>` | `ColumnDefinitions="*,Auto"`；其它非内容的复杂属性用 `@(...)` 表达式构造 |
-| `<Style Selector="button.primary"><Setter …/></Style>` | C#：`Styles.Add(new Style(...))`，控件用 `Classes="primary"` 加入 |
+| `<Style Selector="Button.primary"><Setter …/></Style>` | `@style { <Button Classes="primary" Background="…" /> }`，见[样式](#样式)；也可以照旧用 C# `Styles.Add(new Style(...))` |
 | `ItemsSource` + `ItemTemplate`（`DataTemplate`） | `ItemsSource="@Items" @template="item"`，子元素是一行（只为可视区里的行创建控件，见[虚拟列表](#虚拟列表)） |
 | 没有 `ItemsSource`，逐项写出来 | `@foreach (var item in Items) { … }` |
 | `Command="{Binding Save}"` | `@onClick="Save"` |
@@ -513,6 +519,59 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 
 已端到端验证过（真实 Skia 渲染 + 交互）的有：`StackPanel` `Grid` `Border` `TextBlock` `TextBox` `Button` `CheckBox` `ToggleButton` `Slider`
 `ScrollViewer` `ListBox` `ItemsControl` `TabControl` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
+
+### 样式
+
+样式规则写在标记里。`@style` 块里的一条规则，就是一个带类名的标签加上它要设置的属性：属性名和属性值走和控件属性
+一样的编译期检查（`ARZ0006` / `ARZ0007`），补全、悬停、跳转定义、查找引用、重命名也都有。
+
+```razor
+<Button Classes="primary" Content="Save" />
+
+@style {
+    <Button Classes="primary" Background="#2563EB" Foreground="White" Padding="16,6" CornerRadius="6" />
+    <Button Classes="primary:pointerover" Background="#1D4ED8" />         @* 伪类接在类名后面 *@
+
+    <Border Classes="card" Background="#1E293B">                        @* 嵌套：选的是它里面的控件 *@
+        <TextBlock Classes="title" FontWeight="Bold" FontSize="16" />
+        <StackPanel @child>                                               @* 只选直接子级 *@
+            <TextBlock Classes="hint" Foreground="@(Muted)" />            @* 读到状态：变了这条规则就重建 *@
+        </StackPanel>
+    </Border>
+
+    <TextBox Classes="boxed" @template>                                  @* 选控件模板里的部件 *@
+        <Border Name="PART_BorderElement" Background="#F59E0B" />
+    </TextBox>
+}
+```
+
+| 规则里写的 | 选中的是什么 |
+|---|---|
+| 标签名 | 这个类型的控件：组件、`@using` 进来的三方控件一样可以。 |
+| `Classes="a b"` | 带这些类名的。每一项是一个类；以 `:` 开头的项是伪类（`:pointerover` `:disabled` `:focus` …），也可以接在类名后面（`primary:pointerover`）。 |
+| `Name="PART_X"` | 名字是这个的控件（模板里的部件通常这样选）。它是选择器的一部分，不是赋值。 |
+| 嵌套的规则 | 外层规则选中的控件**里面**任意一层的。外层规则自己不设属性时只是个容器，不生成 `Style`。 |
+| 外层规则上的 `@child` | 嵌套的规则选的是**直接**放在它选中的控件里的。不带值。 |
+| 外层规则上的 `@template` | 嵌套的规则选的是它选中的控件的**模板里**的部件。不带值。 |
+| 其它属性 | 要设置的值。字面量按属性类型转换（和控件属性同一张表）；`X="@表达式"` 的类型不对，编译期就报错。 |
+
+- **作用域**：组件文件里的 `@style` 只作用于这个组件的视图，按视觉树匹配，子组件里面的控件也算（和 Avalonia 的 `Styles`
+  一样）。同一处后写的规则优先；组件里的规则比应用级的近，也优先。
+- **样式表**：没有根元素、只有 `@style` 的 `.arazor` 文件是样式表，可以写 `@using` `@namespace` `@accessibility`，不能写 `@code`。
+  它生成的类继承 `StyleSheet`，加到哪里就作用于哪里；和任何 `Styles` 一样，一个实例只属于一个宿主：
+
+  ```csharp
+  Styles.Add(new FluentTheme());
+  Styles.Add(new AppStyles());          // AppStyles.arazor
+  ```
+
+- **表达式**：规则里的 `@(...)` 和绑定属性一样是响应式的——读到的状态变了，这一块规则整体重建。组件的 `@style` 读组件自己的
+  `[State]`，样式表读静态成员。
+- **热重载**：`@style` 跟着视图一起换新；样式表文件改了，已经加在应用（或窗口）上的那个实例原地换成新规则，不用重启（见[热重载](#热重载)）。
+- **写错的报错**：规则里出现文本、`@if`、`@on…`、`@bind`、`@ref`，或者一条规则既不设属性也没有嵌套的规则，是 `ARZ0010`；
+  设置一个没有样式属性的普通属性（`[State]` `[Param]`、自己写的 CLR 属性）是 `ARZ0011`；样式表里写 `@code` 是 `ARZ0012`。
+  `Classes` 里把类名写错了、没有任何规则选它，编译期查不出来。
+- 规则里没有的：`Or` / `Not` / 按属性值选择；设计变量与亮暗主题。前者按需要再加，后者在路线图里。
 
 ### 控制流
 
@@ -648,7 +707,7 @@ Avalonia 12 的 `SelectionMode` 没有 `None`；下面用 `Single`，但把 `Lis
 
 上面的 `Rows` 沿用上一节的 `ReactiveList<TodoItem>` 声明。
 
-`Select` 是页面自己的选择方法（忽略已经选中的项，切换前可以弹未保存确认），`row` / `selected` 是用 C# `Style` 定义的样式类。
+`Select` 是页面自己的选择方法（忽略已经选中的项，切换前可以弹未保存确认），`row` / `selected` 是用 C# `Style` 定义的样式类（写进 `@style` 块也一样，见[样式](#样式)）。
 `List` 的原生 `SelectedItem` 只负责接住键盘方向键产生的临时选中，随后立刻清空；行按钮产生的高亮始终由 `_selected` 决定。
 这样既保留了 `ListBox` 的虚拟化和键盘导航，也不会出现原生选中框和自定义高亮同时对不上的问题。
 
@@ -804,13 +863,16 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
 | ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
-| ARZ0003 | 模板结构错误（根必须是单个元素、闭合标签不匹配） |
+| ARZ0003 | 模板结构错误（根必须是单个元素——没有标记、只有 `@style` 的文件是样式表——闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上 |
 | ARZ0005 | 找不到标签对应的类型 |
 | ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
 | ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等） |
 | ARZ0008 | `@bind` 的问题（没有默认属性、没有变更通知…） |
 | ARZ0009 | 该控件不能包含子内容 |
+| ARZ0010 | `@style` 规则的写法错误（规则里有文本、`@if`、`@on…`、`@bind`、`@ref`；`@child` / `@template` 写在没有嵌套规则的规则上或两个都写；一条规则既不设属性也没有嵌套） |
+| ARZ0011 | 样式规则里不能设置这个属性：它不是样式属性（`[State]` `[Param]`、自己写的 CLR 属性，没有 `XxxProperty`） |
+| ARZ0012 | 样式表文件（只有 `@style` 的 `.arazor`）里不能有 `@code` |
 | ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
 
 文件里写的 C#（`@code`、表达式）出错时，报的是 C# 编译器自己的诊断（`CS0103`、`CS1061` …），位置指向 `.arazor` 文件。
@@ -819,15 +881,16 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 
 `.arazor` 有了语言服务（LSP）。先是 VS Code 扩展；Visual Studio 2022 和 2026 的扩展也接同一个服务端，Rider 之后接。打开一个 `.arazor`：
 
-- **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色；其中的 C#（`@code` 块、`@(...)`、`@表达式`、`@if` 的条件）
-  交给编辑器自带的 C# 着色。
-- **诊断**：边写边出。标记这一层的（ARZ0001–0009）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
+- **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色，`@style` 块里的规则按标记着色；其中的 C#（`@code` 块、
+  `@(...)`、`@表达式`、`@if` 的条件）交给编辑器自带的 C# 着色。
+- **诊断**：边写边出。标记这一层的（ARZ0001–0012）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
   整个名字上（属性名、标签名、`@if` 这类关键字）。写在文件里的 C# 也看——`@code`、`@(...)`、`@表达式`、`@if` / `@foreach` / `@switch`
   的条件、`case` 后面的、`@onClick` 的处理器、`@bind` 的目标：名字不存在、类型不对、成员少个分号、该警告的（用了标了 `[Obsolete]`
   的成员、声明了没用的变量…）。
   波浪线正好落在写它的那几个字符上，警告是黄色；和构建报的是同一批。
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明；
+  `@style` 块里的标签和属性名同上，`Classes` / `Name` → 它选中的是什么，规则上的 `@child` / `@template`、`@style` 这个词本身 → 一句说明；
   `@using` / `@namespace` 里的命名空间 → 是哪个命名空间、来自哪些程序集。
 - **跳转定义**（F12、Ctrl+点击、Peek Definition）：跳到名字声明的地方，位置精确到那几个字符。组件标签（闭合标签也算）→ 它的
   `.arazor`；工程里自己写的控件 → 它的类；组件上的属性名、回调名 → 组件文件 `@code` 里的声明；`@count`、`@item.Title`、
@@ -853,10 +916,12 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
   - 标记这一层：
     - `<` 后面是工程里的组件和 Avalonia 的控件，组件排前面，右边标出来自哪个 `.arazor`。标签还没闭合时接受一个，出来的是成对的一对，
       光标在中间。
-    - 标签里空格之后是这个元素能写的属性（已写过的不再出现）、`@on` 开头的事件、`@bind` `@content` `@ref` `@autofocus` 这类指令属性；
+    - 标签里空格之后是这个元素能写的属性（已写过的不再出现）、`@on` 开头的事件、`@bind` `@content` `@ref` `@autofocus` 这类指令属性
+      （在 `@style` 的规则里只有 `Classes` `Name`、能按选择器设置的属性，和 `@child` `@template`）；
       写了 `Grid.` 之后是它的附加属性。接受一个带值的属性，名字和一对引号一起出来，光标在引号里；值填完按 Tab 跳到引号后面。
     - 属性的值是一个固定的列表时——枚举成员、`True` / `False`、画刷的名字、`@content` `@bind:event` `@slot` 的取值——写完属性名列表就
       出来了；`="` 之后也出。
+    - `Classes` 的值是文件里已经在用的类名：视图里的控件给的是 `@style` 规则选中的类，规则里给的是视图里控件带上的类。
     - `@using` 这一行：`@using ` 之后是命名空间（工程自己的排前面），`.` 之后是下一级，`static` 和别名 `=` 后面是类型。
       `@using System.Li` 接受后连后面的字母一起补上；行尾的 `;` 跟着文件里其它行的写法。类型不在作用域里也给：写了 3 个字母以上
       才出现（`@Str` → `StringBuilder`），排在作用域里已有的后面，接受时在最后一个 `@using` 后面加一行（没有就加在文件开头）；
@@ -876,7 +941,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
     - 选中一项时右边的说明（完整的声明和 XML 文档）这时才取：一千多项的列表不带它。
 
   标记这一层给的都是构建接受的，会报 ARZ 的不给：组件上没有 `@bind`，`@key` 只在 `@foreach` 的根元素上，`@slot` 只在组件里，`@template` 只在
-  `ItemsControl` 上。标记没写完也能用：光标在哪是从文本本身看出来的，不看解析结果。C# 也一样：文件读到光标为止，再按光标所在的位置
+  `ItemsControl` 上，`@child` 和不带值的 `@template` 只在 `@style` 的规则里。标记没写完也能用：光标在哪是从文本本身看出来的，不看解析结果。C# 也一样：文件读到光标为止，再按光标所在的位置
   补上还没写的闭合（引号、`>`、`}`），拿去生成这个文件的类，所以写到一半就有。
 
 它报的就是构建会报的：语言服务用你自己的 `dotnet` 对文件所在的工程做一次设计时求值（和构建用的是同一套 SDK、MSBuild、targets），
@@ -973,6 +1038,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | 改动 | 结果 |
 |---|---|
 | 标记：文字、颜色、布局、加减元素、`@if` / `@foreach` / `@switch` | 视图换新，状态留着 |
+| `@style` 块；样式表文件（只有 `@style` 的 `.arazor`） | 组件的规则跟着视图换新；样式表已经加在应用（或窗口）上的那个实例原地换成新规则 |
 | `@code` 里改方法体、加处理方法、加 `[State]` / `[Param]` / `[Derived]` | 不重启；新加的状态是初始值 |
 | 给 `[State]` / `[Derived]` 改名字、改类型 | 不重启；改了名字的是一个新状态，从初始值开始 |
 | 父组件的文件 | 它换新，里面的子组件**原实例**接管，计数、输入内容都留着 |
@@ -1048,7 +1114,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 `Target.cs`（`ArzTarget`）一处，绑定和发射都去那里取。`ArchitectureTests` 把这四个文件单独拿去只用 BCL 编译，并检查其它文件里
 不再出现 `Avalonia`。这样分不是为了预留别的后端，是为了让「哪些是语法、哪些是 Avalonia」一眼能看出来。
 
-### 运行时（约 3500 行，其中 540 行是热重载；热重载那一条路用反射，其余不用）
+### 运行时（约 3700 行，其中 575 行是热重载；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
 |---|---|
@@ -1064,6 +1130,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
 | `HotReload` / `ReusePool` | [热重载](#热重载)：登记活着的实例，收到 .NET 的更新后把旧实例换成新版本的，新视图从旧视图里接管子组件。只在 `dotnet watch` 启动的进程里走得到。 |
+| `StyleSheet` | 样式表文件生成的类的基类（它自己就是一个 `Styles`）：`Fill()` 是文件的规则，在一个 effect 里展示，读到状态变了就重建；热重载时实例留在宿主里，由新版本的类重新填充。 |
 
 **响应式核心不依赖控件。** 上表从 `Signal<T>` 到 `ReactiveObject` 的那几行，连同 `[State]` 等特性，都在 `Signals.cs`、`ReactiveCollections.cs`、
 `Attributes.cs`、`ItemListener.cs` 四个文件里，不引用任何 Avalonia 类型，也不引用 `Control`；`ArchitectureTests` 把它们单独拿去只用 BCL 编译。
@@ -1127,8 +1194,11 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
 - **`@template` 只有这一种形式**：没有行复用（滚回来的行是新建的），没有行号变量，也不能写 `@key`；`ItemsSource` 的集合要在 UI 线程上改；
   `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。
-- **没有样式块，也没有标记扩展**：`.arazor` 里不能写 `<Style>`、`{Binding}`、`{StaticResource}`、`{OnPlatform}`。
-  样式用 C# 写（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、`Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
+- **没有标记扩展**：`.arazor` 里不能写 `{Binding}`、`{StaticResource}`、`{DynamicResource}`、`{OnPlatform}`。
+  样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、
+  `Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
+- **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择，
+  没有设计变量和亮暗主题。`Classes` 里写错的类名编译期查不出来；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
 - **动态图片字符串绑定是同步实现**：`Source="@path"` 现在可以直接写，但走 `ArazorRuntime.ToImageSource` 的同步解码与进程内长期缓存；
   大图、频繁变化的图片或需要取消/释放的场景，请改用 `Bitmap` 状态和异步加载，不要把它当图片管线。
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
@@ -1164,3 +1234,5 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
    （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
+7. 样式：设计变量与亮 / 暗主题（`@theme`，标记和规则里都能用，换主题不用重建界面），选择器的 `Or` / `Not` / 按属性值选择，
+   跨文件的“类名没有对应的规则”诊断。

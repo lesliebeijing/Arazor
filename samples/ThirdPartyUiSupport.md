@@ -194,10 +194,10 @@ Arazor 没有对应语法。需要读取令牌时用 C# 的 `ArcTokens`（例如
 2. 与默认命名空间（如 `Avalonia.Controls`）同名时，用 `@using 别名 = 完整类型名`，标签写别名。标签本身
    不支持 `arc:` 这样的 XAML 前缀。
 3. 属性字面量、枚举、附加属性、CLR 事件 `@onXxx` 和 `@bind` 都按控件真实类型绑定；Arazor 不支持的 XAML
-   标记扩展、属性元素语法和样式表要用 C# 构造。
+   标记扩展和属性元素语法要用 C# 构造。三方控件也能作为 `@style` 规则里的标签（写别名或 `@using` 后的类型名）。
 4. 子元素按 `[Content]` 元数据放进 `Content` / `Items` / `Children`。`ItemsControl` 的条目必须是控件；
    非控件的选项对象通过 `ItemsSource` 传入。
-5. 主题和资源在 C# 里注册或从 `Application` 资源查找；样式类用 `Classes`。Arazor 的 `Styles` 在 C# 中维护。
+5. 主题和资源在 C# 里注册或从 `Application` 资源查找；样式类用 `Classes`，规则写在 `@style` 块里或样式表文件里（也可以照旧用 C# 的 `Styles`）。
 6. 需要从组件生命周期里处理三方控件副作用时，`@ref`、`OnMount`、`OnUnmount` 和 C# 事件订阅可用。
 
 ## 运行示例
