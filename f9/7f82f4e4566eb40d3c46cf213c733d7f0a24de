@@ -1,0 +1,57 @@
+src/Arazor.Runtime/Controls/Dialog.cs
+  s_d3d792f6c49638::t_bde11e59a01b35 180-181
+  s_d3d792f6c49638::t_e34ca303697392 28,31,33,37,39,42,44,48,51,54,58,61,63,67,94,97,120,149,155-167,170,187,190,202,205,217,221,231,234,241
+  s_d3d792f6c49638::t_12a861bd2bdf63 29-30
+  s_d3d792f6c49638::t_98c7913d3d8a98 32
+  s_d3d792f6c49638::t_133daa1a0027ba 34-36
+  s_d3d792f6c49638::t_c5d39388717cc3 38
+  s_d3d792f6c49638::t_7ce262e9f3d150 40-41
+  s_d3d792f6c49638::t_0a4d47e1d48b09 43
+  s_d3d792f6c49638::t_260232837582b3 45-47
+  s_d3d792f6c49638::t_f1126bdd51a25e 49-50
+  s_d3d792f6c49638::t_42449fc33edc18 52-53
+  s_d3d792f6c49638::t_f3d7cabbb4e1ee 55-57
+  s_d3d792f6c49638::t_5e2cdf0a24718f 59-60
+  s_d3d792f6c49638::t_fead9b834102d5 62
+  s_d3d792f6c49638::t_205dd33d6d9cb1 64-66
+  s_d3d792f6c49638::t_eccadd52ff76a5 68-70,91-93
+  s_d3d792f6c49638::t_217e1df8c6ded6 95-96
+  s_d3d792f6c49638::t_764f45529775f7 98-100,117-119
+  s_d3d792f6c49638::t_2180dbd1ac2045 121-123,146-148
+  s_d3d792f6c49638::t_938666466f592d 150-154
+  s_d3d792f6c49638::t_3d1e6f4afbfe7f 168-169
+  s_d3d792f6c49638::t_f8c339934c07d2 171-173,177-179
+  s_d3d792f6c49638::t_435564f1b12d25 182-186
+  s_d3d792f6c49638::t_4113a7714d5cfb 188-189
+  s_d3d792f6c49638::t_8f6562aabf7ac1 191-193,199-201
+  s_d3d792f6c49638::t_1f178f2f745460 203-204
+  s_d3d792f6c49638::t_086a95a97c9195 206-208,214-216
+  s_d3d792f6c49638::t_1279977ac75066 218-220
+  s_d3d792f6c49638::t_c71eb9d8630673 222-224,228-230
+  s_d3d792f6c49638::t_33c1ed1543528f 232-233
+  s_d3d792f6c49638::t_f89559fc5552a4 235-240
+src/Arazor.Runtime/ArazorComponent.cs
+  s_d3d792f6c49638::t_95d5a4f9b3bee4 10,83-99,122,128-129,158
+src/Arazor.Runtime/Controls/DialogViews.cs
+  s_d3d792f6c49638::t_08893180d8cd96 1-115
+tests/Arazor.Tests/DialogTests.cs
+  s_d3d792f6c49638::t_014ca44fbe4e3a 1-306
+tests/Arazor.Tests/Fixtures/Dialogs/NamePrompt.arazor
+  s_d3d792f6c49638::t_8b30cda4220777 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "f97f82f4e4566eb40d3c46cf213c733d7f0a24de",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
