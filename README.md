@@ -362,21 +362,27 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。 |
 
 在 effect / `[Derived]` / `[Effect]` 方法里**读**状态会登记依赖，**写**状态只会重跑真正受影响的那几个。
-`[State]` 跟踪的是被标记的成员本身：成员是对象时，整体替换引用会更新，对象内部属性的修改不会自动触发。
-`ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
-属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
 
-需要跟随条目属性变化的 `[Derived]`，要直接在 `ReactiveList<T>` 上读取条目；不要先经过一个返回同一对象引用的缓存
-`[Derived]` 再读属性。引用没变时，下游 `[Derived]` 不会重新计算。例如：
+**会报告变化的对象，读到它的地方就跟随它。** 对象实现了 `INotifyPropertyChanged`（或继承 `ReactiveObject`）时，它被 `[State]` / `[Param]` 持有，
+或者被一个 `[Derived]` 交出来，读它的 effect / `[Derived]` 就同时依赖于这个对象：它的属性变了，读它的就重跑，哪怕交出来的还是同一个实例。
+所以一个 `[Derived]` 经由另一个 `[Derived]` 读对象的属性也是对的：
 
 ```csharp
-var selected = _selectedId is Guid id
-    ? Snippets.FirstOrDefault(item => item.Id == id)
-    : null;
+[Derived] public Snippet? SelectedSnippet => _selectedId is Guid id ? Snippets.FirstOrDefault(item => item.Id == id) : null;
+[Derived] public bool IsDirty => SelectedSnippet is { } selected && selected.Title != _savedTitle;
 ```
 
-如果写成 `var selected = SelectedSnippet;`（`SelectedSnippet` 是另一个 `[Derived]`，返回同一个 `Snippet` 引用），
-条目属性变化不会让 `IsDirty` 之类的下游派生值失效。
+`selected.Title` 改了，`IsDirty` 跟着改。之前这里是个陷阱：要先绕开 `SelectedSnippet`，直接在 `ReactiveList<T>` 上读条目。
+
+- **跟随到交出来的那个对象为止。** 经由它的属性再拿到的对象不跟随；要跟随，为那个对象写一个 `[Derived]`（`[Derived] public Customer? Buyer => Order.Customer;`），
+  读 `Buyer` 的就跟着 `Buyer` 的属性走。
+- **不报告变化的对象只能整体替换**：普通的类、record 没有属性变更通知，读 `Person.Name` 的绑定看不到 `Person.Name = …`。
+- **不想要跟随时用 `Rx.Untracked` 读**（`var person = Rx.Untracked(() => Person);`）。
+- **effect 在自己运行期间改了它读的对象，不会让自己再跑一遍**：自己的修改就是它要的结果，别人改的才是重跑的理由。
+  信号不是这样：effect 运行中被写入的信号仍会让它再跑。
+
+`ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
+属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
 
 依赖跟踪覆盖 effect 同步调用到的代码。在 `[Effect]` 里直接调一个 `async` 方法时，它在第一个 `await` 之前读的 `[State]` 也会登记为依赖；如果这个方法接着又写这些状态，就可能重入并取消自己（Lumen 的图片选中加载遇到过）。异步副作用应该在 effect 里 `Dispatcher.UIThread.Post` 后再启动，或用 `Rx.Untracked` 包住不应登记依赖的调用段。
 

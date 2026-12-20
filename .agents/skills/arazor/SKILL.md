@@ -52,10 +52,11 @@ Minimal component:
 - `[State]` is valid only on fields and auto-properties of a `.arazor` component. Reading it in markup, `[Derived]`, or `[Effect]` registers a dependency; writing it reruns the affected effects. `[State]` in a plain `.cs` class does nothing.
 - `[Derived]` is a lazily cached, dependency-tracked read-only property. `[Effect]` is a parameterless method that runs on mount and whenever state it read changes.
 - Use `ReactiveList<T>`, not `List<T>`, for collections that change. Item property changes are observed when the item implements `INotifyPropertyChanged` (or derives from `ReactiveObject`) in a listening position.
-- `[State]` on an object tracks the reference, not its properties. With `[State] Person Person`, `Person = new Person { ... }` updates `Text="@Person.Name"`, but `Person.Name = "Bob"` does not, even if `Person` derives from `ReactiveObject`.
-- Automatic object-property observation happens for a `@foreach` / `@template` row item, and for a `ReactiveList<T>` item when a binding or `[Derived]` reads it through the list (`Count`, indexer, enumeration). Rows listen to the row object itself, not to arbitrarily nested objects.
-- A `[Derived]` that must follow properties of list items has to read the item through the `ReactiveList<T>` itself (for example `Snippets.FirstOrDefault(item => item.Id == id)`). Do not first read another `[Derived]` that returns the same item reference, such as `SelectedSnippet`: that reference is unchanged, so the downstream `[Derived]` is not invalidated and values such as an `IsDirty` flag can stay stale.
-- For direct observation of a single object outside rows, either back its properties with the public `Signal<T>` type, subscribe to `PropertyChanged` and push values into `[State]` (unsubscribe in `OnUnmount`), or replace the whole object on change.
+- An object that reports changes (`INotifyPropertyChanged`, `ReactiveObject`) is followed wherever a `[State]`, `[Param]`, or `[Derived]` hands it out. With `[State] Person Person`, both `Person = new Person { ... }` and `Person.Name = "Bob"` update `Text="@Person.Name"`. An object that does not implement `INotifyPropertyChanged` is tracked by reference only: replace the whole object to update.
+- Following reaches the object that is handed out, not objects reached through its properties. To follow `Order.Customer.Name`, replace `Order` or `Order.Customer`, or hand the nested object out with its own `[Derived]` (`[Derived] public Customer? Buyer => Order.Customer;`) and read `Buyer.Name`. Rows of a `@foreach` / `@template` listen to the row item itself, the same way.
+- A `[Derived]` that reads a property of what another `[Derived]` hands out (`IsDirty => SelectedSnippet?.Title != saved`) is recomputed when a property of that object changes, even though the same instance is handed out again. Reading the item from the `ReactiveList<T>` directly is not needed to keep such a value fresh.
+- To read an object without following it, use `Rx.Untracked(() => Person)`.
+- An effect is not made to run again by a change it makes itself, while it runs, to an object it read; other effects reading that object are. A signal written during the run does make it run again.
 - Several `[State]` writes that one effect must see together can be grouped with `Rx.Batch(() => { ... })`; the affected effects run once after the batch. Use `Rx.Untracked(...)` when a read should not register a dependency.
 - Dependency tracking covers state reads in every synchronous helper the effect calls. Calling an `async` method from an effect and reading `[State]` before its first `await` also registers those states; if the method later writes them, the effect can reenter and cancel itself. Starting async work via `Dispatcher.UIThread.Post`, or reading through `Rx.Untracked`, avoids that. `Signal<T>.Value` may be written from any thread; effects still run on the UI thread.
 
@@ -76,7 +77,7 @@ public sealed class Person
 }
 ```
 
-`[Param]` properties and object values follow the same reference semantics as `[State]`.
+`[Param]` properties follow `[State]`: an object they hold that reports changes is followed the same way.
 
 ## Events and bindings
 
