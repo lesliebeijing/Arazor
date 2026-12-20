@@ -396,7 +396,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 - 异步 effect 自己写状态不会让自己重跑，第一个 `await` 之前和之后都一样；别人改了它读过的状态才是重跑的理由。重跑时上一次运行先停下
   （`token` 被取消），所以每个 `await` 之后都要能停下来：把 `token` 传给 `Task.Delay`、`await foreach` 这类调用。
 - 第一个 `await` 之后抛出的异常交给 `Rx.OnError`（没设置就抛出）；`token` 取消不算错误。
-- 在 `OnMount` 里启动、不属于某个 effect 的工作，用 `Scope.CancellationToken`：作用域释放时它被取消（组件被 `@if` / `@foreach` 移除、模板行滚出可视区）。
+- 在 `OnMount` 里启动、不属于某个 effect 的工作，用 `Scope.CancellationToken`：作用域释放时它被取消（组件被 `@if` / `@foreach` 移除、模板行滚出可视区、窗口关闭）。
 - 在 `[Effect]` 里不 `await` 地调用一个 `async` 方法（`_ = LoadAsync();`）时，它在第一个 `await` 之前读的状态仍然算依赖，之后写的状态会让这个 effect 重跑。
   能写成 `async Task` 的 `[Effect]` 就直接写；要延后启动用 `Dispatcher.UIThread.Post`，不应登记依赖的读取用 `Rx.Untracked` 包住。
 
@@ -736,7 +736,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 |---|---|---|
 | `OnInit()` | 构造函数末尾。状态信号已初始化；参数还没赋值，控件还没创建。 | 只适合准备数据。 |
 | `OnMount()` | 组件第一次进入可视化树。参数都已赋值，控件树刚刚构建完。 | 适合订阅、启动计时器。**内容此刻还没进可视化树，也没布局**：不能在这里 `Focus()` 或量尺寸，把焦点交给某个控件用 `@autofocus`。 |
-| `OnUnmount()` | 组件被释放前，也就是被 `@if` / `@foreach` 从树上移除时。 | 释放在 `OnMount` 里申请的资源。窗口关闭不会触发它（根组件不是被移除的，要自己 `Dispose()`）。 |
+| `OnUnmount()` | 组件被释放前：被 `@if` / `@foreach` 从树上移除时，所在的窗口关闭时（根组件和所有子组件，从深到浅）。 | 释放在 `OnMount` 里申请的资源。`Closing` 被取消的窗口不算关闭；不在窗口的可视树上的（Flyout、右键菜单这类弹层里的）不在此列。 |
 
 组件可以在自己的标记里再次使用自己的标签来递归渲染层级（如树、大纲）。递归行也支持 `@key`：keyed 行在
 同层插入或 `ReactiveList.Move` 时会保留未改动的组件实例，折叠/删除子树时会释放其组件。完整示例见
@@ -744,7 +744,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 普通 Avalonia `Control` 子类也可以直接当标签用，只要 `@using` 它的命名空间。Lumen 的
 [ZoomableImage](samples/Lumen/Controls/ZoomableImage.cs) 就是一个用 `Render(DrawingContext)` 自绘、处理滚轮和指针事件的控件；
-`StyledProperty<T>` 可以用普通的 `@expression` 绑定。窗口关闭时，窗口内子组件的 `OnUnmount` 也不保证会跑（Lumen 的缩略图租约因此需要在 `Window.Closing` 显式清理），窗口级服务的资源要由窗口层收尾。
+`StyledProperty<T>` 可以用普通的 `@expression` 绑定。窗口关闭时，里面的组件都会释放（`OnUnmount` 会跑，`Scope.CancellationToken` 被取消）；不属于任何窗口的服务，它的资源仍由服务自己收尾。
 
 ### 弹窗（Dialog）
 
