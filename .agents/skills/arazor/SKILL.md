@@ -219,3 +219,4 @@ public sealed class Person
 - [Forge test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/Forge/tests/Forge.Tests)
 - [WebViewDemo — embedded NativeWebView](https://github.com/lesliebeijing/Arazor/tree/main/samples/WebViewDemo)
 - [VideoDemo — TKCode.Arc.Video VideoPlayer](https://github.com/lesliebeijing/Arazor/tree/main/samples/VideoDemo)
+- [GitClient — desktop Git client over the git CLI](https://github.com/lesliebeijing/Arazor/tree/main/samples/GitClient)

@@ -153,6 +153,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 全工作区搜索和 netcoredbg 调试器，也是 Arazor LSP/DAP 的端到端示例。
 只想看一个控件的用法可以读 [WebViewDemo](samples/WebViewDemo/README.md)（内嵌原生 WebView）和
 [VideoDemo](samples/VideoDemo/README.md)（`TKCode.Arc.Video` 的 `VideoPlayer`）。
+需要完整的窗口应用示例时，[GitClient](samples/GitClient/README.md) 演示本机 Git 仓库的状态、
+暂存、差异、提交、分支、历史和同步操作。
 
 ### 真实窗口的验证
 
@@ -313,6 +315,8 @@ public static class HeadlessApp
 进程级环境变量，要关闭并行。
 [Forge 测试工程](samples/Forge/tests/Forge.Tests) 覆盖工作台、真实 Arazor LSP 子进程、构建/搜索、断点调试、
 状态恢复和 Forge 自身 dogfooding；其中调试测试需要 netcoredbg。
+[GitClient 测试工程](samples/GitClient/tests/GitClient.Tests) 用临时真实 Git 仓库和 headless 窗口覆盖状态读取、
+暂存、提交、分支切换、差异面板和提交详情。
 
 在这个 headless 测试驱动里，`DispatcherTimer` 不会随 `RunJobs` + `ForceRenderTimerTick` 自动 Tick。要测试去抖/节流之类的
 定时逻辑，用 `Task.Delay` + `Dispatcher.UIThread.Post` 或自己推进测试时钟；Branch 的自动保存和 Lumen 的幻灯片就是这样测试的。这是测试驱动

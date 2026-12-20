@@ -1,0 +1,528 @@
+@using Avalonia.Input
+@using Avalonia.Platform.Storage
+@using Arazor.Runtime
+
+<Border Background="#0B1119">
+    <Grid RowDefinitions="56,*,28">
+        <Border Grid.Row="0" Background="#0D151F" BorderBrush="#1C2938" BorderThickness="0,0,0,1" Padding="18,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="28" Height="28" CornerRadius="6" Background="#2563EB">
+                        <TextBlock Text="⑂" FontSize="19" FontWeight="Bold" Foreground="#FFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Spacing="-1">
+                        <TextBlock Text="GIT CLIENT" FontSize="15" FontWeight="Bold" LetterSpacing="1.8"
+                                   Foreground="#F8FAFC" />
+                        <TextBlock Text="@RepositoryName" IsVisible="@HasRepository" FontSize="10.5"
+                                   Foreground="#7E96B0" TextTrimming="CharacterEllipsis" MaxWidth="250" />
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="@RepositoryPath" IsVisible="@HasRepository" FontSize="11"
+                           Foreground="#566D84" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border IsVisible="@HasRepository" Background="#142236" CornerRadius="5" Padding="8,3"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="@BranchBadge" FontSize="11" Foreground="#8EC5FF" />
+                    </Border>
+                    <Button Content="打开仓库" @onClick="ChooseRepository" IsEnabled="@(!Busy)" />
+                    <Button Content="刷新" @onClick="RefreshFromUi" IsEnabled="@(HasRepository && !Busy)" />
+                    <Button Content="拉取" @onClick="PullFromUi" IsEnabled="@(HasRepository && !Busy)" />
+                    <Button Content="推送" @onClick="PushFromUi" IsEnabled="@(HasRepository && !Busy)" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" IsVisible="@(!HasRepository)">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="580" Spacing="13">
+                <TextBlock Text="打开一个 Git 仓库" FontSize="30" FontWeight="Bold" Foreground="#F1F5F9"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="查看更改、暂存文件、读取差异、提交、切换分支、拉取和推送。使用本机 git CLI，没有内置 Git 引擎。"
+                           FontSize="13" Foreground="#8FA2B8" TextWrapping="Wrap" TextAlignment="Center" />
+                <TextBox @bind-Text="_openPath" PlaceholderText="仓库或任意子目录的路径，例如 /Users/me/project"
+                         FontSize="13" Height="40" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                    <Button Content="打开路径" @onClick="OpenPathFromInput" Classes="primary" />
+                    <Button Content="选择文件夹…" @onClick="ChooseRepository" />
+                    <Button Content="打开当前目录" @onClick="OpenCurrentDirectory" />
+                </StackPanel>
+                <TextBlock Text="@StatusMessage" FontSize="12" Foreground="#6F849A" TextWrapping="Wrap"
+                           TextAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" IsVisible="@HasRepository" ColumnDefinitions="300,390,*">
+            <Border Grid.Column="0" Background="#0D141E" BorderBrush="#1C2938" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,165,Auto,*">
+                    <TextBlock Grid.Row="0" Text="分支" FontSize="11" FontWeight="SemiBold" Foreground="#8EA3BA"
+                               Margin="16,13,16,5" />
+                    <ListBox Grid.Row="1" ItemsSource="@Branches" @template="branch"
+                             Background="Transparent" BorderThickness="0" Padding="8,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <Button Content="@branch.Display" @onClick="() => SwitchBranch(branch)"
+                                IsEnabled="@(!branch.IsCurrent && !Busy)" Classes="flat"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                FontSize="12" />
+                    </ListBox>
+                    <TextBlock Grid.Row="2" Text="历史" FontSize="11" FontWeight="SemiBold" Foreground="#8EA3BA"
+                               Margin="16,10,16,5" />
+                    <ListBox Grid.Row="3" @ref="HistoryList" ItemsSource="@Commits" @template="commit"
+                             @onSelectionChanged="OnCommitSelectionChanged"
+                             Background="Transparent" BorderThickness="0" Padding="8,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="1" Margin="0,4">
+                            <TextBlock Text="@commit.Summary" FontSize="12" Foreground="#DCE7F3"
+                                       TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="@commit.ShortHash" FontFamily="Menlo" FontSize="10.5"
+                                           Foreground="#60A5FA" />
+                                <TextBlock Text="@commit.Metadata" FontSize="10.5" Foreground="#70859B"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" BorderBrush="#1C2938" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="14,12,14,12" RowSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="@ChangeSummary" FontSize="12.5" FontWeight="SemiBold" Foreground="#DCE7F3"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="全部暂存" @onClick="StageAllFromUi"
+                                IsEnabled="@CanStageAll" Classes="row-action" />
+                    </Grid>
+
+                    <ListBox Grid.Row="1" @ref="ChangeList" ItemsSource="@Changes" @template="change"
+                             @onSelectionChanged="OnChangeSelectionChanged" SelectedItem="@SelectedChange"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
+                            <Border Background="#172436" CornerRadius="4" Padding="6,3" VerticalAlignment="Center">
+                                <TextBlock Text="@change.Kind" FontSize="10" Foreground="#8EC5FF" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                <TextBlock Text="@change.FileName" FontSize="12.5" Foreground="#E2EAF3"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="@change.StateLine" FontSize="10.5" Foreground="#70859B"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="@change.ActionLabel"
+                                    @onClick="() => ToggleStage(change)" IsEnabled="@(!Busy)"
+                                    Classes="row-action" VerticalAlignment="Center" />
+                        </Grid>
+                    </ListBox>
+
+                    <Border Grid.Row="2" BorderBrush="#1C2938" BorderThickness="0,1,0,0" Padding="0,9,0,0"
+                            Margin="0,4,0,0">
+                        <TextBlock Text="提交说明" FontSize="11.5" FontWeight="SemiBold" Foreground="#8EA3BA" />
+                    </Border>
+                    <StackPanel Grid.Row="3" Spacing="6">
+                        <TextBox @bind-Text="CommitMessage" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="84" PlaceholderText="写点提交说明…（Ctrl+Enter 提交）"
+                                 @onKeyDown="OnCommitKeyDown" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="只提交已暂存内容" FontSize="10.5" Foreground="#70859B"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="提交已暂存" @onClick="CommitFromUi"
+                                    IsEnabled="@CanCommit" Classes="primary" />
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="16,12,16,10">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="差异" FontSize="12.5" FontWeight="SemiBold" Foreground="#DCE7F3" />
+                    <TextBlock Text="@DiffTitle" FontSize="11" Foreground="#70859B"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border Grid.Row="1" Background="#070C13" BorderBrush="#1C2938" BorderThickness="1"
+                        CornerRadius="6" Margin="0,8,0,0">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <SelectableTextBlock Text="@DiffText" FontFamily="Menlo" FontSize="12"
+                                             Foreground="#B8C6D6" TextWrapping="NoWrap" Padding="12" />
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#090F17" BorderBrush="#1C2938" BorderThickness="0,1,0,0" Padding="14,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="@StatusMessage" FontSize="11" Foreground="#7E94AA"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="@StatusSummary" FontSize="11" Foreground="#566D84"
+                           VerticalAlignment="Center" IsVisible="@HasRepository" />
+            </Grid>
+        </Border>
+    </Grid>
+</Border>
+
+@code {
+    [State] public bool HasRepository { get; set; }
+    [State] public bool Busy { get; set; }
+    [State] public string RepositoryName { get; set; } = "";
+    [State] public string RepositoryPath { get; set; } = "";
+    [State] public string CurrentBranch { get; set; } = "";
+    [State] public string CommitMessage { get; set; } = "";
+    [State] public string StatusMessage { get; set; } = "打开一个 Git 仓库开始。";
+    [State] public string DiffTitle { get; set; } = "差异";
+    [State] public string DiffText { get; set; } = "选择一条更改或历史提交查看差异。";
+    [State] public GitChangeRow? SelectedChange { get; set; }
+    [State] public int StagedCount { get; set; }
+    [State] public int UnstagedCount { get; set; }
+    [State] public string _openPath { get; set; } = "";
+
+    public ReactiveList<GitChangeRow> Changes { get; } = new();
+    public ReactiveList<GitBranch> Branches { get; } = new();
+    public ReactiveList<GitCommit> Commits { get; } = new();
+
+    public ListBox? ChangeList { get; set; }
+
+    public ListBox? HistoryList { get; set; }
+
+    private string _repository = "";
+    private bool _suppressSelection;
+    private CancellationTokenSource? _diffCts;
+
+    [Derived] private string BranchBadge => "⑂ " + (string.IsNullOrEmpty(CurrentBranch) ? "无分支" : CurrentBranch);
+
+    [Derived] private string ChangeSummary => $"更改 · {StagedCount} 已暂存 / {UnstagedCount} 未暂存";
+
+    [Derived] private string StatusSummary =>
+        $"{Changes.Count} 项更改 · {Commits.Count} 个提交" + (Busy ? " · 处理中…" : "");
+
+    [Derived] public bool CanCommit => !Busy && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+
+    [Derived] private bool CanStageAll => !Busy && UnstagedCount > 0;
+
+    protected override void OnUnmount()
+    {
+        _diffCts?.Cancel();
+        base.OnUnmount();
+    }
+
+    public async Task OpenRepositoryAsync(string path)
+    {
+        if (Busy) return;
+        Busy = true;
+        StatusMessage = "正在打开仓库…";
+        try
+        {
+            var resolved = await GitService.ResolveRepositoryAsync(path);
+            if (!resolved.Succeeded)
+            {
+                StatusMessage = "打开失败：" + resolved.Message;
+                return;
+            }
+            _repository = resolved.Output.Trim();
+            RepositoryPath = _repository;
+            RepositoryName = Path.GetFileName(_repository.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrEmpty(RepositoryName)) RepositoryName = _repository;
+            HasRepository = true;
+            await LoadAsync();
+            StatusMessage = "已打开仓库：" + _repository;
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "打开失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var status = await GitService.GetStatusAsync(_repository);
+        var rows = GitService.ToRows(status);
+        var branches = await GitService.GetBranchesAsync(_repository);
+        var current = await GitService.GetCurrentBranchAsync(_repository);
+        var commits = await GitService.GetCommitsAsync(_repository);
+        var previous = SelectedChange;
+
+        _suppressSelection = true;
+        Changes.Clear();
+        foreach (var row in rows) Changes.Add(row);
+        Branches.Clear();
+        foreach (var branch in branches) Branches.Add(branch);
+        Commits.Clear();
+        foreach (var commit in commits) Commits.Add(commit);
+        SelectedChange = previous == null
+            ? null
+            : rows.FirstOrDefault(row => row.Path == previous.Path && row.IsStaged == previous.IsStaged)
+              ?? rows.FirstOrDefault(row => row.Path == previous.Path);
+        if (HistoryList != null) HistoryList.SelectedItem = null;
+        _suppressSelection = false;
+
+        CurrentBranch = current;
+        StagedCount = rows.Count(row => row.IsStaged);
+        UnstagedCount = rows.Count(row => !row.IsStaged);
+        if (SelectedChange != null) await SelectChangeAsync(SelectedChange);
+        else ResetDiff();
+    }
+
+    public async Task RefreshAsync()
+    {
+        if (string.IsNullOrEmpty(_repository) || Busy) return;
+        Busy = true;
+        StatusMessage = "正在刷新…";
+        try
+        {
+            await LoadAsync();
+            StatusMessage = "已刷新。";
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "刷新失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public async Task SelectChangeAsync(GitChangeRow row)
+    {
+        SelectedChange = row;
+        _diffCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _diffCts = cts;
+        try
+        {
+            var diff = await GitService.GetDiffAsync(_repository, row.Path, row.IsStaged, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            DiffTitle = row.Badge + " · " + row.Path;
+            DiffText = string.IsNullOrWhiteSpace(diff) ? "（没有文本差异）" : diff;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (GitException ex)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                DiffTitle = row.Path;
+                DiffText = "读取差异失败：" + ex.Message;
+            }
+        }
+    }
+
+    private void ResetDiff()
+    {
+        DiffTitle = "差异";
+        DiffText = "选择一条更改或历史提交查看差异。";
+    }
+
+    public async Task SelectCommitAsync(GitCommit commit)
+    {
+        SelectedChange = null;
+        _diffCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _diffCts = cts;
+        try
+        {
+            var detail = await GitService.GetCommitDetailAsync(_repository, commit.Hash, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            DiffTitle = "提交 " + commit.ShortHash + " · " + commit.Subject;
+            DiffText = string.IsNullOrWhiteSpace(detail) ? "（这个提交没有差异）" : detail;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (GitException ex)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                DiffTitle = commit.ShortHash;
+                DiffText = "读取提交失败：" + ex.Message;
+            }
+        }
+    }
+
+    private void OnChangeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelection) return;
+        if (sender is ListBox list && list.SelectedItem is GitChangeRow row)
+        {
+            SelectedChange = row;
+            _ = SelectChangeAsync(row);
+        }
+    }
+
+    private void OnCommitSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelection) return;
+        if (sender is ListBox list && list.SelectedItem is GitCommit commit)
+            _ = SelectCommitAsync(commit);
+    }
+
+    public async Task ToggleStageAsync(GitChangeRow row)
+    {
+        if (Busy || string.IsNullOrEmpty(_repository)) return;
+        Busy = true;
+        StatusMessage = (row.IsStaged ? "正在取消暂存：" : "正在暂存：") + row.Path;
+        try
+        {
+            if (row.IsStaged) await GitService.UnstageAsync(_repository, row.Path);
+            else await GitService.StageAsync(_repository, row.Path);
+            await LoadAsync();
+            StatusMessage = (row.IsStaged ? "已取消暂存：" : "已暂存：") + row.Path;
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "暂存操作失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async void ToggleStage(GitChangeRow row) => await ToggleStageAsync(row);
+
+    private async void StageAllFromUi()
+    {
+        if (Busy || string.IsNullOrEmpty(_repository)) return;
+        Busy = true;
+        StatusMessage = "正在暂存全部更改…";
+        try
+        {
+            await GitService.StageAllAsync(_repository);
+            await LoadAsync();
+            StatusMessage = "已暂存全部更改。";
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "全部暂存失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public async Task CommitAsync()
+    {
+        if (Busy || string.IsNullOrEmpty(_repository)) return;
+        var message = CommitMessage.Trim();
+        if (message.Length == 0)
+        {
+            StatusMessage = "请先填写提交说明。";
+            return;
+        }
+        Busy = true;
+        StatusMessage = "正在提交…";
+        try
+        {
+            await GitService.CommitAsync(_repository, message);
+            CommitMessage = "";
+            await LoadAsync();
+            StatusMessage = "已提交：" + message.Replace('\r', ' ').Split('\n')[0];
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "提交失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async void CommitFromUi() => await CommitAsync();
+
+    private void OnCommitKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) return;
+        e.Handled = true;
+        _ = CommitAsync();
+    }
+
+    private async Task SwitchBranchAsync(GitBranch branch)
+    {
+        if (Busy || branch.IsCurrent || string.IsNullOrEmpty(_repository)) return;
+        Busy = true;
+        StatusMessage = "正在切换分支：" + branch.Name;
+        try
+        {
+            await GitService.SwitchBranchAsync(_repository, branch.Name);
+            await LoadAsync();
+            StatusMessage = "已切换到分支：" + branch.Name;
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = "切换分支失败：" + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async void SwitchBranch(GitBranch branch) => await SwitchBranchAsync(branch);
+
+    private async void RefreshFromUi() => await RefreshAsync();
+
+    private async Task SyncAsync(bool pull)
+    {
+        if (Busy || string.IsNullOrEmpty(_repository)) return;
+        Busy = true;
+        StatusMessage = pull ? "正在拉取（--ff-only）…" : "正在推送…";
+        try
+        {
+            if (pull) await GitService.PullAsync(_repository);
+            else await GitService.PushAsync(_repository);
+            await LoadAsync();
+            StatusMessage = pull ? "拉取完成。" : "推送完成。";
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = (pull ? "拉取失败：" : "推送失败：") + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async void PullFromUi() => await SyncAsync(pull: true);
+
+    private async void PushFromUi() => await SyncAsync(pull: false);
+
+    private async void OpenPathFromInput() => await OpenRepositoryAsync(_openPath);
+
+    private async void OpenCurrentDirectory() => await OpenRepositoryAsync(Environment.CurrentDirectory);
+
+    private async void ChooseRepository()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage == null)
+        {
+            StatusMessage = "当前环境不支持文件夹选择器。";
+            return;
+        }
+        try
+        {
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "打开 Git 仓库",
+                AllowMultiple = false,
+            });
+            if (folders.Count == 0) return;
+            var path = folders[0].TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                StatusMessage = "请选择本地文件夹。";
+                return;
+            }
+            await OpenRepositoryAsync(path);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "选择文件夹失败：" + ex.Message;
+        }
+    }
+}
