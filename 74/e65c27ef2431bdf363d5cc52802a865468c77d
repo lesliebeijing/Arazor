@@ -1,0 +1,67 @@
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_4aac6049dccdef 89
+  s_d3d792f6c49638::t_b03a802a298515 173-181
+tests/Arazor.Tests/Fixtures/Reload/Ruled.arazor
+  s_d3d792f6c49638::t_5ef474de2512be 1-6
+src/Arazor.Generator/Target.cs
+  s_d3d792f6c49638::t_c2861b536db865 63
+  s_d3d792f6c49638::t_55e1c1ebd9bc07 51-62,64-72
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_b4e997dec0de65 812-822,830-832
+  s_d3d792f6c49638::t_3d7f8a27453d6b 237-240,242,251-259,263-282,284-285
+  s_d3d792f6c49638::t_94bc4569b06783 260-262,283
+  s_d3d792f6c49638::t_b9271dda89ffe5 194-201,204
+  s_d3d792f6c49638::t_250ea1d79e1b11 38-40
+  s_d3d792f6c49638::t_fd78d8f1401aa1 318-319
+  s_d3d792f6c49638::t_aaae8fef79d3f0 155-165
+  h_b6170ff743a2db 166-168,286
+tests/Arazor.Tests/Fixtures/Styled.arazor
+  s_d3d792f6c49638::t_a4f996de535dc5 1-41
+tests/Arazor.Tests/Fixtures/AppStyles.arazor
+  s_d3d792f6c49638::t_c5f356821a6c49 1-5
+tests/Arazor.Tests/Fixtures/Reload/Versions.cs
+  s_d3d792f6c49638::t_87eb40f6f28498 46-50
+tests/Arazor.Tests/Fixtures/Reload/Ruled2.arazor
+  s_d3d792f6c49638::t_ca6204d4e6563b 1-6
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_f43364259570c0 903,909
+  h_b6170ff743a2db 767-772,782-787,793-794,800,802,805-806,815,817,823-824,826,905-907,962
+  s_d3d792f6c49638::t_749d53ac60728e 142-147,167-172,982
+  s_d3d792f6c49638::t_8c81d77a754208 141
+  s_d3d792f6c49638::t_1e65ed7d2d18b8 881
+  s_d3d792f6c49638::t_dad27f5067dfd8 752-766,773-781,789-792,795,801,803-804,807-814,816,818-822,825,827-858,863-879,882,885-888,890-892,894-902,904,908,910-961,965,968,972,974,976,978,981,983
+  s_d3d792f6c49638::t_9d7af2a0aee85e 192-193,195-196,201
+  s_d3d792f6c49638::t_487bed57157559 883-884,889,893
+  s_d3d792f6c49638::t_0e56e385510805 796-799
+  s_d3d792f6c49638::t_1d3e36ebba78d9 737
+  s_d3d792f6c49638::t_ffbddb0a0869ef 859-862,880
+  s_d3d792f6c49638::t_25568c4c143356 788,963-964,966-967,969-971,973,975,977,979-980,984-985
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_9e6c104bd5aa98 961-1157
+tests/Arazor.Tests/StyleTests.cs
+  s_d3d792f6c49638::t_991e9db124b613 8,12-13,19-21,260-360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "74e65c27ef2431bdf363d5cc52802a865468c77d",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 27
+      }
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
