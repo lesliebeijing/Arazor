@@ -1,0 +1,23 @@
+src/Arazor.Runtime/HotReload.cs
+  s_d3d792f6c49638::t_778359d1df80eb 178-180
+src/Arazor.Runtime/StyleSheet.cs
+  s_d3d792f6c49638::t_7d80d038fadc16 67-72
+tests/Arazor.Tests/StyleTests.cs
+  s_d3d792f6c49638::t_0ee1a69dabbaff 229-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "32274a9d097e016fe856ead4b7ad0263092f3bcd",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
