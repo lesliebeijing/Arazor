@@ -92,13 +92,13 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 656 个测试：39 个响应式核心 + 3 个架构边界 + 46 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 7 个上下文与快捷键 + 449 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 668 个测试：39 个响应式核心 + 3 个架构边界 + 47 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 7 个上下文与快捷键 + 9 个弹窗 + 2 个内置套件 + 449 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
 $P --check        # 原生二进制里的响应式核心自检
-$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，26 项断言
-$P --check-window # 打开一个真实的窗口，走真实的平台和合成器，16 项断言，几秒后自己关掉
+$P --check-ui     # 不开窗口，用真实 Skia 构建整个界面并模拟点击 / 输入，37 项断言
+$P --check-window # 打开一个真实的窗口，走真实的平台和合成器，18 项断言，几秒后自己关掉
 $P --bench-lists  # 同一个列表分别用 @foreach 和 @template 写，量首帧、控件数和常驻内存
 ```
 
@@ -166,7 +166,7 @@ ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条�
 .\Arazor.Demo.exe --check-window          # Windows
 ```
 
-窗口会在屏幕上出现几秒，输出 16 行 `[PASS]` 和 `result: OK`，并在同目录留下两张截图
+窗口会在屏幕上出现几秒，输出 18 行 `[PASS]` 和 `result: OK`，并在同目录留下两张截图
 （`arazor-window.png`、`arazor-window-dialog.png`，按桌面的缩放比例）。每一项对应一件只有真实窗口才能证明的事：
 
 | 检查 | 只有真实窗口才能证明的部分 |
@@ -175,7 +175,7 @@ ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条�
 | 合成器在出帧 | 头三帧的回调到来（最多等 5 秒，并报出等了多久）；并报出进程启动到第一帧的时间 |
 | 页面画得出来，而且停在顶部 | 按桌面缩放比例（如 Retina 的 2×）渲染出的位图不是空白，中文有字形 |
 | 操作生效 | 点击、输入、回车、滚动、`Escape` 之后，页面内容随之改变 |
-| 弹窗 | 遮罩层盖住整个窗口，`@autofocus` 把焦点交给它；`ShowDialog` 开出第二个带句柄的窗口并带回结果；`Flyout` 开在平台的弹出层里 |
+| 弹窗 | 遮罩层盖住整个窗口，`@autofocus` 把焦点交给它；`ShowDialog` 开出第二个带句柄的窗口并带回结果；`Flyout` 开在平台的弹出层里；[弹窗服务](#弹窗服务)的确认框由平台的合成器画出来，点确定之后 `await` 后面那段才运行 |
 | 虚拟列表 | 十万条数据的列表在页面里只占一块；跳到最后一行后那一行画在列表里，画面的像素确实换了 |
 | 关窗即退出 | `Closed` 事件到达，进程以退出码结束 |
 
@@ -197,7 +197,7 @@ ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条�
   用 `xvfb` 开一个虚拟的；示例因此第一次在 Linux 上构建并开窗。三个任务各一分半钟左右。
 - **macOS arm64**：本地的 JIT 和 NativeAOT 都用 `--check-window` 自动验证（上面和 NativeAOT 一节的数字都来自这台机器）。
 - **Windows x64**：除了 CI，在真实的 Windows 桌面上手工运行过下载下来的 NativeAOT 包，窗口和交互都正常。
-- **Linux x64**：CI 的虚拟显示器里 16 项全过；真实桌面（X11、Wayland）上没有人看过。
+- **Linux x64**：CI 的虚拟显示器里 18 项全过；真实桌面（X11、Wayland）上没有人看过。
 
 runner 的桌面是虚拟机或没人看的会话，有三样它证明不了：窗口通常不会成为活动窗口（「焦点在弹窗里」那一项因此被跳过）；
 合成器要等一会儿才稳定出帧（检查为此最多等 5 秒）；没有输入法。发布前在真机上照下面的清单点一遍：
@@ -209,6 +209,8 @@ runner 的桌面是虚拟机或没人看的会话，有三样它证明不了：�
 | 多显示器 | 把窗口拖到另一台缩放比例不同的显示器上（比如 Retina 拖到 1080p）：字号和位图不糊，弹窗仍盖住整个窗口 |
 | 高 DPI | 在 150% / 200% 缩放的 Windows 上开一次：布局不挤，`@template` 的行高一致 |
 | 弹出层 | 打开 `Flyout`：它出现在鼠标旁，点外面会关掉，关掉前不抢页面的键盘 |
+| 右键菜单 | 在第 11 块的列表上右键一行：菜单出现在鼠标旁，点「重命名…」后弹窗的输入框里已有这个名字；点别处菜单关掉，页面不动 |
+| 弹窗服务 | 点第 11 块的「清空…」：页面变暗、点不动，`Tab` 只在弹窗里走，`Escape` 之后焦点回到按钮上；弹窗开着时按 Ctrl+L，消息不清空 |
 | 剪贴板与撤销 | 输入框里 Ctrl+C / V / Z 正常，各平台的快捷键习惯（macOS 的 Cmd）对得上 |
 
 ![真实窗口里的示例，Retina 2×（--check-window 留下的截图）](artifacts/arazor-window.png)
@@ -534,6 +536,8 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
   Semi.Avalonia 和 TKCode.Arc 的接入验证见 [三方 UI 库支持验证](samples/ThirdPartyUiSupport.md)。
 - **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
+- **内置套件**在 `Arazor.Controls` 里，同样先 `@using Arazor.Controls`：`RowList` 是一个控件，直接写标签（见[虚拟列表](#rowlist点了就报一行不留选中)）；
+  `Dialog` 是静态类，在 `@code` 里调用（见[弹窗服务](#弹窗服务)）。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
   `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（见上面的“TextBlock 内联元素”）。
 - **带选中项的 `ListBox` 放进可滚动的页面时**，给它写上 `AutoScrollToSelectedItem="False"`：`ListBox` 默认会把选中项滚进可视区，
@@ -718,10 +722,38 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 同样的 CheckBox 不经 Arazor 直接放进 `StackPanel`，数字几乎一样，这是 Avalonia 控件本身的成本。
 `@template` 的一行多一层 `ListBoxItem` 容器，约 150 KB，但只有可视区里那几行。
 
+#### RowList：点了就报一行，不留选中
+
+`ListBox` 的选中会留在行上、跟着滚动，行重建后还在。如果列表里的行是“点了就打开、重命名、删除”的东西，用 `RowList`：
+鼠标左键点一行抛一次 `RowSelected`，带着条目和它的序号，随即清掉原生选中——没有高亮留下，也不滚动。它是 `ListBox` 的子类，
+`@template`、虚拟化和[右键菜单](#右键菜单)都照常。示例窗口的第 11 块（`KitDemo.arazor`）：
+
+```razor
+@using Arazor.Controls
+
+<RowList ItemsSource="@Files" @template="file" Height="120" @onRowSelected="Opened">
+    <TextBlock Text="@file" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="重命名…" @onClick="@(() => Rename(file))" />
+            <Separator />
+            <MenuItem Header="删除" @onClick="@(() => Remove(file))" />
+        </ContextMenu>
+    </TextBlock>
+</RowList>
+
+@code {
+    private void Opened(object? sender, RowSelectedEventArgs e) => Status = $"打开了 {e.Item}（第 {e.Index} 行）";
+}
+```
+
+- 只有**左键点**一行才算：方向键移不动这里的选择（没有选择可移），右键是在要这一行的菜单，两者都不抛事件。
+- 要“当前选中项”这个状态的列表（高亮、上下键切换、切换前的未保存确认）仍然用 `ListBox`，见下一节。
+
 #### 自定义行按钮
 
-如果列表的每一行是带按钮的卡片，鼠标选择由行按钮负责，业务选中态和高亮由页面自己维护，可以把 `ListBox` 只当作虚拟化宿主。
-Avalonia 12 的 `SelectionMode` 没有 `None`；下面用 `Single`，但把 `ListBox` 的原生选中项清掉，不让它和业务状态冲突：
+如果列表的每一行是带按钮的卡片，鼠标选择由行按钮负责，业务选中态和高亮由页面自己维护，可以把 `ListBox` 只当作虚拟化宿主
+（没有要维护的选中态时，上面的 `RowList` 就够了）。Avalonia 12 的 `SelectionMode` 没有 `None`；下面用 `Single`，
+但把 `ListBox` 的原生选中项清掉，不让它和业务状态冲突：
 
 ```razor
 <ListBox @ref="List"
@@ -904,12 +936,103 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 - 组件显示在窗口里时生效，离开窗口就不再触发。不用再手写 `MainWindow.KeyDown`，窗口类也不用知道页面有什么快捷键。
 - **焦点在哪个组件里，就先问哪个**：两个组件要同一个手势时，焦点所在的最内层那个运行，并把按键标记为已处理；焦点不在任何控件上时，最深的那个先。
 - 不带修饰键的手势（如 `Delete`）在焦点位于 `TextBox` 里时不触发——那是用户在打字；带修饰键的照常触发，`Ctrl+S` 在输入框里也生效。
+- **弹窗开着时不触发**：[弹窗服务](#弹窗服务)的弹窗盖在窗口上时，按键是弹窗的（`Escape` 取消、回车确定），页面和组件的快捷键都等它关掉。
 - 异步方法抛出的异常交给 `Rx.OnError`。
+
+### 右键菜单
+
+`<ContextMenu>` 写成某个元素的**子元素**时不是它的内容，而是它的右键菜单：生成器照常把它建出来，再赋给父元素的 `ContextMenu` 属性。
+父元素只有一个内容名额（`Button`、`Border` 的 `Content` / `Child`）时，菜单不占那个名额。
+
+```razor
+<ListBox ItemsSource="@Items" @template="item" Height="300">
+    <TextBlock Text="@item.Name" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="打开" @onClick="@(() => Open(item))" />
+            <Separator />
+            <MenuItem Header="删除" @onClick="@(() => Delete(item))" />
+        </ContextMenu>
+    </TextBlock>
+</ListBox>
+```
+
+- 规则只有这一条。写进 `@foreach` / `@template` 里，每一行各有一份菜单，`@onClick` 的闭包捕获的是当行的条目。
+- 一个元素里写两个 `<ContextMenu>` 报 ARZ0002。能带子元素的元素都能带菜单，`Image` 这种不放内容的也能——菜单不算内容。
+- `MenuItem` 里再放 `MenuItem` 是子菜单；`Header`、`Icon`、`@onClick` 照常写。菜单由主题画，弹在平台的弹出层里。
+- `Flyout` 仍然没有标记写法，用 `@(...)` 构造后传给 `Flyout` 属性。
 
 ### 弹窗（Dialog）
 
-Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，放在**根 `Panel` 的最后一个子元素**上，
-盖住整个页面。示例窗口的第 9 块（`ConfirmDialog.arazor`）就是它。
+确认、输入一行字、给一条提示，用**弹窗服务**：一次调用，`await` 答案。自己设计的弹窗（带插槽的正文、自己的布局）仍然是一个用 `@if`
+显示的组件，见下面的[自定义弹窗](#自定义弹窗用-if-显示的组件)。示例窗口的第 11 块（`KitDemo.arazor`）用的是服务，第 9 块（`ConfirmDialog.arazor`）是后一种。
+
+#### 弹窗服务
+
+```razor
+@using Arazor.Controls
+
+<Button Content="删除…" @onClick="@(() => Delete())" />
+
+@code {
+    private async Task Delete()
+    {
+        if (await Dialog.Confirm(this, "删除这项？", "删除后无法恢复。", confirmText: "删除", danger: true))
+            Store.Remove(_selected);
+    }
+}
+```
+
+| 调用 | 返回 |
+|---|---|
+| `Dialog.Confirm(owner, title, message = "", confirmText = "", cancelText = "", danger = false, closeOnBackdrop = true)` | `Task<bool>`：确定是 `true`；取消按钮、`Escape`、点遮罩都是 `false` |
+| `Dialog.Prompt(owner, title, label = "", initialText = "", placeholder = "", confirmText = "", validate = null)` | `Task<string?>`：输入框里的文字原样返回（不 trim）；取消是 `null` |
+| `Dialog.Message(owner, title, message = "", okText = "")` | `Task`：只有一个按钮 |
+| `Dialog.Show(owner, content)` | `DialogSession`：`Result` 是 `Task<object?>`，`Close(result)` 关它；`content` 是自己的组件或控件 |
+
+- `owner` 是弹窗所属的控件，通常写 `this`。弹窗盖住它所在的**整个窗口**（放在窗口的装饰层里）：鼠标和键盘只到弹窗，到不了后面的页面，
+  页面和组件的[快捷键](#快捷键)也等着。`owner` 还没显示在窗口里时抛 `InvalidOperationException`。
+- 进去时焦点交给输入框，没有输入框就交给第一个按钮；Tab 只在弹窗里循环；关掉后焦点回到原来那里。几个弹窗可以叠放，最上面的先答。
+- 回车等于点确定，`Escape` 等于取消。`Prompt` 的 `validate` 收到输入的文字：返回一句错误就写在弹窗里、弹窗不关，返回 `null` 才带着答案关掉。
+- `danger: true` 给确定的按钮加上类 `danger` 和红底，给收不回来的操作用。`closeOnBackdrop: false` 让点遮罩不关。
+- 按钮上的字在 `Dialog.Text.Ok` / `Dialog.Text.Cancel` 里改，默认是“确定 / 取消”。
+- 自己的弹窗是一个普通的组件，用 `CloseDialog(result)` 关掉自己：
+
+```razor
+@* NamePrompt.arazor *@
+<StackPanel Spacing="8">
+    <TextBox @bind-Text="_name" PlaceholderText="名字" />
+    <Button Content="确定" @onClick="@(() => CloseDialog(_name))" />
+    <Button Content="取消" @onClick="@(() => CloseDialog())" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+}
+```
+
+```csharp
+string? name = await Dialog.Show(this, new NamePrompt()).Result; // 取消是 null
+```
+
+- **换肤**：弹窗的每个部分带一个类——`dialog-backdrop`（遮罩）、`dialog-box`（框）、`dialog-title`、`dialog-message`、`dialog-label`
+  （输入框上面那行）、`dialog-input`、`dialog-error`、`dialog-confirm`、`dialog-cancel`，`danger` 另加在确定的按钮上。运行时给的默认外观
+  （深色的框、变暗的页面）排在样式之下，样式表里一条规则就能改：
+
+```razor
+@* AppStyles.arazor *@
+@style {
+    <Border Classes="dialog-box" Background="#FFFFFF" BorderBrush="#E2E8F0" />
+    <TextBlock Classes="dialog-title" Foreground="#0F172A" />
+    <TextBlock Classes="dialog-message" Foreground="#334155" />
+}
+```
+
+  新建工程的样式表里写着全部默认规则（模板的 `AppStyles.arazor`）。默认是深色的，亮色主题的工程照上面这样换成自己的颜色。
+
+#### 自定义弹窗：用 `@if` 显示的组件
+
+Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，放在**根 `Panel` 的最后一个子元素**上，
+盖住整个页面。服务之外的样子——带插槽的正文、自己的布局——这样写：
 
 ![弹窗](artifacts/arazor-dialog.png)
 
@@ -952,7 +1075,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 - **独立窗口**：`new Window { Content = new SettingsPage { … } }`，`await dialog.ShowDialog<string>(owner)`。
   窗口里就是普通组件，用 `Close(结果)` 把结果带回去；后面窗口点不动由操作系统保证。
 - **`Popup`**：`IsOpen="@Open"` 跟随状态。Avalonia 12.2.1 的 `Popup` 没有“点外面自动关闭”，要自己用状态做。
-- **Flyout / 右键菜单**：没有标记写法，用 C# 构造对象再传进去（`Flyout="@Menu"`、`ContextMenu="@(new ContextMenu { … })"`）；
+- **Flyout**：没有标记写法，用 `@(...)` 构造后传进去（`Flyout="@Menu"`）；右键菜单有标记写法，见[右键菜单](#右键菜单)；
   `ToolTip.Tip="…"` 可以直接写。
 - **系统文件选择框**：在 `@code` 里调 `TopLevel.GetTopLevel(this).StorageProvider`；文件选择器类型在 `Avalonia.Platform.Storage`
   命名空间里。导入/导出建议使用 `OpenReadAsync` / `OpenWriteAsync` 返回的流；[SnippetVault 示例](samples/SnippetVault/MainView.arazor)
@@ -963,7 +1086,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | 编号 | 含义 |
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
-| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
+| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、一个元素里写了两个 `<ContextMenu>`、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素——没有标记的文件要么只有 `@style` 是样式表，要么只有 `@code` 是 store——闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` / `[Provide]` / `[Context]` / `[Shortcut]` 用在了不适用的成员上；`[Param]`、`[Provide]`、`[Context]`、`[Shortcut]` 用在了 store 里 |
 | ARZ0005 | 找不到标签对应的类型 |
@@ -1217,7 +1340,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 `Target.cs`（`ArzTarget`）一处，绑定和发射都去那里取。`ArchitectureTests` 把这四个文件单独拿去只用 BCL 编译，并检查其它文件里
 不再出现 `Avalonia`。这样分不是为了预留别的后端，是为了让「哪些是语法、哪些是 Avalonia」一眼能看出来。
 
-### 运行时（约 3700 行，其中 575 行是热重载；热重载那一条路用反射，其余不用）
+### 运行时（约 4400 行，其中 575 行是热重载、450 行是内置套件；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
 |---|---|
@@ -1233,6 +1356,8 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
 | `ArazorStore` | store 文件生成的类的基类，不引用任何控件：有自己的 `ReactiveScope`（不绑定 UI 线程），构造时先 `OnInit()` 再启动 `[Effect]` 方法，`Dispose()` 时让它们停止。 |
+| `Dialog` | [弹窗服务](#弹窗服务)（命名空间 `Arazor.Controls`）：确认、输入、提示是一次 `await` 的调用，`Show(owner, content)` 放自己的控件。弹窗放在窗口的装饰层里，拿走鼠标和键盘；默认外观排在样式之下，样式表的规则改得动。 |
+| `RowList` | `ListBox` 的子类（命名空间 `Arazor.Controls`）：左键点一行抛 `RowSelected`，原生选中随即清掉。 |
 | `HotReload` / `ReusePool` | [热重载](#热重载)：登记活着的实例，收到 .NET 的更新后把旧实例换成新版本的，新视图从旧视图里接管子组件。只在 `dotnet watch` 启动的进程里走得到。 |
 | `StyleSheet` | 样式表文件生成的类的基类（它自己就是一个 `Styles`）：`Fill()` 是文件的规则，在一个 effect 里展示，读到状态变了就重建；热重载时实例留在宿主里，由新版本的类重新填充。 |
 
@@ -1302,7 +1427,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、
   `Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
 - **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择，
-  没有设计变量和亮暗主题。`Classes` 里写错的类名编译期查不出来；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
+  没有设计变量和亮暗主题。规则按**精确类型**选：`<Button Classes="x" … />` 选不到 `Button` 的子类（第三方的按钮、`RowList`），
+  要写子类自己的标签。`Classes` 里写错的类名编译期查不出来；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
 - **动态图片字符串绑定是同步实现**：`Source="@path"` 现在可以直接写，但走 `ArazorRuntime.ToImageSource` 的同步解码与进程内长期缓存；
   大图、频繁变化的图片或需要取消/释放的场景，请改用 `Bitmap` 状态和异步加载，不要把它当图片管线。
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
@@ -1339,4 +1465,4 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
    键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
 7. 样式：设计变量与亮 / 暗主题（`@theme`，标记和规则里都能用，换主题不用重建界面），选择器的 `Or` / `Not` / 按属性值选择，
-   跨文件的“类名没有对应的规则”诊断。
+   类型选择器选得到子类（现在 `<Button Classes="x">` 选不到 `Button` 的子类），跨文件的“类名没有对应的规则”诊断。

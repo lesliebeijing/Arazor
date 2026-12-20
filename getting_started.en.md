@@ -340,7 +340,7 @@ A shortcut of the window is declared in the `@code` of a component; the window c
 }
 ```
 
-While the component is shown in a window, pressing the key runs the method; of two components that want the same gesture, the one the focus lies in runs first. A key without a modifier (`Delete`) does not run while the focus is in a text box. The gesture is checked at compile time; a wrong one is `ARZ0007`.
+While the component is shown in a window, pressing the key runs the method; of two components that want the same gesture, the one the focus lies in runs first. A key without a modifier (`Delete`) does not run while the focus is in a text box. The gesture is checked at compile time; a wrong one is `ARZ0007`. While a dialog is open (section 9.1) the keys are the dialog's; shortcuts wait for it to close.
 
 ## 6. Conditional rendering and lists
 
@@ -389,6 +389,32 @@ Each `@foreach` row is a real Avalonia control. Dozens of rows are fine, but whe
 ```
 
 `@template="item"` means controls are created only for rows in the viewport; `item` is the variable name for the row data. It requires `ItemsSource="@expression"` on the element, a template with exactly one root element, and a list with a definite height. For getting started, `@foreach` is enough; return to this form when the dataset grows. See [Virtual lists](README.md#虚拟列表) in the README for the complete constraints.
+
+When the rows of a list are things to open with a click and to rename or delete from a right-click menu, use `RowList`: a click on a row raises `RowSelected` and leaves nothing selected, and a `<ContextMenu>` written as a child is that row's right-click menu:
+
+```razor
+@using Arazor.Controls
+
+<RowList ItemsSource="@Files" @template="file" Height="160" @onRowSelected="Opened">
+    <TextBlock Text="@file" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="Rename…" @onClick="@(() => Rename(file))" />
+            <Separator />
+            <MenuItem Header="Delete" @onClick="@(() => Remove(file))" />
+        </ContextMenu>
+    </TextBlock>
+</RowList>
+
+@code {
+    public ReactiveList<string> Files { get; } = new() { "notes.txt", "list.md" };
+    [State] public string Status { get; set; } = "";
+
+    private void Opened(object? sender, RowSelectedEventArgs e) => Status = $"Opened {e.Item}";
+    private void Remove(string file) => Files.Remove(file);
+}
+```
+
+`RowList` is a `ListBox`, and `@template` works as on any list; only a left click on a row counts, and neither the arrow keys nor the right button raise anything. The rule of the right-click menu is a single one: a `<ContextMenu>` is the menu of the element it is written in, not its content; inside `@template` each row has its own, and `file` in an `@onClick` is that row's item. `Rename` can be a dialog from the next section.
 
 ## 7. Passing values to components
 
@@ -564,6 +590,50 @@ At this point, the three ways components communicate can be summarized as:
 | Parent hands UI content to the child to place | A default or named slot |
 | Child reports a message or result to parent | A delegate-typed `[Param]` plus `@onXxx` |
 
+### 9.1 Dialogs: confirm, prompt, message
+
+A confirmation, a prompt for one line, or a message is one call each, awaiting its answer (`@using Arazor.Controls`):
+
+```razor
+@using Arazor.Controls
+
+<StackPanel Spacing="8">
+    <TextBlock Text="@Current" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Rename…" @onClick="@(() => Rename())" />
+        <Button Content="Delete…" @onClick="@(() => Delete())" />
+    </StackPanel>
+    <TextBlock Text="@Status" />
+</StackPanel>
+
+@code {
+    [State] public string Current { get; set; } = "notes.txt";
+    [State] public string Status { get; set; } = "";
+
+    private async Task Rename()
+    {
+        var name = await Dialog.Prompt(this, "Rename", initialText: Current,
+            validate: text => text.Trim().Length == 0 ? "A name is needed" : null);
+        if (name == null) return;               // cancelled: the button, Escape, or a click outside the box
+        Current = name.Trim();                  // what comes back is the text as typed, not trimmed
+        Status = $"Renamed to {Current}";
+    }
+
+    private async Task Delete()
+    {
+        if (await Dialog.Confirm(this, "Delete this?", "It cannot be taken back.", confirmText: "Delete", danger: true))
+            Status = $"Deleted {Current}";
+    }
+}
+```
+
+The points:
+
+- The first argument is the control the dialog belongs to; inside a component, write `this`. The dialog covers the whole window that control is in: the mouse and the keyboard reach the dialog only, the page's shortcuts wait too, and when it closes the focus comes back to where it was.
+- `Dialog.Confirm` returns a `bool`: `true` for confirm; the cancel button, `Escape`, and a click on the dimming area are all `false`. `Dialog.Prompt` returns the text that was typed, `null` when cancelled. `Dialog.Message(this, "Title", "Text")` has one button.
+- `validate` receives the typed text: a string it returns is written in the dialog, which stays open; `null` closes it. Enter is the confirm button.
+- `Dialog.Show(this, new MyDialog())` shows a component of your own; inside it, `CloseDialog(result)` closes the dialog and `Result` hands over the result. Stacking, restyling and dialogs written by hand are in [Dialogs](README.md#弹窗dialog) in the README.
+
 ## 10. Layout and styles
 
 Layout is regular Avalonia: use controls such as `Grid`, `StackPanel`, and `Border`, and set their properties to control position and size. Example:
@@ -735,6 +805,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 | `ARZ0003`, or a complaint about the root element | The `.arazor` file and `@template` row template must have exactly one root element. Wrap the content in a `StackPanel`, `Grid`, or `Border`. |
 | `ARZ0005`, tag not found | The tag refers to a component; check the component's file name, the namespace of its folder, and whether the parent file has `@using Hello.Components`. |
 | `ARZ0013`, the tag is not a control | It is a store or a plain class: a store is made with `new` in `@code` and read in markup (see section 4.4) |
+| You want a right-click menu, or a confirmation box | A `<ContextMenu>` written as a child of an element is its right-click menu (see Section 6.2); a confirmation, a prompt or a message is `Dialog.Confirm` / `Prompt` / `Message` (see Section 9.1). |
 | A field changes but the UI does not | The field or property is not marked `[State]`, or it is just an ordinary C# member; the collection uses `List<T>` instead of `ReactiveList<T>`; list items do not raise property-change notifications. |
 | Clicking a button does nothing | The event is missing or misspelled, such as `@onClick`; the control does not have that event (for example, `Border` has no `Click`, so use pointer events). |
 | `@bind` does not work | The target is not a readable and writable member, or you are trying to use `@bind` with a component parameter, format string, or converter—these are not supported for now. |
@@ -754,7 +825,7 @@ For more limitations of the current version, see [Known limitations](README.md#�
 
 ## 13. Next steps
 
-- Open the syntax section of the [README](README.md) for a systematic look at attribute conversion, control support, control flow, virtual lists, dialogs, and diagnostics.
+- Open the syntax section of the [README](README.md) for a systematic look at attribute conversion, control support, control flow, virtual lists, dialogs, and diagnostics. Right-click menus and the dialog service are covered there too.
 - Run the demo project in this repository to see complete usage:
 
   ```bash

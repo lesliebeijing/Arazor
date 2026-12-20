@@ -62,6 +62,7 @@ The Arazor package can be consumed by a `net11.0` app too, but that is an applic
 
 - Behavior changes need tests. Parser/binder/emitter changes belong in generator or compiler tests; UI behavior changes need component tests and fixtures; language-server changes need language-server tests.
 - End-to-end tests use `Avalonia.Headless` and real Skia rendering. They do not open a window. Run at least the affected test classes and, when practical, the full `tests/Arazor.Tests` project before finishing.
+- With xUnit v3 the test process is the test executable itself (`tests/Arazor.Tests/bin/**/Arazor.Tests`); there is no `testhost`. A run that is stopped from outside leaves that process running until it is ended by that name, so end it whenever a run is cut short, and give a wait inside a test a time limit.
 - Do not weaken assertions or skip regressions to make a change pass.
 - Screenshots under `artifacts/` are only regenerated when `ARAZOR_SCREENSHOTS=1` is set. Do not update them unless the task requires it.
 - Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples.

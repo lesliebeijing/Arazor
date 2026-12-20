@@ -94,7 +94,7 @@ Signal-backed properties are for a model class. For state that views share and t
 - Two-way binding uses `@bind-PropertyName`, for example `@bind-Text="_draft"` or `@bind-IsChecked="item.Done"`. `@bind` without a property name uses the control's default property (for example `SelectedIndex` on `ListBox` / `TabControl`).
 - The binding target must be a readable and writable member. `@bind` is for Avalonia controls, not custom component parameters, and currently has no format strings or converters.
 - A shortcut of the window is a method of a component marked `[Shortcut("Ctrl+S")]` (no parameters; returns `void`, `Task` or `ValueTask`). Modifiers `Ctrl` `Shift` `Alt` `Meta`, then a `Key` name (`S`, `F5`, `Delete`), checked at compile time (`ARZ0007`). It runs while the component is shown in a window; of two that want the same gesture the one the focus lies in runs. A key without modifiers does not run while the focus is in a `TextBox`. There is no need for a hand-written `MainWindow.KeyDown`.
-- `ContextMenu` and `Flyout` have no markup form; construct them in C# and pass them with an expression such as `ContextMenu="@CardMenu(...)"`.
+- A `<ContextMenu>` written as a child of an element is that element's right-click menu, not its content: the generator builds it and assigns it to the parent's `ContextMenu` property, and it takes no place among `Content` / `Child` children. In a `@foreach` / `@template` row each row gets its own and its items close over the row item; a second `<ContextMenu>` in the same element is `ARZ0002`. `Flyout` still has no markup form: construct it in C# and pass it with an expression such as `Flyout="@Menu(...)"`.
 - Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
 - XAML binding syntax (`{Binding}`, `{StaticResource}`) and XAML `<Style>` elements are not valid in `.arazor` markup; styles go in an `@style` block (see Layout and styles).
 
@@ -125,8 +125,36 @@ Signal-backed properties are for a model class. For state that views share and t
   ```
 
   `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a height bounded by its layout (an explicit `Height` or a star-sized `Grid` row both work; the height does not have to be an explicit `Height`). Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
-- For a virtualized list of action rows, use `ListBox` with `@template` but treat `SelectedItem` as native scaffolding, not app state. Avalonia 12 has no `SelectionMode="None"`; use `Single`, clear `SelectedItem` in a reentrancy-guarded `SelectionChanged` handler, and route both row-button clicks and keyboard-selected items through the same selection/confirmation method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
+- For a list whose rows are picked with a click (open, rename, delete) and need no selection that stays, use `RowList` (`@using Arazor.Controls`): a left click on a row raises `RowSelected` (`Item`, `Index`) once and the native selection is cleared at once. The arrow keys and the right button pick nothing. It is a `ListBox`, so `@template`, virtualization and a right-click menu in the row work as on any list:
+
+  ```razor
+  @using Arazor.Controls
+
+  <RowList ItemsSource="@Files" @template="file" Height="120" @onRowSelected="Opened">
+      <TextBlock Text="@file" Padding="8,4">
+          <ContextMenu>
+              <MenuItem Header="Rename…" @onClick="@(() => Rename(file))" />
+              <Separator />
+              <MenuItem Header="Delete" @onClick="@(() => Remove(file))" />
+          </ContextMenu>
+      </TextBlock>
+  </RowList>
+
+  @code {
+      private void Opened(object? sender, RowSelectedEventArgs e) => Status = $"Opened {e.Item}";
+  }
+  ```
+
+- When the page does need a current-selection state (a highlight, moving with the arrow keys, a confirmation before switching), use `ListBox` with `@template` and treat `SelectedItem` as native scaffolding, not app state. Avalonia 12 has no `SelectionMode="None"`; use `Single`, clear `SelectedItem` in a reentrancy-guarded `SelectionChanged` handler, and route both row-button clicks and keyboard-selected items through the same selection/confirmation method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
 - A template's single root element can itself be an Arazor component; it mounts/unmounts with the visible row. `ListBox.SelectedItem` is typed `object`, so `@bind-SelectedItem` to a typed state such as `ImageEntry?` gives `CS0266`; use one-way `SelectedItem="@state"` plus `@onSelectionChanged`, or hold the state as `object`.
+
+## Dialogs
+
+- A confirmation, a prompt for one line, or a message is one awaited call (`@using Arazor.Controls`): `if (await Dialog.Confirm(this, "Delete this?", danger: true)) …`, `string? name = await Dialog.Prompt(this, "New folder", validate: text => text.Trim().Length == 0 ? "A name is needed" : null)`, `await Dialog.Message(this, "Done")`. `Prompt` returns the text as typed (null when cancelled); a `validate` that returns a string keeps the dialog open with that written in it. The first argument is the owning control, usually `this`.
+- The dialog covers the whole window its owner is in (it lies in the window's adorner layer): the mouse and the keyboard reach it and nothing else, shortcuts included, until it closes. The focus goes into it (the text box, else the first button) and comes back to what had it; Enter confirms, Escape cancels; dialogs stack, the top one first. The owner must already be shown in a window.
+- `Dialog.Show(owner, content)` shows any component or control and returns a `DialogSession` (`Result` is a `Task<object?>`, `Close(result)` ends it); inside such a component, `CloseDialog(result)` closes the dialog it is shown in.
+- The parts of the built-in dialogs carry classes (`dialog-backdrop`, `dialog-box`, `dialog-title`, `dialog-message`, `dialog-label`, `dialog-input`, `dialog-error`, `dialog-confirm`, `dialog-cancel`, and `danger` on a confirming button for what cannot be undone). Their default face is set below the styles, so a rule in a style sheet changes it (`<Border Classes="dialog-box" Background="#FFFFFF" />`); the template's `AppStyles.arazor` lists all of them, and the default is dark. The words on the buttons are `Dialog.Text.Ok` / `Dialog.Text.Cancel`.
+- A dialog of any other shape (a form, a slot for its body) is a component shown with `@if` as the last child of the root `Panel`, as before.
 
 ## Components
 
@@ -141,7 +169,7 @@ Signal-backed properties are for a model class. For state that views share and t
 ## Layout and styles
 
 - Use Avalonia layout controls and properties directly, including attached properties such as `Grid.Row` and `Grid.ColumnSpan`.
-- Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and rules in an `@style` block. A rule is a tag with `Classes` (what it selects: names, and pseudo-classes such as `:pointerover`, alone or glued to a name as `primary:pointerover`), `Name` for template parts, and the properties it sets, checked at compile time like attributes. A nested rule selects the controls inside; `@child` on the outer rule narrows that to direct children, `@template` to the control's template parts. An `@style` block reaches its component's view only; an application-wide style sheet is an `.arazor` with only a `@style` block (`AppStyles.arazor`), added once with `Styles.Add(new AppStyles())` next to the theme. A rule value may be an `@(...)`: the block's rules are rebuilt when what it reads changes. C# `Styles.Add(new Style(...))` still works; Arazor has no CSS and no XAML `<Style>` element.
+- Simple styling uses inline properties. Reusable styling uses `Classes="..."` in markup and rules in an `@style` block. A rule is a tag with `Classes` (what it selects: names, and pseudo-classes such as `:pointerover`, alone or glued to a name as `primary:pointerover`), `Name` for template parts, and the properties it sets, checked at compile time like attributes. A nested rule selects the controls inside; `@child` on the outer rule narrows that to direct children, `@template` to the control's template parts. An `@style` block reaches its component's view only; an application-wide style sheet is an `.arazor` with only a `@style` block (`AppStyles.arazor`), added once with `Styles.Add(new AppStyles())` next to the theme. A rule value may be an `@(...)`: the block's rules are rebuilt when what it reads changes. A rule selects by the exact type of its tag: `<Button Classes="x" … />` does not reach a subclass of `Button` (a third-party button, `RowList`); write the subclass's own tag. C# `Styles.Add(new Style(...))` still works; Arazor has no CSS and no XAML `<Style>` element.
 - Shapes such as `Path` need `@using Avalonia.Controls.Shapes`.
 - Literal conversions (including `#RRGGBB` colors) apply only to literals. An `@(...)` expression is compiled with its C# type; a conditional expression returning `string` cannot bind to `IBrush`. Expose an `IBrush` property or use a brush expression.
 - Prefer existing Avalonia controls and Arazor controls over custom drawing or hand-built visual trees.
@@ -192,6 +220,7 @@ Signal-backed properties are for a model class. For state that views share and t
 - Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
 - In that headless test driver, `DispatcherTimer` did not Tick from `RunJobs`/`ForceRenderTimerTick` alone (Branch uses a 600 ms `Task.Delay` debounce + `Dispatcher.UIThread.Post` and tests it that way). This is a test-driver limitation, not an app bug; avoid testing debounce via DispatcherTimer unless you also drive its clock.
 - Pointer capture and drag can be tested headlessly: `window.MouseDown` / `MouseMove` (with `RawInputModifiers.LeftMouseButton`) / `MouseUp`. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
+- A dialog of the service is a visual child of the window (its adorner layer), not a logical one: find it with `window.GetVisualDescendants()`, and click it through `window.MouseDown` / `MouseUp` at a point translated to the window, which is real hit testing. A style sheet is added to a window or the application before anything is shown. Give a wait for a dialog's answer a time limit (`task.WaitAsync(TimeSpan.FromSeconds(10))`): a dialog that is never answered otherwise waits for good.
 - Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
 
 ## Verify before finishing

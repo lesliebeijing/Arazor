@@ -340,7 +340,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 }
 ```
 
-组件显示在窗口里时，按下这个键就运行这个方法；两个组件要同一个手势时，焦点所在的那个先。不带修饰键的键（`Delete`）在焦点位于输入框里时不触发。手势在编译期校验，写错报 `ARZ0007`。
+组件显示在窗口里时，按下这个键就运行这个方法；两个组件要同一个手势时，焦点所在的那个先。不带修饰键的键（`Delete`）在焦点位于输入框里时不触发。手势在编译期校验，写错报 `ARZ0007`。弹窗开着时（第 9.1 节）按键是弹窗的，快捷键等它关掉。
 
 ## 6. 条件渲染与列表
 
@@ -389,6 +389,32 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 ```
 
 `@template="item"` 表示只为可视区里的行创建控件，`item` 是行数据的变量名。它要求元素上有 `ItemsSource="@表达式"`，模板只有一个根元素，并且列表要有确定的高度。入门阶段用 `@foreach` 就够了；数据量大了再回来使用这个写法。完整约束见 [README 的「虚拟列表」](README.md#虚拟列表)。
+
+如果列表里的行是“点了就打开、右键重命名或删除”的东西，用 `RowList`：点一行抛出 `RowSelected`，不留选中；`<ContextMenu>` 写成子元素，就是这一行的右键菜单：
+
+```razor
+@using Arazor.Controls
+
+<RowList ItemsSource="@Files" @template="file" Height="160" @onRowSelected="Opened">
+    <TextBlock Text="@file" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="重命名…" @onClick="@(() => Rename(file))" />
+            <Separator />
+            <MenuItem Header="删除" @onClick="@(() => Remove(file))" />
+        </ContextMenu>
+    </TextBlock>
+</RowList>
+
+@code {
+    public ReactiveList<string> Files { get; } = new() { "笔记.txt", "清单.md" };
+    [State] public string Status { get; set; } = "";
+
+    private void Opened(object? sender, RowSelectedEventArgs e) => Status = $"打开了 {e.Item}";
+    private void Remove(string file) => Files.Remove(file);
+}
+```
+
+`RowList` 是一个 `ListBox`，`@template` 照常用；只有鼠标左键点一行才算，方向键和右键都不抛事件。右键菜单的规则只有一条：`<ContextMenu>` 是它所在元素的菜单，不是内容；写在 `@template` 里，每一行各有一份，`@onClick` 里的 `file` 就是当行的条目。`Rename` 可以是下一节的弹窗。
 
 ## 7. 组件传值
 
@@ -565,6 +591,50 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 | 父组件把界面内容交给子组件摆放 | 默认插槽或具名插槽 |
 | 子组件把消息或结果通知父组件 | 委托类型的 `[Param]` + `@onXxx` |
 
+### 9.1 弹窗：确认、输入、提示
+
+确认、输入一行字、给一条提示，各是一次调用，`await` 它的答案（`@using Arazor.Controls`）：
+
+```razor
+@using Arazor.Controls
+
+<StackPanel Spacing="8">
+    <TextBlock Text="@Current" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="重命名…" @onClick="@(() => Rename())" />
+        <Button Content="删除…" @onClick="@(() => Delete())" />
+    </StackPanel>
+    <TextBlock Text="@Status" />
+</StackPanel>
+
+@code {
+    [State] public string Current { get; set; } = "笔记.txt";
+    [State] public string Status { get; set; } = "";
+
+    private async Task Rename()
+    {
+        var name = await Dialog.Prompt(this, "重命名", initialText: Current,
+            validate: text => text.Trim().Length == 0 ? "名字不能为空" : null);
+        if (name == null) return;               // 取消：取消按钮、Escape，或点了弹窗外面
+        Current = name.Trim();                  // 返回的是输入框里的文字，原样，不 trim
+        Status = $"改名为 {Current}";
+    }
+
+    private async Task Delete()
+    {
+        if (await Dialog.Confirm(this, "删除这项？", "删除后无法恢复。", confirmText: "删除", danger: true))
+            Status = $"删除了 {Current}";
+    }
+}
+```
+
+要点：
+
+- 第一个参数是弹窗所属的控件，在组件里写 `this`。弹窗盖住它所在的整个窗口，鼠标和键盘只到弹窗，页面的快捷键也等着；关掉后焦点回到原来的位置。
+- `Dialog.Confirm` 返回 `bool`：确定是 `true`，取消按钮、`Escape`、点遮罩都是 `false`。`Dialog.Prompt` 返回输入的文字，取消是 `null`。`Dialog.Message(this, "标题", "内容")` 只有一个按钮。
+- `validate` 收到输入的文字：返回一句错误，弹窗就带着这句错误留着；返回 `null` 才关。回车等于点确定。
+- `Dialog.Show(this, new MyDialog())` 放的是自己的组件；组件里用 `CloseDialog(result)` 关掉自己，结果从 `Result` 拿。叠放、换肤和自己写的弹窗见 [README 的「弹窗（Dialog）」](README.md#弹窗dialog)。
+
 ## 10. 布局与样式
 
 布局和普通 Avalonia 一样：用 `Grid`、`StackPanel`、`Border` 等控件，用它们的属性控制位置和尺寸。示例：
@@ -736,6 +806,7 @@ dotnet run
 | `ARZ0003`，或提示根元素不对 | `.arazor` 文件和 `@template` 行模板必须有且只有一个根元素，用 `StackPanel` / `Grid` / `Border` 包起来 |
 | `ARZ0005`，找不到标签 | 标签对应一个组件；检查组件文件名、所在文件夹的命名空间，以及父文件里是否写了 `@using Hello.Components` |
 | `ARZ0013`，标签不是控件 | 那是一个 store 或普通类：store 在 `@code` 里 `new`，标记里读它的值（见第 4.4 节） |
+| 想写右键菜单，或要一个确认框 | `<ContextMenu>` 写成元素的子元素就是它的右键菜单（见第 6.2 节）；确认、输入、提示用 `Dialog.Confirm` / `Prompt` / `Message`（见第 9.1 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |
 | 点了按钮没有反应 | 事件漏写或写错了 `@onClick`；控件上不存在这个事件（例如 `Border` 没有 `Click`，要用指针事件） |
 | `@bind` 不生效 | 绑定目标不是可读写的成员；或者试图用 `@bind` 绑定组件参数、格式化字符串或转换器——这些当前不支持 |
@@ -755,7 +826,7 @@ dotnet run
 
 ## 13. 下一步
 
-- 打开 [README](README.md) 的「语法」一节，系统了解属性转换、控件支持、控制流、虚拟列表、弹窗和诊断。
+- 打开 [README](README.md) 的「语法」一节，系统了解属性转换、控件支持、控制流、虚拟列表、弹窗和诊断。右键菜单和弹窗服务在 [README 的「语法」](README.md#语法) 里也有完整说明。
 - 运行仓库里的示例工程，看完整用法：
 
   ```bash
