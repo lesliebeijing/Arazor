@@ -254,6 +254,8 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         base.OnAttachedToVisualTree(e);
         if (IsMounted) return;
         IsMounted = true;
+        // A window that closes takes nothing out of any tree: nothing else would let go of what is in it.
+        WindowRelease.WhenClosed(this);
         OnMount();
     }
 
@@ -272,5 +274,30 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         {
             Scope.Dispose();
         }
+    }
+}
+
+/// <summary>
+/// Lets go of the components of a window when it closes. A component is let go of when it is taken out of its tree
+/// (<c>@if</c>, a row leaving its list). A window that closes takes nothing out: its components, their effects and
+/// what those started would go on for as long as the process does, which is long when it is one window of many.
+/// A closing that is cancelled (<c>Closing</c>) is not a closing: nothing happens then.
+/// </summary>
+internal static class WindowRelease
+{
+    private static readonly AttachedProperty<bool> Asked = AvaloniaProperty.RegisterAttached<ArazorComponent, Window, bool>("AskedForReleaseWhenClosed");
+
+    public static void WhenClosed(ArazorComponent component)
+    {
+        if (TopLevel.GetTopLevel(component) is not Window window || window.GetValue(Asked)) return;
+        window.SetValue(Asked, true);
+        window.Closed += Closed;
+    }
+
+    private static void Closed(object? sender, EventArgs e)
+    {
+        // The deepest ones first, as a tree that is taken out is let go of. Letting one go twice is nothing.
+        var components = ((Window)sender!).GetVisualDescendants().OfType<ArazorComponent>().ToArray();
+        for (var i = components.Length - 1; i >= 0; i--) components[i].Dispose();
     }
 }

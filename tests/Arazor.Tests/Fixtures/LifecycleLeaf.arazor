@@ -1,0 +1,17 @@
+@using System.Collections.Generic
+
+@* Notes in the log it is given when it is let go of. *@
+<TextBlock Text="leaf" />
+
+@code {
+    [Param] public List<string> Log { get; set; } = new();
+
+    public int Unmounts { get; private set; }
+
+    protected override void OnUnmount()
+    {
+        Unmounts++;
+        Log.Add("leaf");
+        base.OnUnmount();
+    }
+}

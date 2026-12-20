@@ -1,0 +1,33 @@
+@using System.Collections.Generic
+@using System.Threading
+
+@* Notes when it is let go of, and shows a child that does the same until it is told not to. *@
+<StackPanel Spacing="4">
+    @if (Child) {
+        <LifecycleLeaf Log="@Log" />
+    }
+</StackPanel>
+
+@code {
+    [Param] public bool Child { get; set; } = true;
+
+    public List<string> Log { get; } = new();
+
+    public int Unmounts { get; private set; }
+
+    /// <summary>The scope's token as asked for when the component mounted.</summary>
+    public CancellationToken TokenFromMount { get; private set; }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        TokenFromMount = Scope.CancellationToken;
+    }
+
+    protected override void OnUnmount()
+    {
+        Unmounts++;
+        Log.Add("parent");
+        base.OnUnmount();
+    }
+}

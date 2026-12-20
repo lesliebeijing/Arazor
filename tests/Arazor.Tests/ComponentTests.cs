@@ -763,4 +763,66 @@ public sealed class ComponentTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void Closing_a_window_lets_go_of_the_components_in_it()
+    {
+        // Nothing takes them out: a window that closed is not a tree any more. They would go on, with their effects
+        // and what those started, for as long as the process does.
+        var view = new Lifecycle();
+        var window = Show(view);
+        var leaf = Find<LifecycleLeaf>(view);
+        Assert.False(view.TokenFromMount.IsCancellationRequested);
+
+        window.Close();
+
+        Assert.Equal(["leaf", "parent"], view.Log); // the one deepest in the window first
+        Assert.Equal((1, 1), (view.Unmounts, leaf.Unmounts));
+        Assert.True(view.TokenFromMount.IsCancellationRequested);
+    }
+
+    [AvaloniaFact]
+    public void Components_in_a_window_are_let_go_of_whatever_holds_them()
+    {
+        var log = new List<string>();
+        var window = Show(new Grid { Children = { new LifecycleLeaf { Log = log } } });
+        var leaf = Find<LifecycleLeaf>(window);
+
+        window.Close();
+
+        Assert.Equal(1, leaf.Unmounts);
+        Assert.Equal(["leaf"], log);
+    }
+
+    [AvaloniaFact]
+    public void A_window_that_is_kept_open_keeps_its_components()
+    {
+        var view = new Lifecycle();
+        var window = Show(view);
+        var keep = true;
+        window.Closing += (_, args) => args.Cancel = keep; // what a confirmation before closing does
+
+        window.Close();
+        Assert.Empty(view.Log);
+        Assert.False(view.TokenFromMount.IsCancellationRequested);
+
+        keep = false;
+        window.Close();
+        Assert.Equal(["leaf", "parent"], view.Log);
+    }
+
+    [AvaloniaFact]
+    public void What_was_taken_out_of_a_window_before_it_closed_is_not_let_go_of_twice()
+    {
+        var view = new Lifecycle();
+        var window = Show(view);
+        var leaf = Find<LifecycleLeaf>(view);
+
+        view.Child = false; // taken out by @if
+        Assert.Equal(["leaf"], view.Log);
+        window.Close();
+
+        Assert.Equal(["leaf", "parent"], view.Log);
+        Assert.Equal(1, leaf.Unmounts);
+    }
 }
