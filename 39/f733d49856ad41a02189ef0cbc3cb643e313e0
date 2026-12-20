@@ -1,0 +1,47 @@
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_3b1aa0aa0df76c 174,620-644
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_af96a70989611a 108-116,180-182,193-197,440,448,454-471,477,537-545,560-563,565-597,599-600,603-725,740,742,745,747,751,753,758,760,782,785-786,797,803,833,971,978
+src/Arazor.Generator/Target.cs
+  s_d3d792f6c49638::t_ac71cbf2f73b5b 73-79
+tests/Arazor.Tests/ContextTests.cs
+  s_d3d792f6c49638::t_37ded328805f55 1-123
+tests/Arazor.Tests/Fixtures/Context/Consumer.arazor
+  s_d3d792f6c49638::t_8a6a93b2d45477 1-13
+tests/Arazor.Tests/Fixtures/Context/InnerSaved.arazor
+  s_d3d792f6c49638::t_9484808786c07b 1-11
+tests/Arazor.Tests/Fixtures/Context/MaybeTheme.arazor
+  s_d3d792f6c49638::t_8d76811818aec6 1-7
+tests/Arazor.Tests/Fixtures/Context/Needy.arazor
+  s_d3d792f6c49638::t_5cfa7d23e63630 1-7
+tests/Arazor.Tests/Fixtures/Context/OuterSaved.arazor
+  s_d3d792f6c49638::t_96af1280541f7c 1-15
+tests/Arazor.Tests/Fixtures/Context/Provider.arazor
+  s_d3d792f6c49638::t_3905f1af1c0e03 1-13
+tests/Arazor.Tests/Fixtures/Context/Saved.arazor
+  s_d3d792f6c49638::t_776e4192bf1aa8 1-22
+tests/Arazor.Tests/Fixtures/Context/SessionStore.arazor
+  s_d3d792f6c49638::t_fd3e1f7ae80360 1-5
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_6c162509158973 1269-1347
+tests/Arazor.Tests/ShortcutTests.cs
+  s_d3d792f6c49638::t_515cba99d44e66 1-111
+tests/Arazor.Tests/StoreEditorTests.cs
+  s_d3d792f6c49638::t_1752e02fa6c9cd 159-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "39f733d49856ad41a02189ef0cbc3cb643e313e0",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
