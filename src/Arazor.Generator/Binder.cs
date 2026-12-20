@@ -77,6 +77,15 @@ internal sealed class ArzTag
 
     public ArzKind Kind = ArzKind.Component;
 
+    /// <summary>
+    /// True when the type can be in a view: a control, a component (which is one), or an inline (a Run, a Bold: no
+    /// control, but what a text control holds). What is none of these is no tag.
+    /// </summary>
+    public bool IsControl;
+
+    /// <summary>True of a store (<see cref="ArazorStore"/>): state and logic with no view, to be made in code, not written as a tag.</summary>
+    public bool IsStore;
+
     /// <summary>Property that stores the child content (for Items / Content / Child).</summary>
     public string? ContentProperty;
 
@@ -144,6 +153,7 @@ internal sealed class ArzBinder
 
     private readonly Compilation _compilation;
     private readonly INamedTypeSymbol _componentBase;
+    private readonly INamedTypeSymbol? _storeBase;
     private readonly INamedTypeSymbol _control;
     private readonly INamedTypeSymbol _panel;
     private readonly INamedTypeSymbol _decorator;
@@ -174,6 +184,7 @@ internal sealed class ArzBinder
     {
         _compilation = merged;
         _componentBase = Required(merged, "Arazor.Runtime.ArazorComponent");
+        _storeBase = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorStore");
         _control = Required(merged, ArzTarget.Control);
         _panel = Required(merged, ArzTarget.Panel);
         _decorator = Required(merged, ArzTarget.Decorator);
@@ -251,6 +262,8 @@ internal sealed class ArzBinder
             result.Type = type;
             result.NewExpression = "new " + type.ToDisplayString(Fq) + "()";
             result.Kind = KindOf(type, result);
+            result.IsControl = DerivesFrom(type, _control) || (_inline != null && DerivesFrom(type, _inline));
+            result.IsStore = _storeBase != null && DerivesFrom(type, _storeBase);
         }
         perFile[tag] = result;
         return result;

@@ -69,7 +69,13 @@ internal sealed class Emitter
 
         /// <summary>True when the tag type was resolved through the semantic model: members are then fully type-checked.</summary>
         public bool Resolved => Semantic != null && Semantic.Type != null;
+
+        /// <summary>Set when the tag type was resolved and is neither a control nor a component: nothing of the element is emitted.</summary>
+        public NotControlKind? NotControl;
     }
+
+    /// <summary>What a tag is that cannot be in a view (ARZ0013).</summary>
+    private enum NotControlKind { Store, Other }
 
     private abstract class Unit { public int Offset; }
 
@@ -142,8 +148,11 @@ internal sealed class Emitter
         else
         {
             EmitMembers();
-            L("");
-            L("protected override " + Ctrl + " Build() => throw new global::System.NotSupportedException();");
+            if (!_doc.IsStore)
+            {
+                L("");
+                L("protected override " + Ctrl + " Build() => throw new global::System.NotSupportedException();");
+            }
         }
         CloseClass();
         return new ArzDeclaration(_file, _className, _ns, _sb.ToString(), position);
@@ -168,7 +177,8 @@ internal sealed class Emitter
         else
         {
             EmitMembers();
-            EmitBuild();
+            if (_doc.IsStore) EmitStoreEffects();
+            else EmitBuild();
         }
         CloseClass();
 
@@ -187,6 +197,13 @@ internal sealed class Emitter
         _sb.Append('\n');
         _sb.Append("namespace ").Append(_ns).Append("\n{\n");
         _sb.Append("/// <summary>Generated from ").Append(_fileName).Append(".</summary>\n");
+        if (_doc.IsStore)
+        {
+            // A store has no view, so nothing of it is built again under hot reload: it is patched like any other class,
+            // and its state stays where it is. It is no new type, and carries no version.
+            _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className).Append(" : ").Append(Rt).Append(".ArazorStore\n{\n");
+            return;
+        }
         // Under hot reload a changed component is not patched but becomes a new type: what is left of the old one keeps working
         // while its view is taken apart. The version is what makes every component that contains this one a new type too, so that
         // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run). The same goes for a style sheet:
@@ -447,6 +464,12 @@ internal sealed class Emitter
 
     private int MemberOffset(SyntaxNode member) => _doc.CodeOffset + member.FullSpan.Start - WrapperPrefix.Length;
 
+    /// <summary>
+    /// Where the member's own first token is (its attributes included). What is said of a member is said on its line:
+    /// the offset its text is written from begins earlier, at the end of what stands before it.
+    /// </summary>
+    private int MemberStart(SyntaxNode member) => _doc.CodeOffset + member.SpanStart - WrapperPrefix.Length;
+
     /// <summary>Comments / blank lines written by the user, without their indentation (generated lines bring their own).</summary>
     private static string LeadingTrivia(SyntaxNode member) => member.GetLeadingTrivia().ToFullString().TrimEnd(' ', '\t');
 
@@ -479,7 +502,15 @@ internal sealed class Emitter
             switch (AttributeKind(member))
             {
                 case "State": EmitState(member); break;
-                case "Param": EmitSignalProperty(member, "[Param]"); break;
+                case "Param":
+                    // A parameter is what the parent that wrote the tag assigns; a store has no tag.
+                    if (_doc.IsStore)
+                    {
+                        Warn("ARZ0004", "[Param] 只属于组件（它是父级在标记里赋的值）；store 里用 [State]", MemberStart(member));
+                        EmitSignalProperty(member, "[State]");
+                    }
+                    else EmitSignalProperty(member, "[Param]");
+                    break;
                 case "Derived": EmitDerived(member); break;
                 case "Effect": EmitEffectMethod(member); break;
                 default: EmitVerbatim(member); break;
@@ -510,20 +541,20 @@ internal sealed class Emitter
         }
         if (!(member is FieldDeclarationSyntax field) || field.Declaration.Variables.Count != 1)
         {
-            Warn("ARZ0004", "[State] 必须用于单个实例字段（private string _name）或自动属性", MemberOffset(member));
+            Warn("ARZ0004", "[State] 必须用于单个实例字段（private string _name）或自动属性", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
         if (field.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword) || m.IsKind(SyntaxKind.ConstKeyword)))
         {
-            Warn("ARZ0004", "[State] 不能用于 static / const 字段（信号属于组件实例）", MemberOffset(member));
+            Warn("ARZ0004", "[State] 不能用于 static / const 字段（信号属于组件实例）", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
         var typeSyntax = field.Declaration.Type;
         if (typeSyntax is IdentifierNameSyntax { IsVar: true })
         {
-            Warn("ARZ0004", "[State] 字段需要显式类型（Signal<T> 要知道 T），例如 private int _count = 0;", MemberOffset(member));
+            Warn("ARZ0004", "[State] 字段需要显式类型（Signal<T> 要知道 T），例如 private int _count = 0;", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
@@ -559,13 +590,13 @@ internal sealed class Emitter
                      && accessors.Accessors.All(a => a.Body == null && a.ExpressionBody == null);
         if (!isAuto)
         {
-            Warn("ARZ0004", attributeName + " 只能用于自动属性（{ get; set; }）", MemberOffset(member));
+            Warn("ARZ0004", attributeName + " 只能用于自动属性（{ get; set; }）", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
         if (property.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
         {
-            Warn("ARZ0004", attributeName + " 不能用于 static 属性（信号属于组件实例）", MemberOffset(member));
+            Warn("ARZ0004", attributeName + " 不能用于 static 属性（信号属于组件实例）", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
@@ -603,7 +634,7 @@ internal sealed class Emitter
     {
         if (!(member is PropertyDeclarationSyntax property) || property.AccessorList is { Accessors.Count: > 1 })
         {
-            Warn("ARZ0004", "[Derived] 必须用于只读属性（=> 表达式 或 get { ... }）", MemberOffset(member));
+            Warn("ARZ0004", "[Derived] 必须用于只读属性（=> 表达式 或 get { ... }）", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
@@ -625,7 +656,7 @@ internal sealed class Emitter
         }
         else
         {
-            Warn("ARZ0004", "[Derived] 属性需要表达式体（=> ...）或 get { ... } 访问器", MemberOffset(member));
+            Warn("ARZ0004", "[Derived] 属性需要表达式体（=> ...）或 get { ... } 访问器", MemberStart(member));
             EmitVerbatim(member);
             return;
         }
@@ -666,7 +697,7 @@ internal sealed class Emitter
         {
             error = "[Effect] 必须用于方法（void Observe() { ... }）";
         }
-        Warn("ARZ0004", error, MemberOffset(member));
+        Warn("ARZ0004", error, MemberStart(member));
         EmitVerbatim(member);
     }
 
@@ -746,6 +777,23 @@ internal sealed class Emitter
         {
             L("return new " + ArzTarget.Global(ArzTarget.TextBlock) + " { Text = \"[Arazor] The template of this component could not be parsed.\" };");
         }
+        L("}");
+    }
+
+    /// <summary>
+    /// What starts the <c>[Effect]</c> methods of a store: the constructor of <c>ArazorStore</c> calls it, after
+    /// <c>OnInit</c>. The scope of a store is bound to no thread, so an effect runs where the store's state is written.
+    /// Nothing is written where the file has no such method.
+    /// </summary>
+    private void EmitStoreEffects()
+    {
+        if (_effects.Count == 0) return;
+        Unmap();
+        L("");
+        L("protected override void __effects()");
+        L("{");
+        L("var __s0 = this.Scope;");
+        foreach (var effect in _effects) L(Register(effect));
         L("}");
     }
 
@@ -830,7 +878,7 @@ internal sealed class Emitter
     private void EmitRule(ArzElement element, string? outer, bool inChild, bool inTemplate, List<string> shown)
     {
         var tag = ResolveTag(element);
-        if (tag.Semantic?.Type == null) return; // ARZ0005 was said by ResolveTag
+        if (tag.Semantic?.Type == null || tag.NotControl != null) return; // ARZ0005 / ARZ0013 were said by ResolveTag
 
         var classes = new List<string>();
         string? name = null;
@@ -997,6 +1045,13 @@ internal sealed class Emitter
             else
             {
                 info.ContentProperty = tag.ContentProperty;
+                if (!tag.IsControl)
+                {
+                    info.NotControl = tag.IsStore ? NotControlKind.Store : NotControlKind.Other;
+                    Warn("ARZ0013", tag.IsStore
+                            ? "<" + element.Tag + "> 是 store（只有 @code 的 .arazor 文件），不是控件：store 在 @code 里 new，标记里读它的值"
+                            : "<" + element.Tag + "> 不是控件，不能当标签用：标签是界面控件、文本内联对象或 Arazor 组件的类型名", element.Offset);
+                }
             }
             info.Kind = tag.Type == null ? FallbackKind(element.Tag) : tag.Kind;
             info.NewExpression = tag.NewExpression;
@@ -1177,6 +1232,12 @@ internal sealed class Emitter
         var v = Id("__c");
         var tag = ResolveTag(element);
         Unmap();
+        if (tag.NotControl != null)
+        {
+            // ARZ0013 was said by ResolveTag. Nothing of the element is written, so that is the one thing said of it.
+            L("var " + v + " = new " + ArzTarget.Global(ArzTarget.TextBlock) + " { Text = \"[Arazor] <" + element.Tag + "> is not a control.\" };");
+            return v;
+        }
         if (tag.Kind == ArzKind.Component)
         {
             // Through the runtime: when this view is built again during a hot reload, the component that was here may be
@@ -1523,6 +1584,7 @@ internal sealed class Emitter
                 case ElUnit elementUnit:
                 {
                     var childTag = ResolveTag(elementUnit.El);
+                    if (childTag.NotControl != null) break; // ARZ0013 was said by ResolveTag
                     if (childTag.Semantic?.Type == null || !_binder!.IsInlineType(childTag.Semantic.Type))
                     {
                         Warn("ARZ0002",

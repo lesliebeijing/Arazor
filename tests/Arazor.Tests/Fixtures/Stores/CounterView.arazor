@@ -1,0 +1,9 @@
+<StackPanel>
+    <TextBlock Name="Count" Text="@Counter.Count" />
+    <TextBlock Name="Doubled" Text="@Counter.Doubled" />
+    <Button Name="Add" Content="+" @onClick="@(() => Counter.Add())" />
+</StackPanel>
+
+@code {
+    [Param] public CounterStore Counter { get; set; } = new();
+}

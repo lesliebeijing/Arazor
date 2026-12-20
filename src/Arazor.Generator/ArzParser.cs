@@ -198,6 +198,11 @@ internal sealed class ArzParser
             if (codeStart >= 0)
                 _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", codeStart));
         }
+        else if (normalized.Count == 0 && codeStart >= 0)
+        {
+            // No markup, and code: a store, not a component that lacks its root.
+            document.IsStore = true;
+        }
         else if (normalized.Count != 1 || elements.Count != 1)
         {
             var offset = normalized.Count > 0 ? normalized[0].Offset : 0;

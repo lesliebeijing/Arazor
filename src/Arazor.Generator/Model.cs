@@ -181,6 +181,12 @@ internal sealed class ArzDocument
     public bool IsStyleSheet;
 
     /// <summary>
+    /// True of a file that has a <c>@code</c> block and no markup at all: a store, made into a class of <c>ArazorStore</c> —
+    /// state, computed values and effects with no view.
+    /// </summary>
+    public bool IsStore;
+
+    /// <summary>
     /// Every piece of markup the file has at its top: its rules, then its view. What a tag or an attribute of the
     /// file is written in is under one of these, whichever of the two it is for.
     /// </summary>

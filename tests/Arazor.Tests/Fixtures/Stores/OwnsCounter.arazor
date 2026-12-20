@@ -1,0 +1,7 @@
+@* A page that made a store: it is the page's to let go of, so the page hands it to its own scope. *@
+<CounterView Counter="@Counter" />
+
+@code {
+    public CounterStore Counter { get; } = new();
+    protected override void OnInit() => Scope.Own(Counter);
+}

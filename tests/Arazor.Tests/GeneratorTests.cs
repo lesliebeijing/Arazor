@@ -1178,4 +1178,121 @@ public sealed class GeneratorTests
         var error = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0005" && diagnostic.Location.GetLineSpan().StartLinePosition.Line == 5);
         AssertCode(@"__styles\(\);", run.Generated);
     }
+
+    // --- stores ---
+
+    private const string StoreSample = """
+        @code {
+            [State] public int Count { get; set; }
+            [Derived] public int Doubled => Count * 2;
+            [Effect] void Observe() { }
+            public void Add() => Count++;
+        }
+        """;
+
+    [Fact]
+    public void A_file_with_only_code_is_a_store_a_reactive_class_with_no_view()
+    {
+        var (document, diagnostics) = ArzParser.Parse(StoreSample, "/src/CounterStore.arazor");
+        Assert.True(document.IsStore);
+        Assert.Null(document.Root);
+        Assert.Empty(diagnostics);
+
+        // With types and without: what a store is made into needs none.
+        foreach (var withTypes in new[] { true, false })
+        {
+            var run = Run(withTypes, ("/src/CounterStore.arazor", StoreSample));
+            Assert.Empty(Errors(run));
+
+            var generated = run.Generated;
+            AssertCode(@"public partial class CounterStore : global::Arazor\.Runtime\.ArazorStore", generated);
+            AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Count = new\(default\(int\)\);", generated);
+            AssertCode(@"public int Count \{ get => __sig_Count\.Value; set => __sig_Count\.Value = value; \}", generated);
+            AssertCode(@"public int Doubled => \(__d_Doubled \?\?= this\.Scope\.Own\(", generated);
+            // The [Effect] methods are started by the constructor of the base class; that is all the file has beyond its members.
+            AssertCode(@"protected override void __effects\(\)\s*\{\s*var __s0 = this\.Scope;\s*__s0\.Effect\(Observe\);\s*\}", generated);
+            Assert.DoesNotContain("ArazorComponent", generated);
+            Assert.DoesNotContain("CreateNewOnMetadataUpdate", generated);
+            Assert.DoesNotContain("__arzVersion", generated);
+            Assert.DoesNotContain(" Build()", generated);
+        }
+
+        // No [Effect] method: nothing to override.
+        var plain = Run(true, ("/src/Plain.arazor", "@code { public int Count; }\n"));
+        Assert.Empty(Errors(plain));
+        Assert.DoesNotContain("__effects", plain.Generated);
+    }
+
+    [Fact]
+    public void A_file_with_nothing_in_it_or_with_directives_only_is_no_store()
+    {
+        foreach (var source in new[] { "", "   \n", "@using System\n", "@namespace App\n" })
+        {
+            var said = Assert.Single(Errors(Run(true, ("/src/Empty.arazor", source))), diagnostic => diagnostic.Id == "ARZ0003");
+            Assert.Equal(0, said.Location.GetLineSpan().StartLinePosition.Line);
+        }
+
+        // Markup at the top that is not one root element: a component that lacks its root, as ever.
+        const string rootless = "@if (On) {\n    <TextBlock />\n}\n\n@code { [State] public bool On { get; set; } }\n";
+        var rootlessRun = Run(true, ("/src/Rootless.arazor", rootless));
+        Assert.Contains(Errors(rootlessRun), diagnostic => diagnostic.Id == "ARZ0003");
+        Assert.DoesNotContain("ArazorStore", rootlessRun.Generated);
+    }
+
+    [Fact]
+    public void A_component_sees_the_store_of_the_same_build()
+    {
+        const string page = "<StackPanel>\n    <Button @onClick=\"@(() => Counter.Add())\" />\n</StackPanel>\n\n@code { public CounterStore Counter { get; } = new(); }\n";
+        var (compilation, result) = RunDriver(References(),
+            ("/src/CounterStore.arazor", StoreSample),
+            ("/src/Page.arazor", page));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+        // What both are made into is one program: the page's code names the store's class.
+        var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
+        var errors = compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray();
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void A_parameter_in_a_store_is_said_to_belong_to_a_component_and_still_holds_state()
+    {
+        var run = Run(true, ("/src/CounterStore.arazor", "@code {\n    [Param] public int Step { get; set; }\n}\n"));
+
+        var said = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0004");
+        Assert.Equal(1, said.Location.GetLineSpan().StartLinePosition.Line);
+        AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Step = new\(default\(int\)\);", run.Generated);
+    }
+
+    [Fact]
+    public void A_tag_that_is_no_control_is_said_so_and_nothing_of_it_is_written()
+    {
+        const string page = "<StackPanel>\n    <CounterStore Count=\"3\">\n        <Button />\n    </CounterStore>\n    <TextBlock Text=\"kept\" />\n</StackPanel>\n";
+        var run = Run(true, ("/src/CounterStore.arazor", StoreSample), ("/src/Page.arazor", page));
+
+        var said = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0013");
+        Assert.Equal(1, said.Location.GetLineSpan().StartLinePosition.Line);
+        Assert.Contains("store", said.GetMessage());
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.TextBlock \{ Text = ""\[Arazor\] <CounterStore> is not a control\."" \};", run.Generated);
+        Assert.DoesNotContain("new CounterStore()", run.Generated);
+        AssertCode(@"__c\d+\.Text = ""kept"";", run.Generated); // the rest of the page is where it was
+
+        // A class of the project that is no control either.
+        const string money = "namespace App;\n\npublic class Money\n{\n    public int Amount { get; set; }\n}\n";
+        const string wallet = "@using App\n\n<StackPanel>\n    <Money Amount=\"3\" />\n</StackPanel>\n";
+        var compilation = CSharpCompilation.Create("ArazorGeneratorTest",
+            new[]
+            {
+                CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", ParseOptions, cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(money, ParseOptions, cancellationToken: TestContext.Current.CancellationToken),
+            },
+            References());
+        var built = ArzCompiler.Run(new[] { ArzFile.Parse("/src/Wallet.arazor", wallet, null) }, compilation, TestContext.Current.CancellationToken);
+
+        var other = Assert.Single(built.Outputs.Single().Diagnostics, diagnostic => diagnostic.Id == "ARZ0013");
+        Assert.Contains("不是控件", other.Message!);
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.TextBlock \{ Text = ""\[Arazor\] <Money> is not a control\."" \};", built.Outputs.Single().Source!);
+    }
 }

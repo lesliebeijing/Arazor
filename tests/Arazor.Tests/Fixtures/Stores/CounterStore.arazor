@@ -1,0 +1,20 @@
+@* A store: code and no markup. What a file with only a @code block is made into. *@
+@code {
+    [State] public int Count { get; set; }
+    [Derived] public int Doubled => Count * 2;
+    public int Runs;
+    public int Seen;
+    public int Thread;
+    public bool Disposed;
+
+    [Effect] void Observe()
+    {
+        Runs++;
+        Seen = Count;
+        Thread = System.Environment.CurrentManagedThreadId;
+    }
+
+    public void Add(int by = 1) => Count += by;
+
+    protected override void OnDispose() => Disposed = true;
+}

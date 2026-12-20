@@ -16,6 +16,8 @@ namespace Arazor.Tests;
 public sealed class CompilerTests
 {
     private const string Counter = """
+        <TextBlock Text="@Step" />
+
         @code {
             [Param] public int Step { get; set; } = 1;
             [Param] public Action? OnTick { get; set; }

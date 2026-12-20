@@ -19,10 +19,10 @@ public sealed class ArchitectureTests
     public void The_reactive_core_builds_on_its_own_with_no_UI_framework()
     {
         // Signals, effects, scopes and scheduling; lists and objects that notify; the attributes; what a row
-        // listens to its item with. The rest of the runtime is the control layer, Avalonia's.
+        // listens to its item with; the base class of a store. The rest of the runtime is the control layer, Avalonia's.
         var runtime = Path.Combine(Root(), "src", "Arazor.Runtime");
         Builds(
-            new[] { "Signals.cs", "ReactiveCollections.cs", "Attributes.cs", "ItemListener.cs" }.Select(file => Path.Combine(runtime, file)),
+            new[] { "Signals.cs", "ReactiveCollections.cs", "Attributes.cs", "ItemListener.cs", "ArazorStore.cs" }.Select(file => Path.Combine(runtime, file)),
             Platform());
     }
 
