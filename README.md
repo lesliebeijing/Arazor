@@ -149,8 +149,6 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。第五个示例
 [Lumen](samples/Lumen/README.md) 演示自绘控件、异步图片解码、缩略图缓存和多窗口。第六个示例
 [Inkstone](samples/Inkstone/README.md) 演示 `TextBlock` 内联元素、动态图片路径绑定和本地 Markdown 笔记编辑器。
-第七个是 [Forge](samples/Forge/README.md)：用 Arazor 写的 Arazor 专用 IDE，集成仓库语言服务器、构建/运行、
-全工作区搜索和 netcoredbg 调试器，也是 Arazor LSP/DAP 的端到端示例。
 只想看一个控件的用法可以读 [WebViewDemo](samples/WebViewDemo/README.md)（内嵌原生 WebView）和
 [VideoDemo](samples/VideoDemo/README.md)（`TKCode.Arc.Video` 的 `VideoPlayer`）。
 需要完整的窗口应用示例时，[GitClient](samples/GitClient/README.md) 演示本机 Git 仓库的状态、
@@ -315,8 +313,6 @@ public static class HeadlessApp
 [Lumen 测试工程](samples/Lumen/tests/Lumen.Tests) 用临时生成的 PNG 覆盖异步缩略图服务、虚拟化行租约、自绘滚轮/拖动缩放、多窗口清理、幻灯片和 300 图探针。
 [Inkstone 测试工程](samples/Inkstone/tests/Inkstone.Tests) 覆盖 Markdown 解析、实时预览、内联/图片归属、文件读写、dirty 确认和 60KB 文档性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
 进程级环境变量，要关闭并行。
-[Forge 测试工程](samples/Forge/tests/Forge.Tests) 覆盖工作台、真实 Arazor LSP 子进程、构建/搜索、断点调试、
-状态恢复和 Forge 自身 dogfooding；其中调试测试需要 netcoredbg。
 [GitClient 测试工程](samples/GitClient/tests/GitClient.Tests) 用临时真实 Git 仓库和 headless 窗口覆盖状态读取、
 暂存、提交、分支切换、差异面板和提交详情。
 [Zipster 测试工程](samples/Zipster/tests/Zipster.Tests) 覆盖 ZIP/TAR/TAR.GZ 往返、7Z/RAR fixture、
