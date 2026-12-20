@@ -14,11 +14,15 @@
 # publishing: the job asks GitHub for a signed token, NuGet.org exchanges it for an API key that lasts an hour, and
 # no secret is kept anywhere. NuGet.org trusts this by the name of this workflow file, so the job that pushes has
 # to live here.
+#
+# The `window` job is about what no check above can see: it opens a real window on the runner's desktop (--check-window),
+# on each of the three systems, from a JIT build of the demo. Linux has no display on a runner, so it gets a virtual one.
 name: Native AOT packages
 
 on:
   push:
-    branches: [main]
+    # A `ci-*` branch runs everything on its way to main: the whole workflow, on every system it names.
+    branches: [main, "ci-*"]
     paths-ignore:
       - "**.md"
       - LICENSE
@@ -273,6 +277,93 @@ jobs:
 
       - name: Test SnippetVault
         run: dotnet test samples/SnippetVault/tests/SnippetVault.Tests/SnippetVault.Tests.csproj
+
+  # `--check-window` opens a real window on the runner's desktop, drives it with real input and takes screenshots of it:
+  # what the headless checks cannot see (the platform's windowing, focus, DPI, text input) is seen here, on each of the
+  # three systems. It is a JIT build of the demo: the NativeAOT packages are the two jobs above. A failure fails the
+  # run; the publish job does not wait for it.
+  window:
+    name: Window (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            name: macOS arm64
+            artifact: macos-arm64
+          - os: windows-2022
+            name: Windows x64
+            artifact: windows-x64
+          - os: ubuntu-24.04
+            name: Linux x64
+            artifact: linux-x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # global.json keeps the build on the .NET 10 SDK even where newer ones are installed.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # A runner of Linux has no display. A virtual one stands in for it, and these are the X11 client libraries that
+      # the X11 backend of Avalonia loads; the demo writes Chinese, which needs a font that has the glyphs.
+      - name: A virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb \
+            libx11-6 libxcursor1 libxext6 libxfixes3 libxi6 libxinerama1 libxrandr2 libxrender1 libxtst6 \
+            libxkbcommon0 libfontconfig1 libice6 libsm6 fonts-noto-cjk
+
+      - name: Build the demo with its checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet --version
+          dotnet build demo/Arazor.Demo/Arazor.Demo.csproj -c Release -p:ArazorHeadlessCheck=true -o "$RUNNER_TEMP/demo"
+
+      # Each check's output goes into the summary of the run, and, when it fails, into an annotation: that is what
+      # the check-run API shows without the logs.
+      - name: --check, --check-ui and --check-window
+        shell: bash
+        run: |
+          set -euo pipefail
+          demo="$RUNNER_TEMP/demo/Arazor.Demo.dll"
+          # On Linux the window is opened on the virtual display. (No empty array here: the bash of a macOS runner is 3.2.)
+          launch() {
+            if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1600x1000x24" "$@"; else "$@"; fi
+          }
+          run() {
+            local name="$1" out="$RUNNER_TEMP/$1.log" code
+            set +e
+            launch dotnet "$demo" "--$name" > "$out" 2>&1
+            code=$?
+            set -e
+            echo "--- --$name (exit $code)"; cat "$out"
+            { echo "### --$name (exit $code)"; echo; echo '```'; cat "$out"; echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$code" -ne 0 ]; then
+              printf '::error title=--%s, exit %s::%s\n' "$name" "$code" "$(tail -n 25 "$out" | tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+              exit "$code"
+            fi
+          }
+          run check
+          run check-ui
+          run check-window
+          [ "$(grep -c 'result: *OK' "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/check-ui.log" "$RUNNER_TEMP/check-window.log" | cut -d: -f2 | paste -sd+ - | bc)" = 3 ] \
+            || { echo "::error title=checks::expected 3 x 'result: OK'"; exit 1; }
+
+      # What --check-ui and --check-window took a picture of, to look at.
+      - name: The screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: window-${{ matrix.artifact }}
+          path: ${{ runner.temp }}/demo/*.png
+          if-no-files-found: warn
 
   publish-nuget:
     name: NuGet publish
