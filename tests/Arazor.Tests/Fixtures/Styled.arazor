@@ -1,0 +1,41 @@
+@* Rules of a component file: by class, nested, by @child, from state, and by pseudo-class. *@
+<StackPanel>
+
+    <Border Classes="card">
+        <StackPanel>
+            <TextBlock Classes="title" Text="Title" />
+            <TextBlock Text="Plain" />
+        </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+        <Button Classes="inner" Content="Inner" />
+    </Border>
+
+    <Border Classes="card">
+        <Border>
+            <Button Classes="inner" Content="Deeper" />
+        </Border>
+    </Border>
+
+    <Button Classes="inner" Content="Outside" />
+
+    <Button Classes="loud" Content="Loud" />
+    <Button Classes="quiet" Content="Quiet" IsEnabled="False" />
+
+</StackPanel>
+
+@style {
+    <Border Classes="card" Background="#2563EB">
+        <TextBlock Classes="title" FontWeight="Bold" />
+    </Border>
+    <Border Classes="card" @child>
+        <Button Classes="inner" Padding="16,6" />
+    </Border>
+    <Button Classes="loud" FontSize="@(Loud ? 24 : 12)" />
+    <Button Classes="quiet :disabled" Opacity="0.4" />
+}
+
+@code {
+    [State] public bool Loud { get; set; } = false;
+}

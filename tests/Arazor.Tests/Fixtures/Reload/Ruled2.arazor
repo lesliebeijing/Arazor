@@ -1,0 +1,6 @@
+@* The version after an edit to the rule of Ruled. *@
+<Border Classes="ruled" Width="10" Height="10" />
+
+@style {
+    <Border Classes="ruled" Opacity="0.7" />
+}

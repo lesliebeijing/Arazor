@@ -958,4 +958,201 @@ public sealed class GeneratorTests
         Assert.Empty(Errors(run));
         AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Path, typeof\(PathImage\)\.Assembly\);", run.Generated);
     }
+
+    // --- @style ---
+
+    private const string StyledSample = """
+        <StackPanel>
+            <Button Classes="primary" Content="Save" />
+            <Border Classes="card"><TextBlock Classes="title" Text="Title" /></Border>
+        </StackPanel>
+
+        @style {
+            <Button Classes="primary" Background="#2563EB" Padding="16,6" />
+            <Button Classes="primary:pointerover" Background="@(Accent)" />
+            <Border Classes="card">
+                <TextBlock Classes="title" FontWeight="Bold" FontSize="16" />
+                <StackPanel @child>
+                    <TextBlock Classes="hint" Foreground="@(Muted)" />
+                </StackPanel>
+            </Border>
+            <Button @template>
+                <Border Name="PART_BorderElement" CornerRadius="6" />
+            </Button>
+            <Border Grid.Row="1" />
+        }
+
+        @code {
+            [State] private global::Avalonia.Media.IBrush Accent = global::Avalonia.Media.Brushes.Red;
+            [State] private global::Avalonia.Media.IBrush Muted = global::Avalonia.Media.Brushes.Gray;
+        }
+        """;
+
+    private const string Selector = @"global::Avalonia\.Styling\.Selectors";
+    private const string Setter = @"global::Arazor\.Runtime\.ArazorRuntime\.Setter<";
+
+    /// <summary>The emitted code compiled as the library it becomes: what the C# compiler says of it, errors only.</summary>
+    private static string[] CompiledErrors(params (string Path, string Source)[] files)
+    {
+        var (compilation, result) = RunDriver(References(), files);
+        var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
+        return compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray();
+    }
+
+    [Fact]
+    public void A_rule_is_a_style_of_its_tag_narrowed_by_its_classes_shown_from_inside_an_effect()
+    {
+        var run = Run(true, ("/src/Widgets/Save.arazor", StyledSample));
+        Assert.Empty(Errors(run));
+        var generated = run.Generated;
+
+        // The rules are shown on the component from inside an effect of its scope: one made from what it read is made anew.
+        AssertCode(@"__s0\.Effect\(\(\) =>\s*\{", generated);
+        AssertCode(@"__styles\(__arzRule\d+(, __arzRule\d+)*\);\s*\}\);", generated);
+
+        // The tag is the type, Classes narrows it, and every other attribute is a setter typed by the property: the literal
+        // converted as an attribute's is, the expression as it was written.
+        const string background = Setter + @"global::Avalonia\.Media\.IBrush\?>\(global::Avalonia\.Controls\.Primitives\.TemplatedControl\.BackgroundProperty, ";
+        AssertCode(@"var __arzRule\d+ = new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\)\) \{ Setters = \{ "
+                   + background + @"new global::Avalonia\.Media\.SolidColorBrush\(global::Avalonia\.Media\.Color\.FromArgb\(0xFF, 0x25, 0x63, 0xEB\)\)\), "
+                   + Setter + @"global::Avalonia\.Thickness>\(global::Avalonia\.Controls\.Primitives\.TemplatedControl\.PaddingProperty, new global::Avalonia\.Thickness\(16, 6\)\) \} \};", generated);
+        // "primary:pointerover": a pseudo-class behind a name, as the selector takes it.
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\), "":pointerover""\)\) \{ Setters = \{ " + background + @"Accent\) \} \};", generated);
+
+        // What is nested is selected below what it lies in; by @child on the rule around, right in it.
+        const string card = Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(__arzS\), ""card""\)";
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Descendant\(" + card + @"\)\), ""title""\)\)", generated);
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Child\("
+                   + Selector + @"\.OfType<global::Avalonia\.Controls\.StackPanel>\(" + Selector + @"\.Descendant\(" + card + @"\)\)\)\), ""hint""\)\)", generated);
+
+        // By @template, in the template of what the rule around selects; Name is part of the selector there, not a setter.
+        AssertCode(Selector + @"\.Name\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(" + Selector + @"\.Template\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\)\)\), ""PART_BorderElement""\)", generated);
+
+        // An attached property goes by its key like any other; a rule without Classes selects every control of its type.
+        AssertCode(Setter + @"int>\(global::Avalonia\.Controls\.Grid\.RowProperty, 1\)", generated);
+        AssertCode(@"new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(__arzS\)\)", generated);
+        Assert.Empty(CompiledErrors(("/src/Widgets/Save.arazor", StyledSample)));
+    }
+
+    [Fact]
+    public void A_rule_expression_has_to_be_of_the_property_type_for_the_project_to_build()
+    {
+        const string source = """
+            <Border />
+
+            @style {
+                <TextBlock Foreground="@(Count)" />
+            }
+
+            @code { [State] public int Count { get; set; } = 0; }
+            """;
+        var run = Run(true, ("/src/Typed.arazor", source));
+        Assert.Empty(Errors(run)); // the generator has nothing to say: the C# compiler has.
+        var error = Assert.Single(CompiledErrors(("/src/Typed.arazor", source)));
+        Assert.StartsWith("/src/Typed.arazor(4,", error, StringComparison.Ordinal); // said of the rule, where it is written
+        Assert.Contains("CS1503", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_is_no_part_of_a_rule_is_said_so()
+    {
+        const string head = "<StackPanel />\n\n@style {\n";
+        const string tail = "\n}\n";
+        (string Rule, string Said)[] notRules =
+        [
+            ("<Button>Save</Button>", "只能写规则"),
+            ("save", "只能写规则"),
+            ("<Button @onClick=\"Go\" />", "@onClick"),
+            ("<TextBox @bind-Text=\"Draft\" />", "@bind-Text"),
+            ("<Button @ref=\"Go\" />", "@ref"),
+            ("<Button @autofocus />", "@autofocus"),
+            ("<Button Classes=\"@(Name)\" />", "算出来的"),
+            ("<Button />", "没有设置任何属性"),
+            ("<Button @child />", "没有嵌套的规则"),
+            ("<Button @child @template><Border Background=\"Red\" /></Button>", "只能写一个"),
+            ("<Button @template=\"Row\"><Border Background=\"Red\" /></Button>", "不能写 @template"),
+            ("@if (true) { <Border Background=\"Red\" /> }", "只能写规则"),
+        ];
+        foreach (var (rule, said) in notRules)
+        {
+            var errors = Errors(Run(true, ("/src/Bad.arazor", head + rule + tail)));
+            Assert.True(errors.Length == 1, rule + ": " + string.Join("; ", errors.Select(error => error.ToString())));
+            var error = errors[0];
+            Assert.True(error.Id == "ARZ0010", rule + ": " + error);
+            Assert.Contains(said, error.GetMessage().ToString(), StringComparison.Ordinal);
+        }
+
+        // The property of a rule is looked for as an attribute's is, and its literal is converted as an attribute's.
+        Assert.Contains(Errors(Run(true, ("/src/Bad.arazor", head + "<Button NoSuch=\"1\" />" + tail))), diagnostic => diagnostic.Id == "ARZ0006");
+        Assert.Contains(Errors(Run(true, ("/src/Bad.arazor", head + "<Button Background=\"not a brush\" />" + tail))), diagnostic => diagnostic.Id == "ARZ0007");
+        Assert.Contains(Errors(Run(true, ("/src/Bad.arazor", head + "<Button Classes=\"a b!\" />" + tail))), diagnostic => diagnostic.Id == "ARZ0007"); // no class name
+        Assert.Contains(Errors(Run(true, ("/src/Bad.arazor", head + "<NoSuchControl Background=\"Red\" />" + tail))), diagnostic => diagnostic.Id == "ARZ0005");
+    }
+
+    [Fact]
+    public void A_property_that_is_no_style_property_cannot_be_set_in_a_rule()
+    {
+        const string kid = "<StackPanel />\n\n@code { [State] public int Step { get; set; } = 1; }\n";
+        var run = Run(true,
+            ("/src/Kid.arazor", kid),
+            ("/src/Host.arazor", "<StackPanel />\n\n@style {\n    <Kid Step=\"5\" />\n}\n"));
+        var error = Assert.Single(Errors(run));
+        Assert.Equal("ARZ0011", error.Id);
+        Assert.Contains("Step", error.GetMessage().ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_file_with_a_style_block_and_no_markup_is_a_style_sheet()
+    {
+        const string sheet = "@accessibility internal\n@namespace App\n\n@style {\n    <Button Classes=\"pill\" Background=\"Red\" />\n    <Button Classes=\"pill\" Background=\"Blue\" />\n}\n";
+        var run = Run(true, ("/src/AppStyles.arazor", sheet));
+        Assert.Empty(Errors(run));
+        var generated = run.Generated;
+
+        // A class of StyleSheet, a new type under hot reload: the instance in its host is filled from it.
+        AssertCode(@"internal sealed class AppStyles : global::Arazor\.Runtime\.StyleSheet", generated);
+        AssertCode(@"\[global::System\.Runtime\.CompilerServices\.CreateNewOnMetadataUpdate\]", generated);
+        Assert.DoesNotContain("__arzUnparsed", generated);
+        AssertCode(@"protected override void Fill\(\)\s*\{\s*Scope\.Effect\(\(\) =>\s*\{", generated);
+        AssertCode(@"__show\(__arzRule\d+, __arzRule\d+\);\s*\}\);\s*\}", generated);
+        Assert.Empty(CompiledErrors(("/src/AppStyles.arazor", sheet)));
+    }
+
+    [Fact]
+    public void A_style_sheet_file_cannot_have_code()
+    {
+        var error = Assert.Single(Errors(Run(true, ("/src/AppStyles.arazor", "@style { <Button Background=\"Red\" /> }\n\n@code { }\n"))));
+        Assert.Equal("ARZ0012", error.Id);
+    }
+
+    [Fact]
+    public void A_style_block_is_the_file_s_once_and_at_its_top()
+    {
+        const string twice = "<StackPanel />\n\n@style { <Button Background=\"Red\" /> }\n\n@style { <Border Background=\"Red\" /> }\n";
+        var second = Assert.Single(Errors(Run(true, ("/src/Twice.arazor", twice))));
+        Assert.Equal("ARZ0002", second.Id);
+        var (document, diagnostics) = ArzParser.Parse(twice, "/src/Twice.arazor");
+        var said = Assert.Single(diagnostics);
+        Assert.Equal("ARZ0002", said.Id);
+        Assert.Equal(twice.IndexOf("@style", twice.IndexOf("@style", StringComparison.Ordinal) + 1, StringComparison.Ordinal), said.Offset); // said of the second
+        Assert.Single(document.Styles); // what the second block says is not kept
+
+        var nested = Assert.Single(Errors(Run(true, ("/src/Nested.arazor", "<StackPanel>\n    @style { <Button /> }\n</StackPanel>"))));
+        Assert.Equal("ARZ0001", nested.Id);
+
+        // "@style" as anything but a block is an expression, as before: a state may be named so.
+        var expression = Run(true, ("/src/Named.arazor", "<TextBlock Text=\"@style\" />\n\n@code { [State] public string style = \"x\"; }\n"));
+        Assert.Empty(Errors(expression));
+        AssertCode(@"__c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(style\);", expression.Generated);
+    }
+
+    [Fact]
+    public void Where_there_are_no_types_a_style_block_cannot_be_compiled_and_says_so()
+    {
+        var run = Run(false, ("/src/NoTypes.arazor", StyledSample));
+        var error = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0005" && diagnostic.Location.GetLineSpan().StartLinePosition.Line == 5);
+        AssertCode(@"__styles\(\);", run.Generated);
+    }
 }

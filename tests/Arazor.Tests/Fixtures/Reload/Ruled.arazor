@@ -1,0 +1,6 @@
+@* A component with a rule; Ruled2 is what a reload makes of it after the rule was edited. *@
+<Border Classes="ruled" Width="10" Height="10" />
+
+@style {
+    <Border Classes="ruled" Opacity="0.2" />
+}

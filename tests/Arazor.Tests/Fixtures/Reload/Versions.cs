@@ -43,6 +43,11 @@ public partial class Sheet2
 {
 }
 
+[MetadataUpdateOriginalType(typeof(Ruled))]
+public partial class Ruled2
+{
+}
+
 [MetadataUpdateOriginalType(typeof(Card))]
 public partial class Card2
 {

@@ -48,6 +48,28 @@ internal static class ArzTarget
     /// <summary>The attribute that names the property the children of a control go to.</summary>
     public const string ContentAttribute = "Avalonia.Metadata.ContentAttribute";
 
+    // --- styles: what a rule of a @style block is made into ---
+
+    /// <summary>What a rule is made into: a selector, and the properties it sets.</summary>
+    public const string Style = "Avalonia.Styling.Style";
+
+    /// <summary>What the selectors are made with. Called by static name: the generated code has no usings, and these are extension methods.</summary>
+    public const string Selectors = "Avalonia.Styling.Selectors";
+
+    /// <summary>
+    /// The attributes of a rule that say what it selects rather than what it sets: the classes its control is to
+    /// have (a "<c>:name</c>" among them a pseudo-class), and its name.
+    /// </summary>
+    public const string ClassesAttribute = "Classes";
+    public const string NameAttribute = "Name";
+
+    /// <summary>
+    /// The flags of a rule that say where the rules nested in it find their controls: right in what it selects, or
+    /// in the template of what it selects.
+    /// </summary>
+    public const string ChildAttribute = "child";
+    public const string TemplateAttribute = "template";
+
     // --- types the literal conversions are written for ---
 
     /// <summary>What a literal such as <c>"Red"</c> or <c>"#FF0000"</c> becomes a <see cref="SolidColorBrush"/> of.</summary>

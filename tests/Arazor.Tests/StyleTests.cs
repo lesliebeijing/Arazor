@@ -5,16 +5,20 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Arazor.Runtime;
+using Arazor.Tests.Fixtures;
+using Arazor.Tests.Fixtures.Reload;
 using Xunit;
 
 namespace Arazor.Tests;
 
 /// <summary>
-/// Where style rules are shown: on the component whose file says them, and in a style sheet. The rules here are made
-/// by hand, the way the generator makes them: a <see cref="Style"/>, shown from inside an effect of the scope.
+/// Where style rules are shown: on the component whose file says them, and in a style sheet. First with rules made by
+/// hand, the way the generator makes them — a <see cref="Style"/>, shown from inside an effect of the scope — then
+/// with what the generator makes of a <c>@style</c> block (<c>Fixtures/Styled.arazor</c>, <c>Fixtures/AppStyles.arazor</c>).
 /// </summary>
 public sealed class StyleTests : IDisposable
 {
@@ -251,6 +255,107 @@ public sealed class StyleTests : IDisposable
         RunQueued(window);
         Assert.Equal(0.1, border.Opacity); // nothing was kept of the sheet: there is nothing to fill anew
         Assert.Equal(0, HotReload.Sheets);
+        window.Close();
+    }
+    // --- what the generator makes of a @style block ---
+
+    private static T[] All<T>(Control root, Func<T, bool> where) where T : Control => Descendants(root).OfType<T>().Where(where).ToArray();
+
+    private static T Find<T>(Control root, Func<T, bool> where) where T : Control => Descendants(root).OfType<T>().First(where);
+
+    private static T Find<T>(Control root, string content) where T : Control => Find<T>(root, control => control is ContentControl { Content: string text } && text == content);
+
+    [AvaloniaFact]
+    public void Rules_of_a_component_file_reach_its_view_by_its_class_and_by_nesting()
+    {
+        var styled = new Styled();
+        var window = Show(styled);
+
+        // <Border Classes="card" Background="#2563EB">: every border of that class in the view
+        var cards = All<Border>(styled, border => border.Classes.Contains("card"));
+        Assert.Equal(3, cards.Length);
+        Assert.All(cards, card => Assert.Equal(Color.FromArgb(0xFF, 0x25, 0x63, 0xEB), Assert.IsType<SolidColorBrush>(card.Background).Color));
+
+        // … and nested in it, <TextBlock Classes="title" FontWeight="Bold" />: one of that class below one of the card's
+        Assert.Equal(FontWeight.Bold, Find<TextBlock>(styled, text => text.Classes.Contains("title")).FontWeight);
+        Assert.Equal(FontWeight.Normal, Find<TextBlock>(styled, text => text.Text == "Plain").FontWeight);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_child_rule_selects_what_lies_right_in_what_the_rule_around_selects()
+    {
+        var styled = new Styled();
+        var window = Show(styled);
+        var inside = new Thickness(16, 6);
+
+        // <Border Classes="card" @child><Button Classes="inner" Padding="16,6" />: a button of that class right in a card, and nowhere else
+        Assert.Equal(inside, Find<Button>(styled, "Inner").Padding);
+        Assert.NotEqual(inside, Find<Button>(styled, "Deeper").Padding); // in a border in a border
+        Assert.NotEqual(inside, Find<Button>(styled, "Outside").Padding); // in a panel
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_rule_of_a_component_file_made_from_state_follows_it()
+    {
+        var styled = new Styled();
+        var window = Show(styled);
+        var loud = Find<Button>(styled, "Loud");
+        Assert.Equal(12, loud.FontSize); // FontSize="@(Loud ? 24 : 12)"
+
+        styled.Loud = true;
+        RunQueued(window);
+        Assert.Equal(24, loud.FontSize);
+        Assert.Equal(5, styled.Styles.Count); // as many as the block says: those of the time before are gone
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_pseudo_class_rule_applies_while_the_control_is_in_that_state()
+    {
+        var styled = new Styled();
+        var window = Show(styled);
+        var quiet = Find<Button>(styled, "Quiet"); // Classes="quiet", IsEnabled="False"
+
+        Assert.Equal(0.4, quiet.Opacity); // <Button Classes="quiet :disabled" Opacity="0.4" />
+        quiet.IsEnabled = true;
+        RunQueued(window);
+        Assert.Equal(1, quiet.Opacity);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_style_sheet_file_shows_its_rules_where_it_is_added()
+    {
+        var border = new Border { Classes = { "sheet-card" } };
+        var button = new Button { Classes = { "sheet-button" }, Content = "x" };
+        var panel = new StackPanel();
+        panel.Children.Add(border);
+        panel.Children.Add(button);
+        var window = new Window { Width = 200, Height = 200, Content = panel };
+        window.Styles.Add(new AppStyles());
+        window.Show();
+        Settle(window);
+
+        Assert.Equal(0.5, border.Opacity);
+        Assert.Equal(new Thickness(1, 2), button.Padding);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_new_version_of_a_component_shows_the_rules_of_its_new_code()
+    {
+        var old = new Ruled();
+        var window = Show(old);
+        Assert.Equal(0.2, Find<Border>(old).Opacity);
+
+        HotReload.Apply(new[] { typeof(Ruled2) });
+        RunQueued(window);
+
+        var fresh = Assert.IsType<Ruled2>(window.Content);
+        Assert.Equal(0.7, Find<Border>(fresh).Opacity);
+        Assert.Single(fresh.Styles);
         window.Close();
     }
 }

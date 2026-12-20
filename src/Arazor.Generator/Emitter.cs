@@ -138,9 +138,13 @@ internal sealed class Emitter
         _sb.Clear();
         AppendClassHead();
         var position = _sb.Length;
-        EmitMembers();
-        L("");
-        L("protected override " + Ctrl + " Build() => throw new global::System.NotSupportedException();");
+        if (_doc.IsStyleSheet) L("protected override void Fill() { }");
+        else
+        {
+            EmitMembers();
+            L("");
+            L("protected override " + Ctrl + " Build() => throw new global::System.NotSupportedException();");
+        }
         CloseClass();
         return new ArzDeclaration(_file, _className, _ns, _sb.ToString(), position);
     }
@@ -160,8 +164,12 @@ internal sealed class Emitter
         _codeBroken = false;
         _sb.Clear();
         AppendClassHead();
-        EmitMembers();
-        EmitBuild();
+        if (_doc.IsStyleSheet) EmitStyleSheet();
+        else
+        {
+            EmitMembers();
+            EmitBuild();
+        }
         CloseClass();
 
         // Stable across processes, so generated-file identities (and IDE state) do not churn between builds.
@@ -181,14 +189,16 @@ internal sealed class Emitter
         _sb.Append("/// <summary>Generated from ").Append(_fileName).Append(".</summary>\n");
         // Under hot reload a changed component is not patched but becomes a new type: what is left of the old one keeps working
         // while its view is taken apart. The version is what makes every component that contains this one a new type too, so that
-        // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run).
+        // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run). The same goes for a style sheet:
+        // the new type is what the instance in its host is filled from.
         _sb.Append("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]\n");
-        _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className).Append(" : ").Append(Rt).Append(".ArazorComponent\n{\n");
+        _sb.Append(_doc.Accessibility).Append(_doc.IsStyleSheet ? " sealed class " : " partial class ").Append(_className)
+            .Append(" : ").Append(Rt).Append(_doc.IsStyleSheet ? ".StyleSheet\n{\n" : ".ArazorComponent\n{\n");
         L(VersionPlace);
         // A file that does not parse is said so of its class, for the runtime (HotReload): such a version has nothing of
         // its own, and what the instance before it kept waits for the version that has room for it again, so that a
         // typo costs no state.
-        if (_doc.Root == null) L("private const bool __arzUnparsed = true;");
+        if (_doc.Root == null && !_doc.IsStyleSheet) L("private const bool __arzUnparsed = true;");
     }
 
     /// <summary>
@@ -724,6 +734,7 @@ internal sealed class Emitter
         L("protected override " + Ctrl + " Build()");
         L("{");
         L("var __s0 = this.Scope;");
+        EmitStyles();
         if (_doc.Root != null)
         {
             var root = EmitElement(_doc.Root, new Ctx { Scope = "__s0" });
@@ -737,6 +748,240 @@ internal sealed class Emitter
         }
         L("}");
     }
+
+    // --- @style ---
+
+    private static readonly string StyleType = ArzTarget.Global(ArzTarget.Style);
+    private static readonly string SelectorsType = ArzTarget.Global(ArzTarget.Selectors);
+
+    private static readonly Regex PseudoClass = new Regex(@"^:[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
+
+    /// <summary>A property's type as it was declared, its nullability included: what a setter of it is typed by.</summary>
+    private static readonly SymbolDisplayFormat Declared = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    /// <summary>
+    /// The rules of the file's <c>@style</c> block, shown on the component from inside an effect of its scope: a rule
+    /// made from what it read is made anew when that changes. Nothing is emitted where there are no types to go by.
+    /// </summary>
+    private void EmitStyles()
+    {
+        if (_doc.Styles.Count == 0) return;
+        Unmap();
+        L("__s0.Effect(() =>");
+        L("{");
+        var shown = EmitRules(_doc.Styles, null, false, false);
+        Unmap();
+        L("__styles(" + string.Join(", ", shown) + ");");
+        L("});");
+    }
+
+    /// <summary>A style sheet file: the class is a <c>StyleSheet</c>, and this is what it shows, made the same way.</summary>
+    private void EmitStyleSheet()
+    {
+        Unmap();
+        L("");
+        L("protected override void Fill()");
+        L("{");
+        L("Scope.Effect(() =>");
+        L("{");
+        var shown = EmitRules(_doc.Styles, null, false, false);
+        Unmap();
+        L("__show(" + string.Join(", ", shown) + ");");
+        L("});");
+        L("}");
+    }
+
+    /// <summary>
+    /// The rules of a <c>@style</c> block, and those nested in the rule whose selector is <paramref name="outer"/>:
+    /// a nested rule is a style of its own, selected by where it lies in what the rule around selects — right in it
+    /// (<paramref name="inChild"/>), in its template (<paramref name="inTemplate"/>), or anywhere below it.
+    /// </summary>
+    /// <returns>
+    /// The names of the variables the styles made are bound to, this rule's and its nested ones', in the order they
+    /// are written — which is the order in which the later ones win.
+    /// </returns>
+    private List<string> EmitRules(List<ArzNode> rules, string? outer, bool inChild, bool inTemplate)
+    {
+        var shown = new List<string>();
+        if (_binder == null)
+        {
+            if (rules.Count > 0) Warn("ARZ0005", "没有类型信息，@style 无法编译（检查项目是否引用了 Arazor.Runtime 和界面框架）", _doc.StyleOffset);
+            return shown;
+        }
+        foreach (var rule in rules)
+        {
+            if (rule is not ArzElement element)
+            {
+                Warn("ARZ0010", "@style 里只能写规则：一个标签，带上它选的类名和它要设置的属性，里面只有嵌套的规则（文本、@if、表达式都不行）", rule.Offset);
+                continue;
+            }
+            EmitRule(element, outer, inChild, inTemplate, shown);
+        }
+        return shown;
+    }
+
+    /// <summary>
+    /// One rule: the element's tag is the type it selects, <c>Classes</c> and <c>Name</c> narrow that, and every other
+    /// attribute is a setter. Written as a style when it sets anything; the rules nested in it are written from its
+    /// selector either way — by its <c>@child</c> / <c>@template</c>, right in what it selects or in its template.
+    /// What is written is bound to a variable, whose name goes into <paramref name="shown"/>.
+    /// </summary>
+    private void EmitRule(ArzElement element, string? outer, bool inChild, bool inTemplate, List<string> shown)
+    {
+        var tag = ResolveTag(element);
+        if (tag.Semantic?.Type == null) return; // ARZ0005 was said by ResolveTag
+
+        var classes = new List<string>();
+        string? name = null;
+        var setters = new List<string>();
+        var child = false;
+        var template = false;
+        var refused = false;
+        foreach (var attribute in element.Attributes)
+        {
+            switch (attribute)
+            {
+                case ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute } byClass:
+                {
+                    if (RuleClasses(byClass.Value, byClass.Offset) is { } names) classes.AddRange(names);
+                    else refused = true;
+                    break;
+                }
+                case ArzBoundAttribute { Name: ArzTarget.ClassesAttribute } or ArzBoundAttribute { Name: ArzTarget.NameAttribute }:
+                    refused = true;
+                    Warn("ARZ0010", "规则选中什么不能是算出来的：Classes 和 Name 里只写名字（要按状态换样子，在标记里换类名，或用 @(...) 设置属性）", attribute.Offset);
+                    break;
+                case ArzLiteralAttribute { Name: ArzTarget.NameAttribute } byName:
+                    name = byName.Value;
+                    break;
+                case ArzDirectiveAttribute { Kind: ArzTarget.ChildAttribute }:
+                    child = true;
+                    break;
+                case ArzDirectiveAttribute { Kind: ArzTarget.TemplateAttribute, Value: "" }:
+                    template = true;
+                    break;
+                case ArzLiteralAttribute literal:
+                {
+                    if (RuleProperty(tag, literal) is not { } member)
+                    {
+                        refused = true;
+                        break;
+                    }
+                    var value = _binder!.ConvertLiteral(_file, member, literal.Value, out var error);
+                    if (value == null)
+                    {
+                        refused = true;
+                        Warn("ARZ0007", error ?? ("无法转换 '" + literal.Value + "'"), literal.Offset);
+                    }
+                    else setters.Add(SetterOf(member, value));
+                    break;
+                }
+                case ArzBoundAttribute bound:
+                {
+                    if (RuleProperty(tag, bound) is not { } member)
+                    {
+                        refused = true;
+                        break;
+                    }
+                    var value = Tracked(bound);
+                    setters.Add(SetterOf(member, ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + value + ")" : value));
+                    break;
+                }
+                default:
+                    refused = true;
+                    Warn("ARZ0010", "规则里只能写它选的类名、名字和要设置的属性，不能写 " + attribute.Name
+                        + "（事件、@bind、@ref 等属于标记；规则里的 @template 不带值）", attribute.Offset);
+                    break;
+            }
+        }
+
+        var nested = element.Children.OfType<ArzElement>().Any();
+        // (Not said of a rule whose attributes or content were said to be no setters or no rules already.)
+        var nothingElse = !refused && element.Children.All(child => child is ArzElement);
+        if (setters.Count == 0 && !nested && nothingElse && !child && !template)
+            Warn("ARZ0010", "这条规则没有设置任何属性，也没有嵌套的规则", element.Offset);
+        if ((child || template) && !nested)
+            Warn("ARZ0010", "@" + (template ? ArzTarget.TemplateAttribute : ArzTarget.ChildAttribute) + " 说的是嵌套的规则选的是直接子级还是模板里的控件：这条规则里面没有嵌套的规则", element.Offset);
+        else if (child && template)
+            Warn("ARZ0010", "一条规则上 @child 和 @template 只能写一个", element.Offset);
+
+        // The selector: the type, narrowed by its classes and name; of a nested rule, within what the rule around
+        // selects — anywhere below it, or, by the flag on that rule, right in it or in its template.
+        var selector = outer ?? "__arzS";
+        if (outer != null)
+        {
+            var combinator = inChild ? "Child" : inTemplate ? "Template" : "Descendant";
+            selector = SelectorsType + "." + combinator + "(" + selector + ")";
+        }
+        var type = tag.NewExpression.Substring("new ".Length, tag.NewExpression.Length - "new ".Length - "()".Length);
+        selector = SelectorsType + ".OfType<" + type + ">(" + selector + ")";
+        foreach (var byClass in classes) selector = SelectorsType + ".Class(" + selector + ", " + ArzCode.Str(byClass) + ")";
+        if (name != null) selector = SelectorsType + ".Name(" + selector + ", " + ArzCode.Str(name) + ")";
+
+        if (setters.Count > 0)
+        {
+            var made = Id("__arzRule");
+            Map(element.Offset);
+            L("var " + made + " = new " + StyleType + "(__arzS => " + selector + ") { Setters = { " + string.Join(", ", setters) + " } };");
+            Unmap();
+            shown.Add(made);
+        }
+        shown.AddRange(EmitRules(element.Children, selector, child, template));
+    }
+
+    /// <summary>
+    /// What a rule's <c>Classes</c> says it selects: a name each, and a pseudo-class written with its ":" in front,
+    /// alone or right behind a name, as the selector takes it. Null when something in it is neither, which is said.
+    /// </summary>
+    private string[]? RuleClasses(string raw, int offset)
+    {
+        var names = new List<string>();
+        foreach (var token in raw.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = token.Split(':');
+            // A name, or nothing in front of a pseudo-class written on its own; then any number of pseudo-classes.
+            var wellFormed = (parts[0].Length == 0 || ClassName.IsMatch(parts[0]))
+                            && parts.Skip(1).All(part => PseudoClass.IsMatch(":" + part));
+            if (!wellFormed)
+            {
+                Warn("ARZ0007", "规则里的 Classes 需要类名和伪类，例如 Classes=\"primary\"、Classes=\"primary :pointerover\" 或 Classes=\"primary:pointerover\"", offset);
+                return null;
+            }
+            if (parts[0].Length > 0) names.Add(parts[0]);
+            names.AddRange(parts.Skip(1).Select(part => ":" + part));
+        }
+        if (names.Count == 0)
+        {
+            Warn("ARZ0007", "规则里的 Classes 需要至少一个类名或伪类", offset);
+            return null;
+        }
+        return names.ToArray();
+    }
+
+    /// <summary>The property a rule sets: one with a key behind it, as a setter goes by the key. Said so when it is not.</summary>
+    private ArzMember? RuleProperty(TagInfo tag, ArzAttribute attribute)
+    {
+        var member = _binder!.ResolveProperty(_file, tag.Semantic!, attribute.Name, out var error);
+        if (member == null)
+        {
+            Warn("ARZ0006", error ?? ("没有可设置的属性 '" + attribute.Name + "'"), attribute.Offset);
+            return null;
+        }
+        if (member.PropertyKey == null)
+        {
+            Warn("ARZ0011", "样式规则里不能设置 '" + attribute.Name + "'：它不是样式属性（没有 " + attribute.Name + "Property 字段）。[State] / [Param] 和手写的普通属性在标记里用 @(...) 设置", attribute.Offset);
+            return null;
+        }
+        return member;
+    }
+
+    /// <summary>
+    /// A setter typed by the property: the value has to be of the property's type, or the C# will not compile — a
+    /// rule's expression is checked the way an attribute's is, not when the style is first shown.
+    /// </summary>
+    private static string SetterOf(ArzMember member, string value)
+        => Rt + ".ArazorRuntime.Setter<" + member.Type.ToDisplayString(Declared) + ">(" + member.PropertyKey + ", " + value + ")";
 
     private TagInfo ResolveTag(ArzElement element)
     {

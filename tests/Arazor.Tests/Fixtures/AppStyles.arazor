@@ -1,0 +1,5 @@
+@* A style sheet file: no markup, only rules. Added where styles go, as any Styles is. *@
+@style {
+    <Border Classes="sheet-card" Opacity="0.5" />
+    <Button Classes="sheet-button" Padding="1,2" />
+}

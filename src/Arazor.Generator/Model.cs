@@ -86,7 +86,7 @@ internal sealed class ArzBindAttribute : ArzAttribute
 
 internal sealed class ArzDirectiveAttribute : ArzAttribute
 {
-    /// <summary>key | ref | slot | content | template | autofocus (the last one is a flag and has no value)</summary>
+    /// <summary>key | ref | slot | content | template | autofocus | child (autofocus and child are flags and have no value; so is template in a rule of a @style block)</summary>
     public string Kind = "";
     public string Value = "";
 
@@ -170,6 +170,15 @@ internal sealed class ArzDocument
     public string Code = "";
     public int CodeOffset;
     public ArzElement? Root;
+
+    /// <summary>What the <c>@style</c> block says: a rule an element (the nested rules in its children), and whatever else is in it, to be said so.</summary>
+    public List<ArzNode> Styles = new List<ArzNode>();
+
+    /// <summary>Where the "<c>@</c>" of the <c>@style</c> block is, or -1 where the file has none.</summary>
+    public int StyleOffset = -1;
+
+    /// <summary>True of a file that has a <c>@style</c> block and no markup: a style sheet, made into a class of <c>StyleSheet</c>, not a component.</summary>
+    public bool IsStyleSheet;
 }
 
 internal readonly struct ArzDiagnostic

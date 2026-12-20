@@ -35,6 +35,9 @@ internal sealed class ArzParser
     private readonly string _s;
     private readonly int _n;
     private int _i;
+
+    /// <summary>True while the rules of a <c>@style</c> block are being read: <c>@child</c> and <c>@template</c> are flags there.</summary>
+    private bool _inStyle;
     private readonly List<ArzDiagnostic> _diagnostics = new List<ArzDiagnostic>();
 
     private ArzParser(string source)
@@ -149,6 +152,20 @@ internal sealed class ArzParser
                 continue;
             }
 
+            // "@style" with a block behind it is the file's rules; as anything else it is an expression, of a state named so.
+            if (AtKeyword("style") && BracedBlockFollows(6))
+            {
+                if (document.StyleOffset >= 0)
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @style 块", _i));
+                    SkipBracedBlock(6);
+                    continue;
+                }
+                document.StyleOffset = _i;
+                document.Styles = ReadStyleBlock();
+                continue;
+            }
+
             if (Cur == '@' && _i + 1 < _n && ArzLex.IsIdentStart(_s[_i + 1]))
             {
                 foreach (var directive in BlazorOnlyDirectives)
@@ -174,10 +191,17 @@ internal sealed class ArzParser
 
         var normalized = Normalize(nodes);
         var elements = normalized.OfType<ArzElement>().ToList();
-        if (normalized.Count != 1 || elements.Count != 1)
+        if (document.StyleOffset >= 0 && normalized.Count == 0)
+        {
+            // No markup, and rules: a style sheet, not a component that lacks its root.
+            document.IsStyleSheet = true;
+            if (codeStart >= 0)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", codeStart));
+        }
+        else if (normalized.Count != 1 || elements.Count != 1)
         {
             var offset = normalized.Count > 0 ? normalized[0].Offset : 0;
-            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）", offset));
+            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）；没有标记、只有 @style 的文件是样式表", offset));
         }
         document.Root = elements.Count > 0 ? elements[0] : null;
         return document;
@@ -210,15 +234,54 @@ internal sealed class ArzParser
         return (contentStart, end - 1);
     }
 
-    private void SkipCodeBlock()
+    private void SkipCodeBlock() => SkipBracedBlock(5);
+
+    /// <summary>Over a block that is passed over: from behind its keyword to behind its "}", or to the end of the file.</summary>
+    private void SkipBracedBlock(int keywordLength)
     {
-        _i += 5;
+        _i += keywordLength;
         SkipWs();
         if (Cur == '{')
         {
             var end = CsLex.SkipBalanced(_s, _i, '{', '}');
             _i = end < 0 ? _n : end;
         }
+    }
+
+    /// <summary>Whether, behind a keyword of <paramref name="length"/> characters at the cursor, whitespace and then "{" comes: the keyword opens a block.</summary>
+    private bool BracedBlockFollows(int length)
+    {
+        var j = _i + 1 + length;
+        while (j < _n && char.IsWhiteSpace(_s[j])) j++;
+        return j < _n && _s[j] == '{';
+    }
+
+    /// <summary>
+    /// "@style { … }": what is between the braces, read as markup — a rule is an element — up to the closing "}",
+    /// which is stepped over. What is in a rule that is no part of a rule is parsed all the same, and said so by
+    /// the emitter.
+    /// </summary>
+    private List<ArzNode> ReadStyleBlock()
+    {
+        var start = _i;
+        _i += 6;
+        SkipWs();
+        if (Cur != '{') throw Fail("@style 后面必须是 '{'", start);
+        _i++;
+        var outer = _inStyle;
+        _inStyle = true;
+        List<ArzNode> rules;
+        try
+        {
+            rules = ParseChildren(() => Cur == '}');
+        }
+        finally
+        {
+            _inStyle = outer;
+        }
+        if (Cur != '}') throw Fail("@style 块没有闭合的 '}'", start);
+        _i++;
+        return rules;
     }
 
     private void SkipRazorComment()
@@ -252,8 +315,8 @@ internal sealed class ArzParser
             if (stop()) break;
             if (AtKeyword("else")) break;
 
-            if (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
-                throw Fail("@code / @using / @namespace / @accessibility 只能出现在文件顶层", _i);
+            if (AtKeyword("code") || AtKeyword("style") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
+                throw Fail("@code / @style / @using / @namespace / @accessibility 只能出现在文件顶层", _i);
 
             var node = ParseNode(true, stop);
             if (node == null)
@@ -746,6 +809,17 @@ internal sealed class ArzParser
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Offset = offset };
             }
 
+            // Flags of a rule in a @style block: what is selected is the child, or the inside of the template, of what the rule around selects.
+            if (_inStyle && (body == "child" || (body == "template" && value == null)))
+            {
+                if (value != null)
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", name + " 不带值，直接写在嵌套的规则上", offset));
+                    return null;
+                }
+                return new ArzDirectiveAttribute { Name = name, Kind = body, Offset = offset };
+            }
+
             if (body == "key" || body == "ref" || body == "slot" || body == "content" || body == "template")
             {
                 if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
@@ -753,7 +827,9 @@ internal sealed class ArzParser
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Value = code, ValueOffset = codeOffset, Offset = offset };
             }
 
-            throw Fail($"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
+            throw Fail(body == "child"
+                ? "@child 只能写在 @style 块里嵌套的规则上"
+                : $"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
         }
 
         if (value == null)
