@@ -8,6 +8,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Arazor.Runtime;
 using Arazor.Tests.Fixtures;
 using Arazor.Tests.Fixtures.Reload;
@@ -307,7 +308,7 @@ public sealed class StyleTests : IDisposable
         styled.Loud = true;
         RunQueued(window);
         Assert.Equal(24, loud.FontSize);
-        Assert.Equal(5, styled.Styles.Count); // as many as the block says: those of the time before are gone
+        Assert.Equal(6, styled.Styles.Count); // as many as the block says: those of the time before are gone
         window.Close();
     }
 
@@ -322,6 +323,20 @@ public sealed class StyleTests : IDisposable
         quiet.IsEnabled = true;
         RunQueued(window);
         Assert.Equal(1, quiet.Opacity);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_template_rule_selects_a_part_of_the_control_template()
+    {
+        var styled = new Styled();
+        var window = Show(styled);
+        var boxed = Find<TextBox>(styled, box => box.Classes.Contains("boxed"));
+
+        // <TextBox Classes="boxed" @template><Border Name="PART_BorderElement" Background="#F59E0B" />: the border of the
+        // control's own template, by its name — not a control of the view.
+        var part = Assert.Single(boxed.GetVisualDescendants().OfType<Border>(), border => border.Name == "PART_BorderElement");
+        Assert.Equal(Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B), Assert.IsType<SolidColorBrush>(part.Background).Color);
         window.Close();
     }
 

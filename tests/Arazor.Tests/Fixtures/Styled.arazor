@@ -20,6 +20,8 @@
 
     <Button Classes="inner" Content="Outside" />
 
+    <TextBox Classes="boxed" />
+
     <Button Classes="loud" Content="Loud" />
     <Button Classes="quiet" Content="Quiet" IsEnabled="False" />
 
@@ -34,6 +36,9 @@
     </Border>
     <Button Classes="loud" FontSize="@(Loud ? 24 : 12)" />
     <Button Classes="quiet :disabled" Opacity="0.4" />
+    <TextBox Classes="boxed" @template>
+        <Border Name="PART_BorderElement" Background="#F59E0B" />
+    </TextBox>
 }
 
 @code {
