@@ -3,4 +3,16 @@
    a control joins it by its classes (Classes="accent"). *@
 @style {
     <Button Classes="accent" Background="#2563EB" Foreground="White" />
+
+    @* The built-in dialogs (Arazor.Controls.Dialog: Confirm, Prompt, Message, and what a dialog of the application's
+       own is shown in), by the class of each part. These say what the runtime gives them already: change them here. *@
+    <Border Classes="dialog-backdrop" Background="#99000000" />
+    <Border Classes="dialog-box" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="20" />
+    <TextBlock Classes="dialog-title" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-message" Foreground="#CBD5E1" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-label" Foreground="#94A3B8" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-error" Foreground="#F87171" TextWrapping="Wrap" />
+    <Button Classes="dialog-confirm" MinWidth="72" />
+    <Button Classes="dialog-cancel" MinWidth="72" />
+    <Button Classes="dialog-confirm danger" Background="#DC2626" Foreground="White" />
 }
