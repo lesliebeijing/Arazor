@@ -1,0 +1,30 @@
+@* A ContextMenu written as a child is the right-click menu of its parent: here of the button. *@
+<StackPanel>
+    <Button Name="Target" Content="t">
+        <ContextMenu>
+            <MenuItem Header="one" @onClick="Pick" />
+            <Separator />
+            <MenuItem Header="two" @onClick="@(() => Picked = 2)" />
+        </ContextMenu>
+    </Button>
+    @foreach (var name in new[] { "a", "b" }) {
+        <TextBlock Name="@name" Text="@name">
+            <ContextMenu>
+                <MenuItem Header="@name" @onClick="@(() => PickedFrom = name)" />
+            </ContextMenu>
+        </TextBlock>
+    }
+    <Border Name="Single">
+        <ContextMenu>
+            <MenuItem Header="x" />
+        </ContextMenu>
+        <TextBlock Text="the one child" />
+    </Border>
+</StackPanel>
+
+@code {
+    [State] public int Picked { get; set; }
+    [State] public string? PickedFrom { get; set; }
+
+    public void Pick() => Picked = 1;
+}

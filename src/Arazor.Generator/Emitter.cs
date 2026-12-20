@@ -1465,24 +1465,34 @@ internal sealed class Emitter
             L(statement);
         }
 
+        // A <ContextMenu> among the children is not content: it is the right-click menu of the element, set on it below.
+        var menus = ContextMenusOf(element);
+        var content = menus.Count == 0 ? element : Without(element, menus);
+
         if (tag.Kind == ArzKind.Component)
         {
-            EmitComponentContent(element, v, tag, ctx);
+            EmitComponentContent(content, v, tag, ctx);
         }
         else if (element.Attributes.Any(attribute => attribute is ArzDirectiveAttribute { Kind: "template" }))
         {
-            EmitRowTemplate(element, v, tag, ctx);
+            EmitRowTemplate(content, v, tag, ctx);
         }
-        else if (element.Children.Count > 0)
+        else if (content.Children.Count > 0)
         {
             if (tag.Kind == ArzKind.Leaf)
             {
-                Warn("ARZ0009", "<" + element.Tag + "> 不能包含子内容", element.Children[0].Offset);
+                Warn("ARZ0009", "<" + element.Tag + "> 不能包含子内容", content.Children[0].Offset);
             }
             else
             {
-                EmitElementContent(element, v, tag, ctx);
+                EmitElementContent(content, v, tag, ctx);
             }
+        }
+        foreach (var menu in menus)
+        {
+            var made = EmitElement(menu, ctx);
+            Unmap();
+            L(v + "." + ArzTarget.ContextMenuAttribute + " = " + made + ";");
         }
 
         foreach (var attribute in element.Attributes)
@@ -1519,6 +1529,33 @@ internal sealed class Emitter
         }
 
         return v;
+    }
+
+    /// <summary>The <c>&lt;ContextMenu&gt;</c> children of an element, where there are any; a second one is said so and kept.</summary>
+    private List<ArzElement> ContextMenusOf(ArzElement element)
+    {
+        List<ArzElement>? menus = null;
+        foreach (var child in element.Children)
+        {
+            if (child is not ArzElement candidate) continue;
+            var type = _binder?.ResolveTag(_file, candidate.Tag).Type;
+            var menu = type != null ? _binder!.IsContextMenu(type) : type == null && _binder == null && candidate.Tag == "ContextMenu";
+            if (!menu) continue;
+            if (menus != null) Warn("ARZ0002", "一个元素只能有一个 <ContextMenu> 子元素", candidate.Offset);
+            (menus ??= new List<ArzElement>()).Add(candidate);
+        }
+        return menus ?? Empty;
+    }
+
+    private static readonly List<ArzElement> Empty = new();
+
+    /// <summary>The element as it is with other children: what it says of itself is kept.</summary>
+    private static ArzElement Without(ArzElement element, List<ArzElement> menus)
+    {
+        var copy = new ArzElement { Tag = element.Tag, Offset = element.Offset, CloseOffset = element.CloseOffset };
+        copy.Attributes.AddRange(element.Attributes);
+        copy.Children.AddRange(element.Children.Where(child => child is not ArzElement asElement || !menus.Contains(asElement)));
+        return copy;
     }
 
     private string? LiteralStatement(TagInfo tag, string v, ArzLiteralAttribute literal)

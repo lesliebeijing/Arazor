@@ -172,6 +172,7 @@ internal sealed class ArzBinder
     private readonly INamedTypeSymbol? _classes;
     private readonly INamedTypeSymbol? _host;
     private INamedTypeSymbol? _keys;
+    private INamedTypeSymbol? _contextMenu;
     private readonly string _transformOperations;
     private readonly Dictionary<ArzFile, (SemanticModel Model, int Position)> _scopes = new();
     private readonly Dictionary<ArzFile, ArzDeclaration> _declarations = new();
@@ -629,6 +630,13 @@ internal sealed class ArzBinder
         var scope = Scope(file);
         var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
         return info.Type is { IsReferenceType: true };
+    }
+
+    /// <summary>Whether a tag type is the context menu of the target, or a subclass of it.</summary>
+    public bool IsContextMenu(INamedTypeSymbol type)
+    {
+        var menu = _contextMenu ??= _compilation.GetTypeByMetadataName(ArzTarget.ContextMenu);
+        return menu != null && DerivesFrom(type, menu);
     }
 
     /// <summary>

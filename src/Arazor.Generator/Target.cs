@@ -70,6 +70,17 @@ internal static class ArzTarget
     public const string ChildAttribute = "child";
     public const string TemplateAttribute = "template";
 
+    // --- the menu of a right click ---
+
+    /// <summary>
+    /// What a <c>&lt;ContextMenu&gt;</c> child of an element is: not its content but its right-click menu, set on the
+    /// property of that name of the parent. Matched by type (a subclass of it is one too), by name where there are no types.
+    /// </summary>
+    public const string ContextMenu = "Avalonia.Controls.ContextMenu";
+
+    /// <summary>The property of a control that holds its right-click menu.</summary>
+    public const string ContextMenuAttribute = "ContextMenu";
+
     // --- shortcuts: what a [Shortcut("Ctrl+S")] of @code is made into ---
 
     /// <summary>What the gesture of a <c>[Shortcut]</c> is made into: a key with its modifiers, matched against what was pressed. Made at compile time, read by nothing at run time.</summary>

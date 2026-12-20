@@ -432,6 +432,98 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_context_menu_written_as_a_child_is_the_menu_of_its_parent_and_not_its_content()
+    {
+        const string row = """
+            <Border>
+                <TextBlock Text="the one child" />
+                <ContextMenu>
+                    <MenuItem Header="打开" @onClick="@(() => Open())" />
+                    <Separator />
+                </ContextMenu>
+            </Border>
+
+            @code {
+                public void Open() { }
+            }
+            """;
+
+        var run = Run(true, ("/src/Row.arazor", row));
+        var generated = run.Generated;
+
+        Assert.Empty(Errors(run));
+        Assert.Empty(CompiledErrors(("/src/Row.arazor", row)));
+        // The menu is made as any element is, its items go into it, and it is set on its parent...
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.ContextMenu\(\);", generated);
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.MenuItem\(\);", generated);
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.Separator\(\);", generated);
+        AssertCode(@"\(\(global::System\.Collections\.IList\)__c\d+\.Items\)\.Add\(__c\d+\);", generated);
+        AssertCode(@"__c\d+\.ContextMenu = __c\d+;", generated);
+        // ...and what it says is said where the parent is built: the click calls the code of the component.
+        AssertCode(@"__c\d+\.Click \+= \(__arzSender, __arzArgs\) => global::Arazor\.Runtime\.ArazorHandlers\.Lambda\(__arzSender, __arzArgs, \(\) => Open\(\)\);", generated);
+        // It takes no place among the children: the parent has its one child, and only that one.
+        AssertCode(@"__c\d+\.Child = __c\d+;", generated);
+        AssertCode(@"__c\d+\.Text = ""the one child"";", generated);
+        Assert.DoesNotMatch(@"__l\d+\.Add\(__c\d+\)", generated); // nothing is added to the parent through a list of children
+
+        // So a parent that takes no content takes a menu without a word said...
+        const string image = "<Image>\n    <ContextMenu />\n</Image>\n\n@code { }\n";
+        var leaf = Run(true, ("/src/Leaf.arazor", image));
+        Assert.Empty(Errors(leaf));
+        Assert.DoesNotContain(leaf.Diagnostics, diagnostic => diagnostic.Id == "ARZ0009");
+        AssertCode(@"__c\d+\.ContextMenu = __c\d+;", leaf.Generated);
+        // ...and two menus are one too many.
+        var twice = Run(true, ("/src/Twice.arazor", "<Image>\n    <ContextMenu />\n    <ContextMenu />\n</Image>\n\n@code { }\n"));
+        var said = Assert.Single(twice.Diagnostics, diagnostic => diagnostic.Id == "ARZ0002");
+        Assert.Contains("ContextMenu", said.GetMessage(), StringComparison.Ordinal);
+
+        // In a loop every row has its own, closing over the row's item.
+        const string loop = """
+            <StackPanel>
+                @foreach (var item in Items)
+                {
+                    <TextBlock Text="@item">
+                        <ContextMenu>
+                            <MenuItem Header="删除" @onClick="@(() => Remove(item))" />
+                        </ContextMenu>
+                    </TextBlock>
+                }
+            </StackPanel>
+
+            @code {
+                public System.Collections.Generic.List<string> Items { get; } = new();
+                public void Remove(string item) { }
+            }
+            """;
+        var each = Run(true, ("/src/Rows.arazor", loop));
+        Assert.Empty(Errors(each));
+        Assert.Empty(CompiledErrors(("/src/Rows.arazor", loop)));
+        AssertCode(@"__c\d+\.ContextMenu = __c\d+;", each.Generated);
+        AssertCode(@"Remove\(item\)", each.Generated);
+
+        // The same in the row of a @template.
+        const string template = """
+            <ListBox ItemsSource="@Items" @template="row">
+                <TextBlock Text="@row">
+                    <ContextMenu>
+                        <MenuItem Header="删除" @onClick="@(() => Remove(row))" />
+                    </ContextMenu>
+                </TextBlock>
+            </ListBox>
+
+            @code {
+                public System.Collections.Generic.List<string> Items { get; } = new();
+                public void Remove(string row) { }
+            }
+            """;
+        var listed = Run(true, ("/src/Rows.arazor", template));
+        Assert.Empty(Errors(listed));
+        Assert.Empty(CompiledErrors(("/src/Rows.arazor", template)));
+        AssertCode(@"__c\d+\.ContextMenu = __c\d+;", listed.Generated);
+        AssertCode(@"Remove\(row\)", listed.Generated);
+    }
+
+    [Fact]
     public void A_changed_component_is_a_new_type_under_hot_reload_and_so_is_what_contains_it()
     {
         const string counter = "<TextBlock Text=\"@Count\" />\n\n@code { [State] public int Count { get; set; } }\n";
