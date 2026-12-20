@@ -1,0 +1,33 @@
+samples/SnippetVault/SPEC.md
+  s_d3d792f6c49638::t_ba3c626e3da74d 155-156
+README.md
+  s_d3d792f6c49638::t_824aac6e9bfc2c 366-368,371-372,375-385
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_7a079a9514ce6d 80
+  s_d3d792f6c49638::t_f0e9b300bfe234 55-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "0e3d87a90daf6f57c1ff3164c770ab2ccbbcacbc",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":2}},
+        "stats_total_additions": 2
+      }
+    }
+  }
+}
