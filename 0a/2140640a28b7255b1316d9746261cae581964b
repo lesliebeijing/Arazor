@@ -1,0 +1,29 @@
+src/Arazor.Runtime/Helpers.cs
+  s_d3d792f6c49638::t_572653aaebe2ed 132-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "0a2140640a28b7255b1316d9746261cae581964b",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":428,"deletions":37}},
+        "stats_total_additions": 428,
+        "stats_total_deletions": 37
+      }
+    }
+  }
+}
