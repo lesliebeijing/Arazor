@@ -226,6 +226,14 @@ public sealed class StyleTests : IDisposable
         Assert.Equal(0.2, border.Opacity);
         Assert.Single(sheet);
         Assert.Equal(1, HotReload.Sheets);
+        Assert.Equal(typeof(Sheet2), sheet.FilledBy);
+
+        // Named again by a reload — of something else, which brings it along: it is what fills the sheet already.
+        HotReload.Apply(new[] { typeof(Sheet2) });
+        RunQueued(window);
+        Assert.Equal(0, HotReload.Sheets);
+        Assert.Equal(0.2, border.Opacity);
+        Assert.Single(sheet);
 
         // The sheet's own type is the version it was made of: the newest one is found from it all the same, twice over.
         HotReload.Apply(new[] { typeof(Sheet3) });

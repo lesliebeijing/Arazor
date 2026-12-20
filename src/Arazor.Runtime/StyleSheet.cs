@@ -64,6 +64,12 @@ public abstract class StyleSheet : Styles
     /// </summary>
     internal bool IsFiller => !ReferenceEquals(_target, this);
 
+    /// <summary>
+    /// The type of the class whose code makes what this sheet shows: its own, or that of the version that fills it
+    /// (<see cref="RefilledBy"/>). A reload that names that version again has nothing to do.
+    /// </summary>
+    internal Type? FilledBy => _filler?.GetType();
+
     /// <summary>The effects of a sheet run where its rules are shown: on the UI thread, whatever thread writes what a rule reads.</summary>
     private static ReactiveScope NewScope()
     {

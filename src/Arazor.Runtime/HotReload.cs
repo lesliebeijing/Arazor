@@ -175,7 +175,9 @@ internal static class HotReload
         // what it shows from now on. Its class is not a component's, so the rounds above leave it alone.
         foreach (var sheet in sheets)
         {
-            if (Newer(sheet.GetType()) is not { } newer) continue;
+            // The newest version known of a class stays known from the reload before, and a reload of something else may
+            // name it again: it is the one filling the sheet already, then.
+            if (Newer(sheet.GetType()) is not { } newer || sheet.FilledBy == newer) continue;
             if (Activator.CreateInstance(newer) is not StyleSheet fresh) continue;
             sheet.RefilledBy(fresh);
             Sheets++;
