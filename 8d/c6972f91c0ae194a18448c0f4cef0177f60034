@@ -1,0 +1,23 @@
+ide/vs/Arazor.VisualStudio/Grammars/arazor.tmLanguage.json
+  s_d3d792f6c49638::t_1fd37591428b19 19,84-98
+ide/vscode/scripts/samples/style-block.arazor
+  s_d3d792f6c49638::t_f1ca8cf8a9a013 1-23
+ide/vscode/syntaxes/arazor.tmLanguage.json
+  s_d3d792f6c49638::t_45cf62ee137f10 18,83-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "8dc6972f91c0ae194a18448c0f4cef0177f60034",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
