@@ -236,7 +236,7 @@ public sealed class TodoItem : ReactiveObject
 - **会报告变化的对象**（继承 `ReactiveObject`，或实现 `INotifyPropertyChanged`）：读它的绑定、`[Derived]`、`[Effect]` 同时依赖于它，它的属性变了就重跑，不需要额外做什么。
 - **不报告变化的对象**（普通的类、record）：只有整体替换引用才会更新。
 
-`[State]` 只对 `.arazor` 组件类的成员生效。把 `[State]` 写在普通 `.cs` 类的属性上不会生成响应式代码。
+`[State]` 只对 `.arazor` 文件生成的类的成员生效（组件和第 4.4 节的 store）。把 `[State]` 写在普通 `.cs` 类的属性上不会生成响应式代码。
 
 跟随到交出来的那个对象为止：
 
@@ -245,6 +245,33 @@ public sealed class TodoItem : ReactiveObject
 - **经由另一个对象的属性拿到的对象**：不跟随。要跟随，为它写一个 `[Derived]`（`[Derived] public Customer? Buyer => Order.Customer;`），读 `Buyer` 的绑定就跟着 `Buyer` 的属性走。
 
 不想跟随时用 `Rx.Untracked(() => Person)` 读。
+
+### 4.4 状态搬出视图：store
+
+状态和逻辑不属于某一个视图时，写进 **store**：只有 `@code`、没有标记的 `.arazor` 文件。它不是组件，`[State]`、`[Derived]`、`[Effect]` 的写法和组件里完全一样，只是没有视图。视图用一个普通属性持有它，在标记里读：
+
+```razor
+@* Stores/CounterStore.arazor *@
+@code {
+    [State] public int Count { get; set; }
+    [Derived] public int Doubled => Count * 2;
+    public void Add() => Count++;
+}
+```
+
+```razor
+<StackPanel>
+    <TextBlock Text="@Counter.Count" />
+    <Button Content="+" @onClick="@(() => Counter.Add())" />
+</StackPanel>
+
+@code {
+    public CounterStore Counter { get; } = new();
+    protected override void OnInit() => Scope.Own(Counter);
+}
+```
+
+读 `Counter.Count` 的绑定照常被跟踪，不需要接线。store 的 effect 在写状态的那个线程上、写入返回之前跑完，所以不开窗口就能测：`new CounterStore()`、调方法、断言。谁创建谁释放：组件建的 store 交给组件的作用域（上面的 `Scope.Own`），应用级的不用释放。store 不能当标签写（`ARZ0013`），里面也不能用 `[Param]`（`ARZ0004`）。
 
 ## 5. 事件绑定与双向绑定
 
@@ -676,6 +703,7 @@ dotnet run
 |---|---|
 | `ARZ0003`，或提示根元素不对 | `.arazor` 文件和 `@template` 行模板必须有且只有一个根元素，用 `StackPanel` / `Grid` / `Border` 包起来 |
 | `ARZ0005`，找不到标签 | 标签对应一个组件；检查组件文件名、所在文件夹的命名空间，以及父文件里是否写了 `@using Hello.Components` |
+| `ARZ0013`，标签不是控件 | 那是一个 store 或普通类：store 在 `@code` 里 `new`，标记里读它的值（见第 4.4 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |
 | 点了按钮没有反应 | 事件漏写或写错了 `@onClick`；控件上不存在这个事件（例如 `Border` 没有 `Click`，要用指针事件） |
 | `@bind` 不生效 | 绑定目标不是可读写的成员；或者试图用 `@bind` 绑定组件参数、格式化字符串或转换器——这些当前不支持 |

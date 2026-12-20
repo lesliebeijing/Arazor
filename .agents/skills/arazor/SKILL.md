@@ -50,6 +50,7 @@ Minimal component:
 ## Reactivity
 
 - `[State]` is valid only on fields and auto-properties of a `.arazor` component. Reading it in markup, `[Derived]`, or `[Effect]` registers a dependency; writing it reruns the affected effects. `[State]` in a plain `.cs` class does nothing.
+- State and logic that belong to no one view go in a **store**: a `.arazor` with a `@code` block and no markup (`Stores/TodoStore.arazor`). It is made into `partial class TodoStore : ArazorStore`; `[State]`, `[Derived]` and `[Effect]` work as in a component, with no view. A view holds one in a plain property (`public TodoStore Store { get; } = new();`) and reads it in markup (`@Store.Remaining`); reading it is tracked, so nothing has to be wired. A store's effects run on the thread that writes, before the write returns, so a test makes one and calls its methods with no window. Whoever makes a store disposes of it: a component hands the ones it made to its scope (`protected override void OnInit() => Scope.Own(Store);`); an application-wide store is never disposed of; nested ones in `OnDispose()`. A store is never a tag (ARZ0013) and takes no `[Param]` (ARZ0004).
 - `[Derived]` is a lazily cached, dependency-tracked read-only property. `[Effect]` is a method that runs on mount and whenever state it read changes. It takes nothing or one `CancellationToken`, and returns nothing, an `IDisposable` (let go before the next run and when the component is released), or a `Task` / `ValueTask` (an asynchronous effect; see below).
 - Use `ReactiveList<T>`, not `List<T>`, for collections that change. Item property changes are observed when the item implements `INotifyPropertyChanged` (or derives from `ReactiveObject`) in a listening position.
 - An object that reports changes (`INotifyPropertyChanged`, `ReactiveObject`) is followed wherever a `[State]`, `[Param]`, or `[Derived]` hands it out. With `[State] Person Person`, both `Person = new Person { ... }` and `Person.Name = "Bob"` update `Text="@Person.Name"`. An object that does not implement `INotifyPropertyChanged` is tracked by reference only: replace the whole object to update.
@@ -83,6 +84,8 @@ public sealed class Person
 ```
 
 `[Param]` properties follow `[State]`: an object they hold that reports changes is followed the same way.
+
+Signal-backed properties are for a model class. For state that views share and the logic that changes it, write a store file (an `.arazor` with `@code` and no markup) instead: it gets `[State]`, `[Derived]` and `[Effect]` without any of this by hand.
 
 ## Events and bindings
 

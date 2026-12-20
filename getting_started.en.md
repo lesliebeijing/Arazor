@@ -236,7 +236,7 @@ In `.arazor` files, `[State]` and `ReactiveList<T>` do not need an extra `@using
 - **An object that reports changes** (derives from `ReactiveObject`, or implements `INotifyPropertyChanged`): the bindings, `[Derived]` values, and `[Effect]` methods that read it depend on it as well, and run again when one of its properties changes. Nothing else is needed.
 - **An object that does not** (a plain class, a record): only replacing the whole object updates the UI.
 
-`[State]` applies only to members of `.arazor` component classes. Putting `[State]` on a property in a plain `.cs` class does not generate any reactive code.
+`[State]` applies only to members of the classes made from `.arazor` files (components, and the stores of section 4.4). Putting `[State]` on a property in a plain `.cs` class does not generate any reactive code.
 
 Following reaches the object that is handed out, and stops there:
 
@@ -245,6 +245,33 @@ Following reaches the object that is handed out, and stops there:
 - **An object reached through a property of another**: not followed. To follow it, hand it out with a `[Derived]` (`[Derived] public Customer? Buyer => Order.Customer;`); bindings that read `Buyer` follow `Buyer`'s properties.
 
 To read without following, use `Rx.Untracked(() => Person)`.
+
+### 4.4 Moving state out of the view: a store
+
+When state and logic belong to no one view, write them into a **store**: an `.arazor` file with a `@code` block and no markup. It is not a component. `[State]`, `[Derived]` and `[Effect]` are written exactly as in a component; there is just no view. A view holds one in a plain property and reads it in markup:
+
+```razor
+@* Stores/CounterStore.arazor *@
+@code {
+    [State] public int Count { get; set; }
+    [Derived] public int Doubled => Count * 2;
+    public void Add() => Count++;
+}
+```
+
+```razor
+<StackPanel>
+    <TextBlock Text="@Counter.Count" />
+    <Button Content="+" @onClick="@(() => Counter.Add())" />
+</StackPanel>
+
+@code {
+    public CounterStore Counter { get; } = new();
+    protected override void OnInit() => Scope.Own(Counter);
+}
+```
+
+A binding that reads `Counter.Count` is tracked as ever; nothing has to be wired. A store's effect runs on the thread that writes, before the write returns, so it is tested with no window: `new CounterStore()`, call its methods, assert. Whoever makes a store disposes of it: a component hands the ones it made to its scope (`Scope.Own` above); an application-wide one is never disposed of. A store is never written as a tag (`ARZ0013`), and takes no `[Param]` (`ARZ0004`).
 
 ## 5. Event binding and two-way binding
 
@@ -675,6 +702,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 |---|---|
 | `ARZ0003`, or a complaint about the root element | The `.arazor` file and `@template` row template must have exactly one root element. Wrap the content in a `StackPanel`, `Grid`, or `Border`. |
 | `ARZ0005`, tag not found | The tag refers to a component; check the component's file name, the namespace of its folder, and whether the parent file has `@using Hello.Components`. |
+| `ARZ0013`, the tag is not a control | It is a store or a plain class: a store is made with `new` in `@code` and read in markup (see section 4.4) |
 | A field changes but the UI does not | The field or property is not marked `[State]`, or it is just an ordinary C# member; the collection uses `List<T>` instead of `ReactiveList<T>`; list items do not raise property-change notifications. |
 | Clicking a button does nothing | The event is missing or misspelled, such as `@onClick`; the control does not have that event (for example, `Border` has no `Click`, so use pointer events). |
 | `@bind` does not work | The target is not a readable and writable member, or you are trying to use `@bind` with a component parameter, format string, or converter—these are not supported for now. |

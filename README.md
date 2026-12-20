@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 627 个测试：39 个响应式核心 + 3 个架构边界 + 39 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 442 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 646 个测试：39 个响应式核心 + 3 个架构边界 + 44 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 448 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -356,7 +356,8 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
   注释写在上一行。
 - 模板里的 C# 出错时，编译器错误会通过 `#line` 指回 `.arazor` 的原始行列。
 - Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
-- `@style` 和 `@code` 一样只能写在文件顶层，一个文件最多一个。没有根元素、只有 `@style` 的文件不是组件，是**样式表**（见[样式](#样式)）。
+- `@style` 和 `@code` 一样只能写在文件顶层，一个文件最多一个。没有根元素、只有 `@style` 的文件不是组件，是**样式表**（见[样式](#样式)）；
+  没有标记、只有 `@code` 的文件是 **store**（见[store](#store没有视图的响应式类)）。
 
 ### 响应式状态（写在 `@code` 里）
 
@@ -405,6 +406,48 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 - 在 `OnMount` 里启动、不属于某个 effect 的工作，用 `Scope.CancellationToken`：作用域释放时它被取消（组件被 `@if` / `@foreach` 移除、模板行滚出可视区、窗口关闭）。
 - 在 `[Effect]` 里不 `await` 地调用一个 `async` 方法（`_ = LoadAsync();`）时，它在第一个 `await` 之前读的状态仍然算依赖，之后写的状态会让这个 effect 重跑。
   能写成 `async Task` 的 `[Effect]` 就直接写；要延后启动用 `Dispatcher.UIThread.Post`，不应登记依赖的读取用 `Rx.Untracked` 包住。
+
+### store：没有视图的响应式类
+
+状态和逻辑可以搬出视图。只有 `@code`、没有标记的 `.arazor` 不是组件，是 **store**：`[State]` / `[Derived]` / `[Effect]` 的写法和组件里完全一样，只是没有视图。
+生成的是 `partial class TodoStore : ArazorStore`（一个 `IDisposable`，有自己的 `Scope`），所以不开窗口就能测。
+
+```razor
+@* Stores/TodoStore.arazor *@
+@code {
+    [State] public string Draft = "";
+    public ReactiveList<TodoItem> Items { get; } = new();
+    [Derived] public int Remaining => Items.Count(x => !x.Done);
+
+    public void Add()
+    {
+        var text = Draft.Trim();
+        if (text.Length == 0) return;
+        Items.Add(new TodoItem(Items.Max(x => x.Id) + 1, text, false));
+        Draft = "";
+    }
+}
+```
+
+```razor
+@* 视图：每一行都在读 store，用户的操作写它 *@
+<TextBlock Text="@($"剩余 {Store.Remaining} 项")" />
+<Button Content="添加" @onClick="@(() => Store.Add())" />
+
+@code {
+    public TodoStore Store { get; } = new();            // 普通属性
+    protected override void OnInit() => Scope.Own(Store);
+}
+```
+
+- **读写照常被跟踪**：视图里读 `Store.Remaining` 的绑定和 effect，跟踪的是 store 里的信号，不需要任何接线；它们仍然属于视图自己的作用域，在 UI 线程上重跑。
+- **store 的 effect 在写状态的那个线程上、写入返回之前跑完**（它的作用域不绑定 UI 线程）：测试里 `new TodoStore()`、调方法、断言，不用窗口。
+  不要在 store 的 effect 里改控件。
+- **谁创建谁释放**：`Dispose()` 之后它的 effect 和 `[Derived]` 停止订阅。组件建的 store 交给组件的作用域（`OnInit` 里 `Scope.Own(store)`），组件释放时一起释放；
+  应用级的 store 不用释放；store 里套着别的 store，在 `OnDispose()` 里释放。两个钩子：`OnInit()`（构造末尾，effect 启动之前）和 `OnDispose()`。
+- **热重载时它是普通类**：`dotnet watch` 下改它的方法体，原地更新，store 里的状态原样保留（组件是换成新类型、重建视图）。
+- **不能当标签用**：`<TodoStore />` 报 ARZ0013。store 在 `@code` 里 `new`，标记里读它的值。`[Param]` 在 store 里没有意义（没有父级给它赋值），报 ARZ0004。
+- 也可以用 C# 手写：继承 `ArazorStore`，在 `__effects()` 的重写里 `Scope.Effect(Observe)`。普通 `.cs` 类里写 `[State]` 仍然不起作用——要响应式的逻辑放进 store 文件。
 
 ### 属性
 
@@ -863,8 +906,8 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
 | ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
-| ARZ0003 | 模板结构错误（根必须是单个元素——没有标记、只有 `@style` 的文件是样式表——闭合标签不匹配） |
-| ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上 |
+| ARZ0003 | 模板结构错误（根必须是单个元素——没有标记的文件要么只有 `@style` 是样式表，要么只有 `@code` 是 store——闭合标签不匹配） |
+| ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上；`[Param]` 用在了 store 里 |
 | ARZ0005 | 找不到标签对应的类型 |
 | ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
 | ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等） |
@@ -873,6 +916,7 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | ARZ0010 | `@style` 规则的写法错误（规则里有文本、`@if`、`@on…`、`@bind`、`@ref`；`@child` / `@template` 写在没有嵌套规则的规则上或两个都写；一条规则既不设属性也没有嵌套） |
 | ARZ0011 | 样式规则里不能设置这个属性：它不是样式属性（`[State]` `[Param]`、自己写的 CLR 属性，没有 `XxxProperty`） |
 | ARZ0012 | 样式表文件（只有 `@style` 的 `.arazor`）里不能有 `@code` |
+| ARZ0013 | 标签不是控件：它是一个 store，或者一个既不是界面控件也不是组件的类 |
 | ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
 
 文件里写的 C#（`@code`、表达式）出错时，报的是 C# 编译器自己的诊断（`CS0103`、`CS1061` …），位置指向 `.arazor` 文件。
@@ -1039,6 +1083,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 |---|---|
 | 标记：文字、颜色、布局、加减元素、`@if` / `@foreach` / `@switch` | 视图换新，状态留着 |
 | `@style` 块；样式表文件（只有 `@style` 的 `.arazor`） | 组件的规则跟着视图换新；样式表已经加在应用（或窗口）上的那个实例原地换成新规则 |
+| store 文件（只有 `@code` 的 `.arazor`） | 当普通类原地更新，方法体换成新的，store 里的状态原样保留；没有组件换新 |
 | `@code` 里改方法体、加处理方法、加 `[State]` / `[Param]` / `[Derived]` | 不重启；新加的状态是初始值 |
 | 给 `[State]` / `[Derived]` 改名字、改类型 | 不重启；改了名字的是一个新状态，从初始值开始 |
 | 父组件的文件 | 它换新，里面的子组件**原实例**接管，计数、输入内容都留着 |
@@ -1129,11 +1174,12 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
 | `RowTemplate<TItem>` | `@template` 生成的行模板，交给 `ItemsControl.ItemTemplate`。Avalonia 为进入可视区的行调用它建一行；行离开时把这一行的作用域整个释放。 |
 | `ArazorComponent` | 组件基类（一个 `ContentControl`）：首次挂载时 `Build()`，释放时释放作用域。热重载时由它重建视图、按名字登记每个插槽显示的是什么。 |
+| `ArazorStore` | store 文件生成的类的基类，不引用任何控件：有自己的 `ReactiveScope`（不绑定 UI 线程），构造时先 `OnInit()` 再启动 `[Effect]` 方法，`Dispose()` 时让它们停止。 |
 | `HotReload` / `ReusePool` | [热重载](#热重载)：登记活着的实例，收到 .NET 的更新后把旧实例换成新版本的，新视图从旧视图里接管子组件。只在 `dotnet watch` 启动的进程里走得到。 |
 | `StyleSheet` | 样式表文件生成的类的基类（它自己就是一个 `Styles`）：`Fill()` 是文件的规则，在一个 effect 里展示，读到状态变了就重建；热重载时实例留在宿主里，由新版本的类重新填充。 |
 
 **响应式核心不依赖控件。** 上表从 `Signal<T>` 到 `ReactiveObject` 的那几行，连同 `[State]` 等特性，都在 `Signals.cs`、`ReactiveCollections.cs`、
-`Attributes.cs`、`ItemListener.cs` 四个文件里，不引用任何 Avalonia 类型，也不引用 `Control`；`ArchitectureTests` 把它们单独拿去只用 BCL 编译。
+`Attributes.cs`、`ItemListener.cs` 四个文件里（store 的基类 `ArazorStore` 在 `ArazorStore.cs`），不引用任何 Avalonia 类型，也不引用 `Control`；`ArchitectureTests` 把它们单独拿去只用 BCL 编译。
 核心和 UI 线程之间只隔着一个两方法的接口 `IReactiveDispatcher`（`CheckAccess` / `Post`）：`ArazorComponent` 把自己的作用域绑定到
 Avalonia 的 UI 线程（`UiDispatcher`），调度器只认这个接口，所以核心在没有 UI 框架的地方（控制台程序、单元测试）照样能跑。
 其余几个（`Slot`、`RowTemplate<T>`、`ArazorComponent`、`HotReload`）是控件层，本来就是 Avalonia 的。
