@@ -109,12 +109,12 @@ public sealed class ComponentTests
         var addButton = Find<Button>(app, button => Equals(button.Content, "添加"));
         var summary = Find<TextBlock>(app, text => text.Text != null && text.Text.Contains("剩余"));
 
-        Assert.Equal(3, app.Items.Count);
+        Assert.Equal(3, app.Store.Items.Count);
         Assert.Equal("剩余 1 项 / 共 3 项", summary.Text);
         Assert.False(addButton.IsEnabled);
 
         Type(window, textBox, "买牛奶");
-        Assert.Equal("买牛奶", app._draft);
+        Assert.Equal("买牛奶", app.Store.Draft);
         Assert.True(addButton.IsEnabled);
 
         var rowsBefore = FindAll<CheckBox>(app);
@@ -125,9 +125,9 @@ public sealed class ComponentTests
         window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         Settle(window);
 
-        Assert.Equal(4, app.Items.Count);
-        Assert.Equal("买牛奶", app.Items[3].Title);
-        Assert.Equal(string.Empty, app._draft);
+        Assert.Equal(4, app.Store.Items.Count);
+        Assert.Equal("买牛奶", app.Store.Items[3].Title);
+        Assert.Equal(string.Empty, app.Store.Draft);
         Assert.Equal(string.Empty, textBox.Text);
         Assert.Equal("剩余 2 项 / 共 4 项", summary.Text);
 
@@ -138,24 +138,24 @@ public sealed class ComponentTests
 
         // real mouse click on the new row's CheckBox -> @bind-IsChecked -> item.Done
         Click(window, rows[3]);
-        Assert.True(app.Items[3].Done);
+        Assert.True(app.Store.Items[3].Done);
         Assert.Equal("剩余 1 项 / 共 4 项", summary.Text);
 
         // a row follows property changes of its item object: same controls, updated in place
-        var edited = app.Items[3];
+        var edited = app.Store.Items[3];
         edited.Title = "买牛奶（脱脂）";
         Settle(window);
         Assert.Same(rows[3], FindAll<CheckBox>(app)[3]);
         Assert.Equal("买牛奶（脱脂）", rows[3].Content);
 
-        app.Items.RemoveAt(0);
+        app.Store.Items.RemoveAt(0);
         Settle(window);
         var afterRemove = FindAll<CheckBox>(app);
         Assert.Equal(3, afterRemove.Length);
         Assert.Same(rows[1], afterRemove[0]);
 
         // moving an item in a single change re-orders rows in place: the same control instances at new positions
-        app.Items.Move(2, 0);
+        app.Store.Items.Move(2, 0);
         Settle(window);
         var reordered = FindAll<CheckBox>(app);
         Assert.Equal(3, reordered.Length);
@@ -321,7 +321,7 @@ public sealed class ComponentTests
         textBox.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "买牛奶" });
 
         Assert.Equal("买牛奶", textBox.Text);
-        Assert.Equal("买牛奶", app._draft);
+        Assert.Equal("买牛奶", app.Store.Draft);
         window.Close();
     }
 
@@ -655,7 +655,7 @@ public sealed class ComponentTests
             // a ReactiveList that a @foreach shows
             var todo = new TodoApp();
             var todoWindow = Show(todo);
-            await Task.Run(() => todo.Items.Add(new TodoItem(4, "来自后台线程", false)), TestContext.Current.CancellationToken);
+            await Task.Run(() => todo.Store.Items.Add(new TodoItem(4, "来自后台线程", false)), TestContext.Current.CancellationToken);
             await WaitForAsync(() => FindAll<CheckBox>(todo).Length == 4);
             var rows = FindAll<CheckBox>(todo);
             Assert.Equal(4, rows.Length);

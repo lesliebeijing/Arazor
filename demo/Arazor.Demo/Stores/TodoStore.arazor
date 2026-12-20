@@ -1,0 +1,27 @@
+@using Arazor.Demo.Models
+
+@*
+  A store: state and logic with no view. A file with a @code block and no markup is made into a class that owns a
+  scope — [State], [Derived] and [Effect] work as in a component — and the view (Components/TodoApp.arazor) only shows
+  it. Its effects run where its state is written, so it is tested with no window at all.
+*@
+@code {
+    [State] public string Draft = "";
+
+    public ReactiveList<TodoItem> Items { get; } = new()
+    {
+        new(1, "完成 Jazor / Arazor 统一语法规范", true),
+        new(2, "跑通 Arazor 源生成器 + Signal 运行时", true),
+        new(3, "实测 Avalonia NativeAOT 原生发布", false),
+    };
+
+    [Derived] public int Remaining => Items.Count(x => !x.Done);
+
+    public void Add()
+    {
+        var text = Draft.Trim();
+        if (text.Length == 0) return;
+        Items.Add(new TodoItem(Items.Count == 0 ? 1 : Items.Max(x => x.Id) + 1, text, false));
+        Draft = "";
+    }
+}

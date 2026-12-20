@@ -206,7 +206,7 @@ internal static class HeadlessUiCheck
         // 2. TodoApp: typing + Enter + keyed rows
         var todo = Find<TodoApp>(view);
         Type(window, Find<TextBox>(todo), "在原生二进制里跑通");
-        Expect("todo add via Enter → 4 items", todo.Items.Count == 4, $"Items = {todo.Items.Count}");
+        Expect("todo add via Enter → 4 items", todo.Store.Items.Count == 4, $"Items = {todo.Store.Items.Count}");
         Expect("todo summary updated", Descendants(todo).OfType<TextBlock>().Any(text => text.Text == "剩余 2 项 / 共 4 项"), "summary text not found");
 
         // 3. VolumePanel: typed literals, attached properties, Slider two-way binding, [Effect]
@@ -247,7 +247,7 @@ internal static class HeadlessUiCheck
         Task.Run(() =>
         {
             counter.Count = 11;
-            todo.Items.Add(new TodoItem(5, "来自后台线程", false));
+            todo.Store.Items.Add(new TodoItem(5, "来自后台线程", false));
         }).GetAwaiter().GetResult(); // the writes are over; this thread did nothing in between
         Expect("effects of a component stay off the thread that wrote the state", ranOn == -1, $"an effect ran on thread {ranOn}");
         Dispatcher.UIThread.RunJobs();
