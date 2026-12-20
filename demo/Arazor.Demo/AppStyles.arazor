@@ -9,4 +9,8 @@
     @* The strip of the Tabs component: plain buttons, by their classes. *@
     <Button Classes="tab" Background="Transparent" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="0,0,0,2" CornerRadius="0" Padding="12,6" />
     <Button Classes="tab active" Foreground="White" BorderBrush="#38BDF8" />
+
+    @* A built-in dialog (Arazor.Controls.Dialog) looks as the runtime makes it; a rule on the class of one of its
+       parts is how the application says otherwise. *@
+    <Border Classes="dialog-box" BorderBrush="#38BDF8" />
 }

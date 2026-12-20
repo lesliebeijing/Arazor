@@ -37,7 +37,7 @@ public sealed class ProjectLoaderTests
         // What the SDK generates is part of the compilation, implicit usings included.
         Assert.Contains(project.Sources, path => Path.GetFileName(path).EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal));
         Assert.Contains(project.Sources, path => Path.GetFileName(path) == "Program.cs");
-        Assert.Equal(12, project.MarkupFiles.Count); // ten components, the style sheet and the store
+        Assert.Equal(13, project.MarkupFiles.Count); // eleven components, the style sheet and the store
         Assert.Contains(project.MarkupFiles, path => Path.GetFileName(path) == "VirtualList.arazor");
         Assert.Contains(project.MarkupFiles, path => Path.GetFileName(path) == "AppStyles.arazor");
         Assert.Equal("Arazor.Demo", project.Options.RootNamespace);
@@ -60,12 +60,12 @@ public sealed class ProjectLoaderTests
         var snapshot = new SnapshotBuilder().Build(loaded.Project!, new Dictionary<string, string>(), TestContext.Current.CancellationToken, everything: true);
 
         Assert.True(snapshot.ArazorReferenced);
-        Assert.Equal(12, snapshot.Files.Count);
+        Assert.Equal(13, snapshot.Files.Count);
         Assert.All(snapshot.Compilation.Outputs, output => Assert.Empty(output.Diagnostics));
         // The C# compiler was asked about every one of them, with the project's own generators run as the build runs
         // them: it had nothing to say either.
         Assert.Null(snapshot.CSharp.NotAsked);
-        Assert.Equal(12, snapshot.CSharp.Diagnostics.Count);
+        Assert.Equal(13, snapshot.CSharp.Diagnostics.Count);
         Assert.All(snapshot.Compilation.Outputs, output => Assert.Empty(snapshot.CSharpOf(output.File.Path)));
     }
 

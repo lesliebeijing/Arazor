@@ -12,6 +12,8 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Arazor.Controls;
 using Arazor.Demo.Components;
 using static Arazor.Demo.Check;
 
@@ -193,6 +195,25 @@ internal static class RealWindowCheck
         cancel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
         report.Expect("Escape closes the dialog", view.Dialog == "" && view.DialogStatus == "已取消",
             $"Dialog = '{view.Dialog}', status = '{view.DialogStatus}'");
+
+        // …and the dialog service: one call, and a dialog lies over the window — drawn by the compositor of the platform,
+        // which nothing of the headless check speaks for.
+        var kit = Find<KitDemo>(view);
+        var askClear = Find<Button>(kit, button => Equals(button.Content, "清空…"));
+        scroll.Offset = new Vector(0, askClear.TranslatePoint(new Point(0, 0), (Control)scroll.Content!)!.Value.Y - 400);
+        await Settle();
+        var beforeKit = new Shot(window);
+        Click(mouse, window, askClear);
+        await Settle();
+        var dimmed = new Shot(window).Changed(beforeKit);
+        var confirmClear = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(button => Equals(button.Content, "清空"));
+        report.Expect("Dialog.Confirm: the dialog lies over the window, and the compositor draws it",
+            Dialog.IsOpen(askClear) && confirmClear is { } toConfirm && Inside(window, toConfirm) && dimmed > 0.3,
+            $"open = {Dialog.IsOpen(askClear)}, {dimmed:P1} of the pixels changed");
+        Click(mouse, window, confirmClear!);
+        await Settle();
+        report.Expect("…and answering it runs what awaited it", kit.Files.Count == 0 && kit.Status == "清空了 6 个文件",
+            $"{kit.Files.Count} files, status = '{kit.Status}'");
 
         // 4. The same component in a window of its own: ShowDialog gives it a second window of the OS and answers with a result.
         var dialogWindow = new Window

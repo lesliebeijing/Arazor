@@ -19,9 +19,12 @@ using System.Threading.Tasks;
 using Arazor.Demo.Models;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Skia;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Arazor.Controls;
 #endif
 
 namespace Arazor.Demo;
@@ -155,7 +158,7 @@ internal static class HeadlessUiCheck
         var sinceEntry = Program.SinceProcessEntry.ElapsedMilliseconds; // before the UI is built: runtime + Avalonia + theme
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var view = new MainView();
-        var window = new Window { Width = 620, Height = 2700, Content = view }; // as tall as the whole page
+        var window = new Window { Width = 620, Height = 3100, Content = view }; // as tall as the whole page
         window.Show();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
         var toFirstFrame = watch.ElapsedMilliseconds;
@@ -194,6 +197,16 @@ internal static class HeadlessUiCheck
         // Laid out inside the rectangle of another control (a row of a list), not merely anywhere in the tree.
         static bool Within(Control outer, Control inner)
             => inner.TranslatePoint(new Point(0, 0), outer) is { } at && at.Y >= 0 && at.Y + inner.Bounds.Height <= outer.Bounds.Height + 0.5;
+
+        // What lies over the window: a dialog is in its adorner layer, which only the visual tree goes through.
+        static T Over<T>(Window target, Func<T, bool> predicate) where T : Control
+            => target.GetVisualDescendants().OfType<T>().First(control => predicate(control));
+
+        static void Press(Window target, PhysicalKey key)
+        {
+            target.KeyPressQwerty(key, RawInputModifiers.None);
+            target.KeyReleaseQwerty(key, RawInputModifiers.None);
+        }
 
         // 1. Counter: [State] / [Derived] / @if — six real clicks on "+1"
         var counter = Find<Counter>(view);
@@ -343,6 +356,83 @@ internal static class HeadlessUiCheck
             bigList.ItemCount == 99_999 && Equals(Descendants(first).OfType<CheckBox>().Single().Content, "第 2 行") &&
             big.LiveRows is >= 1 and <= 40 && big._released > 0,
             $"{bigList.ItemCount} items, first row = '{Descendants(first).OfType<CheckBox>().FirstOrDefault()?.Content}', {big.LiveRows} live rows");
+
+        // 10. The kit: a RowList reports the row that was picked, a <ContextMenu> is written in its row, and a dialog is
+        //     one call that awaits its answer
+        var kit = Find<KitDemo>(view);
+        var recent = Find<RowList>(kit);
+        Click(window, (Control)recent.ContainerFromIndex(0)!);
+        Settle();
+        Expect("RowList: a click reports the row that was picked — what it shows and where it is — and leaves nothing selected",
+            kit.Status == "打开了 规范.md（第 0 行）" && recent.SelectedItem == null && recent.SelectedIndex == -1,
+            $"status = '{kit.Status}', selected = {recent.SelectedItem ?? "<none>"}");
+
+        // The rows of a @template are made for what is in view: the second and the third are.
+        var runtime = recent.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "运行时.cs");
+        ((ContextMenu)runtime.ContextMenu!).Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Settle();
+        var input = Over<TextBox>(window, part => part.Classes.Contains("dialog-input"));
+        Expect("a <ContextMenu> written in a row is the menu of that row: its item asks for that row, its name in the box",
+            Dialog.IsOpen(recent) && input.Text == "运行时.cs" && ReferenceEquals(window.FocusManager?.GetFocusedElement(), input),
+            $"open = {Dialog.IsOpen(recent)}, box = '{input.Text}', focused = {(window.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "<none>"}");
+        input.CaretIndex = input.Text?.Length ?? 0;
+        window.KeyTextInput("（改）");
+        Press(window, PhysicalKey.Enter);
+        Settle();
+        Expect("…and what was typed comes back to that row", kit.Files[2] == "运行时.cs（改）" && !Dialog.IsOpen(recent),
+            $"row 2 = '{kit.Files[2]}', open = {Dialog.IsOpen(recent)}");
+
+        var generated = recent.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "生成器.cs");
+        ((ContextMenu)generated.ContextMenu!).Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Settle();
+        Expect("…and the last item of the menu, past the separator, removes the row", kit.Files.Count == 5 && !kit.Files.Contains("生成器.cs") && kit.Status == "删除了 生成器.cs",
+            $"{kit.Files.Count} files, status = '{kit.Status}'");
+
+        var askClear = Find<Button>(kit, button => Equals(button.Content, "清空…"));
+        askClear.Focus();
+        Click(window, askClear);
+        Settle();
+        var confirm = Over<Button>(window, button => Equals(button.Content, "清空"));
+        var box = Over<Border>(window, border => border.Classes.Contains("dialog-box"));
+        var held = window.FocusManager?.GetFocusedElement() as Control;
+        Expect("Dialog.Confirm: the dialog lies over the window with the focus in it, its face the runtime's where the sheet says no other",
+            Dialog.IsOpen(askClear) && OnScreen(confirm) && Equals((held as Button)?.Content, Dialog.Text.Cancel) &&
+            box.Background is ISolidColorBrush { Color: var face } && face == Color.Parse("#1E293B") &&
+            box.BorderBrush is ISolidColorBrush { Color: var edge } && edge == Color.Parse("#38BDF8"),
+            $"open = {Dialog.IsOpen(askClear)}, focused = {(held as Button)?.Content ?? held?.GetType().Name ?? "<none>"}, box = {box.Background}, edge = {box.BorderBrush}");
+        Click(window, confirm);
+        Settle();
+        Expect("…answering it runs what awaited it, and the focus goes back to what asked",
+            kit.Files.Count == 0 && kit.Status == "清空了 5 个文件" && !Dialog.IsOpen(askClear) && ReferenceEquals(window.FocusManager?.GetFocusedElement(), askClear),
+            $"{kit.Files.Count} files, status = '{kit.Status}', open = {Dialog.IsOpen(askClear)}, focused = {(window.FocusManager?.GetFocusedElement() as Control)?.GetType().Name ?? "<none>"}");
+
+        Click(window, askClear);
+        Settle();
+        Press(window, PhysicalKey.Escape);
+        Settle();
+        Expect("Escape is to cancel: the answer is false", kit.Status == "没有清空" && !Dialog.IsOpen(askClear), $"status = '{kit.Status}', open = {Dialog.IsOpen(askClear)}");
+
+        var askNew = Find<Button>(kit, button => Equals(button.Content, "新建文件夹…"));
+        Click(window, askNew);
+        Settle();
+        input = Over<TextBox>(window, part => part.Classes.Contains("dialog-input"));
+        Press(window, PhysicalKey.Enter);
+        Settle();
+        var wrong = Over<TextBlock>(window, text => text.Classes.Contains("dialog-error"));
+        Expect("Dialog.Prompt: what is wrong with the answer is said in the dialog, which stays", Dialog.IsOpen(askNew) && wrong.IsVisible && wrong.Text == "名字不能为空",
+            $"open = {Dialog.IsOpen(askNew)}, said = '{wrong.Text}', visible = {wrong.IsVisible}");
+        input.Focus();
+        window.KeyTextInput("相册");
+        Press(window, PhysicalKey.Enter);
+        Settle();
+        Expect("…and an answer that passes is what the call returns", kit.Files.SequenceEqual(new[] { "相册" }) && kit.Status == "新建了文件夹：相册" && !Dialog.IsOpen(askNew),
+            $"files = {string.Join("|", kit.Files)}, status = '{kit.Status}'");
+
+        Click(window, Find<Button>(kit, button => Equals(button.Content, "提示")));
+        Settle();
+        Click(window, Over<Button>(window, button => Equals(button.Content, Dialog.Text.Ok)));
+        Settle();
+        Expect("Dialog.Message: one button, which closes it", kit.Status == "提示关掉了" && !Dialog.IsOpen(askNew), $"status = '{kit.Status}'");
 
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");

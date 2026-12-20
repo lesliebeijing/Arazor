@@ -73,6 +73,11 @@
             <Card Header="@ListHeader">
                 <VirtualList />
             </Card>
+
+            @* The built-in kit: a dialog is awaited where the question is asked (Components/KitDemo.arazor). *@
+            <Card Header="@KitHeader">
+                <KitDemo />
+            </Card>
         </StackPanel>
     </ScrollViewer>
 
@@ -107,6 +112,8 @@
     [Derived] public Func<Control>? DialogsHeader => CreateDialogsHeader;
 
     [Derived] public Func<Control>? ListHeader => CreateListHeader;
+
+    [Derived] public Func<Control>? KitHeader => CreateKitHeader;
 
     /// <summary>Which dialog is open: "delete", "create", or none ("").</summary>
     [State] public string Dialog { get; set; } = "";
@@ -184,6 +191,13 @@
         Foreground = Brushes.White,
     };
 
+    private Control CreateKitHeader() => new TextBlock
+    {
+        Text = "11. 内置套件：Dialog 服务 + 右键菜单 + RowList",
+        FontWeight = FontWeight.Bold,
+        Foreground = Brushes.White,
+    };
+
     private void AskDelete() => Dialog = "delete";
 
     private void AskCreate()
@@ -192,17 +206,17 @@
         Dialog = "create";
     }
 
-    private void ConfirmDelete() => CloseDialog("已删除");
+    private void ConfirmDelete() => EndDialog("已删除");
 
     private void CreateFolder()
     {
         var name = NewFolder.Trim();
-        CloseDialog(name.Length == 0 ? "名字是空的，没有创建" : "创建了：" + name);
+        EndDialog(name.Length == 0 ? "名字是空的，没有创建" : "创建了：" + name);
     }
 
-    private void CancelDialog() => CloseDialog("已取消");
+    private void CancelDialog() => EndDialog("已取消");
 
-    private void CloseDialog(string outcome)
+    private void EndDialog(string outcome)
     {
         Dialog = "";
         DialogStatus = outcome;

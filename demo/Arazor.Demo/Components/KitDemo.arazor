@@ -1,0 +1,87 @@
+@using Arazor.Controls
+
+@*
+  The built-in kit, in one card. A confirmation, a prompt and a message are one call that awaits its answer: no state
+  of the page for which dialog is open, no overlay of its own. A right-click menu is written as a child of what it
+  belongs to. A RowList is a list whose rows are picked with a click and keep no selection.
+*@
+<StackPanel Spacing="8">
+    <TextBlock Text="确认 / 输入 / 提示是一次 await；右键一行是菜单；点一行不留选中。" Foreground="#CBD5E1" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="清空…" @onClick="@(() => ClearRecent())" />
+        <Button Content="新建文件夹…" @onClick="@(() => NewFolder())" />
+        <Button Content="提示" @onClick="@(() => ShowTip())" />
+    </StackPanel>
+    <RowList Name="Recent" Height="120" ItemsSource="@Files" @template="file" @onRowSelected="Opened">
+        <TextBlock Text="@file" Padding="8,4">
+            <ContextMenu>
+                <MenuItem Header="重命名…" @onClick="@(() => Rename(file))" />
+                <Separator />
+                <MenuItem Header="删除" @onClick="@(() => Remove(file))" />
+            </ContextMenu>
+        </TextBlock>
+    </RowList>
+    <TextBlock Text="@Status" Foreground="#6EE7B7" TextWrapping="Wrap" />
+</StackPanel>
+
+@code {
+    public ReactiveList<string> Files { get; } = new()
+    {
+        "规范.md", "生成器.cs", "运行时.cs", "样例.arazor", "清单.md", "路线图.md",
+    };
+
+    [State] public string Status { get; set; } = "还没有做任何事";
+
+    // The answer is awaited where the question is asked; what follows is what becomes of it.
+    private async Task ClearRecent()
+    {
+        var count = Files.Count;
+        if (await Dialog.Confirm(this, "清空最近文件？", $"共 {count} 个，清了就找不回来。", confirmText: "清空", danger: true))
+        {
+            Files.Clear();
+            Status = $"清空了 {count} 个文件";
+        }
+        else
+        {
+            Status = "没有清空";
+        }
+    }
+
+    // Null is cancelled. What was typed comes as it was typed: the trimming is the application's.
+    private async Task NewFolder()
+    {
+        var name = await Dialog.Prompt(this, "新建文件夹", "名字：", placeholder: "文件夹名字", confirmText: "创建",
+            validate: text => text.Trim().Length == 0 ? "名字不能为空" : null);
+        if (name == null)
+        {
+            Status = "没有新建";
+            return;
+        }
+        Files.Add(name.Trim());
+        Status = $"新建了文件夹：{name.Trim()}";
+    }
+
+    private async Task ShowTip()
+    {
+        await Dialog.Message(this, "提示", "只有确定一个按钮的弹窗。");
+        Status = "提示关掉了";
+    }
+
+    private void Opened(object? sender, RowSelectedEventArgs e) => Status = $"打开了 {e.Item}（第 {e.Index} 行）";
+
+    // The menu of a row closes over that row: each one renames, or removes, its own file.
+    private async Task Rename(string file)
+    {
+        var name = await Dialog.Prompt(this, "重命名", initialText: file, placeholder: "文件夹名字");
+        var trimmed = name?.Trim();
+        if (trimmed == null || trimmed.Length == 0 || trimmed == file) return;
+        Files[Files.IndexOf(file)] = trimmed;
+        Status = $"{file} 改名为 {trimmed}";
+    }
+
+    private void Remove(string file)
+    {
+        Files.Remove(file);
+        Status = $"删除了 {file}";
+    }
+}
