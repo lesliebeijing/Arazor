@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 560 个测试：17 个响应式核心 + 3 个架构边界 + 28 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 15 个端到端 + 11 个 @template 行模板 + 450 个语言服务
+dotnet test  tests/Arazor.Tests                  # 593 个测试：39 个响应式核心 + 3 个架构边界 + 30 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 430 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -1048,7 +1048,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 `Target.cs`（`ArzTarget`）一处，绑定和发射都去那里取。`ArchitectureTests` 把这四个文件单独拿去只用 BCL 编译，并检查其它文件里
 不再出现 `Avalonia`。这样分不是为了预留别的后端，是为了让「哪些是语法、哪些是 Avalonia」一眼能看出来。
 
-### 运行时（约 3100 行，其中 540 行是热重载；热重载那一条路用反射，其余不用）
+### 运行时（约 3500 行，其中 540 行是热重载；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
 |---|---|
@@ -1056,6 +1056,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `Computed<T>` | 惰性、带缓存的派生值（`[Derived]` 的底座），只在依赖真的变了才重算，从不发布中间值。 |
 | `Effect` | 依赖变化时重跑的副作用；同一轮调度里合并成一次。可以返回要释放的东西，也可以是异步的（见「响应式状态」）。 |
 | `Rx.Batch` / `Rx.Untracked` | 合并多次修改 / 读而不登记依赖。 |
+| `Rx.OnError` / `Rx.OnEffectRun` | effect 抛出的异常交给谁（默认重新抛出）；每次 effect 运行之后调用的钩子，带上是它读过的哪些依赖变了才运行（`EffectRun`；`Effect.RunCount` 是运行次数）。默认都不设，不设时只多一次判断。 |
 | `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。它给出的 `CancellationToken`（`Scope.CancellationToken`）在释放时取消。 |
 | `ReactiveList<T>` | 读取（`Count`、索引器、枚举）会被跟踪；集合变化和条目属性变化都会通知。 |
 | `ReactiveObject` | 最小的 `INotifyPropertyChanged` 基类；`ReactiveList` 的条目和 `@foreach` / `@template` 的行监听它来响应属性变化。 |
@@ -1133,6 +1134,9 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
   （[热重载](#热重载)里的“接管”是另一回事：视图重建的那一刻，把还没释放的实例原样放进新视图。）
 - **事件处理器不单独退订**：控件树是整体丢弃的，处理器随控件一起被回收；只有脱离控件树长期存活的订阅才需要手工管理。
+- **调度队列整个进程只有一个**：不带组件的普通作用域，effect 在写入它的线程上、写入返回之前运行；别的线程同时写信号时，那边的 flush 也会把队列里
+  这样的 effect 拿去跑。一个 effect 正在别的线程上运行时又被写，两次写入合并成一次运行（值不丢，只是少跑一次）；一个线程还在 `Rx.Batch` 里时，
+  别的线程的 flush 可能在这个批次中间跑到它的 effect。组件的 effect 只在 UI 线程上运行，`Rx.Batch` 也写在 UI 线程上时，批次中间不会被插入。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）。
   语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动重新绑定约 20 ms，再加上向 C# 编译器要诊断约 40 ms
   （只算打开的文件）；100 个组件重新绑定约 100 ms；更大的工程还没有量过。
