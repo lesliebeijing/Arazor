@@ -1,0 +1,86 @@
+samples/Zipster/tests/Zipster.Tests/ArchiveServiceTests.cs
+  s_2f158895a33fc0::t_9821a8cb320ba2 1-43,45-99,101-247,249-274,276,278-508
+  s_2f158895a33fc0::t_aa414f86223d4a 44,100,248,275,277
+samples/Zipster/Components/AddArchiveDialog.arazor
+  s_2f158895a33fc0::t_1875ea00c87a33 1-129
+samples/Zipster/tests/Zipster.Tests/HeadlessApp.cs
+  s_2f158895a33fc0::t_4f00102d9b5fbf 1-15
+samples/Zipster/tests/Zipster.Tests/ZipsterUiTests.cs
+  s_2f158895a33fc0::t_e32c528ef32de2 260-261,266-267
+  s_2f158895a33fc0::t_bd36c12329976b 1-259,262-265,268-274
+samples/Zipster/Components/ConfirmDialog.arazor
+  s_2f158895a33fc0::t_e2c93264169377 1-42
+samples/Zipster/tests/Zipster.Tests/Fixtures/README.md
+  s_2f158895a33fc0::t_e2addb75b8d705 1-12
+samples/Zipster/App.cs
+  s_2f158895a33fc0::t_e4bc237c218e7f 1-70
+samples/Zipster/Services/Crc32.cs
+  s_2f158895a33fc0::t_37193b38fafc02 1-33
+samples/Zipster/tests/Zipster.Tests/ScreenshotTests.cs
+  s_2f158895a33fc0::t_69f552c4188439 1-75
+samples/Zipster/Services/BrowseService.cs
+  s_2f158895a33fc0::t_85c63654c3c653 1-248
+samples/Zipster/Models/BrowseRow.cs
+  s_2f158895a33fc0::t_08fdfff0ad7de0 1-75,77-79,86-179
+  s_2f158895a33fc0::t_b0996bd8fc1985 80-85
+  s_2f158895a33fc0::t_9a7a18bea3a312 76
+samples/Zipster/SPEC.md
+  s_2f158895a33fc0::t_dec593d2b1fe75 370
+  s_2f158895a33fc0::t_efe33148643796 1-369,371-398
+samples/Zipster/tests/Zipster.Tests/Zipster.Tests.csproj
+  s_2f158895a33fc0::t_e33bbe005f649d 1-25
+samples/Zipster/MainView.arazor
+  s_2f158895a33fc0::t_74a9ddaacab1d6 1-38,40-48,50-58,60-70,72-80,82-90,92-218,220-327,330-641,643-815,817-820,843,846-1011,1013-1130,1132-1135,1138,1140-1235
+  s_2f158895a33fc0::t_9a7a18bea3a312 39,49,59,71,81,91,219
+  s_2f158895a33fc0::t_00eaa1034b8b01 328-329,642,816,821-842,844-845,1012,1131,1136-1137,1139
+samples/Zipster/Zipster.csproj
+  s_2f158895a33fc0::t_421ad86361dbe3 1-36
+samples/Zipster/Program.cs
+  s_2f158895a33fc0::t_4fddc8e74fec3d 1-12
+samples/Zipster/Components/MessageDialog.arazor
+  s_2f158895a33fc0::t_c7a7f30152e6c5 1-36
+samples/Zipster/README.md
+  s_2f158895a33fc0::t_dec593d2b1fe75 12
+  s_2f158895a33fc0::t_51793e96bedbbe 1-11,13-136
+samples/Zipster/Models/ArchiveModels.cs
+  s_2f158895a33fc0::t_226f811fe2c5fa 1-173
+samples/Zipster/tests/Zipster.Tests/TestSupport.cs
+  s_2f158895a33fc0::t_d6e20c6b8d7a0e 1-74
+samples/Zipster/RECORD.md
+  s_2f158895a33fc0::t_c3c64e5d5bde15 1-60,63-72
+  s_2f158895a33fc0::t_4d7517fa402232 62
+  s_2f158895a33fc0::t_81768f3fdbedd1 61
+samples/Zipster/MainWindow.cs
+  s_2f158895a33fc0::t_3ef165ae3220ab 1-19
+samples/Zipster/tests/Zipster.Tests/BrowseServiceTests.cs
+  s_2f158895a33fc0::t_65e7b3e766c0d9 1-72,75-150
+  s_2f158895a33fc0::t_1cfb298ab2b2d3 73-74
+samples/Zipster/Services/ArchiveService.cs
+  s_2f158895a33fc0::t_b0996bd8fc1985 354,382,415,463
+  s_2f158895a33fc0::t_af7e55c81178a1 45-48
+  s_2f158895a33fc0::t_693b110c5cb8b2 1-44,49-203,205-353,355-373,375-381,383-414,416-462,464-894,896-904,907-910,914-985,987-1112,1114-1154,1157-1165,1168-1200,1202-1215
+  s_2f158895a33fc0::t_57724fbcf91200 905-906,911-913
+  s_2f158895a33fc0::t_e698a8b6dc897c 204,374,895,986,1113,1155-1156,1166-1167,1201
+samples/Zipster/Models/FormatText.cs
+  s_2f158895a33fc0::t_295315b54bf6a4 1-39
+.agents/skills/arazor/SKILL.md
+  s_2f158895a33fc0::t_1c41693a0ce1f7 223
+README.md
+  s_2f158895a33fc0::t_1111c67c83b556 158-159,322-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "63623af79a9e405b9256dcef205ab5ee5b2f0ca9",
+  "prompts": {},
+  "sessions": {
+    "s_2f158895a33fc0": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-3691083b-91c7-478d-9e20-850467e7a639",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
