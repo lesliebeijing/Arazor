@@ -1,0 +1,27 @@
+src/Arazor.Runtime/Controls/RowList.cs
+  s_d3d792f6c49638::t_f0c188cdc33286 5-60,65
+  s_d3d792f6c49638::t_8be805acdae162 61-64
+tests/Arazor.Tests/Fixtures/Dialogs/PickingRows.arazor
+  s_d3d792f6c49638::t_e7a7adba89e6d9 4
+tests/Arazor.Tests/KitTests.cs
+  s_d3d792f6c49638::t_3cae4f1d972d8d 3,7,10-11
+  s_d3d792f6c49638::t_383c538e51a55f 71-79
+  s_d3d792f6c49638::t_1f50511a5c85b6 80-116
+  s_d3d792f6c49638::t_ac2c7f0d612749 19-20,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "06c3a9a3c9be18833e3abe9760b2d280533fd9a9",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
