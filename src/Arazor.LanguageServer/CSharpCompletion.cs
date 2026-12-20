@@ -104,7 +104,8 @@ internal static class CSharpCompletion
 
         if (Probe(text, offset, place) is not { } probe) return null;
         var file = ArzFile.Parse(path, probe, markup.Project.Options.RootNamespace);
-        if (file.Document is not { Root: not null } parsed) return null;
+        // The code of a component, or of a store (code and no markup); a file that is neither has nowhere its code is written.
+        if (file.Document is not { } parsed || (parsed.Root == null && !parsed.IsStore)) return null;
         var emitter = new Emitter(file, parsed);
         var bound = binder.WithDeclaration(emitter.BuildDeclarations());
         ArzEmission emission;
