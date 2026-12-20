@@ -1,0 +1,35 @@
+demo/Arazor.Demo/AppStyles.arazor
+  s_d3d792f6c49638::t_1e0a2e1d3d1bdd 1-12
+demo/Arazor.Demo/Components/Visuals.arazor
+  s_d3d792f6c49638::t_8494f3e25aa2d3 6-7,16,24-27
+demo/Arazor.Demo/Program.cs
+  s_d3d792f6c49638::t_75b66cb3e0229a 231,362-364
+templates/README.md
+  s_d3d792f6c49638::t_78a97312a7533c 18-19
+templates/arazor/App.cs
+  s_d3d792f6c49638::t_620673136b11bb 17,19
+templates/arazor/AppStyles.arazor
+  s_d3d792f6c49638::t_fcf040ec258355 1-6
+templates/arazor/MainView.arazor
+  s_d3d792f6c49638::t_89b11545f3efc3 4,9,21-26
+tests/Arazor.Tests/ComponentTests.cs
+  s_d3d792f6c49638::t_7dc5d0fd88c217 469
+tests/Arazor.Tests/ProjectLoaderTests.cs
+  s_d3d792f6c49638::t_99de31c08409b9 40,42,63,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "93fded90d28d997ff4459840583847899224c925",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
