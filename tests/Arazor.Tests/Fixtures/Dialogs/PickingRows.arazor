@@ -1,0 +1,18 @@
+@using Arazor.Controls
+
+@* Rows picked with a click, without a selection that stays: a RowList with rows written as a template. *@
+<RowList Name="Rows" Height="200" ItemsSource="@Names" @template="row" @onRowSelected="Taken">
+    <TextBlock Name="row" Padding="8,4" Text="@row" />
+</RowList>
+
+@code {
+    public ReactiveList<string> Names { get; } = new() { "one", "two", "three", "four", "five" };
+    [State] public string? Picked { get; set; }
+    [State] public int Times { get; set; }
+
+    private void Taken(object? sender, Arazor.Controls.RowSelectedEventArgs e)
+    {
+        Picked = e.Item as string;
+        Times++;
+    }
+}
