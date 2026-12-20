@@ -193,6 +193,7 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     /// <summary>The token of the asynchronous run going on, if there is one: cancelled when the effect has to run again or is gone.</summary>
     private CancellationTokenSource? _tokenSource;
 
+    private int _runs;
     private bool _disposed;
     internal bool Queued;
 
@@ -216,6 +217,9 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     internal IReactiveDispatcher? BoundTo;
 
     public bool IsDisposed => _disposed;
+
+    /// <summary>How many times the effect has run, the run on making it included.</summary>
+    public int RunCount => _runs;
 
     private Effect(Action? run, Func<IDisposable?>? withTeardown, Func<CancellationToken, Task>? async)
     {
@@ -258,12 +262,19 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     {
         if (_disposed) return;
         RunningOn = Environment.CurrentManagedThreadId;
+        var watching = Rx.OnEffectRun;
+        // What it read last time and is not what it was then: known only while that list is still there.
+        var changed = watching == null ? null : _dependencies.ChangedSources();
         // The last run is over before this one's body starts: what it was still doing is told to stop, then what it
         // returned is let go.
         EndLastRun();
         _dependencies.UnsubscribeAll();
         // What was let go of may have let go of this effect.
-        if (_disposed) return;
+        if (_disposed)
+        {
+            RunningOn = 0;
+            return;
+        }
         var completed = false;
         try
         {
@@ -275,7 +286,11 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
         {
             RunningOn = 0;
             // Not while an exception is on its way up: running more effects then could hide it.
-            if (completed) Rx.FlushIfLeftBehind(this);
+            if (completed)
+            {
+                if (watching != null) watching(new EffectRun(this, _runs, changed!, _dependencies.Sources()));
+                Rx.FlushIfLeftBehind(this);
+            }
         }
     }
 
@@ -283,6 +298,7 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     {
         try
         {
+            _runs++;
             if (_run != null) _run();
             else if (_withTeardown != null) _teardown = _withTeardown();
             else StartAsync();
@@ -360,6 +376,16 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
         EndLastRun();
         _dependencies.UnsubscribeAll();
     }
+}
+
+/// <summary>
+/// One run of an effect, for <see cref="Rx.OnEffectRun"/>: the effect and which run of it (the run on making it is
+/// 1); which of what it read the time before had changed to make it run (none when nothing it read had: its first
+/// run, or a run asked for by hand); and what it reads now. An object it follows is in neither list.
+/// </summary>
+public sealed record EffectRun(Effect Effect, int Run, IReadOnlyList<ReactiveSource> Changed, IReadOnlyList<ReactiveSource> Read)
+{
+    public override string ToString() => $"run {Run}: {Changed.Count} changed, {Read.Count} read";
 }
 
 /// <summary>Anything a signal/computed can be observed through (signals and computeds).</summary>
@@ -506,6 +532,33 @@ internal sealed class DependencyList
         return false;
     }
 
+    /// <summary>The sources observed at the last run that are not what they were then: for what watches an effect run.</summary>
+    internal ReactiveSource[] ChangedSources()
+    {
+        ReactiveSource[]? changed = null;
+        var count = 0;
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            item.Source.Refresh();
+            if (item.Source.Version == item.Version) continue;
+            changed ??= new ReactiveSource[_items.Count];
+            changed[count++] = item.Source;
+        }
+        if (changed == null) return Array.Empty<ReactiveSource>();
+        if (count != changed.Length) Array.Resize(ref changed, count);
+        return changed;
+    }
+
+    /// <summary>The sources observed at the last run.</summary>
+    internal ReactiveSource[] Sources()
+    {
+        if (_items.Count == 0) return Array.Empty<ReactiveSource>();
+        var sources = new ReactiveSource[_items.Count];
+        for (var i = 0; i < sources.Length; i++) sources[i] = _items[i].Source;
+        return sources;
+    }
+
     /// <summary>
     /// One followed object. It carries its own handler, so that a change reported from another thread while the list
     /// is being rebuilt here touches nothing of the list.
@@ -580,6 +633,13 @@ public static class Rx
 
     /// <summary>Uncaught exceptions thrown by effects. Defaults to rethrowing.</summary>
     public static Action<Exception>? OnError { get; set; }
+
+    /// <summary>
+    /// Called after every run of every effect, on the thread it ran on: which effect and which run of it, which of
+    /// what it had read changed to make it run, and what it reads now. Off by default: what it costs is paid when
+    /// something looks.
+    /// </summary>
+    public static Action<EffectRun>? OnEffectRun { get; set; }
 
     internal static void Track(ReactiveSource source) => _current?.Dependencies.DependOn(source);
 

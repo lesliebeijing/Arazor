@@ -7,17 +7,21 @@ using Xunit;
 
 namespace Arazor.Tests;
 
-/// <summary>The tests that set <see cref="Rx.OnError"/>: one for everybody, so not at the same time as any other test.</summary>
+/// <summary>
+/// The tests that may not run at the same time as any other. Some set what is one for everybody
+/// (<see cref="Rx.OnError"/>, <see cref="Rx.OnEffectRun"/>); some write from several threads, and the scheduler is
+/// one for the whole process, so a flush of theirs runs another test's effects where that test does not expect it.
+/// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class EffectLifecycleCollection
+public sealed class RunsAlone
 {
-    public const string Name = "Rx.OnError";
+    public const string Name = "Arazor.RunsAlone";
 }
 
 /// <summary>
 /// What an effect may leave going: what it returns, and its asynchronous part. And the token a scope hands out.
 /// </summary>
-[Collection(EffectLifecycleCollection.Name)]
+[Collection(RunsAlone.Name)]
 public sealed class EffectLifecycleTests
 {
     private sealed class Handle(Action onDispose) : IDisposable
@@ -33,6 +37,16 @@ public sealed class EffectLifecycleTests
         public Reporting(Action<Exception> handler) => Rx.OnError = handler;
 
         public void Dispose() => Rx.OnError = _previous;
+    }
+
+    /// <summary>Has every run of every effect go to the handler for as long as it lives. <see cref="Rx.OnEffectRun"/> is put back.</summary>
+    private sealed class Watching : IDisposable
+    {
+        private readonly Action<EffectRun>? _previous = Rx.OnEffectRun;
+
+        public Watching(Action<EffectRun> handler) => Rx.OnEffectRun = handler;
+
+        public void Dispose() => Rx.OnEffectRun = _previous;
     }
 
     /// <summary>Waits until the condition holds; the continuations of asynchronous effects come in on their own.</summary>
@@ -227,6 +241,51 @@ public sealed class EffectLifecycleTests
         {
             scope.Dispose();
         }
+    }
+
+    [Fact]
+    public void Every_run_can_be_watched_with_what_had_changed_to_make_it_run()
+    {
+        var a = new Signal<int>(1);
+        var b = new Signal<int>(10);
+        var runs = new List<EffectRun>();
+        using var watching = new Watching(runs.Add);
+        using var scope = new ReactiveScope();
+        var effect = scope.Effect(() => _ = a.Value + b.Value);
+        a.Value = 2;
+        Rx.Batch(() => { a.Value = 3; b.Value = 20; });
+        effect.Run(); // by hand: nothing it read had changed
+
+        Assert.Equal([1, 2, 3, 4], runs.Select(run => run.Run));
+        Assert.All(runs, run => Assert.Same(effect, run.Effect));
+        Assert.Empty(runs[0].Changed); // the run on making it
+        Assert.Equal([a], runs[1].Changed);
+        Assert.Equal([a, b], runs[2].Changed); // once, for both: the batch ran it once
+        Assert.Empty(runs[3].Changed);
+        Assert.All(runs, run => Assert.Equal([a, b], run.Read));
+        Assert.Equal(4, effect.RunCount);
+    }
+
+    [Fact]
+    public async Task An_async_effect_reports_the_run_it_started_and_what_it_reads_before_its_first_await()
+    {
+        var key = new Signal<int>(0);
+        var later = new Signal<int>(0);
+        var runs = new List<EffectRun>();
+        using var watching = new Watching(runs.Add);
+        using var scope = new ReactiveScope();
+        scope.AsyncEffect(async token =>
+        {
+            _ = key.Value;
+            await Task.Yield();
+            _ = later.Value;
+        });
+        key.Value = 1;
+        await UntilAsync(() => runs.Count == 2);
+
+        Assert.Equal([1, 2], runs.Select(run => run.Run));
+        Assert.Equal([key], runs[1].Changed);
+        Assert.All(runs, run => Assert.Equal([key], run.Read)); // what it read after the await is not a dependency
     }
 
     [Fact]
