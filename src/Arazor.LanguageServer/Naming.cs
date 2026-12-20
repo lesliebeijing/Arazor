@@ -81,10 +81,10 @@ internal static class Naming
                 Imported = Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name),
             };
         }
-        if (file.Document?.Root is not { } root) return null;
+        if (file.Document is not { } document) return null;
         // Where a name ends the cursor is on it still: that is where it is after a word was typed, or double-clicked.
         if (offset > 0 && offset <= text.Length && Site.IsName(text[offset - 1]) && (offset == text.Length || !Site.IsName(text[offset]))) offset--;
-        return Site.Find(root, offset, text) is { } site ? InMarkup(markup, file, site) : InCode(markup, file, text, offset);
+        return Site.Find(document, offset, text) is { } site ? InMarkup(markup, file, site) : InCode(markup, file, text, offset);
     }
 
     // --- markup: a tag, an attribute ---
@@ -335,6 +335,15 @@ internal static class Naming
         while (i >= 0 && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i--;
         var start = i + 1;
         return end - start == loop.ItemName.Length && string.CompareOrdinal(text, start, loop.ItemName, 0, loop.ItemName.Length) == 0 ? start : null;
+    }
+
+    /// <summary>Every node of a file's markup, the rules of its <c>@style</c> block and those of its view, in the order the file has them.</summary>
+    internal static IEnumerable<ArzNode> Under(ArzDocument document)
+    {
+        foreach (var part in document.Markup)
+        {
+            foreach (var node in Under(part)) yield return node;
+        }
     }
 
     /// <summary>A node and every node under it, in the order the file has them.</summary>

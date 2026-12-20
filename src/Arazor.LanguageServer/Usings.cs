@@ -133,7 +133,7 @@ internal static class Usings
             var after = word;
             while (after < n && ArzLex.IsIdentPart(text[after])) after++;
             var keyword = text.Substring(word, after - word);
-            if (keyword == "code")
+            if (keyword == "code" || keyword == "style")
             {
                 // The block is passed over as a whole: a "}" in a string in it does not end it.
                 while (after < n && char.IsWhiteSpace(text[after])) after++;

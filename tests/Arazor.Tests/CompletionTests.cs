@@ -381,6 +381,45 @@ public sealed class SpotterTests
         Assert.Equal(spot.Parent, found.Parent);
         Assert.Equal(text.Substring(spot.Start, spot.End - spot.Start), windows.Substring(found.Start, found.End - found.Start));
     }
+
+    // --- @style ---
+
+    [Theory]
+    [InlineData("@style {\n    <But|", "TagName", "But", "But")]
+    [InlineData("@style {\n    <Button Classes=\"p|", "AttributeValue", "p", "p")]
+    [InlineData("@style {\n    <Border>\n        <TextBlock Back|", "AttributeName", "Back", "Back")]
+    [InlineData("<StackPanel />\n\n@style {\n    <Button Back|", "AttributeName", "Back", "Back")]
+    public void Inside_a_style_block_a_rule_is_read_as_an_element_is(string marked, string kind, string replaced, string prefix)
+        => IsSpot(marked, Enum.Parse<SpotKind>(kind), replaced, prefix);
+
+    [Fact]
+    public void What_lies_in_a_style_block_is_a_rule_and_what_does_not_is_not()
+    {
+        Assert.True(Read("@style {\n    <Button Back|").Spot!.InStyle);
+        Assert.True(Read("@style {\n    <Border>\n        <Button Back|").Spot!.InStyle);
+        Assert.False(Read("@style { <Button /> }\n\n<StackPanel>\n    <Button Back|").Spot!.InStyle);
+        // "@style" with no block behind it is an expression, in the value of an attribute.
+        Assert.False(Read("<StackPanel>\n    <Button Text=\"@style|\" />\n</StackPanel>").Spot!.InStyle);
+    }
+
+    [Fact]
+    public void A_style_block_is_passed_over_with_what_comes_before_the_markup()
+    {
+        const string marked = "@style { <Button /> }\n@using System\n<StackPanel| />";
+        Assert.Equal(marked.IndexOf("<StackPanel", StringComparison.Ordinal), Read(marked).Spot!.PreambleEnd); // where it begins
+        // Inside the block, where the cursor is: the preamble ends where the block begins, not in it.
+        Assert.Equal("@using System\n".Length, Read("@using System\n@style {\n    <Button Back|").Spot!.PreambleEnd);
+    }
+
+    [Fact]
+    public void The_C_sharp_of_a_rule_is_closed_by_its_brackets_its_quote_its_tag_and_the_block()
+    {
+        var (text, code) = ReadCode("@style {\n    <Button Background=\"@(a + (b|");
+        Assert.Equal(CodeKind.Value, code!.Kind);
+        Assert.Equal("))\"/>}", code.Closers);
+        Assert.True(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), text[..Cursor("@style {\n    <Button Background=\"@(a + (b|")] + "x" + code.Closers + "\n\n<StackPanel />", "App").Document is { Root: not null, Styles.Count: 1 });
+    }
+
 }
 
 /// <summary>
@@ -837,4 +876,51 @@ public sealed class CompletionTests : IDisposable
         Assert.True(warmTags < TimeSpan.FromMilliseconds(200), "The tags took " + warmTags.TotalMilliseconds + " ms warm.");
         Assert.True(warmAttributes < TimeSpan.FromMilliseconds(200), "The attributes took " + warmAttributes.TotalMilliseconds + " ms warm.");
     }
+
+    // --- @style ---
+
+    [Fact]
+    public async Task Inside_a_style_block_only_what_a_rule_takes_is_offered()
+    {
+        var ofButton = Labels(await Offered("@style {\n    <Button |"));
+        // The classes and the name it selects by, and what a setter can set.
+        foreach (var offered in new[] { "Classes", "Name", "Background", "Padding", "@child", "@template" }) Assert.Contains(offered, ofButton);
+        // None of what only a control in a view takes.
+        foreach (var notOffered in new[] { "@onClick", "@bind", "@ref", "@autofocus", "@content", "@slot", "@key" }) Assert.DoesNotContain(notOffered, ofButton);
+
+        // A property with no key behind it cannot be set by a selector: the parameter of a component is not offered.
+        var ofComponent = Labels(await Offered("@style {\n    <Counter |"));
+        Assert.DoesNotContain("Step", ofComponent);
+        Assert.Contains("Background", ofComponent);
+
+        // In the view, the flags of a rule are not written.
+        var inView = Labels(await Offered("<StackPanel>\n    <Button |"));
+        Assert.Contains("@onClick", inView);
+        Assert.DoesNotContain("@child", inView);
+    }
+
+    [Fact]
+    public async Task Classes_is_offered_the_names_the_file_uses_the_other_way_round()
+    {
+        // Said of the file as the project last parsed it whole: the file is opened, and given time to be parsed.
+        async Task<string[]> OfferedOnce(string marked)
+        {
+            var (text, at) = Cursor(marked);
+            using var editor = Editor(true, Project("Views/Counter.arazor"));
+            editor.Open("Views/Counter.arazor", Counter);
+            editor.Open("Views/Page.arazor", text);
+            await editor.SettleAsync();
+            return Labels((await editor.CompleteAsync("Views/Page.arazor", at)) ?? []);
+        }
+
+        // A control of the view: the names the rules of the file select by.
+        var inView = await OfferedOnce("@style { <Button Classes=\"primary\" /> }\n\n<StackPanel>\n    <Button Classes=\"|\" />\n</StackPanel>");
+        Assert.Contains("primary", inView);
+
+        // A rule: the names the view gives its controls.
+        var inRule = await OfferedOnce("<StackPanel>\n    <Button Classes=\"ghost\" />\n</StackPanel>\n\n@style {\n    <Button Classes=\"|\" />\n}");
+        Assert.Contains("ghost", inRule);
+        Assert.DoesNotContain("primary", inRule);
+    }
+
 }

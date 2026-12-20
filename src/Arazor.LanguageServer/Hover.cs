@@ -24,11 +24,12 @@ internal static class Hover
             var named = Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
             return new HoverResult(Imported(markup, imported.Name, named), document.RangeOf(imported.Offset, imported.Length));
         }
-        if (file.Document?.Root is not { } root) return null;
+        if (file.Document is not { } parsed) return null;
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
 
-        if (Site.Find(root, offset, source) is not { } site)
+        // In the view or among the rules of the @style block: a tag and an attribute mean the same in both.
+        if (Site.Find(parsed, offset, source) is not { } site)
         {
             // "@key" and "@bind:event" are not attributes of the document; they are still worth a word.
             var word = WordAt(source, offset);
@@ -49,7 +50,7 @@ internal static class Hover
             return new HoverResult(markdown.ToString(), document.RangeOf(site.Offset, site.Length));
         }
 
-        var text = Attribute(markup, file, site.Element, site.Attribute, tag);
+        var text = Attribute(markup, file, site.Element, site.Attribute, tag, IsRule(file, site.Element));
         if (text == null) return null;
         return new HoverResult(text, document.RangeOf(site.Offset, site.Length));
     }
@@ -76,14 +77,22 @@ internal static class Hover
         return markdown.ToString();
     }
 
-    private static string? Attribute(MarkupSnapshot markup, ArzFile file, ArzElement element, ArzAttribute attribute, ArzTag? tag)
+    private static string? Attribute(MarkupSnapshot markup, ArzFile file, ArzElement element, ArzAttribute attribute, ArzTag? tag, bool rule)
     {
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
         switch (attribute)
         {
+            case ArzDirectiveAttribute directive when rule && directive.Value.Length == 0 && Directive.HelpInRule.TryGetValue(directive.Name, out var ofRule):
+                return "**`" + directive.Name + "`**：" + ofRule;
             case ArzDirectiveAttribute directive:
                 return Directive.Help.TryGetValue(directive.Name, out var help) ? "**`" + directive.Name + "`**：" + help : null;
+
+            // Of a rule, Classes and Name say what it selects, not what it sets.
+            case ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute } when rule:
+                return SelectorHelp(tag) + "上带这些类名的控件。以 `:` 开头的项是伪类，如 `:pointerover`、`:disabled`、`:focus`。";
+            case ArzLiteralAttribute { Name: ArzTarget.NameAttribute } byName when rule:
+                return SelectorHelp(tag) + "里名字是 `" + byName.Value + "` 的那个，模板里的部件通常这样选。";
 
             case ArzEventAttribute evt when tag?.Type != null && binder != null:
                 if (tag.Kind == ArzKind.Component)
@@ -136,6 +145,22 @@ internal static class Hover
             default:
                 return null;
         }
+    }
+
+    private static string SelectorHelp(ArzTag? tag) => "**选择器**：`" + (tag?.Type?.Name ?? "?") + "` ";
+
+    /// <summary>Whether an element of the file is a rule of its <c>@style</c> block, and not a control of its view.</summary>
+    private static bool IsRule(ArzFile file, ArzElement element)
+    {
+        if (file.Document is not { } parsed) return false;
+        foreach (var rule in parsed.Styles)
+        {
+            foreach (var node in Naming.Under(rule))
+            {
+                if (ReferenceEquals(node, element)) return true;
+            }
+        }
+        return false;
     }
 
     private static (int Offset, string Text) WordAt(string text, int offset)

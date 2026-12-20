@@ -435,6 +435,34 @@ public sealed class SessionTests : IDisposable
 
         Assert.Equal(2, editor.Loader.Loads.Count);
     }
+    [Fact]
+    public async Task Hovering_in_a_style_block_shows_what_a_rule_says()
+    {
+        const string page = "<StackPanel />\n\n@style {\n    <Button Classes=\"primary\" @template>\n        <Border Background=\"Red\" CornerRadius=\"6\" />\n    </Button>\n}";
+        using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/Page.arazor"));
+        editor.Open("Views/Page.arazor", page);
+        await editor.SettleAsync();
+        Assert.Empty(editor.Last("Views/Page.arazor").Diagnostics);
+
+        // The tag is a type and an attribute a property there, as they are in the view.
+        var border = await editor.HoverAsync("Views/Page.arazor", At(page, "<Border").Line, At(page, "<Border").Character + 3);
+        Assert.Contains("class Avalonia.Controls.Border", border!.Markdown, StringComparison.Ordinal);
+        var corner = await editor.HoverAsync("Views/Page.arazor", At(page, "CornerRadius").Line, At(page, "CornerRadius").Character + 2);
+        Assert.Contains("CornerRadius", corner!.Markdown, StringComparison.Ordinal);
+
+        // Of a rule, Classes says what it selects, and @template where the rules nested in it are looked for.
+        var classes = await editor.HoverAsync("Views/Page.arazor", At(page, "Classes").Line, At(page, "Classes").Character + 1);
+        Assert.Contains("选择器", classes!.Markdown, StringComparison.Ordinal);
+        Assert.Contains("伪类", classes.Markdown, StringComparison.Ordinal);
+        var template = await editor.HoverAsync("Views/Page.arazor", At(page, "@template").Line, At(page, "@template").Character + 2);
+        Assert.Contains("模板", template!.Markdown, StringComparison.Ordinal);
+
+        // And the word of the block says what the block is.
+        var style = await editor.HoverAsync("Views/Page.arazor", At(page, "@style").Line, At(page, "@style").Character + 2);
+        Assert.Contains("样式规则", style!.Markdown, StringComparison.Ordinal);
+    }
+
+
 }
 
 public sealed class DocumentTextTests

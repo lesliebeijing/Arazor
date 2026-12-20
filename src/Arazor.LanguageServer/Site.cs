@@ -16,6 +16,15 @@ internal readonly record struct Site(ArzElement Element, ArzAttribute? Attribute
     /// is in the C# the user wrote.
     /// </summary>
     /// <param name="text">The file's text: the name in a closing tag is where the element says it is only when it is there.</param>
+    public static Site? Find(ArzDocument document, int offset, string text)
+    {
+        foreach (var part in document.Markup)
+        {
+            if (Find(part, offset, text) is { } found) return found;
+        }
+        return null;
+    }
+
     public static Site? Find(ArzNode node, int offset, string text)
     {
         if (node is not ArzElement element) return Block(node, offset, text);

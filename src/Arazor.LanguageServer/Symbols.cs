@@ -138,5 +138,13 @@ internal static class Directive
         ["@template"] = "行模板：写在带 `ItemsSource=\"@…\"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。",
         ["@autofocus"] = "控件第一次进入窗口时获得焦点。不带值。",
         ["@ref"] = "把控件实例交给 `@code` 里的字段（`@ref=\"List\"`），相当于 XAML 的 `x:Name`。",
+        ["@style"] = "样式规则，写在文件顶层：`@style { <Button Classes=\"primary\" Background=\"#2563EB\" /> }`。标签是选中的类型，`Classes` 是它要带的类名（`:pointerover` 这样的伪类写在里面），其它属性是要设置的值；嵌套的规则选的是外层规则里面的控件。没有标记、只有 `@style` 的文件是样式表，`Styles.Add(new 文件名())` 加到应用或窗口上。",
+    };
+
+    /// <summary>The same words where they are written on a rule of a <c>@style</c> block, and mean what a rule's can.</summary>
+    public static readonly Dictionary<string, string> HelpInRule = new(StringComparer.Ordinal)
+    {
+        ["@child"] = "写在规则上，不带值：嵌套在它里面的规则选的是**直接**放在它选中的控件里的控件（否则选的是里面任意一层的）。",
+        ["@template"] = "写在规则上，不带值：嵌套在它里面的规则选的是它选中的控件的**模板里**的控件，例如 `<Button @template><Border Name=\"PART_ContentPresenter\" CornerRadius=\"6\" /></Button>`。",
     };
 }

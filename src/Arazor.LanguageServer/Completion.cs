@@ -56,7 +56,11 @@ internal static class Completion
         new("Text", EnumMemberKind, "@content", null, "Text"),
     };
 
-    public static IReadOnlyList<CompletionItem>? At(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, DocumentText document)
+    /// <param name="parsed">
+    /// The file as the project last parsed it whole, next to <paramref name="file"/> which is only what the cursor's
+    /// surroundings are made into: what is said of the file as a whole — the classes its view gives its controls — is read from it.
+    /// </param>
+    public static IReadOnlyList<CompletionItem>? At(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, DocumentText document, ArzFile? parsed)
     {
         // The chosen text goes in place of the word the cursor is in.
         var range = document.RangeOf(spot.Start, spot.End - spot.Start);
@@ -64,7 +68,7 @@ internal static class Completion
         {
             SpotKind.TagName => Tags(binder, file, cache, spot, range, document),
             SpotKind.AttributeName => Attributes(binder, file, cache, spot, range),
-            _ => Values(binder, file, cache, spot, range),
+            _ => Values(binder, file, cache, spot, range, parsed),
         };
         return items.Count == 0 ? null : items;
     }
@@ -137,7 +141,9 @@ internal static class Completion
                 ? cache.Made("slots:" + spot.Parent, () => Slots(binder!, file, parent))
                 : [];
             candidates = Directives(tag, slotGoes, slots.Length > 0, spot);
-            if (tag != null) candidates = candidates.Concat(cache.Made("attributes:" + spot.Tag, () => OfTag(binder!, file, tag, cache)));
+            // Of a rule, only what a rule can say: no event, nothing to bind.
+            if (tag != null) candidates = candidates.Concat(cache.Made((spot.InStyle ? "rule:" : "attributes:") + spot.Tag,
+                () => spot.InStyle ? OfRule(binder!, file, tag) : OfTag(binder!, file, tag, cache)));
         }
 
         foreach (var candidate in candidates)
@@ -168,6 +174,13 @@ internal static class Completion
     /// </summary>
     private static IEnumerable<Candidate> Directives(ArzTag? tag, bool slotGoes, bool hasSlots, Spot spot)
     {
+        if (spot.InStyle)
+        {
+            // The flags of a rule: where the rules nested in it find their controls.
+            yield return new Candidate("@child", KeywordKind, null, Help("@child", inRule: true), "2@child") { Flag = true };
+            yield return new Candidate("@template", KeywordKind, null, Help("@template", inRule: true), "2@template") { Flag = true };
+            yield break;
+        }
         yield return new Candidate("@autofocus", KeywordKind, null, Help("@autofocus"), "2@autofocus") { Flag = true };
         // What a control binds by default is known by its name, types or no types.
         if (tag?.Kind != ArzKind.Component && ArzTarget.DefaultBindPropertyOf(spot.Tag) is { } byDefault)
@@ -183,7 +196,18 @@ internal static class Completion
         if (tag?.Kind == ArzKind.Items) yield return new Candidate("@template", KeywordKind, null, Help("@template"), "2@template");
     }
 
-    private static string Help(string directive) => "**`" + directive + "`**：" + Directive.Help[directive];
+    /// <param name="inRule">The flag of a rule in a <c>@style</c> block, which means something else than the directive of a view.</param>
+    private static string Help(string directive, bool inRule = false)
+        => "**`" + directive + "`**：" + (inRule ? Directive.HelpInRule[directive] : Directive.Help[directive]);
+
+    /// <summary>
+    /// What a rule in a <c>@style</c> block may say of a type: the classes and the name it selects by, and the
+    /// properties a setter can set — those with a key behind them, which a plain property has not.
+    /// </summary>
+    private static IEnumerable<Candidate> OfRule(ArzBinder binder, ArzFile file, ArzTag tag)
+        => binder.SettableProperties(file, tag)
+            .Where(member => member.IsClasses || member.PropertyKey != null)
+            .Select(member => Property(member, member.Name, (member.IsClasses ? "0" : "1") + member.Name));
 
     /// <summary>The properties an attribute can set, the events, and what binding can be written for.</summary>
     private static IEnumerable<Candidate> OfTag(ArzBinder binder, ArzFile file, ArzTag tag, CompletionCache cache)
@@ -220,7 +244,7 @@ internal static class Completion
 
     // --- values ---
 
-    private static List<CompletionItem> Values(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range)
+    private static List<CompletionItem> Values(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range, ArzFile? parsed)
     {
         var items = new List<CompletionItem>();
         // A value begun as anything but a word is not a name from a list: an expression, a list of numbers.
@@ -229,6 +253,8 @@ internal static class Completion
         Candidate[] made;
         var tag = binder?.ResolveTag(file, spot.Tag);
         if (attribute == "@content") made = Content;
+        // Classes: the names the file already uses, the other way round — a control takes those its rules select by, a rule those its view gives.
+        else if (attribute == ArzTarget.ClassesAttribute) made = cache.Made(spot.InStyle ? "classes:of-the-view" : "classes:of-the-rules", () => ClassNames(parsed, spot.InStyle));
         else if (binder == null) return items;
         else if (attribute == "@bind:event" && tag?.Type != null) made = cache.Made("events:" + spot.Tag, () => Events(binder, tag));
         else if (attribute == "@slot" && spot.Parent != null && binder.ResolveTag(file, spot.Parent) is { Type: not null, Kind: ArzKind.Component } parent)
@@ -248,6 +274,44 @@ internal static class Completion
                 spot.Quoted ? candidate.Label : "\"" + candidate.Label + "\"", false, range));
         }
         return items;
+    }
+
+    /// <summary>
+    /// The class names a <c>Classes</c> attribute can be given here: in a rule, those the view of the file gives its
+    /// controls; in the view, those the rules of its <c>@style</c> block select by.
+    /// </summary>
+    private static IEnumerable<Candidate> ClassNames(ArzFile? file, bool inRule)
+    {
+        if (file?.Document is not { } parsed) return [];
+        var names = new List<string>();
+        if (inRule)
+        {
+            var view = parsed.Root;
+            var elements = view == null ? [] : Naming.Under(view).OfType<ArzElement>();
+            foreach (var element in elements)
+            {
+                foreach (var byClass in element.Attributes.OfType<ArzLiteralAttribute>().Where(attribute => attribute.Name == ArzTarget.ClassesAttribute))
+                {
+                    foreach (var token in byClass.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (token.Length > 0 && !token.StartsWith(':')) names.Add(token.Split(':')[0]);
+                    }
+                }
+            }
+        }
+        else
+        {
+            foreach (var element in parsed.Styles.SelectMany(rule => Naming.Under(rule)).OfType<ArzElement>())
+            {
+                foreach (var byClass in element.Attributes.OfType<ArzLiteralAttribute>().Where(attribute => attribute.Name == ArzTarget.ClassesAttribute))
+                {
+                    names.AddRange(byClass.Value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(token => token.Split(':')[0]).Where(name => name.Length > 0));
+                }
+            }
+        }
+        var where = inRule ? "视图里的类名" : "本文件 @style 里的规则";
+        return names.Distinct().Select(name => new Candidate(name, ClassKind, where, null, name));
     }
 
     private static IEnumerable<Candidate> Events(ArzBinder binder, ArzTag tag)

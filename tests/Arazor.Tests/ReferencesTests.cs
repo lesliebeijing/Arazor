@@ -279,4 +279,25 @@ public sealed class ReferencesTests : IDisposable
         Assert.Equal(Written(Host, "Step"), await editor.HighlightsAsync("Views/Host.arazor", On(Host, "Step", 2)));
         Assert.Equal(Written(Host, "item"), await editor.HighlightsAsync("Views/Host.arazor", On(Host, "item", 1)));
     }
+
+    // --- the rules of a @style block ---
+
+    [Fact]
+    public async Task A_tag_in_a_rule_of_a_style_block_is_a_use_of_it_too()
+    {
+        // The page as it is in the other tests, with rules over two of its controls.
+        const string ruled = Host + "\n\n@style {\n    <Counter Background=\"Red\" />\n    <Button Padding=\"1,2\" />\n}";
+        using var editor = new SessionTests.Editor(_root, null, new ProjectSnapshot(Full("App.csproj"), GeneratorTests.ReferencePaths(), [Full("Models/Item.cs"), Full("Reader.cs")],
+            [Full("Views/Counter.arazor")], new ProjectOptions("App", "latest", "enable", ["DEBUG", "TRACE"])));
+        editor.Open("Views/Host.arazor", ruled);
+        await editor.SettleAsync();
+        Assert.Empty(editor.Last("Views/Host.arazor").Diagnostics);
+
+        // The tag of the rule is among the tags; what a rule selects by, Classes and Name, names no property.
+        var counters = await editor.ReferencesAsync("Views/Host.arazor", On(ruled, "Counter"), true);
+        Assert.Equal([.. In("Reader.cs", Reader, "Counter"), Component, .. In("Views/Host.arazor", ruled, "Counter")], counters!.Where(place => !place.Declaration || place == Component));
+        var padding = await editor.ReferencesAsync("Views/Host.arazor", On(ruled, "Padding"), false);
+        Assert.Equal(Written(ruled, "Padding").Select(range => In("Views/Host.arazor", range)), padding);
+    }
+
 }

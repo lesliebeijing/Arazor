@@ -688,7 +688,7 @@ public sealed class ArazorSession : IDisposable
             if (spot != null)
             {
                 var (file, binder, cache) = Look(path, document.Text, spot, markup);
-                var offered = Completion.At(binder, file, cache, spot, document);
+                var offered = Completion.At(binder, file, cache, spot, document, markup?.File(path));
                 if (offered != null || !csharp) return offered;
             }
             IReadOnlyList<IReadOnlyList<ISymbol>>? described = null;

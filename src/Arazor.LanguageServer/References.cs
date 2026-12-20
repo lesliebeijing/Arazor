@@ -79,8 +79,9 @@ internal static class References
                 var named = Usings.Named(compilation, line.Name);
                 if (named != null && TheSame(named)) yield return new Use(file.Path, line.NameOffset, line.Name.Length, line.Keyword == "namespace");
             }
-            if (file.Document?.Root is not { } root) continue;
-            foreach (var element in Naming.Under(root).OfType<ArzElement>())
+            if (file.Document is not { } document) continue;
+            var rules = document.Styles.SelectMany(rule => Naming.Under(rule)).ToHashSet();
+            foreach (var element in Naming.Under(document).OfType<ArzElement>())
             {
                 var tag = binder.ResolveTag(file, element.Tag);
                 if (tag?.Type is { } type && TheSame(type))
@@ -95,6 +96,8 @@ internal static class References
                     var length = attribute.Name.Length;
                     ISymbol? symbol;
                     MarkupName kind;
+                    // Of a rule, Classes and Name say what it selects: they name no property.
+                    if (rules.Contains(element) && attribute is ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute or ArzTarget.NameAttribute }) continue;
                     switch (attribute)
                     {
                         case ArzLiteralAttribute or ArzBoundAttribute when tag?.Type != null:

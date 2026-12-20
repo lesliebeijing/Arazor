@@ -179,6 +179,12 @@ internal sealed class ArzDocument
 
     /// <summary>True of a file that has a <c>@style</c> block and no markup: a style sheet, made into a class of <c>StyleSheet</c>, not a component.</summary>
     public bool IsStyleSheet;
+
+    /// <summary>
+    /// Every piece of markup the file has at its top: its rules, then its view. What a tag or an attribute of the
+    /// file is written in is under one of these, whichever of the two it is for.
+    /// </summary>
+    public IEnumerable<ArzNode> Markup => Root == null ? Styles : Styles.Append<ArzNode>(Root);
 }
 
 internal readonly struct ArzDiagnostic

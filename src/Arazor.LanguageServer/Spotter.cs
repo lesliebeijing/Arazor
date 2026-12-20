@@ -105,6 +105,12 @@ internal sealed record Spot
     /// which is the only part of a file that says what a name means.
     /// </summary>
     public required int PreambleEnd { get; init; }
+
+    /// <summary>
+    /// The element lies in the <c>@style</c> block of the file: it is a rule, not a control. A rule takes the classes
+    /// it selects by and the properties it sets, and none of what only a control in a view takes.
+    /// </summary>
+    public bool InStyle { get; init; }
 }
 
 /// <summary>
@@ -137,6 +143,7 @@ internal static class Spotter
         private int _i;
         private readonly List<Frame> _frames = new();
         private int _preamble = -1;
+        private int _styleAt = -1;
         private CodeKind? _code;
         private string _closers = string.Empty;
 
@@ -293,6 +300,8 @@ internal static class Spotter
 
         private bool DirectlyInForeach => _frames.Count > 0 && _frames[^1] is { Element: false, Foreach: true };
 
+        private bool InStyleBlock => _frames.Any(frame => !frame.Element && frame.Name == "style");
+
         private string? DirectlyIn => _frames.Count > 0 && _frames[^1].Element ? _frames[^1].Name : null;
 
         // --- reading ---
@@ -364,6 +373,7 @@ internal static class Spotter
             if (AtKeyword("switch")) return Block("switch", false, true);
             if (AtKeyword("else")) return Else(_i + 1);
             if (InNothing && (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))) return Directive();
+            if (InNothing && AtKeyword("style") && PeekBlockBehind(6)) return Style();
             if (ArzLex.IsTransitionAt(_s, _i))
             {
                 var end = ArzLex.ScanAtExpression(_s, _i);
@@ -437,6 +447,26 @@ internal static class Spotter
             _i = j + 1;
             _frames.Add(new Frame(false, "else", false, false));
             return Scan.Next;
+        }
+
+        /// <summary>
+        /// "@style {": the rules of the file, read as markup is, with the block kept among what is open around the
+        /// cursor, for that only a rule can be written in it. ("@style" with no block behind it is an expression.)
+        /// </summary>
+        private Scan Style()
+        {
+            var j = Blank(_s, _i + 6);
+            if (!InStyleBlock) _styleAt = _i;
+            _i = j + 1;
+            _frames.Add(new Frame(false, "style", false, false));
+            return Scan.Next;
+        }
+
+        /// <summary>Whether, behind a word of <paramref name="length"/> characters at the cursor, spaces and then "{" come.</summary>
+        private bool PeekBlockBehind(int length)
+        {
+            var j = Blank(_s, _i + 1 + length);
+            return j < _n && _s[j] == '{';
         }
 
         private Scan Directive()
@@ -696,7 +726,7 @@ internal static class Spotter
                 {
                     var word = j + 1;
                     var end = Until(_s, word, ArzLex.IsIdentPart);
-                    if (KeywordAt(_s, "code", word))
+                    if (KeywordAt(_s, "code", word) || KeywordAt(_s, "style", word))
                     {
                         j = Blank(_s, end);
                         if (j < _n && _s[j] == '{')
@@ -719,7 +749,11 @@ internal static class Spotter
             return j;
         }
 
-        private int Markup => _preamble < 0 ? _preamble = PreambleEnd() : _preamble;
+        /// <summary>
+        /// The preamble of the file, as far as the cursor allows it to be read: inside a <c>@style</c> block it ends
+        /// where the block begins, for a block cut open there does not read as a whole one.
+        /// </summary>
+        private int Markup => InStyleBlock ? _styleAt : _preamble < 0 ? _preamble = PreambleEnd() : _preamble;
 
         private Spot Name(int start)
         {
@@ -736,6 +770,7 @@ internal static class Spotter
                 RowRoot = DirectlyInForeach,
                 Parent = DirectlyIn,
                 PreambleEnd = Markup,
+                InStyle = InStyleBlock,
             };
         }
 
@@ -751,6 +786,7 @@ internal static class Spotter
             RowRoot = DirectlyInForeach,
             Parent = DirectlyIn,
             PreambleEnd = Markup,
+            InStyle = InStyleBlock,
         };
 
         private Spot Value(string tag, string attribute, int start, bool quoted)
@@ -772,6 +808,7 @@ internal static class Spotter
                 // What the value can be may depend on it: a slot is a property of the component the element lies in.
                 Parent = DirectlyIn,
                 PreambleEnd = Markup,
+                InStyle = InStyleBlock,
             };
         }
 
