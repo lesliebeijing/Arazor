@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 
 namespace Arazor.Runtime;
@@ -152,6 +153,17 @@ public abstract class ArazorComponent : ContentControl, IDisposable
             HotReload.Release(pool);
         }
     }
+
+    /// <summary>The rules of the file's <c>@style</c> block as this component showed them last.</summary>
+    private Style[]? __styleRules;
+
+    /// <summary>
+    /// The rules of the file's <c>@style</c> block, shown on this component: they reach its view, and nothing outside
+    /// of it. The generator calls it from inside an effect of the scope, so it is called again when a rule was made
+    /// from state that changed: what was shown before gives way to the rules made anew. A view built again during a
+    /// hot reload shows what its code says then.
+    /// </summary>
+    protected void __styles(params Style[] rules) => ArazorStyles.Show(Styles, ref __styleRules, rules);
 
     /// <summary>Whether a control is in the view of this component as it is now — not in a view that was.</summary>
     private bool Shows(Control control)

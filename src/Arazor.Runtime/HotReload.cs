@@ -30,6 +30,7 @@ namespace Arazor.Runtime;
 internal static class HotReload
 {
     private static readonly List<WeakReference<ArazorComponent>> Live = new();
+    private static readonly List<WeakReference<StyleSheet>> LiveSheets = new();
     private static readonly Dictionary<Type, Type> Newest = new();
     private static readonly Dictionary<Type, Type?> Originals = new();
     private static readonly object Gate = new();
@@ -62,6 +63,7 @@ internal static class HotReload
         lock (Gate)
         {
             Live.Clear();
+            LiveSheets.Clear();
             Newest.Clear();
             Originals.Clear();
         }
@@ -78,6 +80,11 @@ internal static class HotReload
     internal static void Track(ArazorComponent component)
     {
         lock (Gate) Live.Add(new WeakReference<ArazorComponent>(component));
+    }
+
+    internal static void TrackSheet(StyleSheet sheet)
+    {
+        lock (Gate) LiveSheets.Add(new WeakReference<StyleSheet>(sheet));
     }
 
     /// <summary>How many instances are kept track of (a test looks).</summary>
@@ -108,10 +115,13 @@ internal static class HotReload
     {
         if (types == null || types.Length == 0) return;
         List<ArazorComponent> live;
+        List<StyleSheet> sheets;
         lock (Gate)
         {
             Live.RemoveAll(weak => !weak.TryGetTarget(out _));
             live = Live.Select(weak => weak.TryGetTarget(out var component) ? component : null!).Where(component => component != null).ToList();
+            LiveSheets.RemoveAll(weak => !weak.TryGetTarget(out _));
+            sheets = LiveSheets.Select(weak => weak.TryGetTarget(out var sheet) ? sheet : null!).Where(sheet => sheet != null && !sheet.IsFiller).ToList();
         }
         var inPlace = new HashSet<Type>();
         foreach (var type in types)
@@ -132,7 +142,7 @@ internal static class HotReload
         }
 
         Pass++;
-        Replaced = Rebuilt = TakenOver = Gone = 0;
+        Replaced = Rebuilt = TakenOver = Gone = Sheets = 0;
         var clock = Stopwatch.StartNew();
         var counts = new Dictionary<string, int>();
         var hosts = new List<ArazorComponent>();
@@ -161,13 +171,25 @@ internal static class HotReload
             if (host.IsDisposed) continue;
             if (host.Reload()) Rebuilt++;
         }
+        // A style sheet is not put anywhere anew: it stays where it was added, and the new version of its class makes
+        // what it shows from now on. Its class is not a component's, so the rounds above leave it alone.
+        foreach (var sheet in sheets)
+        {
+            if (Newer(sheet.GetType()) is not { } newer) continue;
+            if (Activator.CreateInstance(newer) is not StyleSheet fresh) continue;
+            sheet.RefilledBy(fresh);
+            Sheets++;
+            Count(counts, Key(sheet.GetType()).Name);
+        }
         if (counts.Count > 0)
         {
             var what = string.Join(", ", counts.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + " ×" + pair.Value));
             // Said once everything the reload queued has run: what no new view took over is let go of then.
             Dispatcher.UIThread.Post(() => Console.WriteLine("[arazor] hot reload: " + what
                 + $" ({Replaced} replaced, {TakenOver} taken over, {Gone} gone"
-                + (Rebuilt > 0 ? $", {Rebuilt} built again" : string.Empty) + $") in {clock.ElapsedMilliseconds} ms"), DispatcherPriority.Background);
+                + (Rebuilt > 0 ? $", {Rebuilt} built again" : string.Empty)
+                + (Sheets > 0 ? $", {Sheets} sheet" + (Sheets == 1 ? string.Empty : "s") + " filled anew" : string.Empty)
+                + $") in {clock.ElapsedMilliseconds} ms"), DispatcherPriority.Background);
         }
     }
 
@@ -179,6 +201,9 @@ internal static class HotReload
     internal static int Rebuilt { get; private set; }
     internal static int TakenOver { get; private set; }
     internal static int Gone { get; private set; }
+
+    /// <summary>Style sheets of the reload: filled anew by the new version of their class, where they were.</summary>
+    internal static int Sheets { get; private set; }
 
     internal static void ReplacedOne() => Replaced++;
 
