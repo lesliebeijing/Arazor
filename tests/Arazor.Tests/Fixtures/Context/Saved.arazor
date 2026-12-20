@@ -1,0 +1,22 @@
+<StackPanel>
+    <TextBox Name="Box" Width="120" />
+    <Button Name="Other" Content="o" />
+    <TextBlock Name="Count" Text="@Saves" />
+</StackPanel>
+
+@code {
+    [State] public int Saves { get; set; }
+
+    [Shortcut("Ctrl+S")]
+    void Save() => Saves++;
+
+    [Shortcut("ctrl+shift+K")]
+    async System.Threading.Tasks.Task SaveLater()
+    {
+        await System.Threading.Tasks.Task.Yield();
+        Saves += 10;
+    }
+
+    [Shortcut("F7")]
+    void Bare() => Saves += 100;
+}

@@ -1,0 +1,7 @@
+@using Arazor.Tests
+
+<TextBlock Text="@_session.User" />
+
+@code {
+    [Context] private SessionStore _session = null!;
+}

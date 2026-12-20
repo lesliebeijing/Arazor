@@ -1,0 +1,13 @@
+@using Arazor.Tests
+
+@* Takes from the nearest component above: nothing is passed to it by hand. *@
+<StackPanel Orientation="Horizontal" Spacing="8">
+    <TextBlock Name="User" Text="@_session.User" />
+    <TextBlock Name="Theme" Text="@(_theme?.Name ?? "none")" />
+    <Button Name="Rename" Content="rename" @onClick="@(() => _session.SignIn("alice"))" />
+</StackPanel>
+
+@code {
+    [Context] private SessionStore _session = null!;
+    [Context] private Theme? _theme;
+}

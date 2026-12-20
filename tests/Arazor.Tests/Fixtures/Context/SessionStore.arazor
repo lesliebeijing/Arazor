@@ -1,0 +1,5 @@
+@* A store, to be offered by a component and taken by one inside it. *@
+@code {
+    [State] public string User = "nobody";
+    public void SignIn(string user) => User = user;
+}

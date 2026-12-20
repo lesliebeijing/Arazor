@@ -171,6 +171,7 @@ internal sealed class ArzBinder
     private readonly INamedTypeSymbol? _inline;
     private readonly INamedTypeSymbol? _classes;
     private readonly INamedTypeSymbol? _host;
+    private INamedTypeSymbol? _keys;
     private readonly string _transformOperations;
     private readonly Dictionary<ArzFile, (SemanticModel Model, int Position)> _scopes = new();
     private readonly Dictionary<ArzFile, ArzDeclaration> _declarations = new();
@@ -614,6 +615,31 @@ internal sealed class ArzBinder
         if (_host != null && Same(type, _host)) return false;
         return _compilation.IsSymbolAccessibleWithin(type, within) &&
                type.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0 && _compilation.IsSymbolAccessibleWithin(constructor, within));
+    }
+
+    /// <summary>
+    /// Whether a type as it is written in a file (<c>Theme?</c>) is a nullable reference type: it is written with a
+    /// "?", and what is under the "?" is a reference type — asked of the compiler with a <c>default(...)</c> of it,
+    /// bound where the file's code is. (Binding the nullable form itself says no longer which it was.)
+    /// </summary>
+    public bool IsNullableReference(ArzFile file, string type)
+    {
+        if (!type.EndsWith("?", StringComparison.Ordinal)) return false;
+        if (ParseExpression("default(" + type.TrimEnd('?') + ")") is not { } expression) return false;
+        var scope = Scope(file);
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        return info.Type is { IsReferenceType: true };
+    }
+
+    /// <summary>
+    /// The name as the key enum of the target writes it (<c>"s"</c> is <c>"S"</c>), or null when no key has that name.
+    /// Where the enum cannot be found there is nothing to say, and the name goes as it was written.
+    /// </summary>
+    public string? KeyNameOf(ArzFile file, string name)
+    {
+        var keys = _keys ??= _compilation.GetTypeByMetadataName(ArzTarget.Key);
+        if (keys == null) return name;
+        return keys.GetMembers().FirstOrDefault(member => member is IFieldSymbol && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase))?.Name;
     }
 
     private static string ParentNamespace(string ns)

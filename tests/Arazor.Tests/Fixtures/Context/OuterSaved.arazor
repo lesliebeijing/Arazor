@@ -1,0 +1,15 @@
+@* Wants the same keys as the component inside it: which one runs is decided by where the focus is. *@
+<StackPanel Orientation="Horizontal" Spacing="8">
+    <TextBox Name="OuterBox" Width="60" />
+    <TextBlock Text="@Hits" />
+    <InnerSaved @ref="_inner" />
+</StackPanel>
+
+@code {
+    [State] public int Hits { get; set; }
+    private InnerSaved? _inner;
+    public InnerSaved? Inner => _inner;
+
+    [Shortcut("Ctrl+S")]
+    void Save() => Hits++;
+}

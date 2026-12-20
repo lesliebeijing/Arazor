@@ -1,0 +1,13 @@
+@using Arazor.Tests
+
+@* Offers two things to what lies inside it: a store that is state, and a plain object. *@
+<StackPanel>
+    <TextBlock Name="User" Text="@Session.User" />
+    <Border Child="@ChildContent()" />
+</StackPanel>
+
+@code {
+    [Provide] [State] public SessionStore Session { get; set; } = new();
+    [Provide] public Theme Palette { get; } = new();
+    public Func<Control>? ChildContent { get; set; }
+}

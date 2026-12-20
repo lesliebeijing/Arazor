@@ -105,6 +105,15 @@ internal sealed class Emitter
     private enum EffectForm { Plain, Teardown, Async, AsyncToken, AsyncValueTask, AsyncValueTaskToken }
 
     private readonly List<(string Name, int Offset, EffectForm Form)> _effects = new List<(string Name, int Offset, EffectForm Form)>();
+
+    /// <summary>The [Provide] members: their names and types, as written.</summary>
+    private readonly List<(string Name, string Type)> _provides = new();
+
+    /// <summary>The [Context] members: their names and types as written, and whether one is optional (its type is nullable).</summary>
+    private readonly List<(string Name, string Type, bool Optional)> _contexts = new();
+
+    /// <summary>The [Shortcut] methods: how each is handed to the runtime, and the gesture as code.</summary>
+    private readonly List<(string Method, string Gesture)> _shortcuts = new();
     private readonly List<ArzFragment> _fragments = new List<ArzFragment>();
     private readonly Dictionary<string, Regex> _varPatterns = new Dictionary<string, Regex>(StringComparer.Ordinal);
     private readonly HashSet<ArzFile> _uses = new();
@@ -168,6 +177,9 @@ internal sealed class Emitter
         _counter = 0;
         _diagnostics.Clear();
         _effects.Clear();
+        _provides.Clear();
+        _contexts.Clear();
+        _shortcuts.Clear();
         _fragments.Clear();
         _uses.Clear();
         _codeBroken = false;
@@ -178,7 +190,11 @@ internal sealed class Emitter
         {
             EmitMembers();
             if (_doc.IsStore) EmitStoreEffects();
-            else EmitBuild();
+            else
+            {
+                EmitBuild();
+                EmitProvides();
+            }
         }
         CloseClass();
 
@@ -421,6 +437,7 @@ internal sealed class Emitter
 
     // --- @code members ---
 
+    /// <summary>The attribute that says what the member is: the first of the four that is on it, as written.</summary>
     private static string AttributeKind(MemberDeclarationSyntax member)
     {
         foreach (var list in member.AttributeLists)
@@ -428,10 +445,28 @@ internal sealed class Emitter
             foreach (var attribute in list.Attributes)
             {
                 var kind = ArazorAttributeKind(attribute);
-                if (kind.Length > 0) return kind;
+                if (kind is "State" or "Param" or "Derived" or "Effect") return kind;
             }
         }
         return string.Empty;
+    }
+
+    /// <summary>
+    /// The attributes on the member that say what else it is for the view: <c>[Provide]</c> (offered to what lies
+    /// inside), <c>[Context]</c> (taken from what lies around), <c>[Shortcut]</c> (run on a key of the window).
+    /// </summary>
+    private static string[] ViewAttributes(MemberDeclarationSyntax member)
+    {
+        var found = new List<string>();
+        foreach (var list in member.AttributeLists)
+        {
+            foreach (var attribute in list.Attributes)
+            {
+                var kind = ArazorAttributeKind(attribute);
+                if (kind is "Provide" or "Context" or "Shortcut" && !found.Contains(kind)) found.Add(kind);
+            }
+        }
+        return found.ToArray();
     }
 
     private static string ArazorAttributeKind(AttributeSyntax attribute)
@@ -439,7 +474,7 @@ internal sealed class Emitter
         var name = attribute.Name.ToString();
         var last = name.Substring(name.LastIndexOf('.') + 1);
         if (last.EndsWith("Attribute", StringComparison.Ordinal)) last = last.Substring(0, last.Length - 9);
-        return last == "State" || last == "Param" || last == "Derived" || last == "Effect" ? last : string.Empty;
+        return last is "State" or "Param" or "Derived" or "Effect" or "Provide" or "Context" or "Shortcut" ? last : string.Empty;
     }
 
     /// <summary>User attributes other than Arazor's own, re-applied to the generated member ([field: …] targets have no backing field any more).</summary>
@@ -499,6 +534,15 @@ internal sealed class Emitter
 
         foreach (var member in wrapper.Members)
         {
+            // [Provide], [Context] and [Shortcut] are about where a component is in a view. A store is in none.
+            var forView = ViewAttributes(member);
+            if (_doc.IsStore && forView.Length > 0)
+            {
+                Warn("ARZ0004", string.Join("、", forView.Select(Named)) + " 只属于组件：store 没有视图，不在控件树里", MemberStart(member));
+                forView = Array.Empty<string>();
+            }
+            // [Context] alone makes the member state, whose first value comes from what lies around (EmitContext).
+            var context = forView.Contains("Context") && AttributeKind(member).Length == 0;
             switch (AttributeKind(member))
             {
                 case "State": EmitState(member); break;
@@ -513,10 +557,171 @@ internal sealed class Emitter
                     break;
                 case "Derived": EmitDerived(member); break;
                 case "Effect": EmitEffectMethod(member); break;
-                default: EmitVerbatim(member); break;
+                default:
+                    if (context) EmitContext(member);
+                    else EmitVerbatim(member);
+                    break;
+            }
+            foreach (var attribute in forView)
+            {
+                if (attribute == "Provide") EmitProvide(member);
+                else if (attribute == "Shortcut") EmitShortcut(member);
+                else if (AttributeKind(member).Length > 0)
+                    Warn("ARZ0004", "[Context] 不和 [State] / [Param] / [Derived] / [Effect] 同写：它自己就是状态", MemberStart(member));
             }
         }
     }
+
+    // --- [Provide], [Context], [Shortcut]: where a component is in a view, and in the window ---
+
+    /// <summary>
+    /// [Context] on a field or an auto-property: state as any other, whose first value is what the components around
+    /// offer (<see cref="EmitContexts"/>). The type as it is written says whether one has to: a nullable one may stay null.
+    /// </summary>
+    private void EmitContext(MemberDeclarationSyntax member)
+    {
+        var type = TypeOf(member);
+        var made = member is PropertyDeclarationSyntax ? EmitSignalProperty(member, "[Context]") : EmitState(member, "[Context]");
+        if (!made) return;
+        _contexts.Add((NameOf(member), type, IsNullableReference(type)));
+    }
+
+    /// <summary>[Provide]: the member as it is — a state, a parameter, a plain field or property — is what <see cref="EmitProvides"/> hands down.</summary>
+    private void EmitProvide(MemberDeclarationSyntax member)
+    {
+        var type = TypeOf(member);
+        if (NameOf(member).Length == 0 || type.Length == 0 || member.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)) ||
+            (member is FieldDeclarationSyntax field && field.Declaration.Variables.Count != 1))
+        {
+            Warn("ARZ0004", "[Provide] 要用于单个实例字段或属性：交给里面的是这个成员的值", MemberStart(member));
+            return;
+        }
+        // What is asked for is the type without the "?": a nullable one offers what it is when it has a value.
+        _provides.Add((NameOf(member), IsNullableReference(type) ? type.TrimEnd('?') : type));
+    }
+
+    /// <summary>
+    /// [Shortcut] on a method that takes nothing and returns nothing or a Task: it runs when the gesture is pressed
+    /// in the window. The gesture is read here, at compile time, into a key and its modifiers: nothing is parsed at
+    /// run time, which keeps it clear of reflection under NativeAOT.
+    /// </summary>
+    private void EmitShortcut(MemberDeclarationSyntax member)
+    {
+        const string shape = "[Shortcut] 要用于无参数、返回 void / Task / ValueTask 的方法（[Shortcut(\"Ctrl+S\")] void Save() { ... }）";
+        if (member is not MethodDeclarationSyntax method || method.ParameterList.Parameters.Count > 0 ||
+            Plain(method.ReturnType.ToString()) is not ("void" or "Task" or "ValueTask"))
+        {
+            Warn("ARZ0004", shape, MemberStart(member));
+            return;
+        }
+        foreach (var list in member.AttributeLists)
+        {
+            foreach (var attribute in list.Attributes)
+            {
+                if (ArazorAttributeKind(attribute) != "Shortcut") continue;
+                if (attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is not LiteralExpressionSyntax literal)
+                {
+                    Warn("ARZ0007", "[Shortcut] 的手势要写成字符串字面量（\"Ctrl+S\"）", At(attribute));
+                    return;
+                }
+                if (Gesture(literal.Token.ValueText, At(literal)) is not { } gesture) return; // said of where it is written
+                var name = U(method.Identifier.ValueText, At(method.Identifier));
+                var asynchronous = Plain(method.ReturnType.ToString()) != "void";
+                _shortcuts.Add((asynchronous
+                    ? "(global::System.Func<global::System.Threading.Tasks.Task>)(async () => await " + name + "())"
+                    : name, gesture));
+                return;
+            }
+        }
+    }
+
+    /// <summary>"Ctrl+Shift+K" as what the target's key gesture is made of, or null where it does not read (ARZ0007).</summary>
+    private string? Gesture(string text, int offset)
+    {
+        var parts = text.Split('+');
+        var modifiers = new List<string>();
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            switch (parts[i].Trim().ToLowerInvariant())
+            {
+                case "ctrl": case "control": modifiers.Add("Control"); break;
+                case "shift": modifiers.Add("Shift"); break;
+                case "alt": modifiers.Add("Alt"); break;
+                case "meta": case "cmd": case "command": case "super": case "win": case "windows": modifiers.Add("Meta"); break;
+                default:
+                    Warn("ARZ0007", "[Shortcut] 的手势 \"" + text + "\" 里 \"" + parts[i].Trim() + "\" 不是修饰键（Ctrl、Shift、Alt、Meta）", offset);
+                    return null;
+            }
+        }
+        var key = parts[parts.Length - 1].Trim();
+        // The key as the enum names it ("s" is "S"); null where there is no such key, said with what comes to mind.
+        var named = _binder == null ? key : _binder.KeyNameOf(_file, key);
+        if (key.Length == 0 || named == null)
+        {
+            Warn("ARZ0007", "[Shortcut] 的手势 \"" + text + "\" 里 \"" + key + "\" 不是按键名（S、F5、Delete、Escape、Return …）", offset);
+            return null;
+        }
+        var keyType = ArzTarget.Global(ArzTarget.Key);
+        var modifierType = ArzTarget.Global(ArzTarget.KeyModifiers);
+        return "new " + ArzTarget.Global(ArzTarget.KeyGesture) + "(" + keyType + "." + named +
+               (modifiers.Count == 0 ? "" : ", " + modifierType + "." + string.Join(" | " + modifierType + ".", modifiers)) + ")";
+    }
+
+    /// <summary>
+    /// What the component offers to what lies inside it (<c>[Provide]</c>): for each type, the member's value as it is
+    /// now. Asked by <c>ArazorRuntime.ContextOf</c> when a component inside is built.
+    /// </summary>
+    private void EmitProvides()
+    {
+        if (_provides.Count == 0) return;
+        Unmap();
+        L("");
+        // "protected" here even where the base member is protected internal: that is how another assembly overrides one.
+        L("protected override bool __provides(global::System.Type type, out object? value)");
+        L("{");
+        foreach (var (name, type) in _provides) L("if (type == typeof(" + type + ")) { value = " + name + "; return true; }");
+        L("value = null;");
+        L("return false;");
+        L("}");
+    }
+
+    /// <summary>The first values of the [Context] members: what the components around offer, asked for once per build.</summary>
+    private void EmitContexts()
+    {
+        foreach (var (name, type, optional) in _contexts)
+        {
+            // typeof takes the type without its "?"; the cast back to it keeps it.
+            var take = Rt + ".ArazorRuntime.ContextOf(this, typeof(" + (optional ? type.TrimEnd('?') : type) + "), " + (optional ? "false" : "true") + ")";
+            if (optional) L("if (" + take + " is { } __ctx) " + SignalPrefix + name + ".Value = (" + type + ")__ctx;");
+            else L(SignalPrefix + name + ".Value = (" + type + ")" + take + "!;");
+        }
+    }
+
+    private static string NameOf(MemberDeclarationSyntax member) => member switch
+    {
+        FieldDeclarationSyntax field => field.Declaration.Variables.Count == 1 ? field.Declaration.Variables[0].Identifier.ValueText : string.Empty,
+        PropertyDeclarationSyntax property => property.Identifier.ValueText,
+        _ => string.Empty,
+    };
+
+    private static string TypeOf(MemberDeclarationSyntax member) => member switch
+    {
+        FieldDeclarationSyntax field => field.Declaration.Type.ToString(),
+        PropertyDeclarationSyntax property => property.Type.ToString(),
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Whether a type as it is written is a nullable reference type, as the compiler sees it where the file's code
+    /// is; without types to ask, by how it is written (not one of the value types the language names).
+    /// </summary>
+    private bool IsNullableReference(string type)
+        => _binder != null ? _binder.IsNullableReference(_file, type) : type.EndsWith("?", StringComparison.Ordinal) && !IsValueTypeKeyword(type);
+
+    private static bool IsValueTypeKeyword(string type) => type.TrimEnd('?') is "bool" or "byte" or "sbyte" or "char" or "decimal" or "double" or "float" or "int" or "uint"
+        or "long" or "ulong" or "short" or "ushort" or "nint" or "nuint";
+
+    private static string Named(string kind) => "[" + kind + "]";
 
     private void EmitVerbatim(MemberDeclarationSyntax member)
     {
@@ -532,31 +737,27 @@ internal sealed class Emitter
     /// [State] on a field: the field keeps its name and type from the user's point of view ("the declared name is the reactive value");
     /// the signal that stores it gets a private, prefixed name.
     /// </summary>
-    private void EmitState(MemberDeclarationSyntax member)
+    private bool EmitState(MemberDeclarationSyntax member, string attributeName = "[State]")
     {
-        if (member is PropertyDeclarationSyntax)
-        {
-            EmitSignalProperty(member, "[State]");
-            return;
-        }
+        if (member is PropertyDeclarationSyntax) return EmitSignalProperty(member, attributeName);
         if (!(member is FieldDeclarationSyntax field) || field.Declaration.Variables.Count != 1)
         {
-            Warn("ARZ0004", "[State] 必须用于单个实例字段（private string _name）或自动属性", MemberStart(member));
+            Warn("ARZ0004", attributeName + " 必须用于单个实例字段（private string _name）或自动属性", MemberStart(member));
             EmitVerbatim(member);
-            return;
+            return false;
         }
         if (field.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword) || m.IsKind(SyntaxKind.ConstKeyword)))
         {
-            Warn("ARZ0004", "[State] 不能用于 static / const 字段（信号属于组件实例）", MemberStart(member));
+            Warn("ARZ0004", attributeName + " 不能用于 static / const 字段（信号属于组件实例）", MemberStart(member));
             EmitVerbatim(member);
-            return;
+            return false;
         }
         var typeSyntax = field.Declaration.Type;
         if (typeSyntax is IdentifierNameSyntax { IsVar: true })
         {
-            Warn("ARZ0004", "[State] 字段需要显式类型（Signal<T> 要知道 T），例如 private int _count = 0;", MemberStart(member));
+            Warn("ARZ0004", attributeName + " 字段需要显式类型（Signal<T> 要知道 T），例如 private int _count = 0;", MemberStart(member));
             EmitVerbatim(member);
-            return;
+            return false;
         }
 
         var variable = field.Declaration.Variables[0];
@@ -578,10 +779,11 @@ internal sealed class Emitter
         L(access + " readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ");");
         L(attributes.Length > 0 ? attributes + " " : string.Empty);
         L(access + " " + typeHere + " " + nameHere + " { get => " + signal + ".Value;" + (readOnly ? string.Empty : " set => " + signal + ".Value = value;") + " }");
+        return true;
     }
 
-    /// <summary>[State] / [Param] on an auto-property: same name and accessibility, backed by a signal.</summary>
-    private void EmitSignalProperty(MemberDeclarationSyntax member, string attributeName)
+    /// <summary>[State] / [Param] / [Context] on an auto-property: same name and accessibility, backed by a signal.</summary>
+    private bool EmitSignalProperty(MemberDeclarationSyntax member, string attributeName)
     {
         var property = (PropertyDeclarationSyntax)member;
         var accessors = property.AccessorList;
@@ -592,13 +794,13 @@ internal sealed class Emitter
         {
             Warn("ARZ0004", attributeName + " 只能用于自动属性（{ get; set; }）", MemberStart(member));
             EmitVerbatim(member);
-            return;
+            return false;
         }
         if (property.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
         {
             Warn("ARZ0004", attributeName + " 不能用于 static 属性（信号属于组件实例）", MemberStart(member));
             EmitVerbatim(member);
-            return;
+            return false;
         }
 
         var type = property.Type.ToString();
@@ -628,6 +830,7 @@ internal sealed class Emitter
             text += " " + (setModifiers.Length > 0 ? setModifiers + " " : string.Empty) + "set => " + signal + ".Value = value;";
         }
         L(text + " }");
+        return true;
     }
 
     private void EmitDerived(MemberDeclarationSyntax member)
@@ -765,12 +968,14 @@ internal sealed class Emitter
         L("protected override " + Ctrl + " Build()");
         L("{");
         L("var __s0 = this.Scope;");
+        EmitContexts();
         EmitStyles();
         if (_doc.Root != null)
         {
             var root = EmitElement(_doc.Root, new Ctx { Scope = "__s0" });
             Unmap();
             foreach (var effect in _effects) L(Register(effect));
+            foreach (var shortcut in _shortcuts) L("this.__shortcut(" + shortcut.Gesture + ", " + shortcut.Method + ");");
             L("return " + root + ";");
         }
         else

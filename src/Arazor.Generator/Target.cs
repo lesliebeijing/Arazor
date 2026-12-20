@@ -70,6 +70,13 @@ internal static class ArzTarget
     public const string ChildAttribute = "child";
     public const string TemplateAttribute = "template";
 
+    // --- shortcuts: what a [Shortcut("Ctrl+S")] of @code is made into ---
+
+    /// <summary>What the gesture of a <c>[Shortcut]</c> is made into: a key with its modifiers, matched against what was pressed. Made at compile time, read by nothing at run time.</summary>
+    public const string KeyGesture = "Avalonia.Input.KeyGesture";
+    public const string Key = "Avalonia.Input.Key";
+    public const string KeyModifiers = "Avalonia.Input.KeyModifiers";
+
     // --- types the literal conversions are written for ---
 
     /// <summary>What a literal such as <c>"Red"</c> or <c>"#FF0000"</c> becomes a <see cref="SolidColorBrush"/> of.</summary>

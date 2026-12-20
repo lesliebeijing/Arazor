@@ -1266,6 +1266,85 @@ public sealed class GeneratorTests
         AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Step = new\(default\(int\)\);", run.Generated);
     }
 
+    // --- [Provide], [Context], [Shortcut] ---
+
+    private const string Offering = "<StackPanel />\n\n@code {\n    [Provide] [State] public CounterStore Session { get; set; } = new();\n    [Provide] public string? Title { get; } = \"x\";\n}\n";
+
+    private const string Taking = "<TextBlock />\n\n@code {\n    [Context] private CounterStore _session = null!;\n    [Context] private string? _title;\n    [Context] private int _fallback = 7;\n" +
+                                  "    [Shortcut(\"Ctrl+S\")] void Save() { }\n    [Shortcut(\"ctrl+shift+k\")] async System.Threading.Tasks.Task Later() { await System.Threading.Tasks.Task.Yield(); }\n    [Shortcut(\"F7\")] void Bare() { }\n}\n";
+
+    [Fact]
+    public void Provide_context_and_shortcut_are_compiled_into_the_build()
+    {
+        (string Path, string Source)[] files = [("/src/CounterStore.arazor", StoreSample), ("/src/Page.arazor", Offering), ("/src/Child.arazor", Taking)];
+        var run = Run(true, files);
+        Assert.Empty(Errors(run));
+
+        var generated = run.Generated;
+        // What is offered: for each type, the member as it is now — the state through its property, the "?" left out of typeof.
+        AssertCode(@"protected override bool __provides\(global::System\.Type type, out object\? value\)\s*\{\s*" +
+                   @"if \(type == typeof\(CounterStore\)\) \{ value = Session; return true; \}\s*if \(type == typeof\(string\)\) \{ value = Title; return true; \}\s*" +
+                   @"value = null;\s*return false;\s*\}", generated);
+        // What is taken: at the start of the build, once; a nullable type is asked for, another one demanded.
+        AssertCode(@"var __s0 = this\.Scope;\s*__sig__session\.Value = \(CounterStore\)global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(CounterStore\), true\)!;\s*" +
+                   @"if \(global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(string\), false\) is \{ \} __ctx\) __sig__title\.Value = \(string\?\)__ctx;\s*" +
+                   @"__sig__fallback\.Value = \(int\)global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(int\), true\)!;", generated);
+        // The gestures, read here: a key and its modifiers whatever the way they were written, nothing parsed at run time.
+        AssertCode(@"this\.__shortcut\(new global::Avalonia\.Input\.KeyGesture\(global::Avalonia\.Input\.Key\.S, global::Avalonia\.Input\.KeyModifiers\.Control\), Save\);", generated);
+        AssertCode(@"this\.__shortcut\(new global::Avalonia\.Input\.KeyGesture\(global::Avalonia\.Input\.Key\.K, global::Avalonia\.Input\.KeyModifiers\.Control \| global::Avalonia\.Input\.KeyModifiers\.Shift\), " +
+                   @"\(global::System\.Func<global::System\.Threading\.Tasks\.Task>\)\(async \(\) => await Later\(\)\)\);", generated);
+        AssertCode(@"this\.__shortcut\(new global::Avalonia\.Input\.KeyGesture\(global::Avalonia\.Input\.Key\.F7\), Bare\);", generated);
+
+        // It is one program with the store: the page's code names the store's class, the override hands it down.
+        var (compilation, result) = RunDriver(References(), files);
+        var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
+        var errors = compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray();
+        Assert.True(errors.Length == 0, string.Join("\n", errors) + "\n" + generated);
+
+        // Without types: the nullable one is told by how it is written, and the key goes by its name unchecked.
+        var blind = Run(false, ("/src/Child.arazor", "<TextBlock />\n\n@code { [Context] private Theme? _theme; [Shortcut(\"Qqq\")] void Save() { } }\n"));
+        Assert.Empty(Errors(blind));
+        AssertCode(@"ContextOf\(this, typeof\(Theme\), false\)", blind.Generated);
+        AssertCode(@"Key\.Qqq\), Save\);", blind.Generated);
+    }
+
+    [Fact]
+    public void What_is_wrong_with_provide_context_and_shortcut_is_said()
+    {
+        const string host = "<StackPanel />\n\n@code {\n    MEMBER\n}\n";
+        (string Member, string Id, string Says)[] cases =
+        [
+            ("[State] [Context] public int Count { get; set; } = 1;", "ARZ0004", "同写"),
+            ("[Context] public int Count { get { return 1; } }", "ARZ0004", "自动属性"),
+            ("[Provide] public static string Title = \"x\";", "ARZ0004", "[Provide]"),
+            ("[Provide] public string A = \"\", B = \"\";", "ARZ0004", "[Provide]"),
+            ("[Shortcut(\"Ctrl+S\")] void Save(string name) { }", "ARZ0004", "无参数"),
+            ("[Shortcut(\"Ctrl+S\")] int Save() => 1;", "ARZ0004", "void"),
+            ("[Shortcut(\"Ctrl+Qqq\")] void Save() { }", "ARZ0007", "不是按键名"),
+            ("[Shortcut(\"Hyper+S\")] void Save() { }", "ARZ0007", "不是修饰键"),
+            ("[Shortcut(\"Ctrl+\")] void Save() { }", "ARZ0007", "不是按键名"),
+            ("[Shortcut(Name)] void Save() { }", "ARZ0007", "字面量"),
+        ];
+
+        foreach (var (member, id, says) in cases)
+        {
+            var said = Errors(Run(true, ("/src/Host.arazor", host.Replace("MEMBER", member))));
+            Assert.True(said.Length > 0, "nothing said of: " + member);
+            Assert.True(said.Any(candidate => candidate.Id == id), member + " -> " + string.Join(" | ", said.Select(candidate => candidate.GetMessage().ToString())));
+            var diagnostic = Assert.Single(said, candidate => candidate.Id == id);
+            Assert.True(diagnostic.GetMessage().ToString().Contains(says, StringComparison.Ordinal), member + " -> " + diagnostic.GetMessage());
+        }
+
+        // A store is in no view: none of the three is its own.
+        foreach (var member in new[] { "[Provide] public int A;", "[Context] public int A;", "[Shortcut(\"F1\")] void X() { }" })
+        {
+            var said = Assert.Single(Errors(Run(true, ("/src/S.arazor", "@code {\n    " + member + "\n}\n"))), candidate => candidate.Id == "ARZ0004");
+            Assert.Contains("只属于组件", said.GetMessage().ToString(), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_tag_that_is_no_control_is_said_so_and_nothing_of_it_is_written()
     {

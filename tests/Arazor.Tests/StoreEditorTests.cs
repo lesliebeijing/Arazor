@@ -157,6 +157,26 @@ public sealed class StoreEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task What_is_wrong_with_a_shortcut_is_underlined_and_the_attributes_are_offered_in_code()
+    {
+        const string page = "<StackPanel />\n\n@code {\n    [Provide] public CounterStore Session { get; } = new();\n    [Shortcut(\"Ctrl+Qqq\")] void Save() { }\n}\n";
+        using (var editor = await Opened(page))
+        {
+            // The gesture is read at compile time, in the editor as in the build.
+            var said = Assert.Single(editor.Last(PageFile).Diagnostics, diagnostic => diagnostic.Id == "ARZ0007");
+            Assert.Equal(4, said.Range.Start.Line);
+            Assert.Contains("Qqq", said.Message, StringComparison.Ordinal);
+        }
+
+        const string typing = "<StackPanel />\n\n@code {\n    [Pro\n}\n";
+        using (var editor = await Opened(typing))
+        {
+            var at = SessionTests.At(typing, "[Pro") with { Character = SessionTests.At(typing, "[Pro").Character + 4 };
+            Assert.Contains(Labels((await editor.CompleteAsync(PageFile, at)) ?? []), label => label.StartsWith("Provide", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task A_store_is_not_offered_as_a_tag_and_is_said_so_when_it_is_written_as_one()
     {
         const string page = "<StackPanel>\n    <CounterStore />\n</StackPanel>\n";
