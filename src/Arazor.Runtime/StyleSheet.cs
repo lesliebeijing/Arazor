@@ -35,6 +35,8 @@ public abstract class StyleSheet : Styles
     /// <summary>
     /// The rules of the sheet. The generator writes it as what the <c>@style</c> block says, inside an effect of
     /// <see cref="Scope"/> that calls <see cref="__show"/>: a rule made from state is made anew when that changes.
+    /// It runs from the constructor of the sheet, so a class written by hand must not read in it anything of its
+    /// own that is initialised after the base constructor is (a field of the derived class); <see cref="Scope"/> is.
     /// </summary>
     protected abstract void Fill();
 

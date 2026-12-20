@@ -838,7 +838,7 @@ internal sealed class ArzParser
             }
 
             throw Fail(body == "child"
-                ? "@child 只能写在 @style 块里嵌套的规则上"
+                ? "@child 只能写在 @style 块的规则上，不带值"
                 : $"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
         }
 
