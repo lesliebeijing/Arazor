@@ -1,0 +1,21 @@
+getting_started.md
+  s_d3d792f6c49638::t_cbdfc803159c1b 221,229-230,234-235,239,241,243,245
+getting_started.en.md
+  s_d3d792f6c49638::t_ff140d575015c3 221,229-230,234-235,239,241,243,245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "fd22e6dd9237b8f314b15b59e465801a29b1e135",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
