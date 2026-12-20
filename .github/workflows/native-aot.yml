@@ -354,8 +354,12 @@ jobs:
           run check
           run check-ui
           run check-window
-          [ "$(grep -c 'result: *OK' "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/check-ui.log" "$RUNNER_TEMP/check-window.log" | cut -d: -f2 | paste -sd+ - | bc)" = 3 ] \
-            || { echo "::error title=checks::expected 3 x 'result: OK'"; exit 1; }
+          # Each said it passed, in its own words. (Counted one file at a time: a path of Windows has a colon in it.)
+          oks=0
+          for name in check check-ui check-window; do
+            oks=$((oks + $(grep -c 'result: *OK' "$RUNNER_TEMP/$name.log" || true)))
+          done
+          [ "$oks" = 3 ] || { echo "::error title=checks::expected 3 x 'result: OK', found $oks"; exit 1; }
 
       # What --check-ui and --check-window took a picture of, to look at.
       - name: The screenshots
