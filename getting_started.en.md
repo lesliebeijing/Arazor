@@ -218,7 +218,7 @@ In `.arazor` files, `[State]` and `ReactiveList<T>` do not need an extra `@using
 
 ### 4.3 Object references and object properties
 
-`[State]` tracks the member it is applied to and does not recursively observe properties inside an object. The same is true for an object-valued `[State]`:
+`[State]` tracks the member it is applied to. For an object-valued `[State]`, what happens depends on whether the object reports its changes:
 
 ```razor
 <TextBlock Text="@Person.Name" />
@@ -226,21 +226,23 @@ In `.arazor` files, `[State]` and `ReactiveList<T>` do not need an extra `@using
 @code {
     [State] public Person Person { get; set; } = new();
 
-    private void Rename() => Person.Name = "Bob";                 // Does not trigger a UI update
-    private void Replace() => Person = new Person { Name = "Bob" }; // Triggers a UI update
+    private void Rename() => Person.Name = "Bob";                 // Updates the UI when Person derives from ReactiveObject; not for a plain class
+    private void Replace() => Person = new Person { Name = "Bob" }; // Updates the UI either way
 }
 ```
 
-The binding `Text="@Person.Name"` reads the `Person` signal, so it reads again when `Person` is replaced as a whole. However, changing `Person.Name` does not go through `Person`'s setter, so it does not notify the UI. Even if `Person` derives from `ReactiveObject` (or implements `INotifyPropertyChanged`), this direct binding does not automatically subscribe to its property changes.
+- **An object that reports changes** (derives from `ReactiveObject`, or implements `INotifyPropertyChanged`): the bindings, `[Derived]` values, and `[Effect]` methods that read it depend on it as well, and run again when one of its properties changes. Nothing else is needed.
+- **An object that does not** (a plain class, a record): only replacing the whole object updates the UI.
 
 `[State]` applies only to members of `.arazor` component classes. Putting `[State]` on a property in a plain `.cs` class does not generate any reactive code.
 
-Object properties are observed automatically only when the object is in a location that listens for changes:
+Following reaches the object that is handed out, and stops there:
 
-- **A row of `@foreach` / `@template`**: the row listens to the `PropertyChanged` event of its row item. If the object implements `INotifyPropertyChanged` or derives from `ReactiveObject`, bindings inside the row such as `Text="@person.Name"` update when the property changes. The row listens to the row object itself, not to arbitrarily nested objects.
+- **A row of `@foreach` / `@template`**: the row listens to its row item. Bindings inside the row such as `Text="@person.Name"` update when `person` reports a change; objects reached through a property of `person` are not followed.
 - **An item of `ReactiveList<T>`**: the list listens to property changes on each item; effects and `[Derived]` values that read the list through `Count`, its indexer, enumeration, and so on, re-read.
+- **An object reached through a property of another**: not followed. To follow it, hand it out with a `[Derived]` (`[Derived] public Customer? Buyer => Order.Customer;`); bindings that read `Buyer` follow `Buyer`'s properties.
 
-Otherwise, you need to expose the properties you display as `[State]` members on the component, or subscribe to the object's `PropertyChanged` event and write the new value into a `[State]` member (remember to unsubscribe in `OnUnmount`). You can also make the object immutable and replace the whole reference whenever it changes.
+To read without following, use `Rx.Untracked(() => Person)`.
 
 ## 5. Event binding and two-way binding
 

@@ -218,7 +218,7 @@ public sealed class TodoItem : ReactiveObject
 
 ### 4.3 对象引用和对象属性
 
-`[State]` 跟踪的是它标记的那个成员本身，不会递归观察对象内部的属性。对象类型的 `[State]` 也一样：
+`[State]` 跟踪的是它标记的那个成员本身。对象类型的 `[State]`，要看这个对象会不会报告变化：
 
 ```razor
 <TextBlock Text="@Person.Name" />
@@ -226,21 +226,23 @@ public sealed class TodoItem : ReactiveObject
 @code {
     [State] public Person Person { get; set; } = new();
 
-    private void Rename() => Person.Name = "Bob";              // 不会触发界面更新
-    private void Replace() => Person = new Person { Name = "Bob" }; // 会触发界面更新
+    private void Rename() => Person.Name = "Bob";              // Person 继承 ReactiveObject 时会触发界面更新；普通类不会
+    private void Replace() => Person = new Person { Name = "Bob" }; // 都会触发界面更新
 }
 ```
 
-`Text="@Person.Name"` 这个绑定读到了 `Person` 信号，因此 `Person` 被整体替换时会重新读取；但 `Person.Name` 的修改不经过 `Person` 的 setter，所以不会通知界面。即使 `Person` 继承 `ReactiveObject`（或实现 `INotifyPropertyChanged`），这里的直接绑定也不会自动订阅它的属性变化。
+- **会报告变化的对象**（继承 `ReactiveObject`，或实现 `INotifyPropertyChanged`）：读它的绑定、`[Derived]`、`[Effect]` 同时依赖于它，它的属性变了就重跑，不需要额外做什么。
+- **不报告变化的对象**（普通的类、record）：只有整体替换引用才会更新。
 
 `[State]` 只对 `.arazor` 组件类的成员生效。把 `[State]` 写在普通 `.cs` 类的属性上不会生成响应式代码。
 
-能自动观察对象属性的情况，是对象处在会监听它的位置：
+跟随到交出来的那个对象为止：
 
-- **`@foreach` / `@template` 的一行**：这一行会监听行数据的 `PropertyChanged`。对象实现 `INotifyPropertyChanged` 或继承 `ReactiveObject` 后，行内类似 `Text="@person.Name"` 的绑定会在属性变化时更新。它监听的是行对象本身，不会监听任意深度的嵌套对象。
+- **`@foreach` / `@template` 的一行**：这一行监听行数据本身。行内 `Text="@person.Name"` 这样的绑定，在 `person` 报告变化时更新；经由 `person` 的属性再拿到的对象不跟随。
 - **`ReactiveList<T>` 的条目**：列表会监听每个条目的属性变化；读取这个列表的 `Count`、索引器、枚举等的 effect 或 `[Derived]` 会重新读取。
+- **经由另一个对象的属性拿到的对象**：不跟随。要跟随，为它写一个 `[Derived]`（`[Derived] public Customer? Buyer => Order.Customer;`），读 `Buyer` 的绑定就跟着 `Buyer` 的属性走。
 
-除此以外，需要自己把要显示的字段做成组件上的 `[State]`，或者订阅对象的 `PropertyChanged` 后把新值写入 `[State]`（记得在 `OnUnmount` 里退订），也可以把对象设计成不可变类型，每次通过整体替换引用来更新。
+不想跟随时用 `Rx.Untracked(() => Person)` 读。
 
 ## 5. 事件绑定与双向绑定
 
