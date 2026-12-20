@@ -379,7 +379,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 - **不报告变化的对象只能整体替换**：普通的类、record 没有属性变更通知，读 `Person.Name` 的绑定看不到 `Person.Name = …`。
 - **不想要跟随时用 `Rx.Untracked` 读**（`var person = Rx.Untracked(() => Person);`）。
 - **effect 在自己运行期间改了它读的对象，不会让自己再跑一遍**：自己的修改就是它要的结果，别人改的才是重跑的理由。
-  信号不是这样：effect 运行中被写入的信号仍会让它再跑。
+  信号不是这样：普通 effect 运行中被写入的信号仍会让它再跑（异步 effect 见下文，它写什么都不让自己重跑）。
 
 `ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
 属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
