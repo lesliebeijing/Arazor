@@ -715,4 +715,23 @@ public sealed class ComponentTests
         Assert.Equal("head tail", Texts());
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void An_object_that_reports_changes_is_followed_from_a_state_and_from_a_derived_value()
+    {
+        // "dirty" is derived from what another derived value hands out, and that is the same object before and after
+        // the change: the bindings have to see inside it, or the page keeps saying it is clean.
+        var view = new FollowedObject();
+        var window = Show(view);
+        string[] Texts() => FindAll<TextBlock>(view).Select(text => text.Text ?? string.Empty).ToArray();
+
+        Assert.Equal(["item: 0", "score 0", "dirty: False"], Texts());
+
+        view.SetScore(3); // the same object, changed inside
+        Assert.Equal(["item: 3", "score 3", "dirty: True"], Texts());
+
+        view.SetScore(0);
+        Assert.Equal(["item: 0", "score 0", "dirty: False"], Texts());
+        window.Close();
+    }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +21,31 @@ public sealed class SignalsTests
             get => _score;
             set => Set(ref _score, value);
         }
+    }
+
+    /// <summary>Raises for every assignment, equal value or not: not every implementation of the interface checks.</summary>
+    private sealed class Loud : INotifyPropertyChanged
+    {
+        private int _score;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public int Score
+        {
+            get => _score;
+            set
+            {
+                _score = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Score)));
+            }
+        }
+    }
+
+    private sealed class Order : ReactiveObject
+    {
+        private Item _buyer = new();
+
+        public Item Buyer { get => _buyer; set => Set(ref _buyer, value); }
     }
 
     /// <summary>
@@ -421,5 +447,148 @@ public sealed class SignalsTests
 
         dispatcher.RunPosted();
         Assert.Equal((2, 2), (plain, bound));
+    }
+
+    [Fact]
+    public void A_derived_value_follows_the_object_another_derived_value_hands_out()
+    {
+        // The shape of a bug an application ran into: the selected item is a derived value that stays the same object
+        // while the selection does, so its being cached hid the item's own change from what was derived from it.
+        var index = new Signal<int>(0);
+        var list = new ReactiveList<Item> { new Item { Score = 2 }, new Item { Score = 5 } };
+        var selected = new Computed<Item?>(() => list[index.Value]);
+        const int Saved = 2;
+        var dirty = new Computed<bool>(() => selected.Value?.Score != Saved);
+
+        Assert.False(dirty.Peek());
+        list[0].Score = 3;
+        Assert.True(dirty.Peek()); // the same object as before: what changed is inside it
+
+        index.Value = 1;
+        Assert.True(dirty.Peek());
+        list[1].Score = 2;
+        Assert.False(dirty.Peek()); // it follows whichever object is handed out now
+    }
+
+    [Fact]
+    public void An_effect_follows_the_object_a_state_holds_until_it_holds_another()
+    {
+        var item = new Signal<Item>(new Item { Score = 1 });
+        var seen = 0;
+        var runs = 0;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { runs++; seen = item.Value.Score; });
+
+        Assert.Equal((1, 1), (seen, runs));
+        item.Value.Score = 4; // the same object, changed inside
+        Assert.Equal((4, 2), (seen, runs));
+        item.Value = new Item { Score = 7 }; // another object
+        Assert.Equal((7, 3), (seen, runs));
+        item.Value.Score = 9;
+        Assert.Equal((9, 4), (seen, runs));
+
+        scope.Dispose();
+        item.Value.Score = 10;
+        Assert.Equal(4, runs); // nobody follows it any more
+    }
+
+    [Fact]
+    public void A_derived_value_opens_the_object_another_one_holds()
+    {
+        // Following goes as far as the object a state or a derived value hands out. One reached through a property of
+        // that is not handed out, until a derived value hands it out.
+        var order = new Signal<Order>(new Order { Buyer = new Item { Score = 1 } });
+        var buyer = new Computed<Item>(() => order.Value.Buyer);
+        var (reached, reachedRuns) = (0, 0);
+        var (opened, openedRuns) = (0, 0);
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { reachedRuns++; reached = order.Value.Buyer.Score; });
+        scope.Effect(() => { openedRuns++; opened = buyer.Value.Score; });
+
+        order.Value.Buyer.Score = 2;
+        Assert.Equal((1, 1), (reachedRuns, reached)); // reached through the order: the order did not report anything
+        Assert.Equal((2, 2), (openedRuns, opened)); // handed out: followed
+
+        order.Value.Buyer = new Item { Score = 5 }; // the order reports this one itself
+        Assert.Equal((2, 5), (reachedRuns, reached));
+        Assert.Equal((3, 5), (openedRuns, opened));
+    }
+
+    [Fact]
+    public void An_object_is_followed_only_when_it_is_read_in_a_tracked_way()
+    {
+        var item = new Signal<Item>(new Item { Score = 1 });
+        var runs = 0;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { runs++; _ = Rx.Untracked(() => item.Value.Score); });
+
+        item.Value.Score = 2;
+        Assert.Equal(1, runs); // read untracked: nothing was registered
+    }
+
+    [Fact]
+    public void An_effect_is_not_made_to_run_again_by_a_change_it_made_while_it_ran()
+    {
+        // The object has no equality check to stop a round, as a signal has. What does: a change is a reason to run
+        // for everybody but the one that made it.
+        var loud = new Signal<Loud>(new Loud { Score = 1 });
+        var runs = 0;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { runs++; loud.Value.Score = loud.Value.Score + 1; });
+
+        Assert.Equal((1, 2), (runs, loud.Peek().Score));
+        loud.Value.Score = 100; // somebody else's change is a reason
+        Assert.Equal((2, 101), (runs, loud.Peek().Score));
+    }
+
+    [Fact]
+    public void An_object_is_followed_whatever_the_state_declares_it_as()
+    {
+        // A state may be declared as object (the selected item of an items control is one): it is followed by what it is.
+        var box = new Signal<object>(new Item { Score = 1 });
+        var seen = 0;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => seen = box.Value is Item item ? item.Score : -1);
+
+        ((Item)box.Value).Score = 2;
+        Assert.Equal(2, seen);
+
+        box.Value = new object(); // one that does not report changes is left alone
+        Assert.Equal(-1, seen);
+    }
+
+    [Fact]
+    public async Task A_property_change_from_another_thread_runs_a_plain_effect_where_it_happens()
+    {
+        var item = new Signal<Item>(new Item { Score = 1 });
+        (int Seen, int On) observed = (1, 0);
+        using var scope = new ReactiveScope();
+        scope.Effect(() => observed = (item.Value.Score, Environment.CurrentManagedThreadId));
+
+        var writer = await Task.Run(() =>
+        {
+            item.Value.Score = 2;
+            return Environment.CurrentManagedThreadId;
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal((2, writer), observed); // ran on the writing thread, before the write returned
+    }
+
+    [Fact]
+    public async Task A_property_change_from_another_thread_runs_a_bound_effect_on_its_dispatchers_thread()
+    {
+        // What a component relies on: its effects change its controls, so they do not run on the thread that wrote.
+        var dispatcher = new ManualDispatcher();
+        var item = new Signal<Item>(new Item { Score = 1 });
+        var seen = 1;
+        using var scope = new ReactiveScope();
+        scope.BindTo(dispatcher);
+        scope.Effect(() => seen = item.Value.Score);
+
+        await Task.Run(() => item.Value.Score = 2, TestContext.Current.CancellationToken);
+        Assert.Equal(1, seen);
+        Assert.Equal(1, dispatcher.Asks);
+
+        dispatcher.RunPosted();
+        Assert.Equal(2, seen);
     }
 }

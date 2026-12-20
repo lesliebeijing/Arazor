@@ -1,8 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 
 namespace Arazor.Runtime;
+
+/// <summary>
+/// Whether a value of type <typeparamref name="T"/> may be an object that reports its own changes, and so is
+/// followed where a signal or computed hands it out (<see cref="Rx.Follow"/>). A struct is a copy: nobody reaches it
+/// to change it. A value declared as <c>object</c> may be anything: it is looked at when it is read.
+/// </summary>
+internal static class Followed<T>
+{
+    public static readonly bool Maybe = !typeof(T).IsValueType
+        && (typeof(T) == typeof(object) || typeof(INotifyPropertyChanged).IsAssignableFrom(typeof(T)));
+}
 
 /// <summary>
 /// A reactive value that effects and <c>[Derived]</c> computations can depend on.
@@ -15,10 +27,13 @@ public sealed class Signal<T> : ReactiveSource
 
     public Signal(T initial) => _value = initial;
 
-    /// <summary>Current value. Reading it inside an effect or computed registers a dependency.</summary>
+    /// <summary>
+    /// Current value. Reading it inside an effect or computed registers a dependency: on the signal, and on the object
+    /// it holds when that reports changes (<see cref="Rx.Follow"/>).
+    /// </summary>
     public T Value
     {
-        get { Rx.Track(this); return _value; }
+        get { Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value); return _value; }
         set => Set(value);
     }
 
@@ -61,9 +76,13 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
     private readonly DependencyList _dependencies;
     DependencyList IReactiveSubscriber.Dependencies => _dependencies;
 
+    /// <summary>
+    /// Current value. Reading it inside an effect or computed registers a dependency: on this value, and on the object
+    /// it is when that reports changes (<see cref="Rx.Follow"/>).
+    /// </summary>
     public T Value
     {
-        get { Refresh(); Rx.Track(this); return _value; }
+        get { Refresh(); Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value); return _value; }
     }
 
     /// <summary>Current value without registering a dependency.</summary>
@@ -322,11 +341,19 @@ internal interface IReactiveDispatcher
     void Post(Action action);
 }
 
-/// <summary>The sources an effect / computed read during its last run, with the versions it observed.</summary>
+/// <summary>
+/// The sources an effect / computed read during its last run, with the versions it observed; and the objects that
+/// report changes it was handed by them (<see cref="Rx.Follow"/>).
+/// </summary>
 internal sealed class DependencyList
 {
     private readonly IReactiveSubscriber _owner;
     private readonly List<(ReactiveSource Source, int Version)> _items = new();
+
+    // Most effects are handed no object that reports changes, so this is made when one is. An entry is made once and
+    // used again on every run: attaching is what happens on every run, and it allocates nothing.
+    private List<ObjectDependency>? _objects;
+    private int _objectCount;
 
     public DependencyList(IReactiveSubscriber owner) => _owner = owner;
 
@@ -340,13 +367,31 @@ internal sealed class DependencyList
         source.Subscribe(_owner);
     }
 
+    /// <summary>
+    /// Makes the owner run again (compute again) when the object reports a change, any property of it: the object is
+    /// a plain object, so there is no telling which of its properties were read.
+    /// </summary>
+    public void DependOn(INotifyPropertyChanged notify)
+    {
+        var objects = _objects ??= new List<ObjectDependency>(2);
+        for (var i = 0; i < _objectCount; i++)
+        {
+            if (ReferenceEquals(objects[i].Object, notify)) return;
+        }
+        if (objects.Count == _objectCount) objects.Add(new ObjectDependency(this));
+        objects[_objectCount++].Watch(notify);
+    }
+
     public void UnsubscribeAll()
     {
         foreach (var item in _items) item.Source.Unsubscribe(_owner);
         _items.Clear();
+        if (_objects == null) return;
+        for (var i = 0; i < _objectCount; i++) _objects[i].Unwatch();
+        _objectCount = 0;
     }
 
-    /// <summary>True when any observed source really changed (lazily refreshing computeds on the way).</summary>
+    /// <summary>True when any observed source really changed (lazily refreshing computeds on the way) or any followed object reported a change.</summary>
     public bool HasChanged()
     {
         foreach (var item in _items)
@@ -354,7 +399,56 @@ internal sealed class DependencyList
             item.Source.Refresh();
             if (item.Source.Version != item.Version) return true;
         }
+        if (_objects == null) return false;
+        for (var i = 0; i < _objectCount; i++)
+        {
+            if (_objects[i].Changed) return true;
+        }
         return false;
+    }
+
+    /// <summary>
+    /// One followed object. It carries its own handler, so that a change reported from another thread while the list
+    /// is being rebuilt here touches nothing of the list.
+    /// </summary>
+    private sealed class ObjectDependency
+    {
+        private readonly DependencyList _list;
+        private readonly PropertyChangedEventHandler _handler;
+
+        public INotifyPropertyChanged? Object { get; private set; }
+
+        /// <summary>Set when the object reported a change since it was watched, and cleared when it is watched again.</summary>
+        public volatile bool Changed;
+
+        public ObjectDependency(DependencyList list)
+        {
+            _list = list;
+            _handler = Reported;
+        }
+
+        public void Watch(INotifyPropertyChanged notify)
+        {
+            Object = notify;
+            Changed = false;
+            notify.PropertyChanged += _handler;
+        }
+
+        public void Unwatch()
+        {
+            Object?.PropertyChanged -= _handler;
+            Object = null;
+        }
+
+        private void Reported(object? sender, PropertyChangedEventArgs e)
+        {
+            // A change made while the owner itself is running is its own doing: running again for it would only make
+            // it over. (A signal that is written to during the run does make it run again: a write there carries a
+            // value to compare, which an object's report does not.)
+            if (Rx.IsRunning(_list._owner)) return;
+            Changed = true;
+            _list._owner.NotifyChanged();
+        }
     }
 }
 
@@ -383,6 +477,20 @@ public static class Rx
     public static Action<Exception>? OnError { get; set; }
 
     internal static void Track(ReactiveSource source) => _current?.Dependencies.DependOn(source);
+
+    /// <summary>
+    /// Makes the currently running effect or computed depend on an object that reports changes, when the value is
+    /// one: it then runs again (computes again) whenever the object reports a change. This is what makes an object
+    /// held by a state or handed out by a derived value count however long it stays the same object: a derived value
+    /// that is the same object as before is not a change, but a change inside it is.
+    /// </summary>
+    internal static void Follow(object? value)
+    {
+        if (_current != null && value is INotifyPropertyChanged notify) _current.Dependencies.DependOn(notify);
+    }
+
+    /// <summary>True while the subscriber's own body is running, on this thread: a change made then is its own.</summary>
+    internal static bool IsRunning(IReactiveSubscriber subscriber) => ReferenceEquals(_current, subscriber);
 
     internal static void Enqueue(Effect effect)
     {

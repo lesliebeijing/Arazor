@@ -1,0 +1,23 @@
+@* An object that reports changes, kept in a state and handed out by a derived value: both are followed where they are read. *@
+<StackPanel Spacing="4">
+    <TextBlock Text="@($"item: {_item.Score}")" />
+    <TextBlock Text="@(Selected == null ? "none" : "score " + Selected.Score)" />
+    <TextBlock Text="@($"dirty: {IsDirty}")" />
+</StackPanel>
+
+@code {
+    public sealed class Model : ReactiveObject
+    {
+        private int _score;
+
+        public int Score { get => _score; set => Set(ref _score, value); }
+    }
+
+    [State] private Model _item = new();
+
+    [Derived] public Model? Selected => _item;
+
+    [Derived] public bool IsDirty => Selected?.Score != 0;
+
+    public void SetScore(int score) => _item.Score = score;
+}
