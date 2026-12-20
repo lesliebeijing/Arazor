@@ -1,0 +1,10 @@
+@* A dialog of the application's own: shown with Dialog.Show, it closes itself with what it is asked for. *@
+<StackPanel Spacing="8">
+    <TextBox Name="Name" Width="240" @bind-Text="_name" />
+    <Button Name="Ok" Content="ok" @onClick="@(() => CloseDialog(_name))" />
+    <Button Name="Never" Content="never" @onClick="@(() => CloseDialog())" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+}

@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Arazor.Controls;
 
 namespace Arazor.Runtime;
 
@@ -79,6 +80,23 @@ public abstract class ArazorComponent : ContentControl, IDisposable
     /// <summary>What <see cref="__provides"/> of this component says: the one way the runtime asks, whoever wrote the component.</summary>
     internal bool __offers(Type type, out object? value) => __provides(type, out value);
 
+    /// <summary>
+    /// Closes the dialog this component is shown in (<see cref="Dialog.Show(Control, Control, bool)"/>) with
+    /// <paramref name="result"/>, which is what the one that showed it awaits. Nothing happens where this component
+    /// is in no dialog.
+    /// </summary>
+    protected void CloseDialog(object? result = null)
+    {
+        for (var at = (Visual?)this; at != null; at = at.GetVisualParent())
+        {
+            if (at is DialogLayer layer)
+            {
+                layer.Close(result);
+                return;
+            }
+        }
+    }
+
     // --- shortcuts: what [Shortcut] of the file says, for as long as the component is shown in a window ---
 
     /// <summary>What <c>[Shortcut]</c> of the file says, as <see cref="Build"/> wrote it: a gesture and what runs when it is pressed.</summary>
@@ -101,13 +119,14 @@ public abstract class ArazorComponent : ContentControl, IDisposable
     /// The components of one window that have shortcuts, the nearest one first — it is attached after the ones that
     /// hold it — so that, of two that want the same keys, the one the focus lies in runs.
     /// </summary>
-    private sealed class ShortcutWindow
+    private sealed class ShortcutWindow(TopLevel window)
     {
         public readonly List<ArazorComponent> Components = new();
 
         public void OnKey(object? sender, KeyEventArgs e)
         {
-            if (e.Handled) return;
+            // A dialog lies over the window: the keys are its own until it closes.
+            if (e.Handled || Dialog.OpenOver(window) > 0) return;
             // Where the key goes: the control that has the focus, or the window itself when no control has it.
             var source = e.Source as Visual;
             foreach (var component in Components)
@@ -136,7 +155,7 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         if (_shortcuts == null || TopLevel.GetTopLevel(this) is not { } window) return;
         if (window.GetValue(ShortcutsIn) is not { } known)
         {
-            known = new ShortcutWindow();
+            known = new ShortcutWindow(window);
             window.SetValue(ShortcutsIn, known);
             window.AddHandler(KeyDownEvent, known.OnKey);
         }
