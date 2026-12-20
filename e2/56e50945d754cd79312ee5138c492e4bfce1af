@@ -1,0 +1,71 @@
+tests/Arazor.Tests/ComponentTests.cs
+  s_d3d792f6c49638::t_28177be9f63418 737-748,750-765
+  s_d3d792f6c49638::t_8cf480f2f43086 749
+tests/Arazor.Tests/EffectLifecycleTests.cs
+  s_d3d792f6c49638::t_709de6924ba967 202
+  s_d3d792f6c49638::t_8ee77f3864c800 72
+  s_d3d792f6c49638::t_9b478ac65a25cc 239-240
+  s_d3d792f6c49638::t_68b52ff407e449 221-222
+  s_d3d792f6c49638::t_8cc6e56f1957ee 1-27,38-71,73-201,203-220,223-238,241-250
+  s_d3d792f6c49638::t_7a3bc7f905539c 28-37
+src/Arazor.Runtime/Signals.cs
+  s_d3d792f6c49638::t_0d310396e06040 586-589,591-603,605-612
+  s_d3d792f6c49638::t_a2e49751fa9b43 563-568
+  s_d3d792f6c49638::t_14e7543a3ebc1f 544-547
+  s_d3d792f6c49638::t_82ef0a66f1c5e9 360
+  s_d3d792f6c49638::t_c5c8e7e775e285 604
+  s_d3d792f6c49638::t_4cf77b0b820770 590
+  s_d3d792f6c49638::t_662dbb2479d9c5 345,688-705
+  s_d3d792f6c49638::t_7f39b94d8e23da 411-418
+  s_d3d792f6c49638::t_1d8b07e5462b4e 687,872,876-883
+  s_d3d792f6c49638::t_b3a5a537a1485f 5-6
+  s_d3d792f6c49638::t_ca0fc22e4f2247 884
+  s_d3d792f6c49638::t_15afaffc0d2f4d 910-918
+  s_d3d792f6c49638::t_731df66700d1f5 963-970
+  s_d3d792f6c49638::t_66b77ec10415d8 178-183,186-195,220,223-224,241-254,261-263,265-266,270-271,282-344
+src/Arazor.Runtime/Attributes.cs
+  s_d3d792f6c49638::t_47133c67a21288 31-35
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_121bfa32b647c0 99-101
+  s_d3d792f6c49638::t_06d096adb3c510 636-640,647-649,652-653,659,663-693,695,697-716
+  s_d3d792f6c49638::t_2bf3b625853dae 731
+  s_d3d792f6c49638::t_cca1c2d2525451 694,696
+  s_d3d792f6c49638::t_58cfbb8e0d5124 97-98
+  s_d3d792f6c49638::t_1c25cf88a3ee87 643-644,646,650-651,654-657
+src/Arazor.Runtime/ArazorComponent.cs
+  s_d3d792f6c49638::t_be8fb4e234c48c 267-268
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_59bdee2f738ac7 633,639
+  s_d3d792f6c49638::t_77309b38016b0e 638,640
+  s_d3d792f6c49638::t_adbdee5e3fec5a 588-632,634-637,641-643
+tests/Arazor.Tests/SessionTests.cs
+  s_d3d792f6c49638::t_6adc0cd540ea22 288-298
+tests/Arazor.Tests/Fixtures/AsyncEffects.arazor
+  s_d3d792f6c49638::t_23595c49165a79 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "e256e50945d754cd79312ee5138c492e4bfce1af",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":740,"deletions":70}},
+        "stats_total_additions": 740,
+        "stats_total_deletions": 70
+      }
+    }
+  }
+}
