@@ -21,8 +21,9 @@ name: Native AOT packages
 
 on:
   push:
-    # A `ci-*` branch runs everything on its way to main: the whole workflow, on every system it names.
-    branches: [main, "ci-*"]
+    # A branch named `ci-*` or `ci/*` runs everything on its way to main: the whole workflow, on every system it
+    # names. (`*` alone does not cross a `/` in a branch name.)
+    branches: [main, "ci-*", "ci/**"]
     paths-ignore:
       - "**.md"
       - LICENSE
