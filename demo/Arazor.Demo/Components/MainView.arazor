@@ -1,3 +1,5 @@
+@using Arazor.Demo.Stores
+
 <Panel>
     <ScrollViewer>
         <StackPanel MaxWidth="640" Margin="24" Spacing="16" HorizontalAlignment="Center">
@@ -27,7 +29,7 @@
             </Card>
 
             <Card>
-                <TextBlock Text="5. 组件回调：Echo 通过 @@OnSend 把输入交回父组件" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
+                <TextBlock Text="5. 组件回调：Echo 通过 @@OnSend 把输入交回父组件（Ctrl+L 清空消息）" @slot="Header" FontWeight="Bold" Foreground="#F8FAFC" />
                 <StackPanel Spacing="6">
                     <Echo @onSend="Receive" />
                     <TextBlock Text="@(Messages.Count == 0 ? "（还没有消息）" : $"共 {Messages.Count} 条")" Foreground="#64748B" />
@@ -117,6 +119,19 @@
 
     /// <summary>Messages echoed back by the Echo component through its OnSend callback.</summary>
     public ReactiveList<string> Messages { get; } = new();
+
+    /// <summary>A shortcut is declared where what it changes is: Ctrl+L clears the messages from anywhere in the window.</summary>
+    [Shortcut("Ctrl+L")]
+    void ClearMessages() => Messages.Clear();
+
+    /// <summary>
+    /// The state and the logic of the todo list, offered to everything inside this page ([Provide]): the list takes it
+    /// with [Context], through the Card between them, and nothing is passed from one to the next by hand.
+    /// </summary>
+    [Provide] public TodoStore Todos { get; } = new();
+
+    // The page made the store, so the store is the page's to let go of.
+    protected override void OnInit() => Scope.Own(Todos);
 
     private void Receive(string text) => Messages.Add(text);
 

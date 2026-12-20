@@ -54,6 +54,9 @@ public sealed class ComponentTests
         Settle(window);
     }
 
+    /// <summary>The todo list takes its store from what lies around it ([Context]): the page of the demo offers it, and so does this.</summary>
+    private static Arazor.Tests.Fixtures.Context.TodoHost Hosting(TodoApp todo) => new() { ChildContent = () => todo };
+
     private static Window Show(Control content, double width = 560, double height = 560)
     {
         var window = new Window { Width = width, Height = height, Content = content };
@@ -103,7 +106,7 @@ public sealed class ComponentTests
     public void TodoApp_add_toggle_and_remove_keep_row_controls_alive()
     {
         var app = new TodoApp();
-        var window = Show(app);
+        var window = Show(Hosting(app));
 
         var textBox = Find<TextBox>(app);
         var addButton = Find<Button>(app, button => Equals(button.Content, "添加"));
@@ -312,7 +315,7 @@ public sealed class ComponentTests
     public void A_bound_Text_state_is_in_step_with_its_TextBox_before_the_UI_thread_runs_again()
     {
         var app = new TodoApp();
-        var window = Show(app);
+        var window = Show(Hosting(app));
         var textBox = Find<TextBox>(app);
 
         // What a TextBox handles is the TextInput event. Avalonia posts its TextChanged for a later pass of the UI
@@ -654,7 +657,7 @@ public sealed class ComponentTests
 
             // a ReactiveList that a @foreach shows
             var todo = new TodoApp();
-            var todoWindow = Show(todo);
+            var todoWindow = Show(Hosting(todo));
             await Task.Run(() => todo.Store.Items.Add(new TodoItem(4, "来自后台线程", false)), TestContext.Current.CancellationToken);
             await WaitForAsync(() => FindAll<CheckBox>(todo).Length == 4);
             var rows = FindAll<CheckBox>(todo);

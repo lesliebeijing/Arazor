@@ -1,0 +1,9 @@
+@using Arazor.Demo.Stores
+
+@* Offers a todo store to what lies inside it, as the page of the demo does. *@
+<Border Child="@ChildContent()" />
+
+@code {
+    [Provide] public TodoStore Todos { get; set; } = new();
+    public Func<Control>? ChildContent { get; set; }
+}

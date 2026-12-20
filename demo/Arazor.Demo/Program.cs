@@ -222,6 +222,12 @@ internal static class HeadlessUiCheck
         Type(window, Find<TextBox>(Find<Echo>(view)), "来自子组件");
         Expect("component callback @onSend", view.Messages.SequenceEqual(new[] { "来自子组件" }), string.Join("|", view.Messages));
 
+        // A shortcut of the page runs when its key is pressed in the window — with the focus still in the Echo text box.
+        window.KeyPressQwerty(PhysicalKey.L, RawInputModifiers.Control);
+        window.KeyReleaseQwerty(PhysicalKey.L, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Expect("[Shortcut(\"Ctrl+L\")] of the page clears the messages", view.Messages.Count == 0, $"{view.Messages.Count} left");
+
         // 5. Visuals: a resource image, a geometry literal and style classes — what XAML needs type converters for
         var visuals = Find<Visuals>(view);
         var logo = Find<Image>(visuals);
