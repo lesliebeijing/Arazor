@@ -328,6 +328,20 @@ The difference between `@bind` and `@onXxx` is that `@bind` handles both directi
 
 `Text="Count"` displays the word `Count`, not the state value; to show the value, write `Text="@Count"`.
 
+### 5.4 Keyboard shortcuts
+
+A shortcut of the window is declared in the `@code` of a component; the window class is left alone:
+
+```razor
+@code {
+    [State] public string Draft { get; set; } = "";
+    [Shortcut("Ctrl+S")] void Save() => File.WriteAllText("note.txt", Draft);
+    [Shortcut("Delete")] void Clear() => Draft = "";
+}
+```
+
+While the component is shown in a window, pressing the key runs the method; of two components that want the same gesture, the one the focus lies in runs first. A key without a modifier (`Delete`) does not run while the focus is in a text box. The gesture is checked at compile time; a wrong one is `ARZ0007`.
+
 ## 6. Conditional rendering and lists
 
 ### 6.1 Conditional rendering
@@ -423,6 +437,24 @@ A component is itself an Avalonia control, so it can also be used directly from 
 ```csharp
 Content = new GreetingCard { Title = "Clicks today", Count = 3 };
 ```
+
+### 7.1 Without passing it down every level: `[Provide]` and `[Context]`
+
+To reach a component far down, a value need not be a `[Param]` on every level in between. An ancestor offers it, a descendant takes it, and the components between know nothing of it:
+
+```razor
+@* The page *@
+@code {
+    [Provide] public Session Session { get; } = new();     // offered to everything inside
+}
+
+@* A component any depth down *@
+@code {
+    [Context] public Session Session { get; set; } = null!;  // taken from the nearest one that offers it
+}
+```
+
+Offered by type, taken by type. A `[Context]` whose type is nullable (`Session?`) is optional and stays `null` where nobody offers it; one that is not has to be offered by an ancestor, or the component cannot build its view (`[Arazor] … could not be built`). This is not a dependency-injection container: to pass a value explicitly, or one that differs per instance, keep using `[Param]`.
 
 ## 8. Default and named slots
 

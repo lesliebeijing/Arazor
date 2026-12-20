@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 646 个测试：39 个响应式核心 + 3 个架构边界 + 44 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 448 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 656 个测试：39 个响应式核心 + 3 个架构边界 + 46 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 7 个上下文与快捷键 + 449 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -382,6 +382,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | `[Param] public int Step { get; set; } = 1;` | 组件参数：由父组件的标记赋值，两端都是响应式的。 |
 | `[Derived] public int Doubled => Count * 2;` | 派生值：惰性求值并缓存，只有它读过的信号真的变了才重算；归组件作用域所有，组件释放时停止订阅。 |
 | `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。可以是 `async Task`（带 `CancellationToken`），也可以返回 `IDisposable`，见下文。 |
+| `[Provide]` / `[Context]` | 祖先交出来、后代取走的值，不用逐层传：见[上下文](#上下文)。 |
 
 在 effect / `[Derived]` / `[Effect]` 方法里**读**状态会登记依赖，**写**状态只会重跑真正受影响的那几个。
 
@@ -863,6 +864,48 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 [ZoomableImage](samples/Lumen/Controls/ZoomableImage.cs) 就是一个用 `Render(DrawingContext)` 自绘、处理滚轮和指针事件的控件；
 `StyledProperty<T>` 可以用普通的 `@expression` 绑定。窗口关闭时，里面的组件都会释放（`OnUnmount` 会跑，`Scope.CancellationToken` 被取消）；不属于任何窗口的服务，它的资源仍由服务自己收尾。
 
+### 上下文
+
+服务和 store 不必一层层往下传。祖先组件用 `[Provide]` 交出来，任意深处的后代用 `[Context]` 取，中间的组件不用知道：
+
+```razor
+@* MainView.arazor *@
+@code {
+    [Provide] public TodoStore Todos { get; } = new();       // 交给里面的一切
+    [Provide] [State] public AppStore App { get; set; } = new();  // 和 [State] 同写：交出去的是状态，变了跟着变
+}
+
+@* 任意深处的子组件 *@
+@code {
+    [Context] public TodoStore Todos { get; set; } = null!;  // 必需：上面没有，视图就建不出来
+    [Context] private Theme? _theme;                         // 类型可空 = 可选，没人交就保持 null
+}
+```
+
+- `[Provide]` 写在实例字段或属性上，按**类型**交：后代要哪个类型，就拿到最近一个提供该类型的祖先的成员当前值。
+- `[Context]` 的写法同 `[State]`（字段或自动属性）：视图构建时从最近的提供者取一次初值，之后它就是普通状态，读写照常被跟踪。
+- 向上找的是逻辑树（没有逻辑父级时用视觉树）；从弹出层（`Popup`）里出来，落到它挂靠的控件上；到窗口为止。
+- 必需的（类型不可空）找不到提供者时，组件显示 `[Arazor] X could not be built: …`，和其它构建异常一样交给 `Rx.OnError`。
+- 这不是依赖注入容器：没有注册表，没有构造函数注入，只有“谁在里面谁就能拿到”。要显式传参、每个实例不同的场合仍然用 `[Param]`。
+- 两者都只属于组件，写在 store 里报 ARZ0004。
+
+### 快捷键
+
+```razor
+@code {
+    [Shortcut("Ctrl+S")] void Save() => Document.Save();
+    [Shortcut("Ctrl+Shift+K")] async Task Open() => await PickAsync();
+    [Shortcut("Delete")] void Remove() => Selected?.Remove();
+}
+```
+
+- 写在无参、返回 `void` / `Task` / `ValueTask` 的方法上。手势是“修饰键 + 按键名”：修饰键 `Ctrl` `Shift` `Alt` `Meta`（也认 `Cmd` `Win`），按键名是 `Key` 的成员
+  （`S`、`F5`、`Delete`、`Return`…），不分大小写。它在**编译期**校验（写错报 ARZ0007）并直接编译成 `KeyGesture`，运行时不解析字符串。
+- 组件显示在窗口里时生效，离开窗口就不再触发。不用再手写 `MainWindow.KeyDown`，窗口类也不用知道页面有什么快捷键。
+- **焦点在哪个组件里，就先问哪个**：两个组件要同一个手势时，焦点所在的最内层那个运行，并把按键标记为已处理；焦点不在任何控件上时，最深的那个先。
+- 不带修饰键的手势（如 `Delete`）在焦点位于 `TextBox` 里时不触发——那是用户在打字；带修饰键的照常触发，`Ctrl+S` 在输入框里也生效。
+- 异步方法抛出的异常交给 `Rx.OnError`。
+
 ### 弹窗（Dialog）
 
 Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，放在**根 `Panel` 的最后一个子元素**上，
@@ -922,10 +965,10 @@ Avalonia 没有内置的 Dialog 控件，Arazor 也没有专门的弹窗语法�
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…） |
 | ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素——没有标记的文件要么只有 `@style` 是样式表，要么只有 `@code` 是 store——闭合标签不匹配） |
-| ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` 用在了不适用的成员上；`[Param]` 用在了 store 里 |
+| ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` / `[Provide]` / `[Context]` / `[Shortcut]` 用在了不适用的成员上；`[Param]`、`[Provide]`、`[Context]`、`[Shortcut]` 用在了 store 里 |
 | ARZ0005 | 找不到标签对应的类型 |
 | ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
-| ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等） |
+| ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等）；`[Shortcut]` 的手势写错（不是修饰键、不是按键名、不是字符串字面量） |
 | ARZ0008 | `@bind` 的问题（没有默认属性、没有变更通知…） |
 | ARZ0009 | 该控件不能包含子内容 |
 | ARZ0010 | `@style` 规则的写法错误（规则里有文本、`@if`、`@on…`、`@bind`、`@ref`；`@child` / `@template` 写在没有嵌套规则的规则上或两个都写；一条规则既不设属性也没有嵌套） |
@@ -1247,7 +1290,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 这些是当前 MVP 的真实边界，不是没写进文档的功能：
 
-- **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、级联参数、路由、依赖注入。`.arazor` 生成的是 Avalonia 控件类。
+- **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、路由、依赖注入（级联值的对应是[上下文](#上下文)）。`.arazor` 生成的是 Avalonia 控件类。
 - **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
 - **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。

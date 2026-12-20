@@ -328,6 +328,20 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 
 `Text="Count"` 显示的是单词 `Count`，不是状态值；要显示状态值，必须写成 `Text="@Count"`。
 
+### 5.4 快捷键
+
+窗口级快捷键写在组件的 `@code` 里，不用动窗口类：
+
+```razor
+@code {
+    [State] public string Draft { get; set; } = "";
+    [Shortcut("Ctrl+S")] void Save() => File.WriteAllText("note.txt", Draft);
+    [Shortcut("Delete")] void Clear() => Draft = "";
+}
+```
+
+组件显示在窗口里时，按下这个键就运行这个方法；两个组件要同一个手势时，焦点所在的那个先。不带修饰键的键（`Delete`）在焦点位于输入框里时不触发。手势在编译期校验，写错报 `ARZ0007`。
+
 ## 6. 条件渲染与列表
 
 ### 6.1 条件渲染
@@ -423,6 +437,24 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 ```csharp
 Content = new GreetingCard { Title = "今日点击", Count = 3 };
 ```
+
+### 7.1 不用逐层传：`[Provide]` 与 `[Context]`
+
+一个值要传到很深的子组件时，不必每一层都写一个 `[Param]`。祖先交出来，后代取走，中间的组件不用知道：
+
+```razor
+@* 页面 *@
+@code {
+    [Provide] public Session Session { get; } = new();     // 交给里面的一切
+}
+
+@* 任意深处的子组件 *@
+@code {
+    [Context] public Session Session { get; set; } = null!;  // 取最近一个提供者的
+}
+```
+
+按类型交、按类型取。`[Context]` 的类型写成可空（`Session?`）就是可选的，没人交时保持 `null`；不可空时必须有祖先提供，否则这个组件建不出视图（`[Arazor] … could not be built`）。它不是依赖注入容器：要显式传参、每个实例不同的场合仍然用 `[Param]`。
 
 ## 8. 默认插槽与具名插槽
 
