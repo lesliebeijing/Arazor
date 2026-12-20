@@ -155,6 +155,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [VideoDemo](samples/VideoDemo/README.md)（`TKCode.Arc.Video` 的 `VideoPlayer`）。
 需要完整的窗口应用示例时，[GitClient](samples/GitClient/README.md) 演示本机 Git 仓库的状态、
 暂存、差异、提交、分支、历史和同步操作。
+另一个完整示例是 [Zipster](samples/Zipster/README.md)：WinRAR 风格的压缩管理器，浏览、预览和解压
+ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条目并做 CRC32 校验。
 
 ### 真实窗口的验证
 
@@ -317,6 +319,8 @@ public static class HeadlessApp
 状态恢复和 Forge 自身 dogfooding；其中调试测试需要 netcoredbg。
 [GitClient 测试工程](samples/GitClient/tests/GitClient.Tests) 用临时真实 Git 仓库和 headless 窗口覆盖状态读取、
 暂存、提交、分支切换、差异面板和提交详情。
+[Zipster 测试工程](samples/Zipster/tests/Zipster.Tests) 覆盖 ZIP/TAR/TAR.GZ 往返、7Z/RAR fixture、
+Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览、解压和对话框流程。
 
 在这个 headless 测试驱动里，`DispatcherTimer` 不会随 `RunJobs` + `ForceRenderTimerTick` 自动 Tick。要测试去抖/节流之类的
 定时逻辑，用 `Task.Delay` + `Dispatcher.UIThread.Post` 或自己推进测试时钟；Branch 的自动保存和 Lumen 的幻灯片就是这样测试的。这是测试驱动

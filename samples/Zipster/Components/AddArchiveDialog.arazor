@@ -1,0 +1,129 @@
+@using Avalonia.Input
+
+<Border Background="#66000000" KeyboardNavigation.TabNavigation="Cycle" @onKeyDown="OnKey"
+        @onPointerReleased="ReleasedOnBackdrop">
+    <Border Width="540" Padding="22" CornerRadius="12" Background="#FDFDFF"
+            BorderBrush="#DDE1EA" BorderThickness="1"
+            HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
+        <StackPanel Spacing="11">
+            <TextBlock Text="添加到压缩文件" FontSize="18" FontWeight="SemiBold" Foreground="#1F2937" />
+            <TextBlock Text="@Summary" FontSize="11.5" Foreground="#6B7280" TextWrapping="Wrap" />
+
+            <TextBlock Text="压缩文件名" FontSize="11.5" FontWeight="SemiBold" Foreground="#4B5563"
+                       Margin="0,4,0,0" />
+            <TextBox @bind-Text="_path" @autofocus />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="格式" FontSize="11.5" FontWeight="SemiBold" Foreground="#4B5563" />
+                    <ComboBox ItemsSource="@FormatChoices" @bind-SelectedIndex="_formatIndex"
+                              @onSelectionChanged="OnFormatChanged" HorizontalAlignment="Stretch" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="压缩级别" FontSize="11.5" FontWeight="SemiBold" Foreground="#4B5563" />
+                    <ComboBox ItemsSource="@LevelChoices" @bind-SelectedIndex="_levelIndex"
+                              HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Grid>
+
+            @if (_error.Length > 0) {
+                <TextBlock Text="@_error" Foreground="#B42318" FontSize="12" TextWrapping="Wrap" />
+            }
+
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,4,0,0">
+                <Button Content="取消" @onClick="Cancel" />
+                <Button Content="开始压缩" Classes="primary" @onClick="Submit" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    [Param] public string DefaultPath { get; set; } = "";
+    [Param] public string Summary { get; set; } = "";
+    [Param] public Action<string, ArchiveKind, CompressionPreset>? OnSubmit { get; set; }
+    [Param] public Action? OnCancel { get; set; }
+
+    private static readonly string[] Formats = ["ZIP", "TAR", "TAR.GZ"];
+    private static readonly string[] Levels = ["仅存储", "最快", "标准", "最大"];
+    private static readonly CompressionPreset[] Presets =
+        [CompressionPreset.Store, CompressionPreset.Fast, CompressionPreset.Normal, CompressionPreset.Smallest];
+
+    [State] private string _path = "";
+    [State] private int _formatIndex;
+    [State] private int _levelIndex = 2;
+    [State] private string _error = "";
+    private bool _ready;
+
+    public IReadOnlyList<string> FormatChoices => Formats;
+
+    public IReadOnlyList<string> LevelChoices => Levels;
+
+    private ArchiveKind CurrentKind => _formatIndex switch
+    {
+        1 => ArchiveKind.Tar,
+        2 => ArchiveKind.TarGz,
+        _ => ArchiveKind.Zip,
+    };
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _path = DefaultPath;
+        _ready = true;
+    }
+
+    private void OnFormatChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        _path = WithExtension(_path, CurrentKind);
+    }
+
+    private static string WithExtension(string path, ArchiveKind kind)
+    {
+        var trimmed = path.Trim();
+        if (trimmed.Length == 0) return "";
+
+        foreach (var known in new[] { ".tar.gz", ".tgz", ".zip", ".tar", ".gz", ".7z", ".rar" })
+        {
+            if (!trimmed.EndsWith(known, StringComparison.OrdinalIgnoreCase)) continue;
+            trimmed = trimmed[..^known.Length];
+            break;
+        }
+        return trimmed + ArchiveKinds.Extension(kind);
+    }
+
+    private void Submit()
+    {
+        var path = _path.Trim();
+        if (path.Length == 0)
+        {
+            _error = "请输入压缩文件名。";
+            return;
+        }
+
+        _error = "";
+        OnSubmit?.Invoke(path, CurrentKind, Presets[_levelIndex]);
+    }
+
+    private void Cancel() => OnCancel?.Invoke();
+
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Cancel();
+            return;
+        }
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Submit();
+        }
+    }
+
+    private void ReleasedOnBackdrop(object? sender, PointerReleasedEventArgs e) => Cancel();
+
+    private void ReleasedOnBox(object? sender, PointerReleasedEventArgs e) => e.Handled = true;
+}

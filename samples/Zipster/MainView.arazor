@@ -1,0 +1,1235 @@
+@using Avalonia.Input
+@using Avalonia.Platform.Storage
+@using Avalonia.Threading
+@using Zipster.Components
+
+<Panel Background="#F2F4F9">
+    <Grid RowDefinitions="56,58,40,*,30">
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E1E4EB" BorderThickness="0,0,0,1" Padding="16,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" CornerRadius="8" Background="#5B21B6">
+                        <Grid RowDefinitions="*,*,*" Margin="8,6" RowSpacing="2">
+                            <Border Background="#FDE68A" CornerRadius="2" />
+                            <Border Grid.Row="1" Background="#A78BFA" CornerRadius="2" />
+                            <Border Grid.Row="2" Background="#34D399" CornerRadius="2" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Spacing="-2" VerticalAlignment="Center">
+                        <TextBlock Text="ZIPSTER" FontSize="19" FontWeight="Bold" LetterSpacing="2" Foreground="#2A2350" />
+                        <TextBlock Text="压缩文件管理器" FontSize="10.5" Foreground="#838BA1" />
+                    </StackPanel>
+                </StackPanel>
+
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                    <TextBox @bind-Text="_pathInput" PlaceholderText="输入压缩文件或文件夹路径，回车打开"
+                             Height="34" FontSize="12" @onKeyDown="OnPathKeyDown" />
+                    <Button Grid.Column="1" Content="转到" Classes="ghost" @onClick="GoPathFromUi" />
+                </Grid>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Content="打开压缩文件…" Classes="primary" @onClick="ChooseArchiveFile" />
+                    <Button Content="打开文件夹…" Classes="ghost" @onClick="ChooseFolder" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="#FAFBFD" BorderBrush="#E1E4EB" BorderThickness="0,0,0,1" Padding="14,0">
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Classes="tool" @onClick="BeginAddArchive" IsEnabled="@CanAdd" Opacity="@(CanAdd ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#16A34A">
+                            <TextBlock Text="+" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="添加" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="tool" @onClick="ChooseExtractSelected" IsEnabled="@CanExtractSelected" Opacity="@(CanExtractSelected ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#2563EB">
+                            <TextBlock Text="↓" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="解压所选" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="tool" @onClick="ChooseExtractAll" IsEnabled="@CanExtractAll" Opacity="@(CanExtractAll ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#2563EB">
+                            <TextBlock Text="↓" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="全部解压" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+
+                <Border Width="1" Height="22" Background="#DCE0E9" Margin="8,0" />
+
+                <Button Classes="tool" @onClick="TestArchiveFromUi" IsEnabled="@CanTest" Opacity="@(CanTest ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#0D9488">
+                            <TextBlock Text="✓" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="测试" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="tool" @onClick="BeginDeleteSelected" IsEnabled="@CanDeleteSelected" Opacity="@(CanDeleteSelected ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#DC2626">
+                            <TextBlock Text="×" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="删除" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="tool" @onClick="RefreshFromUi" IsEnabled="@CanRefresh" Opacity="@(CanRefresh ? 1 : 0.4)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="26" Height="26" CornerRadius="6" Background="#64748B">
+                            <TextBlock Text="↻" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="刷新" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#27324A" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E1E4EB" BorderThickness="0,0,0,1" Padding="16,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Text="@LocationText" FontSize="12" Foreground="#4B5563" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border IsVisible="@(_view == ViewKind.Archive)" Background="#EDE9FE" CornerRadius="5"
+                            Padding="8,3" VerticalAlignment="Center">
+                        <TextBlock Text="@KindBadge" FontSize="11" Foreground="#5B21B6" />
+                    </Border>
+                    <Button Content="↑ 上一级" @onClick="GoUpFromUi" IsEnabled="@CanGoUp" FontSize="11.5" Padding="9,4" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="3">
+            @if (_view == ViewKind.None) {
+                <Border Width="640" Background="#FFFFFF" BorderBrush="#E1E4EB" BorderThickness="1"
+                        CornerRadius="14" Padding="30,28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Spacing="13">
+                        <TextBlock Text="打开一个压缩文件" FontSize="28" FontWeight="Bold" Foreground="#2A2350"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="用 Zipster 浏览、预览、解压和创建压缩文件。" FontSize="13" Foreground="#5B6478"
+                                   HorizontalAlignment="Center" />
+                        <Border Background="#F5F3FF" CornerRadius="8" Padding="14,10">
+                            <TextBlock Text="支持读取 ZIP · TAR · TAR.GZ · GZ · 7Z · RAR；支持创建 ZIP · TAR · TAR.GZ。"
+                                       FontSize="11.5" Foreground="#5B5694" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,4,0,0">
+                            <Button Content="打开压缩文件…" Classes="primary" @onClick="ChooseArchiveFile" />
+                            <Button Content="打开文件夹…" @onClick="ChooseFolder" />
+                            <Button Content="打开当前目录" @onClick="OpenCurrentDirectoryFromUi" />
+                        </StackPanel>
+                        <TextBlock Text="也可以在上面的路径框输入路径后按回车。" FontSize="11" Foreground="#9CA3AF"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            } else {
+                <Grid ColumnDefinitions="*,330" ColumnSpacing="12" Margin="14,10,14,8">
+                    <Border Background="#FFFFFF" CornerRadius="9" BorderBrush="#DCE0E9" BorderThickness="1"
+                            ClipToBounds="True">
+                        <Grid RowDefinitions="34,*">
+                            <Border Grid.Row="0" Background="#F1F3F8" BorderBrush="#E1E4EB" BorderThickness="0,0,0,1">
+                                <Grid ColumnDefinitions="*,110,110,120,150,64">
+                                    <Button Classes="colhead" Content="@NameHeader"
+                                            @onClick="() => SortBy(SortColumn.Name)" />
+                                    <Button Grid.Column="1" Classes="colhead" Content="@SizeHeader"
+                                            HorizontalContentAlignment="Right"
+                                            @onClick="() => SortBy(SortColumn.Size)" />
+                                    <Button Grid.Column="2" Classes="colhead" Content="@CompressedHeader"
+                                            HorizontalContentAlignment="Right"
+                                            @onClick="() => SortBy(SortColumn.Compressed)" />
+                                    <Button Grid.Column="3" Classes="colhead" Content="@TypeHeader"
+                                            @onClick="() => SortBy(SortColumn.Type)" />
+                                    <Button Grid.Column="4" Classes="colhead" Content="@ModifiedHeader"
+                                            @onClick="() => SortBy(SortColumn.Modified)" />
+                                    <Button Grid.Column="5" Classes="colhead" Content="@RatioHeader"
+                                            HorizontalContentAlignment="Right"
+                                            @onClick="() => SortBy(SortColumn.Compressed)" />
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Row="1">
+                                <ListBox @ref="FileList" ItemsSource="@Rows" @template="row"
+                                         @onSelectionChanged="OnRowSelectionChanged"
+                                         SelectedItem="@_selectedRow"
+                                         @onDoubleTapped="OnListDoubleTapped"
+                                         Background="Transparent" BorderThickness="0" Padding="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <Grid ColumnDefinitions="*,110,110,120,150,64" Margin="0,0,8,0">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="12,0,4,0"
+                                              VerticalAlignment="Center">
+                                            <Border Width="30" Height="20" CornerRadius="4" Background="@row.IconBackground">
+                                                <TextBlock Text="@row.IconText" FontSize="9" FontWeight="Bold"
+                                                           Foreground="@row.IconForeground"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="@row.Name" FontSize="12.5"
+                                                       Foreground="#1F2937" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                        <TextBlock Grid.Column="1" Text="@row.SizeText" FontSize="12" Foreground="#374151"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="2" Text="@row.CompressedText" FontSize="12" Foreground="#374151"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <TextBlock Grid.Column="3" Text="@row.TypeText" FontSize="12" Foreground="#4B5563"
+                                                   VerticalAlignment="Center" Margin="10,0,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="4" Text="@row.ModifiedText" FontSize="11.5"
+                                                   Foreground="#6B7280" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        <TextBlock Grid.Column="5" Text="@row.RatioText" FontSize="12" Foreground="#374151"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    </Grid>
+                                </ListBox>
+
+                                @if (IsCurrentListEmpty) {
+                                    <TextBlock Text="@EmptyHint" FontSize="13" Foreground="#9CA3AF"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               IsHitTestVisible="False" />
+                                }
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="#FFFFFF" CornerRadius="9" BorderBrush="#DCE0E9"
+                            BorderThickness="1" Padding="16,14">
+                        <Grid RowDefinitions="Auto,Auto,*">
+                            <TextBlock Text="预 览" FontSize="11" FontWeight="SemiBold" Foreground="#7C8499"
+                                       LetterSpacing="1.5" />
+                            <StackPanel Grid.Row="1" Spacing="3" Margin="0,5,0,10">
+                                <TextBlock Text="@_previewName" FontSize="16" FontWeight="SemiBold"
+                                           Foreground="#1F2937" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="@_previewMeta" FontSize="11" Foreground="#6B7280"
+                                           TextWrapping="Wrap" LineHeight="17" />
+                            </StackPanel>
+                            <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1"
+                                    CornerRadius="6">
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <SelectableTextBlock Text="@_previewText" FontFamily="Menlo" FontSize="11.5"
+                                                         Foreground="#334155" TextWrapping="Wrap" Padding="10" />
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+            }
+        </Grid>
+
+        <Border Grid.Row="4" Background="#FFFFFF" BorderBrush="#E1E4EB" BorderThickness="0,1,0,0" Padding="16,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ProgressBar IsVisible="@_busy" Width="80" Height="4" IsIndeterminate="True"
+                                 VerticalAlignment="Center" />
+                    <TextBlock Text="@_status" FontSize="11.5" Foreground="#5B6478"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="@StatusSummary" FontSize="11.5" Foreground="#6B7280"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+
+    @if (_addDialogOpen) {
+        <AddArchiveDialog DefaultPath="@_addDialogDefaultPath" Summary="@_addDialogSummary"
+                          @onSubmit="SubmitAddDialog" @onCancel="CancelAddDialog" />
+    }
+
+    @if (_modal == ModalKind.Confirm) {
+        <ConfirmDialog Heading="@_modalHeading" Message="@_modalMessage" ConfirmText="@_modalConfirmText"
+                       @onConfirm="ConfirmModal" @onCancel="DismissModal" />
+    }
+
+    @if (_modal == ModalKind.Message) {
+        <MessageDialog Heading="@_modalHeading" Message="@_modalMessage" @onOk="DismissModal" />
+    }
+</Panel>
+
+@code {
+    private enum ModalKind
+    {
+        None,
+        Confirm,
+        Message,
+    }
+
+    [State] private ViewKind _view = ViewKind.None;
+    [State] private string _directoryPath = "";
+    [State] private string _archivePath = "";
+    [State] private string _archiveFolder = "";
+    [State] private ArchiveListing? _listing;
+    [State] private ArchiveKind _archiveKind = ArchiveKind.Zip;
+    [State] private SortColumn _sort = SortColumn.Name;
+    [State] private bool _sortDescending;
+    [State] private bool _busy;
+    [State] private string _status = "打开一个压缩文件或文件夹开始。";
+    [State] private string _pathInput = "";
+    [State] private BrowseRow? _selectedRow;
+    [State] private string _previewName = "未选择条目";
+    [State] private string _previewMeta = "";
+    [State] private string _previewText = "选择列表中的文件以查看详情和文本预览。";
+    [State] private bool _addDialogOpen;
+    [State] private string _addDialogDefaultPath = "";
+    [State] private string _addDialogSummary = "";
+    [State] private ModalKind _modal = ModalKind.None;
+    [State] private string _modalHeading = "";
+    [State] private string _modalMessage = "";
+    [State] private string _modalConfirmText = "";
+
+    public ReactiveList<BrowseRow> Rows { get; } = new();
+
+    public ListBox? FileList { get; set; }
+
+    private bool _suppressSelection = true;
+    private CancellationTokenSource? _previewCts;
+    private Func<Task>? _modalAction;
+
+    // ----- read-only views for tests and code-behind -----
+
+    public ViewKind CurrentView => _view;
+
+    public string CurrentDirectory => _directoryPath;
+
+    public string CurrentArchive => _archivePath;
+
+    public string CurrentArchiveFolder => _archiveFolder;
+
+    public ArchiveListing? CurrentListing => _listing;
+
+    public BrowseRow? CurrentSelection => _selectedRow;
+
+    public string CurrentStatus => _status;
+
+    public string PreviewTitle => _previewName;
+
+    public string PreviewText => _previewText;
+
+    public bool IsBusy => _busy;
+
+    public bool IsAddDialogOpen => _addDialogOpen;
+
+    public string AddDialogDefaultPath => _addDialogDefaultPath;
+
+    public string DialogHeading => _modalHeading;
+
+    public string DialogMessage => _modalMessage;
+
+    public bool HasModal => _modal != ModalKind.None;
+
+    // ----- derived labels -----
+
+    [Derived] private string LocationText => _view switch
+    {
+        ViewKind.Directory => _directoryPath,
+        ViewKind.Archive => _archiveFolder.Length == 0
+            ? _archivePath
+            : _archivePath + "  ›  " + _archiveFolder.Replace("/", "  ›  "),
+        _ => "未打开压缩文件或文件夹",
+    };
+
+    [Derived] private string KindBadge =>
+        ArchiveKinds.ShortName(_archiveKind) + " · " + (_listing?.CanDelete == true ? "可修改" : "只读");
+
+    [Derived] private string NameHeader => HeaderText("名称", SortColumn.Name);
+    [Derived] private string SizeHeader => HeaderText("大小", SortColumn.Size);
+    [Derived] private string CompressedHeader => HeaderText("压缩后", SortColumn.Compressed);
+    [Derived] private string TypeHeader => HeaderText("类型", SortColumn.Type);
+    [Derived] private string ModifiedHeader => HeaderText("修改时间", SortColumn.Modified);
+    [Derived] private string RatioHeader => HeaderText("比率", SortColumn.Compressed);
+
+    [Derived] private bool CanAdd =>
+        !_busy && _view == ViewKind.Directory && _selectedRow is { IsParent: false };
+
+    [Derived] private bool CanExtractSelected =>
+        !_busy && _view == ViewKind.Archive && _selectedRow is { IsParent: false };
+
+    [Derived] private bool CanExtractAll => !_busy && _view == ViewKind.Archive && _listing is not null;
+
+    [Derived] private bool CanTest => !_busy && _view == ViewKind.Archive && _listing is not null;
+
+    [Derived] private bool CanDeleteSelected =>
+        !_busy && _view == ViewKind.Archive && _listing?.CanDelete == true && _selectedRow is { IsParent: false };
+
+    [Derived] private bool CanRefresh => !_busy && _view != ViewKind.None;
+
+    [Derived] private bool CanGoUp => !_busy && _view switch
+    {
+        ViewKind.Archive => true,
+        ViewKind.Directory => !string.IsNullOrEmpty(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(_directoryPath))),
+        _ => false,
+    };
+
+    [Derived] private bool IsCurrentListEmpty =>
+        !_busy && _view != ViewKind.None && Rows.Count <= 1;
+
+    [Derived] private string EmptyHint =>
+        _view == ViewKind.Archive ? "这个压缩文件是空的" : "这个文件夹是空的";
+
+    [Derived] private string StatusSummary
+    {
+        get
+        {
+            if (_view == ViewKind.Directory)
+            {
+                var files = Rows.Count(row => !row.IsParent && !row.IsDirectory);
+                var folders = Rows.Count(row => !row.IsParent && row.IsDirectory);
+                var total = Rows.Where(row => !row.IsParent && !row.IsDirectory).Sum(row => row.Size);
+                return $"{files} 个文件 · {folders} 个文件夹 · {FormatText.Size(total)}";
+            }
+
+            if (_view == ViewKind.Archive && _listing is not null)
+            {
+                var text = $"{_listing.FileCount} 个文件 · 原始 {FormatText.Size(_listing.TotalSize)}";
+                if (_listing.HasCompressionInfo)
+                    text += $" → 压缩后 {FormatText.Size(_listing.TotalCompressedSize)} · 压缩率 {_listing.RatioText}";
+                if (_listing.SkippedEntryCount > 0)
+                    text += $" · 跳过 {_listing.SkippedEntryCount} 个特殊条目";
+                return text;
+            }
+
+            return "";
+        }
+    }
+
+    private string HeaderText(string title, SortColumn column) =>
+        _sort == column ? title + (_sortDescending ? " ↓" : " ↑") : title;
+
+    // ----- lifecycle -----
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _suppressSelection = false;
+    }
+
+    protected override void OnUnmount()
+    {
+        _previewCts?.Cancel();
+        base.OnUnmount();
+    }
+
+    public void StopForClose()
+    {
+        _previewCts?.Cancel();
+    }
+
+    // ----- navigation -----
+
+    public async Task OpenPathAsync(string path)
+    {
+        if (_busy) return;
+        var text = (path ?? "").Trim().Trim('"');
+        if (text.Length == 0)
+        {
+            _status = "请输入压缩文件或文件夹的路径。";
+            return;
+        }
+
+        if (Directory.Exists(text))
+        {
+            await OpenDirectoryAsync(text);
+            return;
+        }
+        if (File.Exists(text))
+        {
+            await OpenArchiveAsync(text);
+            return;
+        }
+        _status = "找不到路径：" + text;
+    }
+
+    public async Task OpenDirectoryAsync(string path)
+    {
+        if (_busy) return;
+        _busy = true;
+        _status = "正在读取文件夹…";
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (!Directory.Exists(full))
+            {
+                _status = "文件夹不存在：" + path;
+                return;
+            }
+
+            var rows = await Task.Run(() => BrowseService.BuildDirectoryRows(full, _sort, _sortDescending));
+            _directoryPath = full;
+            _archivePath = "";
+            _archiveFolder = "";
+            _listing = null;
+            _view = ViewKind.Directory;
+            _pathInput = full;
+            SetRows(rows);
+            _status = "已打开文件夹：" + full;
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _status = "打开文件夹失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public async Task OpenArchiveAsync(string path)
+    {
+        if (_busy) return;
+        _busy = true;
+        _status = "正在打开压缩文件…";
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var listing = await ArchiveService.OpenAsync(full);
+            _archivePath = full;
+            _archiveFolder = "";
+            _listing = listing;
+            _archiveKind = listing.Kind;
+            _view = ViewKind.Archive;
+            _directoryPath = Path.GetDirectoryName(full) ?? "";
+            _pathInput = full;
+            SetRows(BrowseService.BuildArchiveRows(listing, _archiveFolder, _sort, _sortDescending));
+            _status = $"已打开 {ArchiveKinds.ShortName(listing.Kind)} 压缩文件：{listing.FileCount} 个文件，{FormatText.Size(listing.TotalSize)}。";
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _status = "打开压缩文件失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public async Task RefreshAsync()
+    {
+        if (_busy || _view == ViewKind.None) return;
+        _busy = true;
+        _status = "正在刷新…";
+        try
+        {
+            if (_view == ViewKind.Directory)
+            {
+                var rows = await Task.Run(() => BrowseService.BuildDirectoryRows(_directoryPath, _sort, _sortDescending));
+                SetRows(rows);
+                _status = "已刷新文件夹：" + _directoryPath;
+            }
+            else
+            {
+                await ReloadArchiveCoreAsync();
+                _status = "已刷新压缩文件：" + Path.GetFileName(_archivePath);
+            }
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status = "刷新失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReloadArchiveCoreAsync()
+    {
+        var listing = await ArchiveService.OpenAsync(_archivePath);
+        _listing = listing;
+        _archiveKind = listing.Kind;
+        _view = ViewKind.Archive;
+
+        if (_archiveFolder.Length > 0 && !FolderStillExists(listing, _archiveFolder)) _archiveFolder = "";
+        SetRows(BrowseService.BuildArchiveRows(listing, _archiveFolder, _sort, _sortDescending));
+    }
+
+    private static bool FolderStillExists(ArchiveListing listing, string folder)
+    {
+        var prefix = folder + "/";
+        return listing.Entries.Any(entry =>
+            entry.Name == folder || entry.Name.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    public async Task GoUpAsync()
+    {
+        if (_busy) return;
+        if (_view == ViewKind.Archive)
+        {
+            if (_archiveFolder.Length > 0)
+            {
+                _archiveFolder = BrowseService.ParentFolder(_archiveFolder);
+                SetRows(BrowseService.BuildArchiveRows(_listing!, _archiveFolder, _sort, _sortDescending));
+                _status = _archiveFolder.Length == 0 ? "回到压缩文件根目录。" : "已进入上一层文件夹：" + _archiveFolder;
+            }
+            else
+            {
+                var containing = Path.GetDirectoryName(_archivePath);
+                if (!string.IsNullOrEmpty(containing)) await OpenDirectoryAsync(containing);
+            }
+            return;
+        }
+
+        if (_view == ViewKind.Directory)
+        {
+            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(_directoryPath));
+            if (!string.IsNullOrEmpty(parent)) await OpenDirectoryAsync(parent);
+        }
+    }
+
+    public async Task EnterRowAsync(BrowseRow row)
+    {
+        if (_busy) return;
+        if (row.IsParent)
+        {
+            await GoUpAsync();
+            return;
+        }
+
+        if (_view == ViewKind.Archive)
+        {
+            if (row.IsDirectory)
+            {
+                _archiveFolder = row.FullName;
+                SetRows(BrowseService.BuildArchiveRows(_listing!, _archiveFolder, _sort, _sortDescending));
+                _status = "进入文件夹：" + row.FullName;
+            }
+            return;
+        }
+
+        if (_view == ViewKind.Directory)
+        {
+            if (row.IsDirectory)
+            {
+                await OpenDirectoryAsync(row.FullName);
+            }
+            else if (row.IsArchive)
+            {
+                await OpenArchiveAsync(row.FullName);
+            }
+            else
+            {
+                await SelectRowAsync(row);
+            }
+        }
+    }
+
+    private async void OnListDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (_selectedRow is { } row) await EnterRowAsync(row);
+    }
+
+    public void SortBy(SortColumn column)
+    {
+        if (_busy) return;
+        if (_sort == column) _sortDescending = !_sortDescending;
+        else
+        {
+            _sort = column;
+            _sortDescending = false;
+        }
+
+        if (_view == ViewKind.None) return;
+        var items = Rows.Where(row => !row.IsParent).ToList();
+        var sorted = BrowseService.SortRows(items, _sort, _sortDescending);
+        var rebuilt = new List<BrowseRow>(sorted.Count + 1) { BrowseRow.Parent() };
+        rebuilt.AddRange(sorted);
+        SetRows(rebuilt);
+    }
+
+    // ----- selection & preview -----
+
+    private void SetRows(IReadOnlyList<BrowseRow> rows)
+    {
+        _suppressSelection = true;
+        try
+        {
+            Rows.Clear();
+            foreach (var row in rows) Rows.Add(row);
+            _selectedRow = null;
+            if (FileList is not null) FileList.SelectedItem = null;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+        ResetPreview();
+    }
+
+    private void ResetPreview()
+    {
+        _previewCts?.Cancel();
+        _previewCts = null;
+        _previewName = "未选择条目";
+        _previewMeta = "";
+        _previewText = "选择列表中的文件以查看详情和文本预览。";
+    }
+
+    private void OnRowSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelection) return;
+        if (sender is ListBox list && list.SelectedItem is BrowseRow row && !ReferenceEquals(row, _selectedRow))
+        {
+            _selectedRow = row;
+            _ = SelectRowAsync(row);
+        }
+    }
+
+    public async Task SelectRowAsync(BrowseRow row)
+    {
+        if (!ReferenceEquals(_selectedRow, row)) _selectedRow = row;
+
+        _previewCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+
+        try
+        {
+            if (row.IsParent)
+            {
+                ResetPreview();
+                return;
+            }
+
+            _previewName = row.Name;
+
+            if (row.IsDirectory)
+            {
+                if (_view == ViewKind.Archive && _listing is not null)
+                {
+                    var prefix = row.FullName + "/";
+                    var below = _listing.Entries.Where(entry =>
+                        entry.Name == row.FullName || entry.Name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+                    var fileCount = below.Count(entry => !entry.IsDirectory);
+                    var bytes = below.Where(entry => !entry.IsDirectory).Sum(entry => entry.Size);
+                    _previewMeta = $"文件夹 · 包含 {fileCount} 个文件 · 原始 {FormatText.Size(bytes)}";
+                }
+                else
+                {
+                    _previewMeta = "文件夹";
+                }
+                _previewText = "双击进入文件夹。";
+                return;
+            }
+
+            if (_view == ViewKind.Archive && _listing is not null)
+            {
+                var entry = _listing.Entries.FirstOrDefault(item => item.Name == row.FullName);
+                if (entry is null)
+                {
+                    _previewMeta = "";
+                    _previewText = "找不到这个条目。";
+                    return;
+                }
+
+                _previewMeta = BuildArchiveMeta(entry, row);
+                _previewText = "正在读取预览…";
+
+                var preview = await ArchiveService.PreviewAsync(_archivePath, entry,
+                    ArchiveService.DefaultPreviewBytes, cts.Token);
+                if (cts.IsCancellationRequested) return;
+                ApplyPreview(preview);
+                return;
+            }
+
+            if (_view == ViewKind.Directory)
+            {
+                _previewMeta = $"{row.TypeText} · {row.SizeText} · 修改 {row.ModifiedText}";
+                _previewText = "正在读取预览…";
+                var preview = await ArchiveService.PreviewFileAsync(row.FullName,
+                    ArchiveService.DefaultPreviewBytes, cts.Token);
+                if (cts.IsCancellationRequested) return;
+                ApplyPreview(preview);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ArchiveException ex)
+        {
+            if (!cts.IsCancellationRequested) _previewText = "无法预览：" + ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!cts.IsCancellationRequested) _previewText = "无法预览：" + ex.Message;
+        }
+    }
+
+    private string BuildArchiveMeta(ArchiveEntryInfo entry, BrowseRow row)
+    {
+        var line = $"{row.TypeText} · {FormatText.Size(entry.Size)} · 压缩后 {FormatText.Size(entry.CompressedSize)} · 比率 {row.RatioText}";
+        var second = "修改 " + FormatText.Date(entry.Modified);
+        if (entry.HasCrc) second += " · CRC32 " + entry.Crc32.ToString("X8");
+        if (entry.IsEncrypted) second += " · 已加密";
+        return line + "\n" + second;
+    }
+
+    private void ApplyPreview(ArchivePreview preview)
+    {
+        if (!preview.IsText)
+        {
+            _previewText = "（二进制文件，无法进行文本预览）";
+            return;
+        }
+
+        var text = preview.Text;
+        if (preview.Truncated)
+            text += "\n\n…（只显示前 " + FormatText.Size(ArchiveService.DefaultPreviewBytes) + "）";
+        _previewText = text.Length == 0 ? "（空文件）" : text;
+    }
+
+    // ----- extraction -----
+
+    private async void ChooseExtractSelected() => await BeginExtractAsync(selectedOnly: true);
+
+    private async void ChooseExtractAll() => await BeginExtractAsync(selectedOnly: false);
+
+    private async Task BeginExtractAsync(bool selectedOnly)
+    {
+        if (_busy || _view != ViewKind.Archive || _listing is null) return;
+        if (selectedOnly && (_selectedRow is null || _selectedRow.IsParent)) return;
+
+        try
+        {
+            var destination = await PickFolderAsync(selectedOnly ? "解压所选到" : "全部解压到");
+            if (destination is null) return;
+            await BeginExtractToAsync(destination, selectedOnly);
+        }
+        catch (Exception ex)
+        {
+            _status = "选择文件夹失败：" + ex.Message;
+        }
+    }
+
+    /// <summary>The part after a destination has been chosen. Tests call this directly instead of driving the native picker.</summary>
+    public async Task BeginExtractToAsync(string destination, bool selectedOnly)
+    {
+        if (_busy || _view != ViewKind.Archive || _listing is null) return;
+        if (selectedOnly && (_selectedRow is null || _selectedRow.IsParent)) return;
+
+        var names = selectedOnly
+            ? BrowseService.ExpandEntryNames(_listing, _selectedRow!).ToList()
+            : null;
+        var conflicts = ArchiveService.FindConflicts(_listing, destination, names);
+        if (conflicts.Count > 0)
+        {
+            var lines = string.Join("\n", conflicts.Take(6));
+            if (conflicts.Count > 6) lines += "\n…";
+            ShowConfirm("覆盖已有文件？",
+                $"目标文件夹中已有 {conflicts.Count} 个同名文件。继续会覆盖它们。\n\n{lines}",
+                "覆盖",
+                () => ExtractEntriesAsync(destination, names, overwrite: true));
+            return;
+        }
+
+        await ExtractEntriesAsync(destination, names, overwrite: false);
+    }
+
+    public Task ExtractSelectedAsync(string destination, bool overwrite = false)
+    {
+        if (_view != ViewKind.Archive || _listing is null || _selectedRow is null || _selectedRow.IsParent)
+            return Task.CompletedTask;
+        var names = BrowseService.ExpandEntryNames(_listing, _selectedRow).ToList();
+        return ExtractEntriesAsync(destination, names, overwrite);
+    }
+
+    public Task ExtractAllAsync(string destination, bool overwrite = false)
+    {
+        if (_view != ViewKind.Archive || _listing is null) return Task.CompletedTask;
+        return ExtractEntriesAsync(destination, null, overwrite);
+    }
+
+    private async Task ExtractEntriesAsync(string destination, List<string>? names, bool overwrite)
+    {
+        if (_busy) return;
+        _busy = true;
+        _status = "正在解压…";
+        try
+        {
+            var progress = new Progress<ArchiveProgress>(p =>
+                _status = $"正在解压 {p.Completed}/{p.Total} · {p.Current}");
+            var result = await ArchiveService.ExtractAsync(_archivePath, destination, names, overwrite, progress);
+
+            var message = $"已解压 {result.FilesExtracted} 个文件";
+            if (result.DirectoriesCreated > 0) message += $"、{result.DirectoriesCreated} 个文件夹";
+            if (result.SkippedExisting > 0) message += $"；跳过 {result.SkippedExisting} 个已存在";
+            if (result.SkippedUnsafe > 0) message += $"；跳过 {result.SkippedUnsafe} 个不安全路径";
+            if (result.SkippedUnsupported > 0) message += $"；跳过 {result.SkippedUnsupported} 个特殊条目";
+            _status = message + " → " + destination;
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status = "解压失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task<string?> PickFolderAsync(string title)
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage is null)
+        {
+            _status = "当前环境不支持文件夹选择器。";
+            return null;
+        }
+
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+        });
+        if (folders.Count == 0) return null;
+
+        var path = folders[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            _status = "请选择本地文件夹。";
+            return null;
+        }
+        return path;
+    }
+
+    // ----- delete / test -----
+
+    private void BeginDeleteSelected()
+    {
+        if (!CanDeleteSelected || _listing is null || _selectedRow is null) return;
+        var names = BrowseService.ExpandEntryNames(_listing, _selectedRow).ToList();
+        var label = _selectedRow.Name;
+        var suffix = names.Count > 1 ? $"（共 {names.Count} 个条目）" : "";
+        ShowConfirm("删除压缩包中的条目？",
+            $"将从 {Path.GetFileName(_archivePath)} 中删除“{label}”{suffix}。\n此操作会重建 ZIP 文件，无法撤销。",
+            "删除",
+            () => DeleteEntriesAsync(names));
+    }
+
+    public async Task DeleteSelectedAsync()
+    {
+        if (_view != ViewKind.Archive || _listing is null || _selectedRow is null || _selectedRow.IsParent) return;
+        var names = BrowseService.ExpandEntryNames(_listing, _selectedRow).ToList();
+        await DeleteEntriesAsync(names);
+    }
+
+    private async Task DeleteEntriesAsync(List<string> names)
+    {
+        if (_busy || _view != ViewKind.Archive || _listing is null) return;
+        _busy = true;
+        _status = "正在删除条目…";
+        try
+        {
+            var removed = await ArchiveService.DeleteFromZipAsync(_archivePath, names);
+            await ReloadArchiveCoreAsync();
+            _status = removed == 0 ? "没有删除任何条目。" : $"已删除 {removed} 个条目。";
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status = "删除失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async void TestArchiveFromUi() => await TestArchiveAsync();
+
+    public async Task TestArchiveAsync()
+    {
+        if (_busy || _view != ViewKind.Archive || _listing is null) return;
+        _busy = true;
+        _status = "正在测试压缩文件…";
+
+        ArchiveTestResult? result = null;
+        string? error = null;
+        try
+        {
+            var progress = new Progress<ArchiveProgress>(p =>
+                _status = $"正在测试 {p.Completed}/{p.Total} · {p.Current}");
+            result = await ArchiveService.TestAsync(_archivePath, progress);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (result is null)
+        {
+            _status = "测试失败：" + error;
+            ShowMessage("测试结果", "未能测试压缩文件：" + error);
+            return;
+        }
+
+        if (result.Ok)
+        {
+            _status = $"测试通过：{result.FilesTested} 个文件，{FormatText.Size(result.BytesTested)}。";
+            ShowMessage("测试结果",
+                $"通过。\n\n{result.FilesTested} 个文件，{FormatText.Size(result.BytesTested)}，耗时 {result.Elapsed.TotalSeconds:0.00} 秒。");
+        }
+        else
+        {
+            _status = "测试失败：" + result.Failure;
+            ShowMessage("测试结果", "测试失败：\n" + result.Failure);
+        }
+    }
+
+    // ----- add archive -----
+
+    public void BeginAddArchive()
+    {
+        if (!CanAdd || _view != ViewKind.Directory || _selectedRow is null) return;
+
+        var baseName = _selectedRow.IsDirectory
+            ? _selectedRow.Name
+            : Path.GetFileNameWithoutExtension(_selectedRow.Name);
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = "archive";
+
+        var sources = new List<string> { _selectedRow.FullName };
+        var measured = MeasureSources(sources);
+        _addDialogDefaultPath = Path.Combine(_directoryPath, baseName + ArchiveKinds.Extension(ArchiveKind.Zip));
+        _addDialogSummary = $"将压缩 {measured.Files} 个文件、{measured.Directories} 个文件夹 · {FormatText.Size(measured.Bytes)}";
+        _addDialogOpen = true;
+    }
+
+    private async void SubmitAddDialog(string path, ArchiveKind kind, CompressionPreset preset)
+    {
+        _addDialogOpen = false;
+        await SubmitAddDialogAsync(path, kind, preset);
+    }
+
+    public async Task SubmitAddDialogAsync(string path, ArchiveKind kind, CompressionPreset preset)
+    {
+        _addDialogOpen = false;
+        await CreateArchiveFromSelectionAsync(path, kind, preset);
+    }
+
+    private void CancelAddDialog() => _addDialogOpen = false;
+
+    public async Task CreateArchiveFromSelectionAsync(string archivePath, ArchiveKind kind, CompressionPreset preset)
+    {
+        if (_busy) return;
+        if (_view != ViewKind.Directory || _selectedRow is null || _selectedRow.IsParent)
+        {
+            _status = "请先在文件夹视图中选择一个文件或文件夹。";
+            return;
+        }
+
+        var sources = new List<string> { _selectedRow.FullName };
+        _busy = true;
+        _status = "正在创建压缩文件…";
+        var created = false;
+        try
+        {
+            var progress = new Progress<ArchiveProgress>(p =>
+                _status = $"正在压缩 {p.Completed}/{p.Total} · {p.Current}");
+            var result = await ArchiveService.CreateAsync(archivePath, kind, preset, sources, progress);
+            created = true;
+            _status = $"已创建 {Path.GetFileName(archivePath)}：{result.FilesAdded} 个文件、{result.DirectoriesAdded} 个文件夹，{FormatText.Size(result.ArchiveBytes)}。";
+        }
+        catch (ArchiveException ex)
+        {
+            _status = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _status = "创建压缩文件失败：" + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (created) await OpenArchiveAsync(archivePath);
+    }
+
+    private static (int Files, int Directories, long Bytes) MeasureSources(IReadOnlyList<string> sources)
+    {
+        var files = 0;
+        var directories = 0;
+        long bytes = 0;
+
+        foreach (var source in sources)
+        {
+            try
+            {
+                if (File.Exists(source))
+                {
+                    files++;
+                    bytes += new FileInfo(source).Length;
+                }
+                else if (Directory.Exists(source))
+                {
+                    directories += Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories).Count();
+                    foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                    {
+                        files++;
+                        bytes += new FileInfo(file).Length;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return (files, directories, bytes);
+    }
+
+    // ----- modal dialog plumbing -----
+
+    private void ShowConfirm(string heading, string message, string confirmText, Func<Task> action)
+    {
+        _modalHeading = heading;
+        _modalMessage = message;
+        _modalConfirmText = confirmText;
+        _modalAction = action;
+        _modal = ModalKind.Confirm;
+    }
+
+    private void ShowMessage(string heading, string message)
+    {
+        _modalHeading = heading;
+        _modalMessage = message;
+        _modalAction = null;
+        _modal = ModalKind.Message;
+    }
+
+    public void DismissModal()
+    {
+        _modal = ModalKind.None;
+        _modalAction = null;
+    }
+
+    private async void ConfirmModal() => await ConfirmModalAsync();
+
+    public async Task ConfirmModalAsync()
+    {
+        var action = _modalAction;
+        _modalAction = null;
+        _modal = ModalKind.None;
+        if (action is not null) await action();
+    }
+
+    // ----- pickers & path bar -----
+
+    private async void GoPathFromUi() => await OpenPathAsync(_pathInput);
+
+    private async void OnPathKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await OpenPathAsync(_pathInput);
+    }
+
+    private async void ChooseArchiveFile()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage is null)
+        {
+            _status = "当前环境不支持文件选择器。";
+            return;
+        }
+
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "打开压缩文件",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("压缩文件")
+                    {
+                        Patterns = ["*.zip", "*.tar", "*.tar.gz", "*.tgz", "*.gz", "*.7z", "*.rar"],
+                    },
+                    new FilePickerFileType("所有文件") { Patterns = ["*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+
+            var path = files[0].TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                _status = "请选择本地文件。";
+                return;
+            }
+            await OpenArchiveAsync(path);
+        }
+        catch (Exception ex)
+        {
+            _status = "选择压缩文件失败：" + ex.Message;
+        }
+    }
+
+    private async void ChooseFolder()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage is null)
+        {
+            _status = "当前环境不支持文件夹选择器。";
+            return;
+        }
+
+        try
+        {
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "打开文件夹",
+                AllowMultiple = false,
+            });
+            if (folders.Count == 0) return;
+
+            var path = folders[0].TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                _status = "请选择本地文件夹。";
+                return;
+            }
+            await OpenDirectoryAsync(path);
+        }
+        catch (Exception ex)
+        {
+            _status = "选择文件夹失败：" + ex.Message;
+        }
+    }
+
+    private async void OpenCurrentDirectoryFromUi() => await OpenDirectoryAsync(Environment.CurrentDirectory);
+
+    private async void GoUpFromUi() => await GoUpAsync();
+
+    private async void RefreshFromUi() => await RefreshAsync();
+}

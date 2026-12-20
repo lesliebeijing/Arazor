@@ -220,3 +220,4 @@ public sealed class Person
 - [WebViewDemo — embedded NativeWebView](https://github.com/lesliebeijing/Arazor/tree/main/samples/WebViewDemo)
 - [VideoDemo — TKCode.Arc.Video VideoPlayer](https://github.com/lesliebeijing/Arazor/tree/main/samples/VideoDemo)
 - [GitClient — desktop Git client over the git CLI](https://github.com/lesliebeijing/Arazor/tree/main/samples/GitClient)
+- [Zipster — WinRAR-style archive manager (ZIP/TAR/GZ/7Z/RAR read, ZIP/TAR/TAR.GZ write)](https://github.com/lesliebeijing/Arazor/tree/main/samples/Zipster)
