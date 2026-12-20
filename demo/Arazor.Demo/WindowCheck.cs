@@ -99,10 +99,14 @@ internal static class RealWindowCheck
             window.ClientSize.Height >= window.MinHeight && window.RenderScaling >= 1,
             $"client = {window.ClientSize}, minimum {window.MinWidth}x{window.MinHeight}, scaling = {window.RenderScaling}");
 
-        // The compositor draws, and keeps drawing while the window is up.
-        await Task.Delay(500);
-        Console.WriteLine($"  first frame:   {firstFrame()} ms after the process started; {frames()} frames in the first half second");
-        report.Expect("the compositor keeps drawing frames", firstFrame() >= 0 && frames() >= 3, $"{frames()} frames");
+        // The compositor draws, and keeps drawing while the window is up. What is asked is that the frames after the
+        // first come, not how soon: a machine that is busy (a runner that has just started this process) may take a
+        // moment for them — up to five seconds here, and what it took is written.
+        var opened = Program.SinceProcessEntry.ElapsedMilliseconds;
+        for (var i = 0; i < 100 && frames() < 3; i++) await Task.Delay(50);
+        var waited = Program.SinceProcessEntry.ElapsedMilliseconds - opened;
+        Console.WriteLine($"  first frame:   {firstFrame()} ms after the process started; {frames()} frames, three of them {waited} ms after the window opened");
+        report.Expect("the compositor keeps drawing frames", firstFrame() >= 0 && frames() >= 3, $"{frames()} frames in {waited} ms");
 
         // A window that is shown takes the keyboard only once it is the active one; give the desktop a moment to activate it.
         for (var i = 0; i < 20 && !window.IsActive; i++)
