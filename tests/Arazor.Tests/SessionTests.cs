@@ -285,6 +285,18 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task An_effect_method_of_another_shape_is_underlined_with_what_the_build_says()
+    {
+        using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/List.arazor"));
+        editor.Open("Views/List.arazor", "<StackPanel />\n\n@code {\n    [Effect] private int Count() => 1;\n}\n");
+        await editor.SettleAsync();
+
+        // The language service and the build say it with the same code: the emitter's.
+        var diagnostic = Assert.Single(editor.Last("Views/List.arazor").Diagnostics, item => item.Id == "ARZ0004");
+        Assert.Contains("返回类型", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Hovering_a_tag_shows_the_type_it_resolves_to()
     {
         using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/Page.arazor"));

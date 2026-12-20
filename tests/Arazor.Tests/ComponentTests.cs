@@ -734,4 +734,33 @@ public sealed class ComponentTests
         Assert.Equal(["item: 0", "score 0", "dirty: False"], Texts());
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task An_async_effect_awaits_until_it_has_to_run_again_and_everything_ends_when_the_component_is_let_go_of()
+    {
+        var view = new AsyncEffects();
+        var window = Show(view);
+        try
+        {
+            Assert.Equal(["keep 0", "load 0"], view.Log);
+            Assert.True(view.TokenFromMount.CanBeCanceled);
+
+            view.Version = 1; // both effects read it: what their first runs left going ends first, then they run again
+            Assert.True(view.Log.IndexOf("let go 0") < view.Log.IndexOf("keep 1"));
+            Assert.Contains("load 1", view.Log);
+            await WaitForAsync(() => view.Status == "loaded 1");
+            await WaitForAsync(() => view.Log.Contains("cancelled 0")); // the run before was told to stop
+
+            view.Dispose();
+            Assert.True(view.TokenFromMount.IsCancellationRequested);
+            await WaitForAsync(() => view.Log.Contains("let go 1") && view.Log.Contains("cancelled 1"));
+            var log = view.Log.ToArray();
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            Assert.Equal(log, view.Log.ToArray()); // and nothing goes on after it
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }

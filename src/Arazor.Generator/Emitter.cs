@@ -94,7 +94,11 @@ internal sealed class Emitter
     private readonly StringBuilder _sb = new StringBuilder();
     private readonly int[] _lineStarts;
     private readonly List<ArzDiagnostic> _diagnostics = new List<ArzDiagnostic>();
-    private readonly List<(string Name, int Offset)> _effects = new List<(string Name, int Offset)>();
+
+    /// <summary>How an <c>[Effect]</c> method is registered with the scope: said by what it returns, and whether it takes a token.</summary>
+    private enum EffectForm { Plain, Teardown, Async, AsyncToken, AsyncValueTask, AsyncValueTaskToken }
+
+    private readonly List<(string Name, int Offset, EffectForm Form)> _effects = new List<(string Name, int Offset, EffectForm Form)>();
     private readonly List<ArzFragment> _fragments = new List<ArzFragment>();
     private readonly Dictionary<string, Regex> _varPatterns = new Dictionary<string, Regex>(StringComparer.Ordinal);
     private readonly HashSet<ArzFile> _uses = new();
@@ -629,17 +633,86 @@ internal sealed class Emitter
           " => (__d_" + name + " ??= this.Scope.Own(new " + Rt + ".Computed<" + type + ">(() => " + body + "))).Value;");
     }
 
-    /// <summary>[Effect] on a parameterless method: the body runs as a scope-owned effect and re-runs when signals it read change.</summary>
+    /// <summary>
+    /// [Effect] on a method: its body runs as a scope-owned effect and re-runs when what it read changes. What it
+    /// returns says which kind: nothing; an IDisposable, let go before it runs again; a Task / ValueTask, for a
+    /// body that awaits. Such a body may take one parameter, a CancellationToken.
+    /// </summary>
     private void EmitEffectMethod(MemberDeclarationSyntax member)
     {
-        if (member is MethodDeclarationSyntax { ParameterList.Parameters.Count: 0 } method)
+        string? error;
+        if (member is MethodDeclarationSyntax method)
         {
-            EmitVerbatim(member);
-            _effects.Add((method.Identifier.ValueText, At(method.Identifier)));
-            return;
+            var (form, shape) = EffectFormOf(method);
+            error = shape;
+            if (error == null)
+            {
+                EmitVerbatim(method);
+                _effects.Add((method.Identifier.ValueText, At(method.Identifier), form));
+                return;
+            }
         }
-        Warn("ARZ0004", "[Effect] 必须用于无参数的方法（void Observe() { ... }）", MemberOffset(member));
+        else
+        {
+            error = "[Effect] 必须用于方法（void Observe() { ... }）";
+        }
+        Warn("ARZ0004", error, MemberOffset(member));
         EmitVerbatim(member);
+    }
+
+    /// <summary>
+    /// Which kind of effect an <c>[Effect]</c> method makes, by its signature as it is written: the names are
+    /// looked at, not what they resolve to (a method of the component is in reach of the file's own usings).
+    /// </summary>
+    private static (EffectForm Form, string? Error) EffectFormOf(MethodDeclarationSyntax method)
+    {
+        const string noParameters = "[Effect] 必须用于无参数的方法，或只有一个 CancellationToken 参数的方法（void Observe() { ... } / async Task Observe(CancellationToken token) { ... }）";
+        var parameters = method.ParameterList.Parameters;
+        if (parameters.Count > 1) return (default, noParameters);
+        var token = parameters.Count == 1;
+        if (token && Plain(parameters[0].Type?.ToString() ?? "") != "CancellationToken") return (default, noParameters);
+
+        var returns = Plain(method.ReturnType.ToString());
+        var asynchronous = returns is "Task" or "ValueTask";
+        if (token && !asynchronous)
+            return (default, "[Effect] 带 CancellationToken 参数的方法要返回 Task 或 ValueTask（async Task Observe(CancellationToken token) { ... }）");
+        if (asynchronous)
+        {
+            if (returns == "Task") return token ? (EffectForm.AsyncToken, null) : (EffectForm.Async, null);
+            return token ? (EffectForm.AsyncValueTaskToken, null) : (EffectForm.AsyncValueTask, null);
+        }
+        if (returns == "IDisposable") return (EffectForm.Teardown, null);
+        if (returns == "void") return (EffectForm.Plain, null);
+        return (default, "[Effect] 的返回类型只能是 void、Task / ValueTask 或 IDisposable（IDisposable Observe() { ... } 返回的东西在下一次运行前释放）");
+    }
+
+    /// <summary>The name of a type as it is written, without the namespace it is in when that is BCL, and without a trailing ?.</summary>
+    private static string Plain(string type)
+    {
+        if (type.StartsWith("global::", StringComparison.Ordinal)) type = type.Substring(8);
+        if (type.StartsWith("System.Threading.Tasks.", StringComparison.Ordinal)) type = type.Substring("System.Threading.Tasks.".Length);
+        else if (type.StartsWith("System.Threading.", StringComparison.Ordinal)) type = type.Substring("System.Threading.".Length);
+        else if (type.StartsWith("System.", StringComparison.Ordinal)) type = type.Substring("System.".Length);
+        return type.EndsWith("?", StringComparison.Ordinal) ? type.Substring(0, type.Length - 1) : type;
+    }
+
+    /// <summary>
+    /// The line that registers an <c>[Effect]</c> method with the scope. The token-taking asynchronous forms are
+    /// method groups; the others are wrapped into the one signature the runtime has for each kind.
+    /// </summary>
+    private string Register((string Name, int Offset, EffectForm Form) effect)
+    {
+        var name = U(effect.Name, effect.Offset);
+        const string asTask = "global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.AsTask";
+        switch (effect.Form)
+        {
+            case EffectForm.Teardown: return "__s0.EffectWithTeardown(" + name + ");";
+            case EffectForm.AsyncToken: return "__s0.AsyncEffect(" + name + ");";
+            case EffectForm.Async: return "__s0.AsyncEffect(() => " + name + "());";
+            case EffectForm.AsyncValueTaskToken: return "__s0.AsyncEffect(token => " + asTask + "(" + name + "(token)));";
+            case EffectForm.AsyncValueTask: return "__s0.AsyncEffect(() => " + asTask + "(" + name + "()));";
+            default: return "__s0.Effect(" + name + ");";
+        }
     }
 
     // --- template ---
@@ -655,7 +728,7 @@ internal sealed class Emitter
         {
             var root = EmitElement(_doc.Root, new Ctx { Scope = "__s0" });
             Unmap();
-            foreach (var effect in _effects) L("__s0.Effect(" + U(effect.Name, effect.Offset) + ");");
+            foreach (var effect in _effects) L(Register(effect));
             L("return " + root + ";");
         }
         else

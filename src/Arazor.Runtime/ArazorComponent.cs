@@ -264,6 +264,8 @@ public abstract class ArazorComponent : ContentControl, IDisposable
         GC.SuppressFinalize(this);
         try
         {
+            // What was handed the scope's token is told first: it must not go on using what OnUnmount lets go of below.
+            Scope.Cancel();
             if (IsMounted) OnUnmount();
         }
         finally

@@ -28,8 +28,11 @@ public sealed class DerivedAttribute : Attribute
 }
 
 /// <summary>
-/// Marks a parameterless method as a side effect: it runs once when the component mounts and again whenever a
-/// signal it read during the last run changes. Equivalent of <c>$effect()</c> in Jazor.
+/// Marks a method as a side effect: it runs once when the component mounts and again whenever a signal it read
+/// during the last run changes. Equivalent of <c>$effect()</c> in Jazor. The method takes nothing, or one
+/// <c>CancellationToken</c> (cancelled when the effect has to run again and when the component is released), and
+/// returns nothing, an <c>IDisposable</c> (let go before the next run and when the component is released), or a
+/// <c>Task</c> / <c>ValueTask</c> for a body that awaits.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class EffectAttribute : Attribute

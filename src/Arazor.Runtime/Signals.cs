@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Arazor.Runtime;
 
@@ -173,10 +175,24 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
     }
 }
 
-/// <summary>Side effect that re-runs whenever any signal it read during the last run changes.</summary>
+/// <summary>
+/// Side effect that re-runs whenever any signal it read during the last run changes. Its body is one of three:
+/// an action; one that returns what has to be let go before it runs again (<see cref="WithTeardown"/>); or an
+/// asynchronous one (<see cref="Async"/>) that depends on what it reads before its first await, and whose token is
+/// cancelled when it has to run again.
+/// </summary>
 public sealed class Effect : IReactiveSubscriber, IDisposable
 {
-    private readonly Action _run;
+    private readonly Action? _run;
+    private readonly Func<IDisposable?>? _withTeardown;
+    private readonly Func<CancellationToken, Task>? _async;
+
+    /// <summary>What the last run returned that has to be let go (<see cref="WithTeardown"/>).</summary>
+    private IDisposable? _teardown;
+
+    /// <summary>The token of the asynchronous run going on, if there is one: cancelled when the effect has to run again or is gone.</summary>
+    private CancellationTokenSource? _tokenSource;
+
     private bool _disposed;
     internal bool Queued;
 
@@ -201,9 +217,11 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
 
     public bool IsDisposed => _disposed;
 
-    private Effect(Action run)
+    private Effect(Action? run, Func<IDisposable?>? withTeardown, Func<CancellationToken, Task>? async)
     {
         _run = run;
+        _withTeardown = withTeardown;
+        _async = async;
         _dependencies = new DependencyList(this);
         try
         {
@@ -220,29 +238,37 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     private readonly DependencyList _dependencies;
     DependencyList IReactiveSubscriber.Dependencies => _dependencies;
 
-    public static Effect Create(Action run) => new(run);
+    public static Effect Create(Action run) => new(run, null, null);
+
+    /// <summary>
+    /// An effect whose body returns what has to be let go before it runs again, and when the effect is let go of:
+    /// a timer it started, a subscription, a file it opened.
+    /// </summary>
+    public static Effect WithTeardown(Func<IDisposable?> run) => new(null, run, null);
+
+    /// <summary>
+    /// An effect whose body awaits. It depends on what the body reads before its first await. The token is
+    /// cancelled when the effect has to run again and when it is let go of. What the body writes is not a reason
+    /// for the effect to run again, wherever in the body it is written.
+    /// </summary>
+    public static Effect Async(Func<CancellationToken, Task> run) => new(null, null, run);
 
     /// <summary>Re-runs the effect now and re-collects its dependencies.</summary>
     public void Run()
     {
         if (_disposed) return;
         RunningOn = Environment.CurrentManagedThreadId;
+        // The last run is over before this one's body starts: what it was still doing is told to stop, then what it
+        // returned is let go.
+        EndLastRun();
         _dependencies.UnsubscribeAll();
+        // What was let go of may have let go of this effect.
+        if (_disposed) return;
         var completed = false;
         try
         {
-            Rx.RunWith(this, () =>
-            {
-                try
-                {
-                    _run();
-                }
-                catch (Exception ex)
-                {
-                    if (Rx.OnError is { } handler) handler(ex);
-                    else throw;
-                }
-            });
+            if (_async == null) Rx.RunWith(this, RunBody);
+            else Rx.RunWithContinuation(this, RunBody);
             completed = true;
         }
         finally
@@ -251,6 +277,71 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
             // Not while an exception is on its way up: running more effects then could hide it.
             if (completed) Rx.FlushIfLeftBehind(this);
         }
+    }
+
+    private void RunBody()
+    {
+        try
+        {
+            if (_run != null) _run();
+            else if (_withTeardown != null) _teardown = _withTeardown();
+            else StartAsync();
+        }
+        catch (Exception ex)
+        {
+            Rx.Report(ex);
+        }
+    }
+
+    private void StartAsync()
+    {
+        var source = new CancellationTokenSource();
+        _tokenSource = source;
+        // The body's synchronous part runs here, inside what tracks it. What it does after its first await is its
+        // own: nothing here waits for it (nothing may wait on this thread), it is answered for when it is done.
+        var task = _async!(source.Token);
+        _ = Done(task ?? Task.CompletedTask, source);
+    }
+
+    /// <summary>Answers for an asynchronous run when its task is done: an error is reported, a cancellation is not.</summary>
+    private async Task Done(Task task, CancellationTokenSource source)
+    {
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Rx.Report(ex);
+        }
+        finally
+        {
+            // The run is done and its token has nobody left to tell. A next run, or the effect going, took it when
+            // they came before this: then it is theirs and is not touched here.
+            if (Interlocked.CompareExchange(ref _tokenSource, null, source) == source) source.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Ends what the last run left going: the token of its asynchronous part, then what it returned. Neither is a
+    /// reason for the effect to run again, on this thread: an effect is not told to run again by its own doing.
+    /// </summary>
+    private void EndLastRun()
+    {
+        var source = Interlocked.Exchange(ref _tokenSource, null);
+        if (source != null)
+        {
+            try { source.Cancel(); }
+            finally { source.Dispose(); }
+        }
+        var teardown = _teardown;
+        _teardown = null;
+        if (teardown == null) return;
+        try { teardown.Dispose(); }
+        catch (Exception ex) { Rx.Report(ex); }
     }
 
     internal void RunIfChanged()
@@ -266,6 +357,7 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
         if (_disposed) return;
         _disposed = true;
         Rx.Dequeue(this);
+        EndLastRun();
         _dependencies.UnsubscribeAll();
     }
 }
@@ -316,7 +408,14 @@ public abstract class ReactiveSource
         }
         Rx.Batch(() =>
         {
-            foreach (var subscriber in snapshot) subscriber.NotifyChanged();
+            // What a change made by an asynchronous effect's own body is worth to that effect: nothing. To everybody
+            // else it is a change as any.
+            var own = Rx.WritingContinuation;
+            foreach (var subscriber in snapshot)
+            {
+                if (ReferenceEquals(subscriber, own)) continue;
+                subscriber.NotifyChanged();
+            }
         });
     }
 }
@@ -442,10 +541,10 @@ internal sealed class DependencyList
 
         private void Reported(object? sender, PropertyChangedEventArgs e)
         {
-            // A change made while the owner itself is running is its own doing: running again for it would only make
-            // it over. (A signal that is written to during the run does make it run again: a write there carries a
-            // value to compare, which an object's report does not.)
-            if (Rx.IsRunning(_list._owner)) return;
+            // A change made by the owner itself is its own doing: running again for it would only make it over. (For
+            // a plain effect that holds for an object, not for a signal: a write there carries a value to compare,
+            // which an object's report does not.)
+            if (Rx.IsSelf(_list._owner)) return;
             Changed = true;
             _list._owner.NotifyChanged();
         }
@@ -460,6 +559,12 @@ internal sealed class DependencyList
 public static class Rx
 {
     [ThreadStatic] private static IReactiveSubscriber? _current;
+
+    /// <summary>
+    /// The asynchronous effect whose body's continuation is running: unlike <c>_current</c> it goes with the flow,
+    /// to whatever thread (and whatever was started from there) the body goes on to.
+    /// </summary>
+    private static readonly AsyncLocal<IReactiveSubscriber?> _writer = new();
 
     // Shared by every thread: the queue is guarded, the nesting state is per thread.
     private static readonly object Gate = new();
@@ -478,6 +583,33 @@ public static class Rx
 
     internal static void Track(ReactiveSource source) => _current?.Dependencies.DependOn(source);
 
+    /// <summary>What happens to an exception thrown by an effect: <see cref="OnError"/> has it, or it goes up.</summary>
+    internal static void Report(Exception ex)
+    {
+        if (OnError is { } handler) handler(ex);
+        else ExceptionDispatchInfo.Capture(ex).Throw();
+    }
+
+    /// <summary>
+    /// True while the subscriber's own body is running on this thread, or this thread is in the continuation of
+    /// its asynchronous body: a change made then is its own.
+    /// </summary>
+    internal static bool IsSelf(IReactiveSubscriber subscriber)
+        => ReferenceEquals(_current, subscriber) || ReferenceEquals(WritingContinuation, subscriber);
+
+    /// <summary>
+    /// The asynchronous effect in the continuation of whose body this thread is, when it is not in the body of
+    /// another effect or computed: what is changed there is that effect's own doing.
+    /// </summary>
+    internal static IReactiveSubscriber? WritingContinuation
+    {
+        get
+        {
+            var writer = _writer.Value;
+            return writer != null && (_current == null || ReferenceEquals(_current, writer)) ? writer : null;
+        }
+    }
+
     /// <summary>
     /// Makes the currently running effect or computed depend on an object that reports changes, when the value is
     /// one: it then runs again (computes again) whenever the object reports a change. This is what makes an object
@@ -488,9 +620,6 @@ public static class Rx
     {
         if (_current != null && value is INotifyPropertyChanged notify) _current.Dependencies.DependOn(notify);
     }
-
-    /// <summary>True while the subscriber's own body is running, on this thread: a change made then is its own.</summary>
-    internal static bool IsRunning(IReactiveSubscriber subscriber) => ReferenceEquals(_current, subscriber);
 
     internal static void Enqueue(Effect effect)
     {
@@ -553,6 +682,25 @@ public static class Rx
         _current = subscriber;
         try { body(); }
         finally { _current = previous; }
+    }
+
+    /// <summary>
+    /// The same, for the body of an asynchronous effect: what the body does after its first await runs outside the
+    /// body (<c>_current</c> is nothing there, so nothing it reads is a dependency), and is the effect's own doing
+    /// wherever it runs.
+    /// </summary>
+    internal static void RunWithContinuation(IReactiveSubscriber subscriber, Action body)
+    {
+        var previous = _current;
+        _current = subscriber;
+        var previousWriter = _writer.Value;
+        _writer.Value = subscriber;
+        try { body(); }
+        finally
+        {
+            _current = previous;
+            _writer.Value = previousWriter;
+        }
     }
 
     /// <summary>
@@ -721,8 +869,19 @@ public sealed partial class ReactiveScope : IDisposable
     private readonly List<IDisposable> _owned = new();
     private List<Action>? _pending;
     private IReactiveDispatcher? _dispatcher;
+    private CancellationTokenSource? _cancellation;
 
     public bool IsDisposed { get; private set; }
+
+    /// <summary>
+    /// Cancelled when the scope is released (a component's when it is let go of, a row's when it leaves its list).
+    /// Hand it to what must not outlive the scope. Nothing is done with it by the scope itself.
+    /// </summary>
+    public CancellationToken CancellationToken
+        => IsDisposed ? new CancellationToken(canceled: true) : (_cancellation ??= new CancellationTokenSource()).Token;
+
+    /// <summary>Cancels <see cref="CancellationToken"/> if anybody was given one. Does nothing more: the scope is not released by it.</summary>
+    internal void Cancel() => _cancellation?.Cancel();
 
     /// <summary>
     /// The thread the effects of this scope run on: the one it is bound to (<see cref="BindTo"/>), else that of the
@@ -747,6 +906,15 @@ public sealed partial class ReactiveScope : IDisposable
 
     /// <summary>Creates an effect owned by this scope (runs immediately).</summary>
     public Effect Effect(Action run) => Add(global::Arazor.Runtime.Effect.Create(run));
+
+    /// <summary>Creates an effect owned by this scope that returns what has to be let go before it runs again (runs immediately).</summary>
+    public Effect EffectWithTeardown(Func<IDisposable?> run) => Add(global::Arazor.Runtime.Effect.WithTeardown(run));
+
+    /// <summary>Creates an asynchronous effect owned by this scope: it starts now, and again when what it read before its first await changes.</summary>
+    public Effect AsyncEffect(Func<CancellationToken, Task> run) => Add(global::Arazor.Runtime.Effect.Async(run));
+
+    /// <summary>The same, for a body that takes no token.</summary>
+    public Effect AsyncEffect(Func<Task> run) => Add(global::Arazor.Runtime.Effect.Async(_ => run()));
 
     public T Add<T>(T disposable) where T : IDisposable
     {
@@ -792,6 +960,14 @@ public sealed partial class ReactiveScope : IDisposable
         if (IsDisposed) return;
         IsDisposed = true;
         _pending = null;
+        // What was handed the token is told first: it may still be using what the owned dispose below.
+        var cancellation = _cancellation;
+        _cancellation = null;
+        if (cancellation != null)
+        {
+            try { cancellation.Cancel(); }
+            finally { cancellation.Dispose(); }
+        }
         for (var i = _owned.Count - 1; i >= 0; i--) _owned[i].Dispose();
         _owned.Clear();
         _parent?._owned.Remove(this);

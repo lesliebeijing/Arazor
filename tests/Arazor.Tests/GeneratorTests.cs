@@ -586,6 +586,62 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void An_effect_method_is_registered_by_what_it_returns_and_whether_it_takes_a_token()
+    {
+        const string source = """
+            <StackPanel />
+
+            @code {
+                [Effect] private void Plain() { }
+                [Effect] private System.IDisposable? Kept() => null;
+                [Effect] private async System.Threading.Tasks.Task Follow() => await System.Threading.Tasks.Task.Delay(1);
+                [Effect] private async Task Poll(System.Threading.CancellationToken token) => await Task.Delay(1, token);
+                [Effect] private ValueTask Tick(CancellationToken token) => default;
+                [Effect] private ValueTask Tock() => default;
+            }
+            """;
+        var run = Run(true, ("/src/Host.arazor", source));
+
+        Assert.Empty(Errors(run));
+        // The token-taking asynchronous forms are method groups; the others are wrapped into the one signature the
+        // runtime has for each kind. A ValueTask becomes a Task on the way.
+        AssertCode(@"__s0\.Effect\(Plain\);", run.Generated);
+        AssertCode(@"__s0\.EffectWithTeardown\(Kept\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(\(\) => Follow\(\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(Poll\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(token => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tick\(token\)\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(\(\) => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tock\(\)\)\);", run.Generated);
+    }
+
+    [Fact]
+    public void An_effect_method_of_another_shape_says_what_is_wrong_with_it()
+    {
+        const string host = """
+            <StackPanel />
+
+            @code {
+                EFFECT
+            }
+            """;
+        (string Member, string Says)[] cases =
+        [
+            ("[Effect] private int Count() => 1;", "返回类型"),
+            ("[Effect] private async Task<int> LoadAsync() => 1;", "返回类型"),
+            ("[Effect] private void With(string name) { }", "CancellationToken"),
+            ("[Effect] private void Two(string name, int count) { }", "CancellationToken"),
+            ("[Effect] private void Told(CancellationToken token) { }", "要返回 Task"),
+            ("[Effect] private int _count = 0;", "必须用于方法"),
+        ];
+
+        foreach (var (member, says) in cases)
+        {
+            var diagnostic = Assert.Single(Errors(Run(true, ("/src/Host.arazor", host.Replace("EFFECT", member)))));
+            var message = diagnostic.GetMessage().ToString();
+            Assert.True(("ARZ0004" == diagnostic.Id) && message.Contains(says, StringComparison.Ordinal), member + " -> " + diagnostic.Id + " " + message);
+        }
+    }
+
+    [Fact]
     public void Reports_type_errors_at_the_arazor_location()
     {
         const string source = """

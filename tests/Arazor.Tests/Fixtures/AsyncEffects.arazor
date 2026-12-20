@@ -1,0 +1,51 @@
+@using System.Threading
+@using System.Threading.Tasks
+
+@* An [Effect] that awaits, and one that returns what has to be let go of before it runs again. *@
+<StackPanel Spacing="4">
+    <TextBlock Text="@Status" />
+</StackPanel>
+
+@code {
+    private sealed class Handle(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
+    [State] public string Status { get; set; } = "idle";
+
+    [State] public int Version { get; set; }
+
+    public System.Collections.Generic.List<string> Log { get; } = new();
+
+    /// <summary>The scope's token as asked for when the component mounted.</summary>
+    public CancellationToken TokenFromMount { get; private set; }
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        TokenFromMount = Scope.CancellationToken;
+    }
+
+    [Effect] private IDisposable? Keep()
+    {
+        var version = Version;
+        Log.Add("keep " + version);
+        return new Handle(() => Log.Add("let go " + version));
+    }
+
+    [Effect] private async Task LoadAsync(CancellationToken token)
+    {
+        var version = Version;
+        Log.Add("load " + version);
+        try
+        {
+            await Task.Delay(20, token);
+            Status = "loaded " + version;
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Add("cancelled " + version);
+        }
+    }
+}
