@@ -1,0 +1,63 @@
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_4567a89209076a 201-205
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_ad76a7a18d2ef2 1048-1053
+  s_d3d792f6c49638::t_aa52bea770bcca 180-181
+  s_d3d792f6c49638::t_d95c58e82e8ff4 72-74,77
+  s_d3d792f6c49638::t_120d08c67db744 151-155
+  s_d3d792f6c49638::t_c31f0446e72d5e 471,783-799
+  s_d3d792f6c49638::t_c61c9b4c530fae 881
+  s_d3d792f6c49638::t_5cea6c0f24b66b 550,1054,1235-1239
+  s_d3d792f6c49638::t_fa63c1e7d43ace 505-513
+  s_d3d792f6c49638::t_bd43a4026857b5 200-206
+  s_d3d792f6c49638::t_790d585611551b 78-79,467-470,472,544,557,593,599,637,659,700,1240,1587
+src/Arazor.Runtime/ArazorStore.cs
+  s_d3d792f6c49638::t_4832b190d33c92 1-63
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_5510bd83fdadef 80-85
+  s_d3d792f6c49638::t_eb9ce42a4eb5a7 86-88,156,187,265-266
+tests/Arazor.Tests/StoreTests.cs
+  s_d3d792f6c49638::t_5f05d75a8bdcad 1-178,180-183,187-222
+  s_d3d792f6c49638::t_1ed29e64008260 179,184-186
+  s_d3d792f6c49638::t_09034fd58054e5 223-242
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_12d2e500fc3154 184-188
+tests/Arazor.Tests/ArchitectureTests.cs
+  s_d3d792f6c49638::t_d6b4b2321a9632 22,25
+tests/Arazor.Tests/CompilerTests.cs
+  s_d3d792f6c49638::t_a3cbf30d42e7a8 19-20
+tests/Arazor.Tests/Fixtures/Stores/CounterStore.arazor
+  s_d3d792f6c49638::t_d1bd671106f891 1-20
+tests/Arazor.Tests/Fixtures/Stores/CounterView.arazor
+  s_d3d792f6c49638::t_ed6de0d83b8543 1-9
+tests/Arazor.Tests/Fixtures/Stores/OwnsCounter.arazor
+  s_d3d792f6c49638::t_a4f411a1749a13 1-7
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_2ed54ba8a36ebd 1181-1297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "60a68199174ce10a4b02bc4c2a01a34f568a172b",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":536,"deletions":6}},
+        "stats_total_additions": 536,
+        "stats_total_deletions": 6
+      }
+    }
+  }
+}
