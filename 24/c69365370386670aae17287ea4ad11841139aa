@@ -1,0 +1,21 @@
+tests/Arazor.Tests/Fixtures/Styled.arazor
+  s_d3d792f6c49638::t_4099617d92c35c 23-24,39-41
+tests/Arazor.Tests/StyleTests.cs
+  s_d3d792f6c49638::t_8c3fd349959d0c 11,311,329-342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "24c69365370386670aae17287ea4ad11841139aa",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
