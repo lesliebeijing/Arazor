@@ -1,0 +1,27 @@
+demo/Arazor.Demo/Components/TodoApp.arazor
+  s_d3d792f6c49638::t_0523b4c6364239 2,4,9-11,14,16,20,28-30
+demo/Arazor.Demo/Program.cs
+  s_d3d792f6c49638::t_864ee68033230d 209,250
+demo/Arazor.Demo/Stores/TodoStore.arazor
+  s_d3d792f6c49638::t_676e67f689180a 1-27
+tests/Arazor.Tests/ComponentTests.cs
+  s_d3d792f6c49638::t_5621b244effdd8 112,117,128-130,141,145,151,158,324,658
+tests/Arazor.Tests/ProjectLoaderTests.cs
+  s_d3d792f6c49638::t_701cd802d633bd 40,63,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "3be4a0e191c4cd08e63bbbad64ffa67a348dabf8",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
