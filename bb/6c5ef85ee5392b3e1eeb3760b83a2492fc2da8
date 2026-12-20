@@ -1,0 +1,24 @@
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_e86f04bf72622e 64
+  s_d3d792f6c49638::t_412b54f4721297 133
+README.md
+  s_d3d792f6c49638::t_11719717621689 399
+  s_d3d792f6c49638::t_0c4d4176d8df95 747
+  s_d3d792f6c49638::t_39955560ba6cb5 739
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "bb6c5ef85ee5392b3e1eeb3760b83a2492fc2da8",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
