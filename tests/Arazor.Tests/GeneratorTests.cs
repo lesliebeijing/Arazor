@@ -1149,6 +1149,29 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_rule_that_does_not_read_is_said_so_and_the_rest_of_the_file_is_kept()
+    {
+        // A tag that never closes, a value without its quote: said of where they are. The view before it stays, and
+        // the file is still read behind the block.
+        const string broken = "<StackPanel />\n\n@style {\n    <Button Classes=\"primary\" Background=\"Red\">\n}\n\n@code { }\n";
+        var (document, diagnostics) = ArzParser.Parse(broken, "/src/Broken.arazor");
+        var said = Assert.Single(diagnostics);
+        Assert.Equal("ARZ0001", said.Id);
+        Assert.Equal("StackPanel", document.Root?.Tag);
+        Assert.Empty(document.Styles);
+        var run = Run(true, ("/src/Broken.arazor", broken));
+        Assert.Contains(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
+        AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.StackPanel\(\);", run.Generated); // the view was not lost with the rule
+
+        // A style sheet whose rule does not read is a style sheet still: what it is made into can be added where styles go.
+        const string sheet = "@style {\n    <Button Background=\"Red>\n}\n";
+        var (sheetDocument, sheetDiagnostics) = ArzParser.Parse(sheet, "/src/AppStyles.arazor");
+        Assert.Single(sheetDiagnostics);
+        Assert.True(sheetDocument.IsStyleSheet);
+        Assert.Empty(sheetDocument.Styles);
+    }
+
+    [Fact]
     public void Where_there_are_no_types_a_style_block_cannot_be_compiled_and_says_so()
     {
         var run = Run(false, ("/src/NoTypes.arazor", StyledSample));

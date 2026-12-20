@@ -267,6 +267,7 @@ internal sealed class ArzParser
         _i += 6;
         SkipWs();
         if (Cur != '{') throw Fail("@style 后面必须是 '{'", start);
+        var brace = _i;
         _i++;
         var outer = _inStyle;
         _inStyle = true;
@@ -274,6 +275,15 @@ internal sealed class ArzParser
         try
         {
             rules = ParseChildren(() => Cur == '}');
+        }
+        catch (ArzParseException ex)
+        {
+            // A rule that does not read is said of where it is, and the block is passed over: what else the file says —
+            // its view, or that it is a style sheet — is kept.
+            _diagnostics.Add(new ArzDiagnostic("ARZ0001", ex.Message, ex.Offset));
+            var close = CsLex.SkipBalanced(_s, brace, '{', '}');
+            _i = close < 0 ? _n : close + 1;
+            return new List<ArzNode>();
         }
         finally
         {
