@@ -1,0 +1,23 @@
+src/Arazor.Runtime/ArazorComponent.cs
+  s_d3d792f6c49638::t_653ef6edb4b3e1 3,6,68-154,285-286,329,339,365-371,379
+src/Arazor.Runtime/Attributes.cs
+  s_d3d792f6c49638::t_70a8d61ba09b72 41-74
+src/Arazor.Runtime/Helpers.cs
+  s_d3d792f6c49638::t_6ec17b2503aa62 9,12,167-192,256-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "a074a8abe4716b493339e42c3475b89d4a462018",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
