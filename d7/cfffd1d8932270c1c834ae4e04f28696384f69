@@ -1,0 +1,77 @@
+samples/GitClient/MainView.arazor
+  s_6d1d11f1690e12::t_4d13a4fc9eddba 171,298-340
+  h_b6170ff743a2db 196,362,383-384
+  h_b6170ff743a2db 1-170,172-195,197-297,341-361,363-382,385-528
+samples/GitClient/Models/GitModels.cs
+  s_6d1d11f1690e12::t_4d13a4fc9eddba 59-60
+  s_6d1d11f1690e12::t_99fef869a01c16 1-58,61
+.agents/skills/arazor/SKILL.md
+  s_2f158895a33fc0::t_b081e4890d447d 222
+README.md
+  s_2f158895a33fc0::t_a0271ccbff0a95 156-157,318-319
+samples/GitClient/App.cs
+  h_b6170ff743a2db 1-54
+samples/GitClient/GitClient.csproj
+  h_b6170ff743a2db 1-33
+samples/GitClient/MainWindow.cs
+  h_b6170ff743a2db 1-16
+samples/GitClient/Program.cs
+  h_b6170ff743a2db 1-12
+samples/GitClient/README.md
+  h_b6170ff743a2db 1-89
+samples/GitClient/Services/GitService.cs
+  h_b6170ff743a2db 1-220
+samples/GitClient/tests/GitClient.Tests/GitClient.Tests.csproj
+  h_b6170ff743a2db 1-21
+samples/GitClient/tests/GitClient.Tests/GitClientUiTests.cs
+  h_b6170ff743a2db 1-83
+samples/GitClient/tests/GitClient.Tests/GitServiceTests.cs
+  h_b6170ff743a2db 1-104
+samples/GitClient/tests/GitClient.Tests/GitTestRepository.cs
+  h_b6170ff743a2db 1-53
+samples/GitClient/tests/GitClient.Tests/HeadlessApp.cs
+  h_b6170ff743a2db 1-16
+samples/GitClient/tests/GitClient.Tests/ScreenshotTests.cs
+  h_b6170ff743a2db 1-41
+samples/GitClient/tests/GitClient.Tests/TestSupport.cs
+  h_b6170ff743a2db 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "d7cfffd1d8932270c1c834ae4e04f28696384f69",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_2f158895a33fc0": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-3691083b-91c7-478d-9e20-850467e7a639",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":5278,"deletions":73}},
+        "stats_total_additions": 5278,
+        "stats_total_deletions": 73
+      }
+    },
+    "s_6d1d11f1690e12": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-655c11d2-a069-4d4b-828a-f86c3052cd18",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":8,"deletions":6}},
+        "stats_total_additions": 8,
+        "stats_total_deletions": 6
+      }
+    }
+  }
+}
