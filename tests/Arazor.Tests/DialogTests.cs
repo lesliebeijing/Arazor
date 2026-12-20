@@ -8,6 +8,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Arazor.Controls;
@@ -124,8 +125,9 @@ public sealed class DialogTests
         Assert.True(Dialog.IsOpen(ask));
         var layer = Layer(window);
         Assert.Equal(window.ClientSize, layer.Bounds.Size); // it covers the whole window
+        var backdrop = Find<Border>(layer, part => part.Classes.Contains("dialog-backdrop"));
+        Assert.Equal(window.ClientSize, backdrop.Bounds.Size); // and so does its dimming area
         Assert.Equal("删除这项？\n删除后无法恢复。", Words(layer));
-        Assert.Contains(layer.Classes, name => name == "dialog-backdrop");
         var danger = Find<Button>(layer, candidate => candidate.Classes.Contains("dialog-confirm"));
         Assert.Equal("删除", danger.Content);
         Assert.Contains("danger", danger.Classes);
@@ -156,6 +158,27 @@ public sealed class DialogTests
         Assert.False(kept.IsCompleted);
         Click(window, Find<Button>(Layer(window), candidate => Equals(candidate.Content, Dialog.Text.Cancel)));
         Assert.False(await Answered(kept));
+    }
+
+    [AvaloniaFact]
+    public async Task A_rule_of_a_style_sheet_changes_the_face_of_a_dialog_by_the_class_of_a_part()
+    {
+        // The face the runtime gives is below the styles: what the sheet says of a part by its class is what shows.
+        var (panel, ask, _) = Page();
+        var window = new Window { Width = 500, Height = 500, Content = panel };
+        window.Styles.Add(new DialogSheet()); // as an application adds its sheet, before anything is shown
+        window.Show();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+
+        var answer = Dialog.Confirm(ask, "问题");
+        await Settled();
+
+        var box = Find<Border>(Layer(window), part => part.Classes.Contains("dialog-box"));
+        Assert.Equal(Color.FromArgb(0xFF, 0x0E, 0x74, 0x90), Assert.IsType<SolidColorBrush>(box.Background).Color);
+        Assert.Equal(FontWeight.Light, Find<TextBlock>(Layer(window), text => text.Classes.Contains("dialog-title")).FontWeight);
+
+        Press(window, PhysicalKey.Escape);
+        await Answered(answer);
     }
 
     [AvaloniaFact]

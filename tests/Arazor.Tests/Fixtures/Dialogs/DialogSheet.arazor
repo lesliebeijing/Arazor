@@ -1,0 +1,5 @@
+@* The face of the built-in dialogs as an application gives it: a rule on the class of a part, in a style sheet. *@
+@style {
+    <Border Classes="dialog-box" Background="#0E7490" />
+    <TextBlock Classes="dialog-title" FontWeight="Light" />
+}

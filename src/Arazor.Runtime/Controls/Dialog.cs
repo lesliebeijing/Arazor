@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -101,11 +102,36 @@ public sealed class DialogSession
 }
 
 /// <summary>
+/// The face the runtime gives a dialog: a dark box on a dimmed page. Every part carries a class —
+/// <c>dialog-backdrop</c>, <c>dialog-box</c>, <c>dialog-title</c>, <c>dialog-message</c>, <c>dialog-label</c>,
+/// <c>dialog-input</c>, <c>dialog-error</c>, <c>dialog-confirm</c>, <c>dialog-cancel</c>, and <c>danger</c> on a
+/// confirming button for what cannot be taken back — and the face is given below the styles (<see cref="Of"/>): a rule
+/// of a style sheet on one of them says what the part looks like from then on.
+/// </summary>
+internal static class DialogFace
+{
+    internal static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#99000000"));
+    internal static readonly IBrush Box = new SolidColorBrush(Color.Parse("#1E293B"));
+    internal static readonly IBrush Edge = new SolidColorBrush(Color.Parse("#334155"));
+    internal static readonly IBrush Bright = new SolidColorBrush(Color.Parse("#F8FAFC"));
+    internal static readonly IBrush Body = new SolidColorBrush(Color.Parse("#CBD5E1"));
+    internal static readonly IBrush Hint = new SolidColorBrush(Color.Parse("#94A3B8"));
+    internal static readonly IBrush Wrong = new SolidColorBrush(Color.Parse("#F87171"));
+    internal static readonly IBrush Danger = new SolidColorBrush(Color.Parse("#DC2626"));
+
+    /// <summary>
+    /// Gives a part a face to start from, one a rule of a style sheet can change: a value set in the usual way lies
+    /// above every rule, this one lies below them.
+    /// </summary>
+    internal static void Of<T>(Control part, StyledProperty<T> property, T value) => part.SetValue(property, value, BindingPriority.Template);
+}
+
+/// <summary>
 /// One modal dialog as it lies over a window: the dimming area, the box in the middle of it with the content, and the
 /// answer it is waiting to give. The topmost one takes Escape and Enter for the window, and gives the focus back to
 /// what had it once the last one closes.
 /// </summary>
-internal sealed class DialogLayer : Border
+internal sealed class DialogLayer : Panel
 {
     internal static readonly AttachedProperty<List<DialogLayer>?> OpenOn = AvaloniaProperty.RegisterAttached<DialogLayer, TopLevel, List<DialogLayer>?>("ArazorOpenDialogs");
 
@@ -121,31 +147,31 @@ internal sealed class DialogLayer : Border
         _content = content;
         _closeOnBackdrop = closeOnBackdrop;
         _onEnter = onEnter;
-        Classes.Add("dialog-backdrop");
-        Background = new SolidColorBrush(Color.Parse("#99000000"));
         // Tab goes round inside the dialog: what lies behind is not reached by the keyboard.
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
-        var box = new Border
+
+        // The dimming area: it covers the window, and what is released on it — on it and not on the box — dismisses.
+        var backdrop = new Border { Classes = { "dialog-backdrop" } };
+        DialogFace.Of(backdrop, Border.BackgroundProperty, DialogFace.Dim);
+        backdrop.PointerReleased += (_, e) =>
         {
-            Classes = { "dialog-box" },
-            Child = content,
-            Background = new SolidColorBrush(Color.Parse("#1E293B")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#334155")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(20),
-            MinWidth = 320,
-            MaxWidth = 560,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            if (_closeOnBackdrop && ReferenceEquals(e.Source, backdrop)) Close(null);
         };
-        // Released on the box: that is not a release on the dimming area.
-        box.AddHandler(PointerReleasedEvent, (_, e) => e.Handled = true);
-        Child = box;
-        PointerReleased += (_, e) =>
-        {
-            if (_closeOnBackdrop && ReferenceEquals(e.Source, this)) Close(null);
-        };
+
+        // The box in the middle, with the content in it.
+        var box = new Border { Classes = { "dialog-box" }, Child = content };
+        DialogFace.Of(box, Border.BackgroundProperty, DialogFace.Box);
+        DialogFace.Of(box, Border.BorderBrushProperty, DialogFace.Edge);
+        DialogFace.Of(box, Border.BorderThicknessProperty, new Thickness(1));
+        DialogFace.Of(box, Border.CornerRadiusProperty, new CornerRadius(12));
+        DialogFace.Of(box, Decorator.PaddingProperty, new Thickness(20));
+        DialogFace.Of(box, Layoutable.MinWidthProperty, 320.0);
+        DialogFace.Of(box, Layoutable.MaxWidthProperty, 560.0);
+        DialogFace.Of(box, Layoutable.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        DialogFace.Of(box, Layoutable.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        Children.Add(backdrop);
+        Children.Add(box);
     }
 
     public Control Content => _content;
