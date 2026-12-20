@@ -719,7 +719,7 @@ dotnet run
 - `@foreach` 不是虚拟化列表，数据到几千行时改用 `@template`（见第 6.2 节）。
 - 组件从控件树上移除时会被释放，同一个组件实例不支持重新挂回控件树。需要保留的数据放在父组件或模型里。
 
-更多当前版本的限制见 [README 的「已知限制」](README.md#已知限制)。这个仓库目前在 macOS arm64 和 Windows x64 上有真实窗口的验证；Linux 上主要运行不开窗口的测试，如果要在 Linux 桌面使用，建议先在自己的环境里跑一遍示例。
+更多当前版本的限制见 [README 的「已知限制」](README.md#已知限制)。GitHub Actions 在 macOS、Windows、Linux 三个系统上各开一次真实窗口验证示例（`--check-window`，Linux 用虚拟显示器）；人工在真桌面上验证过的是 macOS arm64 和 Windows x64，Linux 的真实桌面还没有，如果要在 Linux 桌面使用，建议先在自己的环境里跑一遍示例。
 
 ## 13. 下一步
 

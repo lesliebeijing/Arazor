@@ -172,7 +172,7 @@ ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条�
 | 检查 | 只有真实窗口才能证明的部分 |
 |---|---|
 | 系统建了一个窗口 | 平台句柄（macOS 的 `NSWindow`、Windows 的 `HWND`）、客户区尺寸、桌面的缩放比例 |
-| 合成器在出帧 | 帧回调持续到来；并报出进程启动到第一帧的时间 |
+| 合成器在出帧 | 头三帧的回调到来（最多等 5 秒，并报出等了多久）；并报出进程启动到第一帧的时间 |
 | 页面画得出来，而且停在顶部 | 按桌面缩放比例（如 Retina 的 2×）渲染出的位图不是空白，中文有字形 |
 | 操作生效 | 点击、输入、回车、滚动、`Escape` 之后，页面内容随之改变 |
 | 弹窗 | 遮罩层盖住整个窗口，`@autofocus` 把焦点交给它；`ShowDialog` 开出第二个带句柄的窗口并带回结果；`Flyout` 开在平台的弹出层里 |
@@ -192,10 +192,24 @@ ZIP / TAR / TAR.GZ / GZ / 7Z / RAR，创建 ZIP / TAR / TAR.GZ，删除 ZIP 条�
 
 目前的覆盖范围：
 
-- **macOS arm64**：JIT 和 NativeAOT 都用 `--check-window` 自动验证（上面和 NativeAOT 一节的数字都来自这台机器）。
-- **Windows x64**：在真实的 Windows 桌面上手工运行过下载下来的 NativeAOT 包，窗口和交互都正常；`--check` / `--check-ui`
-  由 GitHub Actions 在 Windows runner 上验证（可执行文件约 21 MB）。`--check-window` 还没有在 Windows 上跑过。
-- **Linux**：没有在真实窗口里验证过。只有单元测试和扩展的检查在上面跑，都不开窗口：由 GitHub Actions 在 ubuntu-24.04 上随工作流跑。
+- **GitHub Actions，三个系统各开一次真窗口**：工作流的 `window` 任务在 macOS arm64、Windows x64、Linux x64 的 runner 上用 JIT 构建示例，
+  各跑一遍 `--check`、`--check-ui`、`--check-window`，截图留在那次运行的 Artifacts 里（下载需要登录 GitHub）。Linux 的 runner 没有显示器，
+  用 `xvfb` 开一个虚拟的；示例因此第一次在 Linux 上构建并开窗。三个任务各一分半钟左右。
+- **macOS arm64**：本地的 JIT 和 NativeAOT 都用 `--check-window` 自动验证（上面和 NativeAOT 一节的数字都来自这台机器）。
+- **Windows x64**：除了 CI，在真实的 Windows 桌面上手工运行过下载下来的 NativeAOT 包，窗口和交互都正常。
+- **Linux x64**：CI 的虚拟显示器里 16 项全过；真实桌面（X11、Wayland）上没有人看过。
+
+runner 的桌面是虚拟机或没人看的会话，有三样它证明不了：窗口通常不会成为活动窗口（「焦点在弹窗里」那一项因此被跳过）；
+合成器要等一会儿才稳定出帧（检查为此最多等 5 秒）；没有输入法。发布前在真机上照下面的清单点一遍：
+
+| 项目 | 怎么点 |
+|---|---|
+| 输入法 | 在示例的输入框（Echo、待办、新建文件夹）里切到中文 / 日文输入法：候选窗跟着光标走，拼音上屏不重不漏，组合中的字不被 `@bind` 写进状态，`Escape` 清掉组合而不是关掉弹窗 |
+| 焦点 | 点到别的应用再点回来：窗口成为活动窗口时 Tab、回车、`Escape` 都到达，弹窗里的 `@autofocus` 再次拿到焦点 |
+| 多显示器 | 把窗口拖到另一台缩放比例不同的显示器上（比如 Retina 拖到 1080p）：字号和位图不糊，弹窗仍盖住整个窗口 |
+| 高 DPI | 在 150% / 200% 缩放的 Windows 上开一次：布局不挤，`@template` 的行高一致 |
+| 弹出层 | 打开 `Flyout`：它出现在鼠标旁，点外面会关掉，关掉前不抢页面的键盘 |
+| 剪贴板与撤销 | 输入框里 Ctrl+C / V / Z 正常，各平台的快捷键习惯（macOS 的 Cmd）对得上 |
 
 ![真实窗口里的示例，Retina 2×（--check-window 留下的截图）](artifacts/arazor-window.png)
 
@@ -215,7 +229,8 @@ pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版�
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
 再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
 写在这次运行的标注（Notice）里。两个 job 各两分钟左右。还有一个 job 在 Linux 的 runner 上跑单元测试和扩展的检查（都不开窗口）：
-它失败了，这次运行就算失败，发布和 Release 也都不进行。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
+它失败了，这次运行就算失败，发布和 Release 也都不进行。还有一组 `window` job，在三个系统的 runner 上各用 JIT 构建示例、开一次真窗口
+（见[真实窗口的验证](#真实窗口的验证)）。名字是 `ci-*` 或 `ci/*` 的分支推送时，整个工作流照样跑（打包但不发布）。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
 GitHub Release（说明里带 SHA-256）：在仓库的 [Releases](https://github.com/lesliebeijing/Arazor/releases) 页面里（比如
 [0.1.0](https://github.com/lesliebeijing/Arazor/releases/tag/0.1.0)），不用登录就能下载，也不会过期。
 
@@ -1262,9 +1277,9 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **IDE 里的 C# 有诊断、跳转定义、查找引用、重命名，补全只到名字**：表达式和 `@code` 里能补全的是名字——`.` 之后的成员、写类型的地方
   的类型、周围能写的变量和成员；`@code` 里的名字上没有悬停、签名帮助和代码操作，`override` 之后也还没有可覆盖方法的列表
   （见[IDE 支持](#ide-支持)）。
-- **平台**：macOS arm64 上本地跑过（JIT + NativeAOT），包括真实窗口（`--check-window`）。Windows x64 的 NativeAOT 包在 GitHub Actions 上
-  构建并通过了不开窗口的 `--check` / `--check-ui`，也在真实的 Windows 桌面上手工运行过；`--check-window` 还没有在 Windows 上跑过；
-  Linux 上只有单元测试和扩展的检查在 GitHub Actions 里跑过并通过（不开窗口），其余没测。
+- **平台**：GitHub Actions 在 macOS arm64、Windows x64、Linux x64 三个 runner 上各开一次真窗口（`--check-window`，Linux 用虚拟显示器），
+  NativeAOT 包在 macOS 和 Windows 上构建并验证。人工在真桌面上验证过的只有 macOS arm64（JIT + NativeAOT）和一次 Windows x64 的
+  NativeAOT 包；Linux 的真实桌面（X11 / Wayland）、输入法、多显示器和高 DPI 没有人工验证过，runner 上也没有输入法可用。
 
 ## 路线图
 
@@ -1278,7 +1293,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
    列表（见 [`ide/vs/README.md`](ide/vs/README.md)）。接下来是 Rider，以及 Visual Studio 里还没单独验证的 C# 补全说明、
    文档高亮、语言配置和断点；再往后是 `@code` 里的悬停和签名帮助、`override` 列表、参数名提示，反编译文档里的跳转。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
-6. 把 `--check-window` 接进 GitHub Actions（先确认 runner 上能开窗口），在 Windows 和 Linux 上跑通它，再用系统级的输入自动化
-   （真实鼠标、键盘、输入法）补上它不覆盖的那一段；以及 Skia 直绘后端的可行性评估。
+6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
+   键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
 7. 样式：设计变量与亮 / 暗主题（`@theme`，标记和规则里都能用，换主题不用重建界面），选择器的 `Or` / `Not` / 按属性值选择，
    跨文件的“类名没有对应的规则”诊断。

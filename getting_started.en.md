@@ -718,7 +718,7 @@ Two more boundaries are worth noting:
 - `@foreach` is not a virtualized list; switch to `@template` when the data reaches thousands of rows (see Section 6.2).
 - Components are disposed when removed from the control tree, and the same component instance cannot be reattached to the tree. Keep data you need to preserve in a parent component or in the model.
 
-For more limitations of the current version, see [Known limitations](README.md#已知限制) in the README. The repository currently has real-window validation on macOS arm64 and Windows x64. On Linux, tests mostly run without a window, so if you plan to use a Linux desktop, run the examples in your environment first.
+For more limitations of the current version, see [Known limitations](README.md#已知限制) in the README. GitHub Actions opens a real window on each of macOS, Windows and Linux to check the demo (`--check-window`; on Linux, on a virtual display). Verified by hand on a real desktop are macOS arm64 and Windows x64; a real Linux desktop is not yet, so if you plan to use one, run the examples in your environment first.
 
 ## 13. Next steps
 
