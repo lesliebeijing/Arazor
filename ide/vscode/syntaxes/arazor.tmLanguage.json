@@ -15,6 +15,7 @@
         { "include": "#html-comment" },
         { "include": "#escape" },
         { "include": "#file-directive" },
+        { "include": "#style-block" },
         { "include": "#code-block" },
         { "include": "#control-block" },
         { "include": "#explicit-expression" },
@@ -76,6 +77,21 @@
         { "include": "source.cs#type" },
         { "match": "[A-Za-z_][A-Za-z0-9_]*", "name": "entity.name.type.namespace.cs" },
         { "match": "=", "name": "keyword.operator.assignment.cs" }
+      ]
+    },
+
+    "style-block": {
+      "comment": "@style { ... }: the rules of the file, in markup: a tag with the classes it selects by and the properties it sets.",
+      "begin": "(@)(style)\\b\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.other.style.arazor" },
+        "3": { "name": "punctuation.section.block.begin.arazor" }
+      },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "patterns": [
+        { "include": "#content" }
       ]
     },
 

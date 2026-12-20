@@ -1,0 +1,23 @@
+@using Avalonia.Media
+
+<StackPanel>
+    <Button Classes="primary" Content="Save" />
+</StackPanel>
+
+@style {
+    <Button Classes="primary" Background="#2563EB" Padding="16,6" />
+    <Button Classes="primary:pointerover" Background="@(Accent)" />
+    <Border Classes="card" Background="@(new SolidColorBrush { Color = Colors.Red })">
+        <TextBlock Classes="title" FontWeight="Bold" FontSize="16" />
+        <StackPanel @child>
+            <TextBlock Classes="hint" />
+        </StackPanel>
+    </Border>
+    <Button @template>
+        <Border Name="PART_ContentPresenter" CornerRadius="6" />
+    </Button>
+}
+
+@code {
+    [State] public IBrush Accent = new SolidColorBrush(Color.FromArgb(0xFF, 0x1D, 0x4E, 0xD8));
+}
