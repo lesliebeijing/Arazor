@@ -359,7 +359,7 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | `[State] private int _count = 0;`<br>`[State] public string Title { get; set; } = "";` | 响应式状态。字段或自动属性都行，**名字和可访问性保持不变**，读写它就像普通成员；实现在幕后是一个隐藏的 `Signal<T>`。 |
 | `[Param] public int Step { get; set; } = 1;` | 组件参数：由父组件的标记赋值，两端都是响应式的。 |
 | `[Derived] public int Doubled => Count * 2;` | 派生值：惰性求值并缓存，只有它读过的信号真的变了才重算；归组件作用域所有，组件释放时停止订阅。 |
-| `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。 |
+| `[Effect] void Log() { Console.WriteLine(Count); }` | 副作用：挂载时执行一次，之后每次它读过的信号变化就再执行。等价于 Jazor 的 `$effect()`。可以是 `async Task`（带 `CancellationToken`），也可以返回 `IDisposable`，见下文。 |
 
 在 effect / `[Derived]` / `[Effect]` 方法里**读**状态会登记依赖，**写**状态只会重跑真正受影响的那几个。
 
@@ -384,7 +384,21 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 `ReactiveList<T>` 的读取（`Count`、索引器、枚举）会被跟踪，集合变化和条目属性变化都会通知；`ReactiveObject` 提供
 属性变更通知，由 `ReactiveList` 的条目和 `@foreach` / `@template` 的行监听。
 
-依赖跟踪覆盖 effect 同步调用到的代码。在 `[Effect]` 里直接调一个 `async` 方法时，它在第一个 `await` 之前读的 `[State]` 也会登记为依赖；如果这个方法接着又写这些状态，就可能重入并取消自己（Lumen 的图片选中加载遇到过）。异步副作用应该在 effect 里 `Dispatcher.UIThread.Post` 后再启动，或用 `Rx.Untracked` 包住不应登记依赖的调用段。
+**`[Effect]` 方法可以是异步的，也可以返回要释放的东西。**
+
+| 写法 | 含义 |
+|---|---|
+| `[Effect] void Log() { … }` | 同步副作用。 |
+| `[Effect] IDisposable Watch() { …; return subscription; }` | 返回的东西在下一次运行之前、组件释放时被释放：计时器、订阅、打开的文件。 |
+| `[Effect] async Task Follow(CancellationToken token) { … }` | 异步副作用：第一个 `await` 之前读到的是它的依赖；`token` 在它要再运行时和组件释放时被取消。也可以不带参数（`async Task Follow()`），或返回 `ValueTask`。 |
+
+- 依赖跟踪覆盖 effect 同步调用到的代码，到第一个 `await` 为止：之后读到的**不**算依赖。
+- 异步 effect 自己写状态不会让自己重跑，第一个 `await` 之前和之后都一样；别人改了它读过的状态才是重跑的理由。重跑时上一次运行先停下
+  （`token` 被取消），所以每个 `await` 之后都要能停下来：把 `token` 传给 `Task.Delay`、`await foreach` 这类调用。
+- 第一个 `await` 之后抛出的异常交给 `Rx.OnError`（没设置就抛出）；`token` 取消不算错误。
+- 在 `OnMount` 里启动、不属于某个 effect 的工作，用 `Scope.CancellationToken`：作用域释放时它被取消（组件被 `@if` / `@foreach` 移除、模板行滚出可视区）。
+- 在 `[Effect]` 里不 `await` 地调用一个 `async` 方法（`_ = LoadAsync();`）时，它在第一个 `await` 之前读的状态仍然算依赖，之后写的状态会让这个 effect 重跑。
+  能写成 `async Task` 的 `[Effect]` 就直接写；要延后启动用 `Dispatcher.UIThread.Post`，不应登记依赖的读取用 `Rx.Untracked` 包住。
 
 ### 属性
 
@@ -1040,9 +1054,9 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 |---|---|
 | `Signal<T>` | 可写值。读它时如果正处于 effect / 派生值中，就登记依赖。 |
 | `Computed<T>` | 惰性、带缓存的派生值（`[Derived]` 的底座），只在依赖真的变了才重算，从不发布中间值。 |
-| `Effect` | 依赖变化时重跑的副作用；同一轮调度里合并成一次。 |
+| `Effect` | 依赖变化时重跑的副作用；同一轮调度里合并成一次。可以返回要释放的东西，也可以是异步的（见「响应式状态」）。 |
 | `Rx.Batch` / `Rx.Untracked` | 合并多次修改 / 读而不登记依赖。 |
-| `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。 |
+| `ReactiveScope` | 拥有 effect、派生值、子作用域和槽位；释放一个作用域就释放它拥有的一切。它给出的 `CancellationToken`（`Scope.CancellationToken`）在释放时取消。 |
 | `ReactiveList<T>` | 读取（`Count`、索引器、枚举）会被跟踪；集合变化和条目属性变化都会通知。 |
 | `ReactiveObject` | 最小的 `INotifyPropertyChanged` 基类；`ReactiveList` 的条目和 `@foreach` / `@template` 的行监听它来响应属性变化。 |
 | `Slot` / `ChildNode` / `ChildList` | 模板里的动态区间（`@if` 分支、`@foreach` 行）。控件树只构建一次，之后只是在这些区间里插入 / 移除 / 复用。 |
