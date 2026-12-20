@@ -1,0 +1,19 @@
+templates/arazor/AppStyles.arazor
+  s_d3d792f6c49638::t_d50de7f5344019 6-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "20ea024ce699aa7edcc1b88ba333d345cf9105c6",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
