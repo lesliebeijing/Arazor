@@ -44,6 +44,13 @@ public abstract class StyleSheet : Styles
     protected void __show(params Style[] rules) => ArazorStyles.Show(_target, ref _shown, rules);
 
     /// <summary>
+    /// What the <c>@theme</c> block of the sheet says: the design variables of the application. The generator writes the
+    /// call in <see cref="Fill"/>. Said for the sheet a host holds (not the new version of the class that fills it under
+    /// hot reload), so that what it says anew takes the place of what it said before.
+    /// </summary>
+    protected void __theme(params (string Name, string Light, string? Dark)[] variables) => ThemeVariables.Say(_target, variables);
+
+    /// <summary>
     /// Hot reload: the new version of the class of this sheet is <paramref name="newer"/>. What the new one made for
     /// itself when it was made goes, and its rules are what this sheet shows from now on.
     /// </summary>
@@ -56,6 +63,16 @@ public abstract class StyleSheet : Styles
         newer._filler = null;
         newer.Clear();
         ShowBy(newer);
+    }
+
+    /// <summary>
+    /// Lets the effects the rules are made in go (its own, or those of the version that fills it): the window that showed
+    /// this sheet has closed, and nothing is read for its rules from then on.
+    /// </summary>
+    internal void Release()
+    {
+        Scope.Dispose();
+        _filler?.Scope.Dispose();
     }
 
     /// <summary>
@@ -91,6 +108,10 @@ public abstract class StyleSheet : Styles
             before.Scope.Dispose();
             before._target = before;
         }
+        // What the variables of the theme are is said by the code that fills a sheet (its __theme): what was said before
+        // gives way, and so does what the filler said for itself when it was made, before it filled anyone.
+        ThemeVariables.Forget(this);
+        ThemeVariables.Forget(by);
         _shown = null;
         Clear();
         _filler = by;

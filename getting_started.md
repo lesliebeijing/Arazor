@@ -688,6 +688,10 @@ Styles.Add(new AppStyles());          // AppStyles.arazor
 <Button Classes="primary" Content="保存" />
 ```
 
+颜色要跟着亮 / 暗主题变时，用设计变量：样式表里 `@theme { … }` 写下每个变量在亮色主题下的值，`@dark { … }` 里写下暗色主题下的，属性里写
+`Background="var(Surface)"`。模板工程的 `AppStyles.arazor` 已经这样写了（`Accent`、`Face`、`Ink`、`Muted`、`Line`）。写法、能用在哪些属性上、
+换主题时发生什么，见 [README](README.md#设计变量与亮--暗主题theme)。
+
 样式也照旧可以用 C# 写（`Styles.Add(new Style(...))`）。Arazor 没有 XAML 里的 `{StaticResource}`、`{Binding}` 这类标记扩展：资源、转换器、弹出层等用 C# 构造后传入。规则里还能写什么（伪类、`@child` / `@template`、带表达式的值）、热重载，见 [README](README.md#样式)；动态 `Classes` 的写法（如 `Classes="tab @(...)"`）在 [README](README.md#属性) 里有说明。
 
 ## 11. 完整练习：待办清单
@@ -810,6 +814,7 @@ dotnet run
 | `ARZ0005`，找不到标签 | 标签对应一个组件；检查组件文件名、所在文件夹的命名空间，以及父文件里是否写了 `@using Hello.Components` |
 | `ARZ0013`，标签不是控件 | 那是一个 store 或普通类：store 在 `@code` 里 `new`，标记里读它的值（见第 4.4 节） |
 | `ARZ0014`（警告）：注释显示成了文字 | 标记里不认 `//` 和 `/* */`，它们会原样显示出来。注释写 `@* … *@`；真要显示以 `//` 开头的文字，把斜杠写成 `&#47;` |
+| `ARZ0015`，`@theme` 的问题 | `@theme` 只能写在样式表文件里（没有根元素的 `.arazor`），视图用 `var(名字)` 读；只在 `@dark` 里有值的变量，外面也要有亮色主题下的值 |
 | `ARZ0001`，说 `@while` / `@try` / `@await` / `@{ … }` 不能写在标记里 | 标记里只有标记和表达式：语句写进 `@code` 的方法，循环用 `@foreach`，按条件显示用 `@if`，异步加载写成 `[Effect] async Task` 方法再把结果写进状态 |
 | 想写右键菜单，或要一个确认框 | `<ContextMenu>` 写成元素的子元素就是它的右键菜单（见第 6.2 节）；确认、输入、提示用 `Dialog.Confirm` / `Prompt` / `Message`（见第 9.1 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |

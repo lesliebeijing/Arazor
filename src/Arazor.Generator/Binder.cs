@@ -180,6 +180,8 @@ internal sealed class ArzBinder
     // Symbol keys need Roslyn's own comparer (symbols are not compared by reference).
     private readonly Dictionary<INamedTypeSymbol, Dictionary<string, IPropertySymbol?>> _properties = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, (string Name, IPropertySymbol Property)?> _content = new(SymbolEqualityComparer.Default);
+    // The design variables of the @theme blocks of the compilation: the name, what it is for the light theme and for the dark one.
+    private readonly Dictionary<string, (string? Light, string? Dark)> _theme = new(StringComparer.Ordinal);
     private readonly List<(ArzDeclaration Declaration, SyntaxTree Tree)> _with = new();
 
     private ArzBinder(Compilation merged, IEnumerable<(ArzDeclaration Declaration, SyntaxTree Tree)> declarations)
@@ -212,6 +214,15 @@ internal sealed class ArzBinder
             _scopes[declaration.File] = (merged.GetSemanticModel(tree), declaration.Position);
             _declarations[declaration.File] = declaration;
             _with.Add((declaration, tree));
+            // The design variables the file's @theme block defines: the application's, wherever in this compilation they are written.
+            if (declaration.File.Document?.Theme is { } theme)
+            {
+                foreach (var variable in theme.Variables)
+                {
+                    var known = _theme.TryGetValue(variable.Name, out var before) ? before : (null, null);
+                    _theme[variable.Name] = variable.Dark ? (known.Light, variable.Value) : (variable.Value, known.Dark);
+                }
+            }
         }
     }
 
@@ -833,6 +844,67 @@ internal sealed class ArzBinder
         var scope = Scope(file);
         var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
         return info.Type != null && info.Type.SpecialType == SpecialType.System_String;
+    }
+
+    // --- design variables (@theme) ---
+
+    private static readonly Regex ThemeVariable = new Regex(@"^var\(\s*([A-Za-z_]\w*)\s*\)$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The design variables the <c>@theme</c> blocks of this compilation define: the name, and what it is for the light
+    /// theme and for the dark one where written.
+    /// </summary>
+    public IReadOnlyDictionary<string, (string? Light, string? Dark)> Variables => _theme;
+
+    /// <summary>Whether a design variable can be given to a property: it is a string, read as the literal form of the property's type.</summary>
+    public bool ReadsVariables(ArzMember member)
+    {
+        var type = WithoutNull(member.Type);
+        return IsText(member) || type.SpecialType == SpecialType.System_Object || StringForm(type, type.ToDisplayString(Fq)) != null;
+    }
+
+    /// <summary>The design variable an attribute value reads ("var(Surface)"), or null where the value reads none.</summary>
+    public static string? ThemeName(string text)
+    {
+        var match = ThemeVariable.Match(text.Trim());
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>
+    /// The C# that gives <paramref name="member"/> the value of the design variable <paramref name="name"/>: the variable
+    /// is a string, read as the literal form of the member's type is, the way a string expression is
+    /// (<see cref="ExpressionFor"/>). It is read where it stands, in an effect, and again when the theme being shown
+    /// changes. Where the <c>@theme</c> blocks of this compilation say what the variable is, each value is checked now
+    /// against the property (<paramref name="error"/>); where none defines it while some define others, that is said
+    /// as a warning (<paramref name="doubt"/>): the theme may be written in another project.
+    /// </summary>
+    public string? ThemeValue(ArzFile file, ArzMember member, string name, out string? error, out string? doubt)
+    {
+        error = null;
+        doubt = null;
+        var type = WithoutNull(member.Type);
+        var form = IsText(member) || type.SpecialType == SpecialType.System_Object ? "{0}" : StringForm(type, type.ToDisplayString(Fq));
+        if (form == null)
+        {
+            error = "属性 " + member.Name + " 的类型 " + type.Name + " 没有字面量形式，读不了主题变量 var(" + name + ")（用 @(...) 表达式）";
+            return null;
+        }
+        if (_theme.TryGetValue(name, out var known))
+        {
+            foreach (var (shown, value) in new[] { ("亮色", known.Light), ("暗色", known.Dark) })
+            {
+                if (value == null || form == "{0}") continue;
+                if (ConvertLiteral(file, member, value, out var said) == null)
+                {
+                    error = "主题变量 '" + name + "' 的" + shown + "值 '" + value + "' 读不了：" + said;
+                    return null;
+                }
+            }
+        }
+        else if (_theme.Count > 0) doubt = "主题变量 '" + name + "' 没有定义：@theme 里没有它";
+
+        var read = "global::Arazor.Runtime.ThemeVariables.Value(" + ArzCode.Str(name) + ", static __arzT => " + string.Format(CultureInfo.InvariantCulture, form, "__arzT") + ")";
+        return IsText(member) ? "global::Arazor.Runtime.ArazorRuntime.ToText(" + read + ")" : read;
     }
 
     // --- string expressions ---

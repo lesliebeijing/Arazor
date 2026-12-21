@@ -43,7 +43,7 @@ internal readonly record struct Candidate(string Label, int Kind, string? Detail
 internal static class Completion
 {
     // What the protocol counts a completion item as.
-    private const int ClassKind = 7, PropertyKind = 10, KeywordKind = 14, ColorKind = 16, EnumMemberKind = 20, ConstantKind = 21, EventKind = 23;
+    private const int ClassKind = 7, VariableKind = 6, PropertyKind = 10, KeywordKind = 14, ColorKind = 16, EnumMemberKind = 20, ConstantKind = 21, EventKind = 23;
 
     private static readonly SymbolDisplayFormat Minimal = SymbolDisplayFormat.MinimallyQualifiedFormat;
     private static readonly SymbolDisplayFormat Full = SymbolDisplayFormat.FullyQualifiedFormat;
@@ -260,7 +260,12 @@ internal static class Completion
         else if (attribute == "@slot" && spot.Parent != null && binder.ResolveTag(file, spot.Parent) is { Type: not null, Kind: ArzKind.Component } parent)
             made = cache.Made("slots:" + spot.Parent, () => Slots(binder, file, parent));
         else if (tag?.Type != null && binder.ResolveProperty(file, tag, attribute, out _) is { } member)
+        {
             made = cache.Made(ValuesOf(member), () => OfType(binder, member));
+            // What a value can read of the application's theme: a design variable, for a property that takes the literal of
+            // its type. Not kept: the theme of the project is read as it is now, each time it is asked for.
+            if (binder.Variables.Count > 0 && binder.ReadsVariables(member)) made = made.Concat(VariableReads(binder)).ToArray();
+        }
         else return items;
 
         // Inside quotes that are typed already the value alone goes; after a "=" the quotes come with it. The list
@@ -275,6 +280,11 @@ internal static class Completion
         }
         return items;
     }
+
+    /// <summary>Each design variable of the theme as a value reads it ("var(Surface)"), with what it is for each theme.</summary>
+    private static IEnumerable<Candidate> VariableReads(ArzBinder binder)
+        => binder.Variables.Select(variable => new Candidate("var(" + variable.Key + ")", VariableKind, "@theme",
+            variable.Value.Light + (variable.Value.Dark is { } dark ? " / " + dark : null), "var(" + variable.Key + ")"));
 
     /// <summary>
     /// The class names a <c>Classes</c> attribute can be given here: in a rule, those the view of the file gives its

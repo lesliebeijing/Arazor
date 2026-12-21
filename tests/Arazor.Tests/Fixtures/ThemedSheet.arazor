@@ -1,0 +1,17 @@
+@* A style sheet with design variables: what a view reads with var(…), for the light theme and for the dark one. *@
+@theme {
+    TestSurface: #FFFFFF;
+    TestInk: #0F172A;
+    TestRadius: 8;
+    TestTitle: Hello;
+
+    @dark {
+        TestSurface: #0B1120;
+        TestInk: #F1F5F9;
+        TestTitle: Hello in the dark;
+    }
+}
+
+@style {
+    <Border Classes="themed-card" Background="var(TestSurface)" />
+}

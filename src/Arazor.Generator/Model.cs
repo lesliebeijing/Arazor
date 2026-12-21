@@ -161,6 +161,24 @@ internal sealed class ArzForeach : ArzNode
     public List<ArzNode> Children = new List<ArzNode>();
 }
 
+/// <summary>
+/// A design variable of a <c>@theme</c> block: its name, its value as written, and whether it is what the variable is
+/// while the dark theme is shown.
+/// </summary>
+internal sealed class ArzThemeVariable
+{
+    public string Name = "";
+    public string Value = "";
+    public int Offset;
+    public bool Dark;
+}
+
+/// <summary>The <c>@theme</c> block of a style sheet file: the design variables of the application, for the light theme and for the dark one.</summary>
+internal sealed class ArzThemeBlock : ArzNode
+{
+    public List<ArzThemeVariable> Variables = new List<ArzThemeVariable>();
+}
+
 internal sealed class ArzDocument
 {
     public List<string> Usings = new List<string>();
@@ -177,7 +195,13 @@ internal sealed class ArzDocument
     /// <summary>Where the "<c>@</c>" of the <c>@style</c> block is, or -1 where the file has none.</summary>
     public int StyleOffset = -1;
 
-    /// <summary>True of a file that has a <c>@style</c> block and no markup: a style sheet, made into a class of <c>StyleSheet</c>, not a component.</summary>
+    /// <summary>The <c>@theme</c> block of the file, where it has one: its design variables.</summary>
+    public ArzThemeBlock? Theme;
+
+    /// <summary>
+    /// True of a file that has a <c>@style</c> or a <c>@theme</c> block and no markup: a style sheet, made into a class of
+    /// <c>StyleSheet</c>, not a component.
+    /// </summary>
     public bool IsStyleSheet;
 
     /// <summary>

@@ -144,6 +144,17 @@ public static class Program
         Console.WriteLine($"  literals:      {(literals ? "read" : "WRONG")} (brush by name and by digits, shared; thickness; grid length; point)");
         ok = ok && literals;
 
+        // The design variables of a theme (@theme in AppStyles.arazor, read with var(…)): said once, read by name as the literal of the property.
+        // No application here, so the theme shown is the light one.
+        Arazor.Runtime.ThemeVariables.Define(("Check", "#2563EB", "#38BDF8"), ("Corner", "8", null));
+        var theme = Arazor.Runtime.ThemeVariables.Text("Check") == "#2563EB"
+                    && Arazor.Runtime.ThemeVariables.Text("Corner") == "8"
+                    && Arazor.Runtime.ThemeVariables.Text("Nowhere") == null
+                    && Arazor.Runtime.ThemeVariables.Value("Check", Arazor.Runtime.Literals.Brush) is Avalonia.Media.ISolidColorBrush accent && accent.Color == Avalonia.Media.Color.FromArgb(0xFF, 0x25, 0x63, 0xEB)
+                    && Arazor.Runtime.ThemeVariables.Value("Corner", Arazor.Runtime.Literals.CornerRadius) == new CornerRadius(8);
+        Console.WriteLine($"  theme:         {(theme ? "read" : "WRONG")} (a variable by name, as the literal of the property; nothing where no theme says it)");
+        ok = ok && theme;
+
         Console.WriteLine(ok ? "  result:        OK" : "  result:        FAILED");
         return ok ? 0 : 1;
     }
@@ -446,6 +457,20 @@ internal static class HeadlessUiCheck
         Click(window, Over<Button>(window, button => Equals(button.Content, Dialog.Text.Ok)));
         Settle();
         Expect("Dialog.Message: one button, which closes it", kit.Status == "提示关掉了" && !Dialog.IsOpen(askNew), $"status = '{kit.Status}'");
+
+        // 11. The theme: a rule that reads a design variable (var(Accent); the @theme block of AppStyles.arazor says what it
+        //     is under each theme) is made again when the theme the application shows changes, on the same control
+        var activeTab = strip.Single(button => button.Classes.Contains("active"));
+        Color? Accent() => (activeTab.BorderBrush as ISolidColorBrush)?.Color;
+        Expect("@theme, var(…): a rule reads the variable as the dark theme has it, which the application asks for",
+            Accent() == Color.Parse("#38BDF8") && ThemeVariables.Current == ThemeVariant.Dark, $"{Accent()} / {ThemeVariables.Current}");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+        Settle();
+        Expect("…as the light theme has it when the application asks for that one, the control the same",
+            Accent() == Color.Parse("#2563EB") && ThemeVariables.Current == ThemeVariant.Light && ReferenceEquals(Find<Tabs>(view), tabs), $"{Accent()} / {ThemeVariables.Current}");
+        Application.Current.RequestedThemeVariant = ThemeVariant.Dark;
+        Settle();
+        Expect("…and the dark one again", Accent() == Color.Parse("#38BDF8") && ThemeVariables.Current == ThemeVariant.Dark, $"{Accent()} / {ThemeVariables.Current}");
 
         var frame = window.CaptureRenderedFrame();
         var screenshot = Path.Combine(AppContext.BaseDirectory, "arazor-aot.png");

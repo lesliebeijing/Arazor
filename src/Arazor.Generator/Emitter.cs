@@ -1043,6 +1043,7 @@ internal sealed class Emitter
         L("");
         L("protected override void Fill()");
         L("{");
+        foreach (var definition in ThemeDefinitions()) L(definition);
         L("Scope.Effect(() =>");
         L("{");
         var shown = EmitRules(_doc.Styles, null, false, false);
@@ -1050,6 +1051,35 @@ internal sealed class Emitter
         L("__show(" + string.Join(", ", shown) + ");");
         L("});");
         L("}");
+    }
+
+    /// <summary>
+    /// What the <c>@theme</c> block of the sheet says, as the call that defines the variables: the name, its value, and what
+    /// it is in the dark theme where written. A variable written twice for one theme is said, and so is one that has a
+    /// value in <c>@dark</c> alone.
+    /// </summary>
+    private List<string> ThemeDefinitions()
+    {
+        var lines = new List<string>();
+        if (_doc.Theme is not { } theme) return lines;
+        var light = new Dictionary<string, ArzThemeVariable>(StringComparer.Ordinal);
+        var dark = new Dictionary<string, ArzThemeVariable>(StringComparer.Ordinal);
+        foreach (var variable in theme.Variables)
+        {
+            var forTheme = variable.Dark ? dark : light;
+            if (forTheme.TryGetValue(variable.Name, out var before))
+                Warn("ARZ0002", "主题变量 '" + variable.Name + "' 写了两次（" + (variable.Dark ? "@dark 块里，第一次在 " : "第一次在 ") + LineOf(before.Offset) + " 行）", variable.Offset);
+            else forTheme.Add(variable.Name, variable);
+        }
+        foreach (var atNight in dark)
+        {
+            if (!light.ContainsKey(atNight.Key)) Warn("ARZ0015", "主题变量 '" + atNight.Key + "' 只在 @dark 里有值：@theme 里也要有它，那是亮色主题下的值", atNight.Value.Offset);
+        }
+        if (light.Count == 0) return lines;
+        var definitions = light.Values.Select(value => "(" + ArzCode.Str(value.Name) + ", " + ArzCode.Str(value.Value) + ", "
+            + (dark.TryGetValue(value.Name, out var atNight) ? ArzCode.Str(atNight.Value) : "null") + ")");
+        lines.Add("__theme(" + string.Join(", ", definitions) + ");");
+        return lines;
     }
 
     /// <summary>
@@ -1128,11 +1158,23 @@ internal sealed class Emitter
                         refused = true;
                         break;
                     }
-                    var value = _binder!.ConvertLiteral(_file, member, literal.Value, out var error);
+                    string? said, doubt;
+                    string? value;
+                    if (ArzBinder.ThemeName(literal.Value) is { } variable)
+                    {
+                        // Read in the effect the rules are made in: the rule is made anew when the theme changes.
+                        value = _binder!.ThemeValue(_file, member, variable, out said, out doubt);
+                        if (value != null && doubt != null) _diagnostics.Add(new ArzDiagnostic("ARZ0015", doubt, literal.Offset, isWarning: true));
+                    }
+                    else
+                    {
+                        value = _binder!.ConvertLiteral(_file, member, literal.Value, out said);
+                        doubt = null;
+                    }
                     if (value == null)
                     {
                         refused = true;
-                        Warn("ARZ0007", error ?? ("无法转换 '" + literal.Value + "'"), literal.Offset);
+                        Warn("ARZ0007", said ?? ("无法转换 '" + literal.Value + "'"), literal.Offset);
                     }
                     else setters.Add(SetterOf(member, value));
                     break;
@@ -1466,7 +1508,10 @@ internal sealed class Emitter
         foreach (var attribute in element.Attributes)
         {
             if (!(attribute is ArzLiteralAttribute literal)) continue;
-            var statement = LiteralStatement(tag, v, literal);
+            // A value that reads a design variable ("var(Surface)") is set in an effect, to be set again when the theme changes.
+            var statement = tag.Resolved && ArzBinder.ThemeName(literal.Value) != null
+                ? ThemeStatement(tag, v, literal, ctx)
+                : LiteralStatement(tag, v, literal);
             if (statement == null) continue;
             Map(literal.Offset);
             L(statement);
@@ -1563,6 +1608,33 @@ internal sealed class Emitter
         copy.Attributes.AddRange(element.Attributes);
         copy.Children.AddRange(element.Children.Where(child => child is not ArzElement asElement || !menus.Contains(asElement)));
         return copy;
+    }
+
+    /// <summary>
+    /// An attribute whose value is a design variable (<c>var(Surface)</c>): an effect of the scope, so that the property is
+    /// set again when the theme being shown changes. The variable is a string, read as the literal of the property's type is.
+    /// </summary>
+    private string? ThemeStatement(TagInfo tag, string v, ArzLiteralAttribute literal, Ctx ctx)
+    {
+        var member = _binder!.ResolveProperty(_file, tag.Semantic!, literal.Name, out var error);
+        if (member == null)
+        {
+            Warn("ARZ0006", error ?? ("没有可设置的属性 '" + literal.Name + "'"), literal.Offset);
+            return null;
+        }
+        if (member.IsClasses)
+        {
+            Warn("ARZ0007", "Classes 需要空格分隔的类名，读不了主题变量（要按主题换类名，用 @(...) 表达式）", literal.Offset);
+            return null;
+        }
+        var value = _binder.ThemeValue(_file, member, ArzBinder.ThemeName(literal.Value)!, out var said, out var doubt);
+        if (value == null)
+        {
+            Warn("ARZ0007", said ?? ("读不了 '" + literal.Value + "'"), literal.Offset);
+            return null;
+        }
+        if (doubt != null) _diagnostics.Add(new ArzDiagnostic("ARZ0015", doubt, literal.Offset, isWarning: true));
+        return Effect(ctx, literal.Value, Assign(v, member, value));
     }
 
     private string? LiteralStatement(TagInfo tag, string v, ArzLiteralAttribute literal)

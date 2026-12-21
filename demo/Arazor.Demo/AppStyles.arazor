@@ -1,3 +1,18 @@
+@* The design variables of the application (@theme): what a color is under the light theme and under the dark one. A
+   property reads one by name — BorderBrush="var(Accent)" — in a rule here or in a view, and is given it again when the
+   theme the application shows changes (RequestedThemeVariant, or the system's), without the view being built again. *@
+@theme {
+    Accent: #2563EB;
+    Face: #FFFFFF;
+    Edge: #DBEAFE;
+
+    @dark {
+        Accent: #38BDF8;
+        Face: #1E293B;
+        Edge: #334155;
+    }
+}
+
 @* The styles of the application, in markup. A file with a @style block and no view of its own is a style sheet:
    Program.cs adds it to the application next to the theme, as any Styles is. A rule is a tag with the classes it
    selects by and the properties it sets; a control joins it by its classes (Classes="pill", Classes="tab active"). *@
@@ -6,11 +21,11 @@
     <Border Classes="pill bright" Background="#4338CA" BorderBrush="#818CF8" />
     <Border Classes="dim" Opacity="0.5" />
 
-    @* The strip of the Tabs component: plain buttons, by their classes. *@
-    <Button Classes="tab" Background="Transparent" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="0,0,0,2" CornerRadius="0" Padding="12,6" />
-    <Button Classes="tab active" Foreground="White" BorderBrush="#38BDF8" />
+    @* The strip of the Tabs component: plain buttons, by their classes. The active one is marked with the accent of the theme. *@
+    <Button Classes="tab" Background="Transparent" Foreground="#94A3B8" BorderBrush="var(Edge)" BorderThickness="0,0,0,2" CornerRadius="0" Padding="12,6" />
+    <Button Classes="tab active" Foreground="White" BorderBrush="var(Accent)" />
 
     @* A built-in dialog (Arazor.Controls.Dialog) looks as the runtime makes it; a rule on the class of one of its
        parts is how the application says otherwise. *@
-    <Border Classes="dialog-box" BorderBrush="#38BDF8" />
+    <Border Classes="dialog-box" BorderBrush="var(Accent)" />
 }

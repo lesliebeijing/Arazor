@@ -1219,6 +1219,142 @@ public sealed class GeneratorTests
         Assert.Equal("ARZ0007", error.Id);
     }
 
+    // --- @theme: the design variables of an application ---
+
+    private const string ThemeSheet = """
+        @theme {
+            Surface: #FFFFFF;
+            Ink: #0F172A
+            Radius: 8;
+
+            @dark {
+                Surface: #0B1120;
+                Ink: #F1F5F9;
+            }
+        }
+        """;
+
+    private const string ThemedBorder = "<StackPanel><Border Name=\"card\" Background=\"var(Surface)\" CornerRadius=\"var(Radius)\" /></StackPanel>";
+
+    [Fact]
+    public void A_theme_block_makes_a_style_sheet_that_says_what_its_variables_are()
+    {
+        var run = Run(true, ("/src/App/AppStyles.arazor", ThemeSheet));
+        Assert.Empty(Errors(run));
+        AssertCode(@"public sealed class AppStyles : global::Arazor\.Runtime\.StyleSheet", run.Generated);
+        // Each variable once: its name, what it is, and what it is in the dark theme (null where that is not written).
+        AssertCode("""__theme\(\("Surface", "#FFFFFF", "#0B1120"\), \("Ink", "#0F172A", "#F1F5F9"\), \("Radius", "8", null\)\);\s*Scope\.Effect""", run.Generated);
+        Assert.Empty(CompiledErrors(("/src/App/AppStyles.arazor", ThemeSheet)));
+    }
+
+    [Fact]
+    public void An_attribute_that_reads_a_design_variable_is_set_in_an_effect_and_set_again_when_the_theme_changes()
+    {
+        const string view = """
+            <StackPanel>
+                <Border Background="var(Surface)" CornerRadius="var(Radius)" />
+                <TextBlock Text="var(Title)" />
+            </StackPanel>
+            """;
+        var sheet = ThemeSheet.Replace("Radius: 8;", "Radius: 8;\n    Title: Hello;");
+        (string Path, string Source)[] files = [("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", view)];
+        var run = Run(true, files);
+        Assert.Empty(Errors(run));
+        var generated = run.Generated;
+        // Not a literal made once: the value is read where an effect of the scope runs, as the literal of the property's type is.
+        AssertCode("""__s0\.Effect\(\(\) => \{ __c\d+\.Background = global::Arazor\.Runtime\.ThemeVariables\.Value\("Surface", static __arzT => global::Arazor\.Runtime\.Literals\.Brush\(__arzT\)\); \}\);""", generated);
+        AssertCode("""__c\d+\.CornerRadius = global::Arazor\.Runtime\.ThemeVariables\.Value\("Radius", static __arzT => global::Arazor\.Runtime\.Literals\.CornerRadius\(__arzT\)\)""", generated);
+        AssertCode("""__c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(global::Arazor\.Runtime\.ThemeVariables\.Value\("Title", static __arzT => __arzT\)\)""", generated);
+        Assert.DoesNotContain("Literals.Brush(\"#FFFFFF\")", generated, StringComparison.Ordinal);
+        Assert.Empty(CompiledErrors(files));
+    }
+
+    [Fact]
+    public void A_rule_that_reads_a_design_variable_is_made_again_when_the_theme_changes()
+    {
+        const string view = """
+            <StackPanel />
+
+            @style {
+                <Border Classes="card" Background="var(Surface)" />
+            }
+            """;
+        (string Path, string Source)[] files = [("/src/App/AppStyles.arazor", ThemeSheet), ("/src/App/MainView.arazor", view)];
+        var run = Run(true, files);
+        Assert.Empty(Errors(run));
+        AssertCode("""BackgroundProperty, global::Arazor\.Runtime\.ThemeVariables\.Value\("Surface", static __arzT => global::Arazor\.Runtime\.Literals\.Brush\(__arzT\)\)""", run.Generated);
+        Assert.Empty(CompiledErrors(files));
+    }
+
+    [Fact]
+    public void What_a_design_variable_is_checked_against_the_property_that_reads_it()
+    {
+        const string bad = "<StackPanel><Border CornerRadius=\"var(Surface)\" /></StackPanel>";
+        var error = Assert.Single(Errors(Run(true, ("/src/App/AppStyles.arazor", ThemeSheet), ("/src/App/MainView.arazor", bad))));
+        Assert.Equal("ARZ0007", error.Id);
+        Assert.Contains("主题变量 'Surface'", error.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Contains("数字", error.GetMessage().ToString(), StringComparison.Ordinal);
+
+        // The value of the dark theme is read too: one that cannot be read there is said there.
+        var sheet = "@theme {\n    Pad: 8;\n    @dark {\n        Pad: eight;\n    }\n}";
+        var dark = Assert.Single(Errors(Run(true, ("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", "<StackPanel><Border Padding=\"var(Pad)\" /></StackPanel>"))));
+        Assert.Equal("ARZ0007", dark.Id);
+        Assert.Contains("暗色值 'eight'", dark.GetMessage().ToString(), StringComparison.Ordinal);
+
+        // A property with no literal form cannot read a variable; the text of a class name neither.
+        const string neither = "<StackPanel><Slider Width=\"var(Radius)\" Classes=\"var(Radius)\" /></StackPanel>";
+        var said = Errors(Run(true, ("/src/App/AppStyles.arazor", ThemeSheet), ("/src/App/MainView.arazor", neither)));
+        Assert.Equal(2, said.Length);
+        Assert.Contains(said, diagnostic => diagnostic.Id == "ARZ0007" && diagnostic.GetMessage().ToString().Contains("没有字面量形式"));
+        Assert.Contains(said, diagnostic => diagnostic.Id == "ARZ0007" && diagnostic.GetMessage().ToString().Contains("Classes"));
+    }
+
+    [Fact]
+    public void A_design_variable_no_theme_defines_is_said_once_a_theme_exists()
+    {
+        const string view = "<StackPanel><Border Background=\"var(Nowhere)\" /></StackPanel>";
+        // With a theme in the compilation, a name it does not have is a warning: the theme may also be written in another project.
+        var run = Run(true, ("/src/App/AppStyles.arazor", ThemeSheet), ("/src/App/MainView.arazor", view));
+        Assert.Empty(Errors(run));
+        var warning = Assert.Single(Warnings(run));
+        Assert.Equal("ARZ0015", warning.Id);
+        Assert.Contains("'Nowhere'", warning.GetMessage().ToString(), StringComparison.Ordinal);
+        // Without any, nothing is said: the theme is somewhere else.
+        Assert.Empty(Run(true, ("/src/App/MainView.arazor", view)).Diagnostics);
+    }
+
+    [Fact]
+    public void What_a_theme_block_cannot_say_is_said_of_it()
+    {
+        // A theme belongs to a style sheet: a view reads its variables, it does not define them.
+        var inView = Assert.Single(Errors(Run(true, ("/src/MainView.arazor", "<StackPanel />\n\n@theme {\n    Surface: #FFF;\n}\n"))));
+        Assert.Equal("ARZ0015", inView.Id);
+        var twoRoots = Errors(Run(true, ("/src/MainView.arazor", "@theme {\n    Surface: #FFF;\n}\n\n<TextBlock />\n<TextBlock />")));
+        Assert.Contains(twoRoots, diagnostic => diagnostic.Id == "ARZ0003");
+
+        // Twice in one file; twice for one theme; a value in @dark alone.
+        var twice = Errors(Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    A: 1;\n}\n@theme {\n    B: 2;\n}\n")));
+        Assert.Equal("ARZ0002", Assert.Single(twice).Id);
+        var repeated = Assert.Single(Errors(Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    A: 1;\n    A: 2;\n}"))));
+        Assert.Equal("ARZ0002", repeated.Id);
+        Assert.Contains("2 行", repeated.GetMessage().ToString(), StringComparison.Ordinal);
+        var darkAlone = Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    A: 1;\n    @dark {\n        B: 2;\n    }\n}"));
+        Assert.Equal("ARZ0015", Assert.Single(Warnings(darkAlone).Concat(Errors(darkAlone))).Id);
+
+        // Lines that do not read are said where they are; the rest of the block is read all the same.
+        var lines = Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    A: 1;\n    broken\n    B\n    C:;\n    @dark {\n        A\n    }\n}"));
+        var unreadable = lines.Diagnostics.ToList();
+        Assert.Equal(4, unreadable.Count);
+        foreach (var diagnostic in unreadable.Take(4)) Assert.Equal("ARZ0001", diagnostic.Id);
+
+        var unclosed = Assert.Single(Errors(Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    A: 1;\n"))));
+        Assert.Equal("ARZ0001", unclosed.Id);
+        Assert.Equal("ARZ0001", Assert.Single(Errors(Run(true, ("/src/App/AppStyles.arazor", "@theme {\n    @light {\n        A: 1;\n    }\n}")))).Id);
+        // In markup, "@theme {" is a block of the top level of the file, and is said so.
+        var inMarkup = Assert.Single(Errors(Run(true, ("/src/MainView.arazor", "<StackPanel>\n    @theme {\n        A: 1;\n    }\n</StackPanel>"))));
+        Assert.Equal("ARZ0001", inMarkup.Id);
+    }
+
     // --- @style ---
 
     private const string StyledSample = """

@@ -1,16 +1,36 @@
+@* The design variables of the application (@theme): what a color is under the light theme and under the dark one. A
+   property reads one by name — Background="var(Face)" — in a rule here or in a view, and is given it again when the
+   theme the application shows changes (RequestedThemeVariant, or the system's). *@
+@theme {
+    Accent: #2563EB;
+    Face: #FFFFFF;
+    Ink: #0F172A;
+    Muted: #475569;
+    Line: #E2E8F0;
+
+    @dark {
+        Accent: #60A5FA;
+        Face: #1E293B;
+        Ink: #F8FAFC;
+        Muted: #CBD5E1;
+        Line: #334155;
+    }
+}
+
 @* The styles of the application. A file with a @style block and no view of its own is a style sheet: App.cs adds it
    to the application next to the theme. A rule is a tag with the classes it selects by and the properties it sets;
    a control joins it by its classes (Classes="accent"). *@
 @style {
-    <Button Classes="accent" Background="#2563EB" Foreground="White" />
+    <Button Classes="accent" Background="var(Accent)" Foreground="White" />
 
     @* The built-in dialogs (Arazor.Controls.Dialog: Confirm, Prompt, Message, and what a dialog of the application's
-       own is shown in), by the class of each part. These say what the runtime gives them already: change them here. *@
+       own is shown in), by the class of each part. These say what the runtime gives them already, in the colors of the
+       theme: change them here. *@
     <Border Classes="dialog-backdrop" Background="#99000000" />
-    <Border Classes="dialog-box" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="20" />
-    <TextBlock Classes="dialog-title" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" TextWrapping="Wrap" />
-    <TextBlock Classes="dialog-message" Foreground="#CBD5E1" TextWrapping="Wrap" />
-    <TextBlock Classes="dialog-label" Foreground="#94A3B8" TextWrapping="Wrap" />
+    <Border Classes="dialog-box" Background="var(Face)" BorderBrush="var(Line)" BorderThickness="1" CornerRadius="12" Padding="20" />
+    <TextBlock Classes="dialog-title" FontSize="16" FontWeight="Bold" Foreground="var(Ink)" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-message" Foreground="var(Muted)" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-label" Foreground="var(Muted)" TextWrapping="Wrap" />
     <TextBlock Classes="dialog-error" Foreground="#F87171" TextWrapping="Wrap" />
     <Button Classes="dialog-confirm" MinWidth="72" />
     <Button Classes="dialog-cancel" MinWidth="72" />

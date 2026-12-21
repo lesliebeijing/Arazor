@@ -453,6 +453,37 @@ public sealed class CompletionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task The_design_variables_of_the_theme_are_offered_to_a_property_that_can_read_one()
+    {
+        using var editor = Editor(true, Project("Views/Page.arazor", "AppStyles.arazor"));
+        editor.Open("AppStyles.arazor", "@theme {\n    Surface: #FFFFFF;\n\n    @dark {\n        Surface: #0B1120;\n    }\n    Ink: #0F172A;\n}\n");
+        editor.Open("Views/Page.arazor", "<StackPanel />\n");
+        await editor.SettleAsync();
+
+        async Task<IReadOnlyList<CompletionItem>> Typed(string marked)
+        {
+            var (text, at) = Cursor(marked);
+            editor.Replace("Views/Page.arazor", text);
+            await editor.SettleAsync();
+            return (await editor.CompleteAsync("Views/Page.arazor", at)) ?? [];
+        }
+
+        var items = await Typed("<Border Background=\"va|\" />");
+        Assert.Equal(new[] { "var(Surface)", "var(Ink)" }, Labels(items));
+        var surface = One(items, "var(Surface)");
+        Assert.Equal(6, surface.Kind);
+        Assert.Equal("@theme", surface.Detail);
+        Assert.Equal("#FFFFFF / #0B1120", surface.Documentation);
+        // Inside quotes that are typed already the value alone goes; after a "=" the quotes come with it.
+        Assert.Equal("var(Surface)", surface.Text);
+        Assert.Equal("\"var(Ink)\"", One(await Typed("<TextBlock Foreground=var| />"), "var(Ink)").Text);
+
+        // A property that takes none of what a variable is (a number) is offered none; a text is offered them all.
+        Assert.Empty(await Typed("<Border Width=\"va|\" />"));
+        Assert.Equal(2, (await Typed("<TextBlock Text=\"va|\" />")).Count);
+    }
+
     private SessionTests.Editor? _editor;
 
     private const string Counter = """
@@ -719,6 +750,8 @@ public sealed class CompletionTests : IDisposable
 
         // C#, or a list of numbers, is not a name from a list.
         Assert.Empty(await Offered("<TextBlock Text=\"Hel|\" />"));
+        // Nor, where the project has no theme, is a design variable.
+        Assert.Empty(await Offered("<TextBlock Foreground=\"va|\" />"));
         Assert.Empty(await Offered("<ListBox Margin=\"16|\" />"));
         // What is C# is offered by C#, the names the compiler knows, each with what to tell it by: not from a list.
         var name = One(await Offered("<Button Content=\"@Na|\" />"), "Name");

@@ -1,0 +1,13 @@
+@using Avalonia.Styling
+
+@* Reads the design variables of the application's theme: each is read again when the theme being shown changes. *@
+<StackPanel>
+    <Border Name="card" Classes="themed-card" CornerRadius="var(TestRadius)" Height="20" />
+    <TextBlock Name="ink" Foreground="var(TestInk)" Text="var(TestTitle)" />
+    <TextBlock Name="night" Classes="@(Night ? "at-night" : "")" Text="in the night" />
+</StackPanel>
+
+@code {
+    /// <summary>The theme being shown, read where a state change is followed: it changes with it.</summary>
+    [Derived] public bool Night => Arazor.Runtime.ThemeVariables.Current == ThemeVariant.Dark;
+}

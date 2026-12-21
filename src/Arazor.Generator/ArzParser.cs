@@ -152,6 +152,20 @@ internal sealed class ArzParser
                 continue;
             }
 
+            // "@theme" with a block behind it is the file's design variables; as anything else it is an expression, of a state named so.
+            if (AtKeyword("theme") && BracedBlockFollows(5))
+            {
+                if (document.Theme != null)
+                {
+                    // Read all the same, for what it says of itself, and kept out of the file: the first block is the one.
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @theme 块", _i));
+                    ReadThemeBlock();
+                    continue;
+                }
+                document.Theme = ReadThemeBlock();
+                continue;
+            }
+
             // "@style" with a block behind it is the file's rules; as anything else it is an expression, of a state named so.
             if (AtKeyword("style") && BracedBlockFollows(6))
             {
@@ -191,12 +205,12 @@ internal sealed class ArzParser
 
         var normalized = Normalize(nodes);
         var elements = normalized.OfType<ArzElement>().ToList();
-        if (document.StyleOffset >= 0 && normalized.Count == 0)
+        if ((document.StyleOffset >= 0 || document.Theme != null) && normalized.Count == 0)
         {
-            // No markup, and rules: a style sheet, not a component that lacks its root.
+            // No markup, and rules or design variables: a style sheet, not a component that lacks its root.
             document.IsStyleSheet = true;
             if (codeStart >= 0)
-                _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", codeStart));
+                _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style / @theme、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", codeStart));
         }
         else if (normalized.Count == 0 && codeStart >= 0)
         {
@@ -206,7 +220,12 @@ internal sealed class ArzParser
         else if (normalized.Count != 1 || elements.Count != 1)
         {
             var offset = normalized.Count > 0 ? normalized[0].Offset : 0;
-            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）；没有标记、只有 @style 的文件是样式表", offset));
+            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）；没有标记、只有 @style 或 @theme 的文件是样式表", offset));
+        }
+        if (document.Theme != null && !document.IsStyleSheet)
+        {
+            // Variables are the application's: a view reads them, it does not define them for itself.
+            _diagnostics.Add(new ArzDiagnostic("ARZ0015", "@theme 只能写在样式表文件里（只有 @style / @theme、没有标记的 .arazor 文件）；要按状态换样子，在标记里换类名，或用 @(...) 设置属性", document.Theme.Offset));
         }
         document.Root = elements.Count > 0 ? elements[0] : null;
         return document;
@@ -303,6 +322,92 @@ internal sealed class ArzParser
         return rules;
     }
 
+    /// <summary>
+    /// "@theme { … }": a design variable on each line, "Name: value" (a ";" behind it is allowed), and a nested
+    /// "@dark { … }" for what they are while the dark theme is shown. A line that does not read is said of where it is
+    /// and stepped over: the rest of the block is read all the same.
+    /// </summary>
+    private ArzThemeBlock ReadThemeBlock()
+    {
+        var start = _i;
+        var block = new ArzThemeBlock { Offset = start };
+        _i += 6;
+        SkipWs();
+        if (Cur != '{') throw Fail("@theme 后面必须是 '{'", start);
+        _i++;
+        while (_i < _n && Cur != '}')
+        {
+            SkipWsAndComments();
+            if (Cur == '\0' || Cur == '}') break;
+            if (Cur == '@')
+            {
+                if (!MatchKeywordAt("dark", _i + 1)) throw Fail("@theme 里只能写变量（Name: value）和 @dark { … }", _i);
+                var darkAt = _i;
+                _i += 5;
+                SkipWs();
+                if (Cur != '{') throw Fail("@dark 后面必须是 '{'", darkAt);
+                _i++;
+                while (_i < _n && Cur != '}')
+                {
+                    SkipWsAndComments();
+                    if (Cur == '\0' || Cur == '}') break;
+                    if (ReadThemeLine() is { } dark)
+                    {
+                        dark.Dark = true;
+                        block.Variables.Add(dark);
+                    }
+                }
+                if (Cur != '}') throw Fail("@dark 块没有闭合的 '}'", darkAt);
+                _i++;
+                continue;
+            }
+            if (ReadThemeLine() is { } light) block.Variables.Add(light);
+        }
+        if (Cur != '}') throw Fail("@theme 块没有闭合的 '}'", start);
+        _i++;
+        return block;
+    }
+
+    /// <summary>One line of a <c>@theme</c> block: the name, ":", and the value up to the end of the line. Null where the line does not read, which is said.</summary>
+    private ArzThemeVariable? ReadThemeLine()
+    {
+        var start = _i;
+        if (IdentifierAt(_i) is not { } name)
+        {
+            _diagnostics.Add(new ArzDiagnostic("ARZ0001", "@theme 的变量要写成一行一个的 Name: value", start));
+            SkipRestOfLine();
+            return null;
+        }
+        _i += name.Length;
+        SkipWs();
+        if (Cur != ':')
+        {
+            _diagnostics.Add(new ArzDiagnostic("ARZ0001", "变量 '" + name + "' 后面缺少 ':'（@theme 里一行写一个 Name: value）", start));
+            SkipRestOfLine();
+            return null;
+        }
+        _i++;
+        var valueStart = _i;
+        // The value ends with its line, or at its ";". A comment behind it on the line is not of it.
+        while (_i < _n && _s[_i] != '\n' && _s[_i] != ';' && !At("@*") && !At("//")) _i++;
+        if (_i < _n && _s[_i] == ';') _i++;
+        var value = _s.Substring(valueStart, valueStart < _i && _s[_i - 1] == ';' ? _i - 1 - valueStart : _i - valueStart).Trim();
+        if (value.Length == 0)
+        {
+            _diagnostics.Add(new ArzDiagnostic("ARZ0001", "变量 '" + name + "' 没有值", start));
+            SkipRestOfLine();
+            return null;
+        }
+        return new ArzThemeVariable { Name = name, Value = value, Offset = start };
+    }
+
+    /// <summary>Over what is left of the line the cursor is on (a comment included): to behind its newline.</summary>
+    private void SkipRestOfLine()
+    {
+        while (_i < _n && _s[_i] != '\n') _i++;
+        if (_i < _n) _i++;
+    }
+
     private void SkipRazorComment()
     {
         var start = _i;
@@ -336,6 +441,7 @@ internal sealed class ArzParser
 
             if (AtKeyword("code") || AtKeyword("style") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
                 throw Fail("@code / @style / @using / @namespace / @accessibility 只能出现在文件顶层", _i);
+            if (AtKeyword("theme") && BracedBlockFollows(5)) throw Fail("@theme 只能出现在文件顶层", _i);
 
             var node = ParseNode(true, stop);
             if (node == null)

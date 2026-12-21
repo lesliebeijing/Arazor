@@ -687,6 +687,8 @@ A control joins a rule through `Classes`:
 <Button Classes="primary" Content="Save" />
 ```
 
+For colors that follow the light / dark theme, use design variables: in the style sheet, `@theme { ... }` holds each variable's value under the light theme and `@dark { ... }` its value under the dark one; a property reads one with `Background="var(Surface)"`. The template project's `AppStyles.arazor` is written this way (`Accent`, `Face`, `Ink`, `Muted`, `Line`). The syntax, the properties that can read a variable, and what happens when the theme changes are in the [README](README.md#设计变量与亮--暗主题theme).
+
 Styles can still be written in C# (`Styles.Add(new Style(...))`). Arazor has no XAML markup extensions such as `{StaticResource}` or `{Binding}`: construct resources, converters, popups, and similar objects in C# and pass them in. What else a rule can say (pseudo-classes, `@child` / `@template`, values from expressions) and hot reload are described in the README's [section on styles](README.md#样式); dynamic `Classes` syntax (for example, `Classes="tab @(...)"`) in its [section on attributes](README.md#属性).
 
 ## 11. Complete exercise: a todo list
@@ -808,6 +810,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 | `ARZ0003`, or a complaint about the root element | The `.arazor` file and `@template` row template must have exactly one root element. Wrap the content in a `StackPanel`, `Grid`, or `Border`. |
 | `ARZ0005`, tag not found | The tag refers to a component; check the component's file name, the namespace of its folder, and whether the parent file has `@using Hello.Components`. |
 | `ARZ0013`, the tag is not a control | It is a store or a plain class: a store is made with `new` in `@code` and read in markup (see section 4.4) |
+| `ARZ0015`, a problem with `@theme` | `@theme` is written in a style sheet file only (an `.arazor` with no root element); a view reads its variables with `var(Name)`. A variable that has a value in `@dark` alone needs one outside too: the value under the light theme |
 | `ARZ0014` (a warning): a comment shows up as text | Markup has no `//` or `/* */` comments; they are shown as they stand. Comment with `@* … *@`; to really show text that begins with `//`, write the slashes as `&#47;` |
 | `ARZ0001`, saying `@while` / `@try` / `@await` / `@{ … }` cannot be written in markup | Markup holds only markup and expressions: statements go in `@code` methods, loops are `@foreach`, conditional display is `@if`, and async loading is an `[Effect] async Task` method that writes state |
 | You want a right-click menu, or a confirmation box | A `<ContextMenu>` written as a child of an element is its right-click menu (see Section 6.2); a confirmation, a prompt or a message is `Dialog.Confirm` / `Prompt` / `Message` (see Section 9.1). |

@@ -437,9 +437,10 @@ public abstract class ArazorComponent : ContentControl, IDisposable
 }
 
 /// <summary>
-/// Lets go of the components of a window when it closes. A component is let go of when it is taken out of its tree
-/// (<c>@if</c>, a row leaving its list). A window that closes takes nothing out: its components, their effects and
-/// what those started would go on for as long as the process does, which is long when it is one window of many.
+/// Lets go of the components of a window when it closes, and of its style sheets. A component is let go of when it is
+/// taken out of its tree (<c>@if</c>, a row leaving its list). A window that closes takes nothing out: its components,
+/// their effects and what those started would go on for as long as the process does, which is long when it is one
+/// window of many; the effects a sheet's rules are made in would go on observing what the rules read.
 /// A closing that is cancelled (<c>Closing</c>) is not a closing: nothing happens then.
 /// </summary>
 internal static class WindowRelease
@@ -455,8 +456,11 @@ internal static class WindowRelease
 
     private static void Closed(object? sender, EventArgs e)
     {
+        var window = (Window)sender!;
         // The deepest ones first, as a tree that is taken out is let go of. Letting one go twice is nothing.
-        var components = ((Window)sender!).GetVisualDescendants().OfType<ArazorComponent>().ToArray();
+        var components = window.GetVisualDescendants().OfType<ArazorComponent>().ToArray();
         for (var i = components.Length - 1; i >= 0; i--) components[i].Dispose();
+        // A sheet of the window goes with it: the effects its rules are made in stop observing what the rules read.
+        foreach (var sheet in window.Styles.OfType<StyleSheet>()) sheet.Release();
     }
 }
