@@ -1,12 +1,14 @@
 #!/bin/sh
 # The NuGet packages of Arazor, then a check of them the way projects get them. Needs the .NET 10 SDK.
 # Usage: pack/nuget.sh [version] [release notes URL]
-#     -> dist/nuget/Arazor.<version>.nupkg and dist/nuget/Arazor.Templates.<version>.nupkg
+#     -> dist/nuget/Arazor.<version>.nupkg, dist/nuget/Arazor.Testing.<version>.nupkg and
+#        dist/nuget/Arazor.Templates.<version>.nupkg
 #
 # The workflow runs this with the version of a tag before the packages are published; what it builds otherwise is
 # never published. The same script packs a small library that is written with Arazor, so that the check also covers
-# a project that gets Arazor only through another package, and it starts a project from the templates, the way
-# anyone else would.
+# a project that gets Arazor only through another package; it packs the test helpers (Arazor.Testing), which take the
+# Arazor of this run; and it starts a project from each template the way anyone else would, the application and its
+# tests, and runs the test the second one comes with.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -57,6 +59,33 @@ fi
 packages=tests/Package/obj/packages
 rm -rf "$packages/arazor" "$packages/arazor.package.widgets"
 
+# The helpers of the tests of an Arazor application, in the version of this run: a package of their own, since they
+# need the headless platform, which an application has no use for. It takes Arazor in the version packed above (dotnet
+# pack writes the version it is given into the dependency), and Avalonia.Headless and Avalonia.Skia from nuget.org.
+quietly dotnet pack src/Arazor.Testing/Arazor.Testing.csproj -c Release -p:Version="$version" -o "$out"
+
+testing="$out/Arazor.Testing.$version.nupkg"
+echo "=== what is in the package of the test helpers ==="
+unzip -Z1 "$testing"
+bad=0
+for entry in lib/net10.0/Arazor.Testing.dll lib/net10.0/Arazor.Testing.xml logo.png; do
+    if ! unzip -Z1 "$testing" | grep -qx "$entry"; then
+        echo "not in the package: $entry"
+        bad=1
+    fi
+done
+# No test framework in it: the helpers fail with the exceptions of the runtime, and the test project brings xUnit.
+if unzip -Z1 "$testing" | grep -qi 'xunit'; then
+    echo "nothing of xUnit belongs in this package: $(unzip -Z1 "$testing" | grep -i xunit | tr '\n' ' ')"
+    bad=1
+fi
+# It depends on Arazor in the version of this run: never on one that is published, nor on none.
+if ! unzip -p "$testing" Arazor.Testing.nuspec | grep -q "<dependency id=\"Arazor\" version=\"$version\""; then
+    echo "the package of the test helpers does not depend on Arazor $version:"
+    unzip -p "$testing" Arazor.Testing.nuspec | grep '<dependency'; bad=1
+fi
+[ "$bad" = 0 ]
+
 # The library takes Arazor in the version packed above, and from dist/nuget only (tests/Package/NuGet.config): a
 # version that is published on nuget.org already must never be what the tests get to see.
 quietly dotnet pack tests/Package/Arazor.Package.Widgets/Arazor.Package.Widgets.csproj -c Release -p:Version=0.0.0 \
@@ -85,7 +114,11 @@ unzip -Z1 "$templates"
 bad=0
 for entry in content/arazor/.template.config/template.json content/arazor/ArazorApp.csproj content/arazor/Program.cs \
              content/arazor/App.cs content/arazor/MainWindow.cs content/arazor/MainView.arazor \
-             content/arazor/app.manifest README.md logo.png; do
+             content/arazor/app.manifest \
+             content/arazor-tests/.template.config/template.json content/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj \
+             content/arazor-tests/ArazorApp.Tests/HeadlessApp.cs content/arazor-tests/ArazorApp.Tests/SmokeTests.cs \
+             content/arazor-tests/ArazorApp.Tests/TestSupport.cs content/arazor-tests/ArazorApp.Tests/GlobalUsings.cs \
+             README.md logo.png; do
     if ! unzip -Z1 "$templates" | grep -qx "$entry"; then
         echo "not in the package: $entry"
         bad=1
@@ -98,6 +131,10 @@ if unzip -Z1 "$templates" | grep -q '^lib/'; then
 fi
 if ! unzip -p "$templates" content/arazor/ArazorApp.csproj | grep -qx "    <PackageReference Include=\"Arazor\" Version=\"$version\" />"; then
     echo "the project the template starts does not reference Arazor $version"
+    bad=1
+fi
+if ! unzip -p "$templates" content/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj | grep -qx "    <PackageReference Include=\"Arazor.Testing\" Version=\"$version\" />"; then
+    echo "the test project the other template starts does not reference Arazor.Testing $version"
     bad=1
 fi
 [ "$bad" = 0 ]
@@ -139,6 +176,7 @@ cat >> "$scratch/NuGet.config" <<EOF
     </packageSource>
     <packageSource key="just-packed">
       <package pattern="Arazor" />
+      <package pattern="Arazor.Testing" />
     </packageSource>
   </packageSourceMapping>
 </configuration>
@@ -146,7 +184,7 @@ EOF
 # Arazor in the version of this run goes to that folder first, the way NuGet extracted it from dist/nuget for the
 # tests above. NuGet looks in that folder before it looks in the global cache, so a version that is published, and
 # happens to be in the cache of the machine already, cannot stand in for the package just packed.
-rm -rf templates/obj/packages/arazor
+rm -rf templates/obj/packages/arazor templates/obj/packages/arazor.testing
 mkdir -p templates/obj/packages/arazor
 cp -R "tests/Package/obj/packages/arazor/$version" templates/obj/packages/arazor/
 
@@ -201,4 +239,32 @@ fi
 grep -q "\"Arazor/$version\"" "$project/obj/project.assets.json" || {
     echo "the project started from the template did not get Arazor $version"; exit 1
 }
-echo "OK: $templates"
+
+# The tests of that application, started from the other template in the folder the application leaves for them
+# (its project file leaves tests/ out of the application). They get Arazor.Testing from dist/nuget, the way the
+# mapping above says, and Arazor with it: never what is published.
+dotnet new arazor-tests -n "$name" -o "$project/tests" --no-update-check --debug:custom-hive "$hive"
+for file in "$name.Tests/$name.Tests.csproj" "$name.Tests/HeadlessApp.cs" "$name.Tests/SmokeTests.cs"; do
+    [ -f "$project/tests/$file" ] || { echo "the template did not make $file"; exit 1; }
+done
+grep -qx "namespace Hello_Arazor.Tests;" "$project/tests/$name.Tests/SmokeTests.cs" || {
+    echo "the namespace of the tests is not the name made safe:"; grep -n namespace "$project/tests/$name.Tests/SmokeTests.cs"; exit 1
+}
+if grep -rq "ArazorApp" "$project/tests"; then
+    echo "the template left its own name in the tests:"
+    grep -rn "ArazorApp" "$project/tests"; exit 1
+fi
+# Run the way a user runs them: nothing to warn about, and the one test there is passes.
+log="$scratch/tests.log"
+DOTNET_CLI_UI_LANGUAGE=en dotnet test "$project/tests/$name.Tests/$name.Tests.csproj" > "$log" 2>&1 || { cat "$log"; exit 1; }
+if grep -qE "(warning|error) [A-Z]+[0-9]+" "$log"; then
+    echo "the tests started from the template do not run cleanly:"
+    grep -E "(warning|error) [A-Z]+[0-9]+" "$log"; exit 1
+fi
+grep -q "\"Arazor.Testing/$version\"" "$project/tests/$name.Tests/obj/project.assets.json" || {
+    echo "the tests started from the template did not get Arazor.Testing $version"; exit 1
+}
+if ! grep -q "Passed!" "$log"; then
+    echo "the test the template comes with did not pass:"; tail -20 "$log"; exit 1
+fi
+echo "OK: $templates (and its tests)"

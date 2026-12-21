@@ -6,6 +6,8 @@
     <!-- The namespace of the C# files, and of every .arazor component: a component takes its name from it and
          from the folder of its file. -->
     <RootNamespace>ArazorApp</RootNamespace>
+    <!-- The folder of the tests (dotnet new arazor-tests -o tests puts them there): no part of the application. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>

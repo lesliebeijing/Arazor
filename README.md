@@ -81,6 +81,9 @@ cd Hello && dotnet run
 
 已经有自己的工程的话，加一个 NuGet 包引用 `<PackageReference Include="Arazor" Version="x.y.z" />` 就够了，见[接入自己的项目](#接入自己的项目)。
 
+**给它加测试**：同一个模板包里有测试工程的模板。在应用的目录下 `dotnet new arazor-tests -n Hello -o tests` 得到
+`tests/Hello.Tests`：应用的无头窗口、一个会通过的冒烟测试，和每个应用都要写的那组辅助（找控件、点击、输入、等待；包 `Arazor.Testing`）。
+
 只想看看示例窗口、不装 .NET：在 [Releases](https://github.com/lesliebeijing/Arazor/releases) 里下载对应平台的 NativeAOT 包
 （macOS arm64、Windows x64），解压后运行 `Arazor.Demo` 或 `Arazor.Demo.exe`。两个包都由 GitHub Actions 构建，并在那里通过了
 不开窗口的界面检查（见[打包](#打包)）；想在自己机器上确认包是好的，再跑一次 `--check-window`（见[真实窗口的验证](#真实窗口的验证)）。
@@ -225,7 +228,7 @@ runner 的桌面是虚拟机或没人看的会话，有三样它证明不了：�
 pack/osx-arm64-aot.sh       # 在 macOS 上运行 → dist/Arazor.Demo-osx-arm64-aot.zip（原生，Apple Silicon）
 pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-jit.zip（Windows 自包含，JIT，不是原生）
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
-pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版本>.nupkg 和 Arazor.Templates.<版本>.nupkg，先按使用者的方式各验证一遍
+pack/nuget.sh               # 任何系统           → dist/nuget/ 下的 Arazor、Arazor.Testing 和 Arazor.Templates 三个 .nupkg，先按使用者的方式各验证一遍
 ```
 
 **最省事的出包方式是 GitHub Actions**：推送到 `main`（只改了 `*.md` 或 `LICENSE` 的推送不算），或者在 Actions 页面手动运行
@@ -248,9 +251,10 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 去掉这个属性就是不含 `--check-ui` 的普通发布（`--check-window` 仍然在）。在 Windows 上 `Arazor.Demo.exe` 是窗口程序，`--check` / `--check-ui`
 会把输出写到启动它的那个控制台窗口里。
 
-**NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包：`Arazor` 本身，以及项目模板 `Arazor.Templates`。
-它把 `Arazor` 交给两个只引用了包的工程去用（`tests/Package/`：一个用 Arazor 写的小类库，一个只通过这个类库拿到 Arazor 的测试工程），
-再从模板包启动一个工程、在仓库之外编译一遍（`templates/`），所以每次推送到 `main` 都会知道两个包是不是还好的。
+**NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包：`Arazor` 本身，测试辅助包
+`Arazor.Testing`，以及项目模板 `Arazor.Templates`。它把 `Arazor` 交给两个只引用了包的工程去用（`tests/Package/`：一个用 Arazor 写的小类库，
+一个只通过这个类库拿到 Arazor 的测试工程），再从模板包启动一个应用和它的测试工程、在仓库之外编译一遍并把测试跑一遍（`templates/`），
+所以每次推送到 `main` 都会知道三个包是不是还好的。NuGet.org 上这个仓库的受信任发布策略要认得这三个包 id。
 只有版本 tag 才发布：`publish-nuget` job 声明 `id-token: write`，GitHub 给它一个签名令牌，`NuGet/login` 拿它向 NuGet.org 换一个
 有效期一小时的临时 API key，然后 `dotnet nuget push`。NuGet.org 登记的受信任发布者认的是工作流文件的名字（`native-aot.yml`），
 所以推送的 job 只能放在这个文件里。推到 NuGet.org 的版本收不回来，同版本也不能重传，因此先验证、后发布，GitHub Release 也排在它后面：
@@ -276,7 +280,7 @@ Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.ym
 
 **新开一个工程**：`dotnet new install Arazor.Templates`，然后 `dotnet new arazor -n Hello`（见[快速开始](#快速开始)）。生成的工程引用与模板包
 同版本的 `Arazor`，带一个 `MainView.arazor` 和把它放进窗口的 `MainWindow.cs`；工程名里的连字符、空格在命名空间里变成下划线
-（`my-app` 的命名空间是 `my_app`）。
+（`my-app` 的命名空间是 `my_app`）。它的测试是另一个模板起的工程：`dotnet new arazor-tests -n Hello -o tests`（见下面）。
 
 **加进已有的工程**：一个包就够，运行时和源生成器都在里面。
 
@@ -317,13 +321,23 @@ Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.ym
 
 两种方式下应用都照 Avalonia 的方式启动（纯 C#：`AppBuilder.Configure<App>().UsePlatformDetect()…`），主题用 `Styles.Add(new FluentTheme())`，全程不写 XAML。
 
-**给自己的应用加测试**：新建一个引用应用工程的测试工程，加入 `Avalonia.Headless.XUnit`（版本与 Avalonia 对齐）、`xunit.v3`、
-`xunit.runner.visualstudio` 和 `Microsoft.NET.Test.Sdk`。测试工程里放一个 Headless 入口：
+**给自己的应用加测试**：`dotnet new arazor-tests` 起测试工程（在模板包 `Arazor.Templates` 里，和应用模板在一起），在应用的目录下运行：
+
+```bash
+dotnet new arazor-tests -n MyApp -o tests
+dotnet test tests/MyApp.Tests
+```
+
+生成的工程引用应用工程和 `Arazor.Testing` 包，带一个会通过的冒烟测试。`-n` 是应用的名字，`-o` 是测试工程放的位置。应用的工程要把这个
+目录排除在外（模板起的应用已经写了 `<DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>`），否则应用会把这些测试
+文件也编进去。
+
+`Arazor.Testing` 里是每个应用的测试都要写的那几样：`TestUi` 找控件、点击、输入、等待；`TestApp` 起无头应用；`TempDirectory` 是用完就删的
+临时目录。Headless 入口于是只有一行：
 
 ```csharp
 using Avalonia;
 using Avalonia.Headless;
-using Avalonia.Skia;
 using MyApp;
 
 [assembly: AvaloniaTestApplication(typeof(MyApp.Tests.HeadlessApp))]
@@ -332,15 +346,15 @@ namespace MyApp.Tests;
 
 public static class HeadlessApp
 {
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .UseSkia();
+    public static AppBuilder BuildAvaloniaApp() => TestApp.Build<App>();
 }
 ```
 
-测试用 `[AvaloniaFact]` 标记。`new MainWindow().Show()` 后先运行 `Dispatcher.UIThread.RunJobs()` 和
-`AvaloniaHeadlessPlatform.ForceRenderTimerTick(3)`，再模拟点击、输入并断言控件树或模型。完整可运行样板见
+测试用 `[AvaloniaFact]` 标记。`new MainWindow().Show()` 之后 `TestUi.Settle(window)`（运行 dispatcher 的队列和几帧渲染），再用
+`TestUi.Click`、`TestUi.Key`、`TestUi.SetText` 模拟操作；`TestUi.Find<T>`、`FindAll<T>`、`ByName<T>`、`Button` 在**可视树**里找控件，
+所以 `Dialog` 服务的弹窗也找得到（它在窗口的 adorner 层里，不在逻辑树里：`TestUi.DialogBox`、`HasDialog`、`DialogText`）；
+`TestUi.WaitUntil` 把 dispatcher 和渲染定时器一直推到条件成立。下面这些测试工程用的都是它，每个里只剩下自己的那一部分（打开哪个窗口、
+找自己的卡片、标签）。完整可运行样板见
 [SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
 导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
 右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
@@ -1496,7 +1510,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 ## 路线图
 
-1. 绑定表达式的更多类型推断（非 `string` 属性上的隐式数值 / 枚举转换），`@bind:after` / 转换器 / 格式化。
+1. 绑定表达式的更多类型推断（`string` 表达式已经按属性的字面量形式读；剩下非 `string` 属性上的隐式数值 / 枚举转换），`@bind:after` / 转换器 / 格式化。
 2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、

@@ -20,6 +20,14 @@ This skill targets Arazor 0.7.x with Avalonia 12.2.x on .NET 10 or 11. Check the
   dotnet new arazor -n MyApp
   ```
 
+  The same package has the test project template, run in the folder of the application (`tests/MyApp.Tests`, a smoke test that passes, and the helpers of `Arazor.Testing`):
+
+  ```bash
+  dotnet new arazor-tests -n MyApp -o tests
+  dotnet test tests/MyApp.Tests
+  ```
+  The application's project must keep that folder out of its own build (`<DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>`; the app template has it).
+
 - For an existing Avalonia project, add a matching `Arazor` package reference and keep the existing XAML, theme, and startup code. The package supplies the source generator and wires every `**/*.arazor` file automatically; do not add `AdditionalFiles` or analyzer references by hand when using the package. Keep the project's Avalonia version aligned with Arazor 0.7.0's dependency on Avalonia 12.2.1.
 - The template targets `net10.0`. Arazor 0.7.0 can be referenced by a `net11.0` project after changing that app's `<TargetFramework>`; a `net10.0` app still needs the .NET 10 runtime unless you retarget it or opt into major-version roll-forward.
 - If you are inside the Arazor repository, read its `AGENTS.md` for repository-specific commands.
@@ -196,13 +204,12 @@ Signal-backed properties are for a model class. For state that views share and t
 
 ## Testing and publishing an app
 
-- Put headless tests in a separate project that references the app. Add `Avalonia.Headless.XUnit` (match the Avalonia version), `xunit.v3`, `xunit.runner.visualstudio`, and `Microsoft.NET.Test.Sdk`.
-- Add a test application entry:
+- Put headless tests in a separate project that references the app. Start it from the template: in the folder of the application, `dotnet new arazor-tests -n MyApp -o tests`. It references the package `Arazor.Testing`, which brings the headless platform and the helpers every test project needs (`TestUi` to find, click, type and wait; `TestApp` to start the application without a window; `TempDirectory` for files a test writes). Without the template: reference `Arazor.Testing`, `Avalonia.Headless.XUnit` (match the Avalonia version), `xunit.v3`, `xunit.runner.visualstudio`, and `Microsoft.NET.Test.Sdk`, and add `global using Arazor.Testing;`.
+- The test application entry is one line:
 
   ```csharp
   using Avalonia;
   using Avalonia.Headless;
-  using Avalonia.Skia;
   using MyApp;
 
   [assembly: AvaloniaTestApplication(typeof(MyApp.Tests.HeadlessApp))]
@@ -211,17 +218,14 @@ Signal-backed properties are for a model class. For state that views share and t
 
   public static class HeadlessApp
   {
-      public static AppBuilder BuildAvaloniaApp() =>
-          AppBuilder.Configure<App>()
-              .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-              .UseSkia();
+      public static AppBuilder BuildAvaloniaApp() => TestApp.Build<App>();
   }
   ```
 
-- Use `[AvaloniaFact]`. Show a `Window`, run `Dispatcher.UIThread.RunJobs()` and `AvaloniaHeadlessPlatform.ForceRenderTimerTick(...)`, then interact with the controls and assert. Keep file paths injectable or per-test; disable parallelization when tests share process-wide environment variables. See `samples/SnippetVault/tests/SnippetVault.Tests` for a complete setup.
+- Use `[AvaloniaFact]`. Show a `Window`, call `TestUi.Settle(window)`, then interact through the helpers and assert: `TestUi.Click(window, TestUi.Button(window, "Save"))`, `TestUi.Key`, `TestUi.SetText(window, "placeholder", text)`, `TestUi.WaitUntil(window, () => condition)`. The finders (`TestUi.Find<T>`, `FindAll<T>`, `ByName<T>`, `Maybe<T>`) look in the visual tree. Keep file paths injectable or per-test (`TempDirectory`, `TestFiles.NewDirectory`); the template turns test parallelization off. What is left in a sample is only its own part: see `samples/SnippetVault/tests/SnippetVault.Tests` (`VaultUi.cs`).
 - In that headless test driver, `DispatcherTimer` did not Tick from `RunJobs`/`ForceRenderTimerTick` alone (Branch uses a 600 ms `Task.Delay` debounce + `Dispatcher.UIThread.Post` and tests it that way). This is a test-driver limitation, not an app bug; avoid testing debounce via DispatcherTimer unless you also drive its clock.
-- Pointer capture and drag can be tested headlessly: `window.MouseDown` / `MouseMove` (with `RawInputModifiers.LeftMouseButton`) / `MouseUp`. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
-- A dialog of the service is a visual child of the window (its adorner layer), not a logical one: find it with `window.GetVisualDescendants()`, and click it through `window.MouseDown` / `MouseUp` at a point translated to the window, which is real hit testing. A style sheet is added to a window or the application before anything is shown. Give a wait for a dialog's answer a time limit (`task.WaitAsync(TimeSpan.FromSeconds(10))`): a dialog that is never answered otherwise waits for good.
+- Pointer capture and drag can be tested headlessly: `TestUi.MouseDown` / `MouseMove` / `MouseUp` at points of the window, `TestUi.Center(window, control)` for where a control is. The `FlowDeck` sample covers pointer drag, keyboard moves, context menus, and undo/redo in its tests.
+- A dialog of the service is a visual child of the window (its adorner layer), not a logical one: `TestUi.DialogBox(window)`, `TestUi.HasDialog(window)` and `TestUi.DialogText(window, "dialog-message")` find it, and clicking its buttons through `TestUi.Click` goes through real hit testing. A style sheet is added to a window or the application before anything is shown. Give a wait for a dialog's answer a time limit (`task.WaitAsync(TimeSpan.FromSeconds(10))`): a dialog that is never answered otherwise waits for good.
 - Publish a NativeAOT build with `dotnet publish <App>.csproj -c Release -r osx-arm64 -p:PublishAot=true` (use `win-x64` on Windows). Arazor's runtime and generated code need no reflection; app-owned serialization must follow the normal .NET AOT rules, for example a source-generated `JsonSerializerContext`. `samples/SnippetVault` demonstrates this.
 
 ## Verify before finishing
@@ -244,6 +248,7 @@ Signal-backed properties are for a model class. For state that views share and t
 - [快速入门（中文）](https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md)
 - [README](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
 - [Demo components](https://github.com/lesliebeijing/Arazor/tree/main/demo/Arazor.Demo/Components)
+- [Arazor.Testing, the test helpers](https://github.com/lesliebeijing/Arazor/tree/main/src/Arazor.Testing)
 - [SnippetVault sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault)
 - [SnippetVault test project](https://github.com/lesliebeijing/Arazor/tree/main/samples/SnippetVault/tests/SnippetVault.Tests)
 - [FlowDeck sample](https://github.com/lesliebeijing/Arazor/tree/main/samples/FlowDeck)

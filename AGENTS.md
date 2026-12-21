@@ -13,12 +13,13 @@ Arazor is a desktop UI framework for .NET. `.arazor` files combine Razor markup 
 | `src/Arazor.LanguageServer` | Language server built on the same parser, binder, and emitter; `net10.0` |
 | `demo/Arazor.Demo` | Showcase application and runtime checks |
 | `tests/Arazor.Tests` | xUnit v3 tests, including Avalonia.Headless tests with real Skia rendering |
-| `templates` | The `Arazor.Templates` package; `templates/arazor/ArazorApp.csproj` is the app template |
+| `src/Arazor.Testing` | The `Arazor.Testing` package: what the tests of an application were copying from project to project (`TestUi`, `TestApp`, `TestFiles`, `TempDirectory`); `net10.0`, no test framework of its own |
+| `templates` | The `Arazor.Templates` package; `templates/arazor/ArazorApp.csproj` is the app template, `templates/arazor-tests/` the test project template |
 | `ide/vscode`, `ide/vs` | VS Code and Visual Studio 2026 extensions |
 | `README.md` | Primary reference, written in Chinese |
 | `getting_started.md`, `getting_started.en.md` | Chinese and English getting-started guides |
 
-The app template itself (`templates/arazor/ArazorApp.csproj`) is not a project in `Arazor.slnx`; it is packed into `Arazor.Templates`. Its `Arazor` package reference deliberately says `0.0.0`; packing stamps in the real version. Do not replace that placeholder by hand.
+The two templates (`templates/arazor/ArazorApp.csproj`, `templates/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj`) are not projects in `Arazor.slnx`; they are packed into `Arazor.Templates`. Their `Arazor` and `Arazor.Testing` package references deliberately say `0.0.0`; packing stamps in the real version. Do not replace that placeholder by hand. `pack/nuget.sh` packs the three packages and starts a project from each template; it deletes `dist/nuget` first.
 
 ## Required reading
 

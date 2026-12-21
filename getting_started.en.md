@@ -50,6 +50,9 @@ dotnet run
 
 A window appears, showing the counter included with the template. You only need to install the template once; after that you can use `dotnet new arazor` directly.
 
+The same package has the template of the test project: in the `Hello` folder run `dotnet new arazor-tests -n Hello -o tests`, then `dotnet test tests/Hello.Tests`
+to run the one smoke test it comes with (the application's window opens on the headless platform, `+1` counts, the greeting follows what is typed). New tests go into that project.
+
 > **Running on .NET 11**: Install the .NET 11 SDK, change `<TargetFramework>` in the generated project from `net10.0` to `net11.0`, then run `dotnet run`. The Arazor 0.7.0 package targets `net10.0`, but a `net11.0` project can reference it. If you have only the .NET 11 runtime and keep the default `net10.0` target, the application will still look for the .NET 10 runtime at startup; install the .NET 10 runtime or change the target framework to `net11.0`.
 
 If you have an older version of the template installed, update it by specifying a version (this guide uses 0.7.0):

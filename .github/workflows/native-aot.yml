@@ -244,6 +244,13 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      - name: Keep the test helpers for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/nuget/Arazor.Testing.${{ steps.version.outputs.version }}.nupkg
+          archive: false
+          if-no-files-found: error
+
   # The unit tests drive compiled .arazor components on the headless platform with real Skia rendering, in a window
   # that is never shown. They had only been run on macOS while this job stood alone, and pass on Linux now. A failure
   # still fails the run, but the publish job intentionally does not wait for it while its occasional failures are
@@ -519,6 +526,14 @@ jobs:
           path: downloaded/Arazor.Templates
           skip-decompress: true
 
+      - name: Take the test helpers that were checked
+        if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: Arazor.Testing.${{ needs.nuget.outputs.version }}.nupkg
+          path: downloaded/Arazor.Testing
+          skip-decompress: true
+
       # Pinned to the commit behind the v1 tag: this is the step that holds the token.
       - name: NuGet login (the token for an API key that lasts an hour)
         id: login
@@ -535,10 +550,10 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          # Arazor goes first: the project that the templates start references it.
-          packages=(Arazor Arazor.Templates)
-          # Both have to be there before either is pushed. Checked one at a time, the first would be on NuGet.org
-          # for good when the second is found missing.
+          # Arazor goes first: the test helpers depend on it, and the projects the templates start reference both.
+          packages=(Arazor Arazor.Testing Arazor.Templates)
+          # All have to be there before any is pushed. Checked one at a time, the first would be on NuGet.org
+          # for good when a later one is found missing.
           for id in "${packages[@]}"; do
             [ -f "downloaded/$id/$id.$version.nupkg" ] || {
               echo "::error title=no package::nothing was downloaded for $id; there is: $(find downloaded -type f 2>/dev/null | sort | tr '\n' ' ')"

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "fanglin",
+  "classifications": [ "Arazor", "Avalonia", "Desktop", "UI", "Test", "xUnit" ],
+  "identity": "Arazor.Tests",
+  "name": "Arazor Tests",
+  "description": "The tests of an Arazor application: its window on the headless platform with real rendering, and the helpers to find, click, type and wait.",
+  "shortName": "arazor-tests",
+  "sourceName": "ArazorApp",
+  "preferNameDirectory": false,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

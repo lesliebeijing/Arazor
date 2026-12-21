@@ -50,6 +50,9 @@ dotnet run
 
 窗口会出现，显示模板自带的计数器。安装模板只需要做一次；以后可以直接使用 `dotnet new arazor`。
 
+模板包里还有测试工程的模板：在 `Hello` 目录下运行 `dotnet new arazor-tests -n Hello -o tests`，再用 `dotnet test tests/Hello.Tests`
+运行它带的那一个冒烟测试（应用的窗口在无头平台上打开、`+1` 计数、问候语跟着输入变）。以后写新的测试就放在这个工程里。
+
 > **在 .NET 11 下运行**：安装 .NET 11 SDK，把生成工程里的 `<TargetFramework>` 从 `net10.0` 改为 `net11.0`，再运行 `dotnet run` 即可。Arazor 0.7.0 的包以 `net10.0` 为目标，但可以被 `net11.0` 工程引用。如果只安装了 .NET 11 运行时、却保留默认的 `net10.0` 目标，程序启动时仍会寻找 .NET 10 运行时；这时需要安装 .NET 10 运行时，或者把目标框架改成 `net11.0`。
 
 如果机器上装过旧版模板，可以用版本号更新（本文所用版本为 0.7.0）：

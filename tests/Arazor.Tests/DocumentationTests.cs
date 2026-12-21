@@ -105,7 +105,8 @@ public sealed class DocumentationTests
         if (!guides)
         {
             // The store the README shows a view reading.
-            var store = Blocks("README.md").First(item => item.Number == 12).Text;
+            // Found by how it starts, not by its number: a block written into the README above it must not make this the wrong one.
+            var store = Blocks("README.md").First(item => item.Text.StartsWith("@* " + ReadmeStore + " *@", StringComparison.Ordinal)).Text;
             if (!shown.Any(file => file.Source == store)) files.Add(ArzFile.Parse("/docs/" + ReadmeStore, store, "Docs"));
         }
 
