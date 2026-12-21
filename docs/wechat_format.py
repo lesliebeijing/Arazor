@@ -4,7 +4,7 @@ style inline, because the account's editor keeps only inline styles.
 Made for docs/whats-new.md, and the shape of that article is known here (its labels, its table of before and
 after, its closing pointers); another article with the same shape reads the same way. What every article needs
 — a code block that comes through the paste as it was written — is in code_html(), and why in
-微信公众号排版注意事项.md at the root of the repository.
+微信公众号排版注意事项.md, next to this script.
 
 The article is a <section id="article">; a small toolbar above it (not part of the article) copies it to the
 clipboard. In the browser: open the file, press 「复制正文」, paste into the editor of the account.
