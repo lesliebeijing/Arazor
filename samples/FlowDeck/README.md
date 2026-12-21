@@ -50,7 +50,7 @@ FLOWDECK_DATA=/tmp/flowdeck-workspace.json dotnet run --project samples/FlowDeck
 | 卡片获得焦点后按 `Ctrl/Cmd + ↑/↓` | 在当前列内上移/下移 |
 | 卡片获得焦点后按 `Ctrl/Cmd + ←/→` | 移到相邻列的同一位置 |
 
-焦点在文本框中时，窗口不接管 `Ctrl/Cmd + Z`，交给输入框自己的撤销；弹窗打开时也不触发全局快捷键。
+快捷键是组件里标了 `[Shortcut]` 的方法，一个方法上 `Ctrl` 和 `Cmd` 各写一个手势。焦点在文本框中时，平台的撤销、重做键留给输入框，弹窗打开时快捷键等着——这两条是框架代劳的。
 
 ## 构建与测试
 
@@ -93,10 +93,10 @@ FLOWDECK_SCREENSHOT_PATH="$PWD/samples/FlowDeck/Screenshot.png" \
 
 | 路径 | 作用 |
 |---|---|
-| `MainView.arazor` | 页面状态、看板布局、拖拽、搜索、弹窗路由、快捷键、右键菜单 |
-| `Components/CardEditorDialog.arazor` | 新建/编辑卡片弹窗 |
-| `Components/TextPromptDialog.arazor` | 看板/列名称输入弹窗 |
-| `Components/ConfirmDialog.arazor` | 删除确认弹窗 |
+| `MainView.arazor` | 页面状态、看板布局、拖拽、搜索、弹窗、快捷键、卡片的右键菜单 |
+| `Components/CardEditorDialog.arazor` | 新建/编辑卡片弹窗：自己的组件，用 `Dialog.Show` 显示 |
+| `Components/CardEdit.cs` | 卡片编辑器关掉时带回的结果 |
+| `AppStyles.arazor` | 应用的样式表：按钮和列的几条规则 |
 | `Models/Workspace.cs` | 不可变领域模型 |
 | `Services/BoardOps.cs` | 看板/列/卡片纯函数操作和移动规则 |
 | `Services/UndoHistory.cs` | 快照撤销/重做栈（容量 100） |
@@ -114,7 +114,9 @@ FLOWDECK_SCREENSHOT_PATH="$PWD/samples/FlowDeck/Screenshot.png" \
 - 撤销/重做保存完整 `Workspace` 快照，不包含当前看板、搜索词、焦点和弹窗。切换看板不是历史操作，但会保存 `activeBoardId` 并清空搜索。
 - 自动保存有 300ms 防抖，但同一时刻只有一个写入任务；取消防抖后保存循环取最新快照，关闭时取消未完成写入并同步刷最新快照。`FlowDeckStore` 的写闸门保证窗口关闭时的同步写入不会被更早的异步写入反超。
 - 过滤状态下鼠标拖动不会变成一次编辑点击：`_pressMoved` 记录是否移动超过阈值。
-- 右键菜单用 C# 构造 `ContextMenu`，Arazor 目前没有它的标记写法；菜单项的编辑/删除和点击、键盘快捷方式走同一组方法。
+- 右键菜单写在卡片的标记里：`<ContextMenu>` 作为子元素，就是这张卡片的菜单，每一张各有一份；菜单项的编辑/删除和点击、键盘走同一组方法。
+- 弹窗分两种。看板/列的名称输入和删除确认用弹窗服务：`await Dialog.Prompt(...)`、`await Dialog.Confirm(...)`，答案回来再做事，页面里没有“哪个弹窗开着”的状态。卡片编辑器是自己的组件：`await Dialog.Show(this, new CardEditorDialog { ... }).Result`，组件里用 `CloseDialog(结果)` 关掉自己；`Escape` 和点遮罩也是它关。
+- 快捷键是标了 `[Shortcut]` 的方法，`MainWindow` 不接 `KeyDown`；关窗时没写完的保存在 `OnUnmount` 里同步刷盘（窗口关闭时组件会被释放），`MainWindow` 不接 `Closing`。
 
 ## 已知限制
 

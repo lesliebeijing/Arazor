@@ -32,6 +32,6 @@ public sealed class MenuTests
         menu = Assert.IsType<ContextMenu>(TestUi.Card(view, "A").ContextMenu);
         menu.Items.OfType<MenuItem>().ElementAt(1).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         TestUi.Settle(window);
-        Assert.NotNull(TestUi.Find<ConfirmDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
     }
 }

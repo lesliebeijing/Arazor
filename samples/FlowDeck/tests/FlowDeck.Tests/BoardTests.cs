@@ -16,7 +16,7 @@ public sealed class BoardTests
 
         TestUi.Click(window, TestUi.Button(window, "＋ 看板"));
         TestUi.SetText(window, "例如：工作", "Work");
-        TestUi.Click(window, TestUi.Button(TestUi.Find<TextPromptDialog>(window), "创建"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "创建"));
         TestUi.WaitForSaved(window, view);
 
         Assert.Equal(2, view.WorkspaceForTests.Boards.Count);
@@ -43,15 +43,15 @@ public sealed class BoardTests
 
         TestUi.Click(window, TestUi.Button(window, "重命名看板"));
         TestUi.SetText(window, "输入看板名称", "Personal");
-        TestUi.Click(window, TestUi.Button(TestUi.Find<TextPromptDialog>(window), "保存"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "保存"));
         TestUi.WaitForSaved(window, view);
         Assert.DoesNotContain(TestUi.FindAll<Button>(view), button => button.Classes.Contains("board-tab") &&
             button.Content is string text && text == "Work");
         Assert.Contains("active", TestUi.BoardTab(view, "Personal").Classes);
 
         TestUi.Click(window, TestUi.Button(window, "删除看板"));
-        var confirm = TestUi.Find<ConfirmDialog>(window);
-        Assert.Contains("Personal", confirm.Message);
+        var confirm = TestUi.DialogBox(window);
+        Assert.Contains("Personal", TestUi.DialogText(window, "dialog-message"));
         TestUi.Click(window, TestUi.Button(confirm, "删除"));
         TestUi.WaitForSaved(window, view);
 
@@ -74,7 +74,7 @@ public sealed class BoardTests
         var (window, view) = TestUi.OpenApp();
         TestUi.Click(window, TestUi.Button(window, "＋ 看板"));
         TestUi.SetText(window, "例如：工作", "Work");
-        TestUi.Click(window, TestUi.Button(TestUi.Find<TextPromptDialog>(window), "创建"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "创建"));
         TestUi.WaitForSaved(window, view);
         TestUi.Click(window, TestUi.Button(TestUi.Column(view, "待办"), "＋ 卡片"));
         TestUi.SetText(window, "卡片标题", "Task");

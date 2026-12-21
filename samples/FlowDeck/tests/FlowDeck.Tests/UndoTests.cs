@@ -17,7 +17,7 @@ public sealed class UndoTests
 
         TestUi.Click(window, TestUi.Button(window, "＋ 列"));
         TestUi.SetText(window, "例如：待办", "Later");
-        TestUi.Click(window, TestUi.Button(TestUi.Find<TextPromptDialog>(window), "创建"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "创建"));
         TestUi.WaitForSaved(window, view);
         Assert.Equal(4, view.WorkspaceForTests.Boards[0].Columns.Count);
         Assert.True(TestUi.Button(window, "撤销").IsEnabled);
@@ -54,7 +54,7 @@ public sealed class UndoTests
         Assert.True(TestUi.Button(window, "重做").IsEnabled);
         TestUi.Click(window, ColumnButton(view, "Later", "改名"));
         TestUi.SetText(window, "输入列名称", "Renamed");
-        TestUi.Click(window, TestUi.Button(TestUi.Find<TextPromptDialog>(window), "保存"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "保存"));
         TestUi.WaitForSaved(window, view);
         Assert.False(TestUi.Button(window, "重做").IsEnabled);
         Assert.Equal("Renamed", view.WorkspaceForTests.Boards[0].Columns[3].Title);

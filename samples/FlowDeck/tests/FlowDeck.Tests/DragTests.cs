@@ -170,7 +170,7 @@ public sealed class DragTests
         cardA.Focus();
         TestUi.Settle(window);
         TestUi.Key(window, PhysicalKey.Delete);
-        Assert.NotNull(TestUi.Find<ConfirmDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
         Assert.Equal(new[] { "A", "B" }, Titles(view, "待办"));
     }
 

@@ -1,6 +1,7 @@
 @using FlowDeck.Components
 @using FlowDeck.Models
 @using FlowDeck.Services
+@using Arazor.Controls
 @using Avalonia.Threading
 @using Avalonia.VisualTree
 
@@ -80,7 +81,6 @@
                                                 Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
                                                 CornerRadius="8" Padding="12" Cursor="Hand" Focusable="True"
                                                 Opacity="@(_draggingCardId == card.Id ? 0.3 : 1)"
-                                                ContextMenu="@CardMenu(column.Id, card.Id)"
                                                 @onPointerPressed="(sender, e) => CardPointerPressed(card.Id, sender, e)"
                                                 @onPointerMoved="(sender, e) => CardPointerMoved(card.Id, e)"
                                                 @onPointerReleased="(sender, e) => CardPointerReleased(column.Id, card.Id, e)"
@@ -94,6 +94,11 @@
                                                                TextTrimming="CharacterEllipsis" />
                                                 }
                                             </StackPanel>
+                                            @* The right-click menu of the card, written where it belongs: each card has its own. *@
+                                            <ContextMenu>
+                                                <MenuItem Header="编辑" @onClick="() => BeginEditCard(column.Id, card.Id)" />
+                                                <MenuItem Header="删除" @onClick="() => RequestDeleteCard(column.Id, card.Id)" />
+                                            </ContextMenu>
                                         </Border>
                                     }
                                     @if (VisibleCards(column).Count == 0) {
@@ -161,34 +166,6 @@
             </StackPanel>
         </Border>
     }
-
-    @if (_cardEditorOpen) {
-        <CardEditorDialog Heading="@_cardEditorHeading"
-                          InitialTitle="@_cardEditorInitialTitle"
-                          InitialNotes="@_cardEditorInitialNotes"
-                          CanDelete="@(!_cardEditorIsNew)"
-                          @onSave="SaveCard"
-                          @onDelete="DeleteEditingCard"
-                          @onCancel="CancelCardEditor" />
-    }
-
-    @if (_promptOpen) {
-        <TextPromptDialog Heading="@_promptHeading"
-                          Label="@_promptLabel"
-                          Placeholder="@_promptPlaceholder"
-                          InitialText="@_promptInitial"
-                          ConfirmText="@_promptConfirmText"
-                          @onSubmit="SubmitPrompt"
-                          @onCancel="CancelPrompt" />
-    }
-
-    @if (_confirmOpen) {
-        <ConfirmDialog Heading="@_confirmHeading"
-                       Message="@_confirmMessage"
-                       ConfirmText="@_confirmText"
-                       @onConfirm="ConfirmDialogConfirmed"
-                       @onCancel="ConfirmDialogCancelled" />
-    }
 </Panel>
 
 @code {
@@ -198,26 +175,6 @@
     [State] private string _message = "正在加载看板…";
     [State] private string _saveStatus = "加载中…";
     [State] private bool _saveFailed;
-
-    [State] private bool _cardEditorOpen;
-    [State] private bool _cardEditorIsNew;
-    [State] private Guid _cardEditorColumnId;
-    [State] private Guid _cardEditorCardId;
-    [State] private string _cardEditorHeading = "编辑卡片";
-    [State] private string _cardEditorInitialTitle = "";
-    [State] private string _cardEditorInitialNotes = "";
-
-    [State] private bool _promptOpen;
-    [State] private string _promptHeading = "";
-    [State] private string _promptLabel = "";
-    [State] private string _promptPlaceholder = "";
-    [State] private string _promptInitial = "";
-    [State] private string _promptConfirmText = "确定";
-
-    [State] private bool _confirmOpen;
-    [State] private string _confirmHeading = "";
-    [State] private string _confirmMessage = "";
-    [State] private string _confirmText = "删除";
 
     [State] private Guid _draggingCardId;
     [State] private string _dragTitle = "";
@@ -235,8 +192,6 @@
     private readonly FlowDeckStore _store = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly UndoHistory _history = new();
-    private Action<string>? _promptAction;
-    private Action? _confirmAction;
     private IPointer? _pressPointer;
     private Point _pressPosition;
     private Guid _pressedCardId;
@@ -311,9 +266,10 @@
         _ = LoadWorkspaceAsync();
     }
 
+    // A window that closes releases the components in it: what is not on disk yet is written here, at once.
     protected override void OnUnmount()
     {
-        _lifetime.Cancel();
+        FlushUnsaved();
         base.OnUnmount();
     }
 
@@ -467,7 +423,7 @@
         }
     }
 
-    internal void FlushBeforeClose()
+    private void FlushUnsaved()
     {
         _closing = true;
         _lifetime.Cancel();
@@ -494,197 +450,157 @@
         _message = $"已切换到看板「{board.Title}」。";
     }
 
-    private void BeginAddBoard()
+    // A name is asked for with the dialog service: one call that awaits the answer. What was typed comes back as it
+    // was (null when cancelled); what is wrong with it is said in the dialog, which then stays open.
+    private static string? NotBlank(string text) => text.Trim().Length == 0 ? "名称不能为空。" : null;
+
+    private async Task BeginAddBoard()
     {
         if (_loading || IsDragging) return;
-        OpenPrompt("新建看板", "看板名称", "例如：工作", "", "创建", name =>
-        {
-            var boardId = Guid.NewGuid();
-            var next = BoardOps.AddBoard(_workspace, boardId, name);
-            if (ReferenceEquals(next, _workspace)) return;
-            Commit(next);
-            _activeBoardId = boardId;
-            _search = "";
-            RequestSave();
-            _message = $"已创建看板「{name.Trim()}」。";
-        });
+        var name = await Dialog.Prompt(this, "新建看板", "看板名称", "", "例如：工作", "创建", NotBlank);
+        if (name == null) return;
+        var boardId = Guid.NewGuid();
+        var next = BoardOps.AddBoard(_workspace, boardId, name);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _activeBoardId = boardId;
+        _search = "";
+        RequestSave();
+        _message = $"已创建看板「{name.Trim()}」。";
     }
 
-    private void BeginRenameBoard()
+    private async Task BeginRenameBoard()
     {
         if (_loading || IsDragging) return;
         var board = ActiveBoard;
-        OpenPrompt("重命名看板", "看板名称", "输入看板名称", board.Title, "保存", name =>
-        {
-            var next = BoardOps.RenameBoard(_workspace, board.Id, name);
-            if (ReferenceEquals(next, _workspace)) return;
-            Commit(next);
-            _message = $"已重命名看板为「{name.Trim()}」。";
-        });
+        var name = await Dialog.Prompt(this, "重命名看板", "看板名称", board.Title, "输入看板名称", "保存", NotBlank);
+        if (name == null) return;
+        var next = BoardOps.RenameBoard(_workspace, board.Id, name);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已重命名看板为「{name.Trim()}」。";
     }
 
-    private void BeginDeleteBoard()
+    private async Task BeginDeleteBoard()
     {
         if (_loading || IsDragging || _workspace.Boards.Count <= 1) return;
         var board = ActiveBoard;
         var cardCount = board.Columns.Sum(column => column.Cards.Count);
-        RequestConfirm("删除看板",
+        var deleted = await Dialog.Confirm(this, "删除看板",
             $"确定删除看板「{board.Title}」及其中的 {board.Columns.Count} 列、{cardCount} 张卡片吗？删除后可以撤销。",
-            "删除", () =>
-            {
-                var next = BoardOps.DeleteBoard(_workspace, board.Id);
-                if (ReferenceEquals(next, _workspace)) return;
-                Commit(next);
-                _message = $"已删除看板「{board.Title}」。";
-            });
+            "删除", danger: true);
+        if (!deleted) return;
+        var next = BoardOps.DeleteBoard(_workspace, board.Id);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已删除看板「{board.Title}」。";
     }
 
-    private void BeginAddColumn()
+    private async Task BeginAddColumn()
     {
         if (_loading) return;
-        OpenPrompt("新建列", "列名称", "例如：待办", "", "创建", name =>
-        {
-            var next = BoardOps.AddColumn(_workspace, ActiveBoard.Id, Guid.NewGuid(), name);
-            if (ReferenceEquals(next, _workspace)) return;
-            Commit(next);
-            _message = $"已创建列「{name.Trim()}」。";
-        });
+        var name = await Dialog.Prompt(this, "新建列", "列名称", "", "例如：待办", "创建", NotBlank);
+        if (name == null) return;
+        var next = BoardOps.AddColumn(_workspace, ActiveBoard.Id, Guid.NewGuid(), name);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已创建列「{name.Trim()}」。";
     }
 
-    private void BeginRenameColumn(BoardColumn column)
+    private async Task BeginRenameColumn(BoardColumn column)
     {
         if (_loading) return;
-        OpenPrompt("重命名列", "列名称", "输入列名称", column.Title, "保存", name =>
-        {
-            var next = BoardOps.RenameColumn(_workspace, ActiveBoard.Id, column.Id, name);
-            if (ReferenceEquals(next, _workspace)) return;
-            Commit(next);
-            _message = $"已重命名列为「{name.Trim()}」。";
-        });
+        var name = await Dialog.Prompt(this, "重命名列", "列名称", column.Title, "输入列名称", "保存", NotBlank);
+        if (name == null) return;
+        var next = BoardOps.RenameColumn(_workspace, ActiveBoard.Id, column.Id, name);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已重命名为「{name.Trim()}」。";
     }
 
-    private void BeginDeleteColumn(BoardColumn column)
+    private async Task BeginDeleteColumn(BoardColumn column)
     {
         if (_loading) return;
-        RequestConfirm("删除列",
+        var deleted = await Dialog.Confirm(this, "删除列",
             $"确定删除列「{column.Title}」及其中的 {column.Cards.Count} 张卡片吗？删除后可以撤销。",
-            "删除", () =>
-            {
-                var next = BoardOps.DeleteColumn(_workspace, ActiveBoard.Id, column.Id);
-                if (ReferenceEquals(next, _workspace)) return;
-                Commit(next);
-                _message = $"已删除列「{column.Title}」。";
-            });
+            "删除", danger: true);
+        if (!deleted) return;
+        var next = BoardOps.DeleteColumn(_workspace, ActiveBoard.Id, column.Id);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已删除列「{column.Title}」。";
     }
 
-    private void BeginAddCard(Guid columnId)
+    private Task BeginAddCard(Guid columnId) => OpenCardEditor(isNew: true, columnId, Guid.Empty);
+
+    private Task BeginEditCard(Guid columnId, Guid cardId) => OpenCardEditor(isNew: false, columnId, cardId);
+
+    // The card editor is a dialog of the application's own: a component, shown over the window, that closes itself with
+    // what was written in it — or with nothing when it is dismissed.
+    private async Task OpenCardEditor(bool isNew, Guid columnId, Guid cardId)
     {
         if (_loading) return;
-        _cardEditorIsNew = true;
-        _cardEditorColumnId = columnId;
-        _cardEditorCardId = Guid.Empty;
-        _cardEditorHeading = "新建卡片";
-        _cardEditorInitialTitle = "";
-        _cardEditorInitialNotes = "";
-        _cardEditorOpen = true;
-    }
-
-    private void BeginEditCard(Guid columnId, Guid cardId)
-    {
-        if (_loading) return;
-        var card = BoardOps.FindCard(_workspace, cardId);
-        if (card == null) return;
-        _cardEditorIsNew = false;
-        _cardEditorColumnId = columnId;
-        _cardEditorCardId = cardId;
-        _cardEditorHeading = "编辑卡片";
-        _cardEditorInitialTitle = card.Title;
-        _cardEditorInitialNotes = card.Notes;
-        _cardEditorOpen = true;
-    }
-
-    private void SaveCard(string title, string notes)
-    {
-        if (_cardEditorIsNew)
+        var card = isNew ? null : BoardOps.FindCard(_workspace, cardId);
+        if (!isNew && card == null) return;
+        var edit = await Dialog.Show(this, new CardEditorDialog
         {
-            var next = BoardOps.AddCard(_workspace, ActiveBoard.Id, _cardEditorColumnId, Guid.NewGuid(), title, notes);
-            if (ReferenceEquals(next, _workspace)) return;
-            _cardEditorOpen = false;
-            Commit(next);
-            _message = $"已添加卡片「{title}」。";
+            Heading = isNew ? "新建卡片" : "编辑卡片",
+            InitialTitle = card?.Title ?? "",
+            InitialNotes = card?.Notes ?? "",
+            CanDelete = !isNew,
+        }).Result as CardEdit;
+        if (edit == null) return;
+        if (edit.Delete)
+        {
+            await RequestDeleteCard(columnId, cardId);
             return;
         }
 
-        var updated = BoardOps.UpdateCard(_workspace, ActiveBoard.Id, _cardEditorCardId, title, notes);
-        _cardEditorOpen = false;
-        if (ReferenceEquals(updated, _workspace))
+        var next = isNew
+            ? BoardOps.AddCard(_workspace, ActiveBoard.Id, columnId, Guid.NewGuid(), edit.Title, edit.Notes)
+            : BoardOps.UpdateCard(_workspace, ActiveBoard.Id, cardId, edit.Title, edit.Notes);
+        if (ReferenceEquals(next, _workspace))
         {
             _message = "卡片没有修改。";
             return;
         }
-        Commit(updated);
-        _message = $"已更新卡片「{title}」。";
+        Commit(next);
+        _message = (isNew ? "已添加卡片「" : "已更新卡片「") + edit.Title + "」。";
     }
 
-    private void CancelCardEditor() => _cardEditorOpen = false;
-
-    private void DeleteEditingCard()
-    {
-        if (_cardEditorIsNew) return;
-        var cardId = _cardEditorCardId;
-        var columnId = _cardEditorColumnId;
-        _cardEditorOpen = false;
-        RequestDeleteCard(columnId, cardId);
-    }
-
-    private void RequestDeleteCard(Guid columnId, Guid cardId)
+    private async Task RequestDeleteCard(Guid columnId, Guid cardId)
     {
         var card = BoardOps.FindCard(_workspace, cardId);
         if (card == null) return;
-        RequestConfirm("删除卡片", $"确定删除卡片「{card.Title}」吗？删除后可以撤销。", "删除", () =>
-        {
-            var next = BoardOps.DeleteCard(_workspace, ActiveBoard.Id, columnId, cardId);
-            if (ReferenceEquals(next, _workspace)) return;
-            Commit(next);
-            _message = $"已删除卡片「{card.Title}」。";
-        });
+        var deleted = await Dialog.Confirm(this, "删除卡片", $"确定删除卡片「{card.Title}」吗？删除后可以撤销。", "删除", danger: true);
+        if (!deleted) return;
+        var next = BoardOps.DeleteCard(_workspace, ActiveBoard.Id, columnId, cardId);
+        if (ReferenceEquals(next, _workspace)) return;
+        Commit(next);
+        _message = $"已删除卡片「{card.Title}」。";
     }
 
-    public void HandleWindowKey(KeyEventArgs e)
+    // The keys of the window are methods marked [Shortcut]: each runs while this view is shown in the window, whatever
+    // has the focus, and waits while a dialog is up. Undo and redo yield to a text box for the platform's own undo
+    // keys (Cmd+Z on macOS, Ctrl+Z elsewhere), so typing "z" with a modifier in the search box does not undo a move.
+    [Shortcut("Ctrl+Z"), Shortcut("Meta+Z")]
+    private void UndoFromKeyboard() => Undo();
+
+    [Shortcut("Ctrl+Shift+Z"), Shortcut("Meta+Shift+Z"), Shortcut("Ctrl+Y"), Shortcut("Meta+Y")]
+    private void RedoFromKeyboard() => Redo();
+
+    [Shortcut("Ctrl+F"), Shortcut("Meta+F")]
+    private void FocusSearch()
     {
-        if (e.Handled) return;
-        if (e.Key == Key.Escape && IsDragging)
-        {
-            e.Handled = true;
-            CancelDrag();
-            return;
-        }
-        if (IsDragging || _loading) return;
-        if (_cardEditorOpen || _promptOpen || _confirmOpen) return;
+        if (_loading || IsDragging) return;
+        SearchBox?.Focus();
+        SearchBox?.SelectAll();
+    }
 
-        var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        if (!command) return;
-        var shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
-        var textFocused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox;
-
-        if (e.Key == Key.Z)
-        {
-            if (textFocused) return;
-            e.Handled = true;
-            if (shift) Redo(); else Undo();
-        }
-        else if (e.Key == Key.Y)
-        {
-            if (textFocused) return;
-            e.Handled = true;
-            Redo();
-        }
-        else if (e.Key == Key.F)
-        {
-            e.Handled = true;
-            SearchBox?.Focus();
-            SearchBox?.SelectAll();
-        }
+    [Shortcut("Escape")]
+    private void Escape()
+    {
+        if (IsDragging) CancelDrag();
     }
 
     private void CardPointerPressed(Guid cardId, object? sender, PointerPressedEventArgs e)
@@ -736,7 +652,7 @@
 
         if (wasClick)
         {
-            BeginEditCard(columnId, cardId);
+            _ = BeginEditCard(columnId, cardId);
             return;
         }
         if (draggingCardId == Guid.Empty) return;
@@ -921,12 +837,12 @@
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            BeginEditCard(columnId, cardId);
+            _ = BeginEditCard(columnId, cardId);
         }
         else if (e.Key is Key.Delete or Key.Back)
         {
             e.Handled = true;
-            RequestDeleteCard(columnId, cardId);
+            _ = RequestDeleteCard(columnId, cardId);
         }
     }
 
@@ -939,66 +855,5 @@
                                           border.Tag is Guid id && id == cardId);
             card?.Focus();
         }, DispatcherPriority.Background);
-    }
-
-    private ContextMenu CardMenu(Guid columnId, Guid cardId)
-    {
-        var edit = new MenuItem { Header = "编辑" };
-        edit.Click += (_, _) => BeginEditCard(columnId, cardId);
-        var delete = new MenuItem { Header = "删除" };
-        delete.Click += (_, _) => RequestDeleteCard(columnId, cardId);
-        var menu = new ContextMenu();
-        menu.Items.Add(edit);
-        menu.Items.Add(delete);
-        return menu;
-    }
-
-    private void OpenPrompt(
-        string heading, string label, string placeholder, string initial, string confirmText, Action<string> submit)
-    {
-        _promptHeading = heading;
-        _promptLabel = label;
-        _promptPlaceholder = placeholder;
-        _promptInitial = initial;
-        _promptConfirmText = confirmText;
-        _promptAction = submit;
-        _promptOpen = true;
-    }
-
-    private void SubmitPrompt(string text)
-    {
-        var action = _promptAction;
-        _promptAction = null;
-        _promptOpen = false;
-        action?.Invoke(text);
-    }
-
-    private void CancelPrompt()
-    {
-        _promptAction = null;
-        _promptOpen = false;
-    }
-
-    private void RequestConfirm(string heading, string message, string confirmText, Action action)
-    {
-        _confirmHeading = heading;
-        _confirmMessage = message;
-        _confirmText = confirmText;
-        _confirmAction = action;
-        _confirmOpen = true;
-    }
-
-    private void ConfirmDialogConfirmed()
-    {
-        var action = _confirmAction;
-        _confirmAction = null;
-        _confirmOpen = false;
-        action?.Invoke();
-    }
-
-    private void ConfirmDialogCancelled()
-    {
-        _confirmAction = null;
-        _confirmOpen = false;
     }
 }

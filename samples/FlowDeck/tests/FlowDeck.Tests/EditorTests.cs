@@ -48,14 +48,14 @@ public sealed class EditorTests
         TestUi.Click(window, TestUi.Card(view, "Buy milk!"));
         editor = TestUi.Find<CardEditorDialog>(window);
         TestUi.Click(window, TestUi.Button(editor, "删除"));
-        var confirm = TestUi.Find<ConfirmDialog>(window);
-        Assert.Contains("Buy milk!", confirm.Message);
+        var confirm = TestUi.DialogBox(window);
+        Assert.Contains("Buy milk!", TestUi.DialogText(window, "dialog-message"));
         TestUi.Click(window, TestUi.Button(confirm, "删除"));
         TestUi.WaitForSaved(window, view);
 
         Assert.Empty(view.WorkspaceForTests.Boards[0].Columns[0].Cards);
         Assert.Empty(TestUi.FindAll<CardEditorDialog>(window));
-        Assert.Empty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         Assert.Contains(TestUi.FindAll<TextBlock>(view), text => text.Text == "暂无卡片");
         Assert.Equal(column.Id, view.WorkspaceForTests.Boards[0].Columns[0].Id);
     }
@@ -66,7 +66,7 @@ public sealed class EditorTests
         var (window, view) = TestUi.OpenFreshApp();
 
         TestUi.Click(window, TestUi.Button(window, "＋ 列"));
-        var prompt = TestUi.Find<TextPromptDialog>(window);
+        var prompt = TestUi.DialogBox(window);
         TestUi.Click(window, TestUi.Button(prompt, "创建"));
         Assert.Contains(TestUi.FindAll<TextBlock>(prompt), text => text.Text == "名称不能为空。");
 
@@ -77,7 +77,7 @@ public sealed class EditorTests
             view.WorkspaceForTests.Boards[0].Columns.Select(column => column.Title));
 
         TestUi.Click(window, ColumnButton(view, "Review", "改名"));
-        prompt = TestUi.Find<TextPromptDialog>(window);
+        prompt = TestUi.DialogBox(window);
         TestUi.SetText(window, "输入列名称", "复查");
         TestUi.Click(window, TestUi.Button(prompt, "保存"));
         TestUi.WaitForSaved(window, view);
@@ -85,8 +85,8 @@ public sealed class EditorTests
             view.WorkspaceForTests.Boards[0].Columns.Select(column => column.Title));
 
         TestUi.Click(window, ColumnButton(view, "复查", "删除"));
-        var confirm = TestUi.Find<ConfirmDialog>(window);
-        Assert.Contains("0 张卡片", confirm.Message);
+        var confirm = TestUi.DialogBox(window);
+        Assert.Contains("0 张卡片", TestUi.DialogText(window, "dialog-message"));
         TestUi.Click(window, TestUi.Button(confirm, "删除"));
         TestUi.WaitForSaved(window, view);
         Assert.Equal(new[] { "待办", "进行中", "完成" },
@@ -167,9 +167,9 @@ public sealed class EditorTests
         Assert.Empty(TestUi.FindAll<CardEditorDialog>(window));
 
         TestUi.Click(window, TestUi.Button(window, "＋ 列"));
-        Assert.NotNull(TestUi.Find<TextPromptDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
         TestUi.Key(window, PhysicalKey.Escape);
-        Assert.Empty(TestUi.FindAll<TextPromptDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
     }
 
     [AvaloniaFact]

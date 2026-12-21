@@ -94,7 +94,7 @@ FlowDeck 给个人保存本地看板：看板分列，列里放卡片，拖动�
 - 列标题旁显示卡片数量；过滤时显示“可见数/总数”。
 - 拖拽落点用一条强调色横线表示；目标列外框可高亮。
 - 看板切换不进入撤销历史；`activeBoardId` 会保存。
-- 卡片右键菜单是 C# 构造的 `ContextMenu`，用标记表达式的 `ContextMenu="@CardMenu(...)"` 传入。
+- 卡片右键菜单写在标记里：`<ContextMenu>` 作为卡片 `Border` 的子元素，就是这张卡片的菜单，每张卡片各有一份。
 
 ## 4. 数据模型
 
@@ -180,21 +180,21 @@ FlowDeck 给个人保存本地看板：看板分列，列里放卡片，拖动�
 | `Services/UndoHistory.cs` | 快照撤销/重做栈 |
 | `Services/FlowDeckStore.cs` | 路径解析、DTO、异步读取、原子异步写入、损坏文件备份 |
 | `Services/FlowDeckJsonContext.cs` | JSON 源生成上下文 |
-| `MainView.arazor` | 页面状态、看板布局、拖拽、搜索、弹窗路由、快捷键 |
-| `Components/CardEditorDialog.arazor` | 新建/编辑卡片弹窗 |
-| `Components/TextPromptDialog.arazor` | 看板/列名称输入弹窗 |
-| `Components/ConfirmDialog.arazor` | 删除确认弹窗 |
-| `MainWindow.cs` | 窗口尺寸、快捷键转发、关闭时刷盘 |
-| `App.cs` | Fluent 深色主题、样式类 |
+| `MainView.arazor` | 页面状态、看板布局、拖拽、搜索、弹窗、快捷键、卡片的右键菜单 |
+| `Components/CardEditorDialog.arazor` | 新建/编辑卡片弹窗：`Dialog.Show` 显示的组件，`CloseDialog` 关掉自己 |
+| `Components/CardEdit.cs` | 卡片编辑器关掉时带回的结果 |
+| `MainWindow.cs` | 窗口尺寸 |
+| `App.cs` | Fluent 深色主题，加入样式表 |
+| `AppStyles.arazor` | 样式表：按钮和列的几条 `@style` 规则 |
 | `tests/FlowDeck.Tests/` | xUnit v3 + Avalonia.Headless 测试 |
 
 ### Arazor 约束
 
-- 没有 XAML、WebView、MVVM 框架、依赖注入、路由；样式在 `App.cs` 用 C# 写。
+- 没有 XAML、WebView、MVVM 框架、依赖注入、路由；样式写在样式表 `AppStyles.arazor` 的 `@style` 规则里，`App.cs` 把它加到应用上。
 - 组件和列表循环使用 `@key`；卡片列表是嵌套在列循环里的 `@foreach`，不走虚拟化（MVP 明确取舍，列内卡片数量按个人看板控制）。
 - 卡片和列需要拖拽命中信息，使用控件 `Tag` 存 `Guid`、样式类区分；指针事件挂在卡片根 `Border` 上。
 - 拖拽不使用 Avalonia 原生 `DragDrop`，用指针事件 + `Pointer.Capture`，以便 headless 测试。
-- 右键菜单没有 Arazor 标记语法，使用 C# 构造 `ContextMenu`、`MenuItem` 并挂到卡片属性。
+- 右键菜单用标记写（`<ContextMenu>` 作为子元素）；名称输入和删除确认用弹窗服务（`await Dialog.Prompt` / `Dialog.Confirm`），卡片编辑器用 `Dialog.Show` 显示；快捷键是 `[Shortcut]` 方法，窗口类不接按键；关窗时刷盘在 `MainView.OnUnmount` 里（窗口关闭会释放组件）。
 - 不修改 Arazor 的约定来迁就应用；如果需求被框架限制阻塞，先记录最小复现再决定。
 
 ## 7. 里程碑

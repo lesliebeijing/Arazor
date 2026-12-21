@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using FlowDeck.Services;
 using Xunit;
@@ -28,20 +28,35 @@ internal static class TestUi
         return (window, view);
     }
 
-    public static IEnumerable<ILogical> Descendants(ILogical root)
+    /// <summary>
+    /// What is under a root as it is drawn. A dialog lies over the window in its adorner layer: it is in the visual
+    /// tree and not in the logical one, so this is the tree to look in.
+    /// </summary>
+    public static IEnumerable<Visual> Descendants(Visual root)
     {
-        foreach (var child in root.LogicalChildren)
+        foreach (var child in root.GetVisualChildren())
         {
             yield return child;
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
     }
 
-    public static T Find<T>(Control root, Func<T, bool>? predicate = null) where T : Control
+    public static T Find<T>(Visual root, Func<T, bool>? predicate = null) where T : Control
         => Descendants(root).OfType<T>().First(control => predicate == null || predicate(control));
 
-    public static T[] FindAll<T>(Control root) where T : Control
+    public static T[] FindAll<T>(Visual root) where T : Control
         => Descendants(root).OfType<T>().ToArray();
+
+    /// <summary>The box of the dialog that lies over the window: the one on top when several do.</summary>
+    public static Border DialogBox(Window window)
+        => FindAll<Border>(window).Last(border => border.Classes.Contains("dialog-box"));
+
+    public static bool HasDialog(Window window)
+        => FindAll<Border>(window).Any(border => border.Classes.Contains("dialog-box"));
+
+    /// <summary>What the dialog says in one of its parts, named by its class: "dialog-title", "dialog-message", "dialog-label", "dialog-error".</summary>
+    public static string? DialogText(Window window, string part)
+        => FindAll<TextBlock>(DialogBox(window)).FirstOrDefault(text => text.Classes.Contains(part))?.Text;
 
     public static void Settle(Window window)
     {
