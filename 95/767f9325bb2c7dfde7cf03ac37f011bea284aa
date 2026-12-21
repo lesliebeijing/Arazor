@@ -1,0 +1,30 @@
+.github/workflows/native-aot.yml
+  s_c6dc8a0865e9bd::t_8ce8256fc867b5 643,735
+README.md
+  s_c6dc8a0865e9bd::t_8ce8256fc867b5 266
+ide/vs/README.md
+  s_c6dc8a0865e9bd::t_8ce8256fc867b5 71,111-112
+ide/vs/vs-publish.json
+  s_c6dc8a0865e9bd::t_8ce8256fc867b5 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "95767f9325bb2c7dfde7cf03ac37f011bea284aa",
+  "prompts": {},
+  "sessions": {
+    "s_c6dc8a0865e9bd": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-c15f806a-fa34-4152-855c-f6d75fff2fd0",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":7,"deletions":7}},
+        "stats_total_additions": 7,
+        "stats_total_deletions": 7
+      }
+    }
+  }
+}
