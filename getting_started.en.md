@@ -414,7 +414,7 @@ When the rows of a list are things to open with a click and to rename or delete 
 }
 ```
 
-`RowList` is a `ListBox`, and `@template` works as on any list; only a left click on a row counts, and neither the arrow keys nor the right button raise anything. The rule of the right-click menu is a single one: a `<ContextMenu>` is the menu of the element it is written in, not its content; inside `@template` each row has its own, and `file` in an `@onClick` is that row's item. `Rename` can be a dialog from the next section.
+`RowList` is a `ListBox`, and `@template` works as on any list; a left click on a row, or `Up`, `Down`, `Home` and `End` while the focus is in the list (as a click leaves it), raises the event, and the right button raises nothing. The rule of the right-click menu is a single one: a `<ContextMenu>` is the menu of the element it is written in, not its content; inside `@template` each row has its own, and `file` in an `@onClick` is that row's item. `Rename` can be a dialog from the next section.
 
 ## 7. Passing values to components
 

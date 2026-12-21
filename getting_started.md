@@ -414,7 +414,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 }
 ```
 
-`RowList` 是一个 `ListBox`，`@template` 照常用；只有鼠标左键点一行才算，方向键和右键都不抛事件。右键菜单的规则只有一条：`<ContextMenu>` 是它所在元素的菜单，不是内容；写在 `@template` 里，每一行各有一份，`@onClick` 里的 `file` 就是当行的条目。`Rename` 可以是下一节的弹窗。
+`RowList` 是一个 `ListBox`，`@template` 照常用；鼠标左键点一行、或焦点在列表里（点过一行就在）按 `↑` `↓` `Home` `End`，才抛事件，右键不抛。右键菜单的规则只有一条：`<ContextMenu>` 是它所在元素的菜单，不是内容；写在 `@template` 里，每一行各有一份，`@onClick` 里的 `file` 就是当行的条目。`Rename` 可以是下一节的弹窗。
 
 ## 7. 组件传值
 

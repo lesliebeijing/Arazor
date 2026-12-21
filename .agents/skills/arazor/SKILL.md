@@ -126,7 +126,7 @@ Signal-backed properties are for a model class. For state that views share and t
   ```
 
   `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a height bounded by its layout (an explicit `Height` or a star-sized `Grid` row both work; the height does not have to be an explicit `Height`). Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
-- For a list whose rows are picked with a click (open, rename, delete) and need no selection that stays, use `RowList` (`@using Arazor.Controls`): a left click on a row raises `RowSelected` (`Item`, `Index`) once and the native selection is cleared at once. The arrow keys and the right button pick nothing. It is a `ListBox`, so `@template`, virtualization and a right-click menu in the row work as on any list:
+- For a list whose rows are picked with a click (open, rename, delete) and need no selection that stays, use `RowList` (`@using Arazor.Controls`): a left click on a row raises `RowSelected` (`Item`, `Index`) once and the native selection is cleared at once; with the focus in the list (as a click leaves it), `Up`, `Down`, `Home` and `End` raise it too, from `CursorIndex` (the row picked last, `-1` before any) and bringing the row into view. A page that declines a pick (unsaved changes) sets `CursorIndex` back to the row it still shows. The right button picks nothing. It is a `ListBox`, so `@template`, virtualization and a right-click menu in the row work as on any list:
 
   ```razor
   @using Arazor.Controls

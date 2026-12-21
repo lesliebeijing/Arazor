@@ -1,9 +1,16 @@
 @using Arazor.Controls
 
 @* Rows picked with a click, without a selection that stays: a RowList with rows written as a template. *@
-<RowList Name="Rows" Height="200" ItemsSource="@Names" @template="row" @onRowSelected="Taken">
-    <TextBlock Name="row" Padding="8,4" Text="@row" />
-</RowList>
+<StackPanel>
+    <RowList Name="Rows" Height="200" ItemsSource="@Names" @template="row" @onRowSelected="Taken">
+        <TextBlock Name="row" Padding="8,4" Text="@row" />
+    </RowList>
+
+    @* The same, with a text box in each row and fewer rows in view than there are rows. *@
+    <RowList Name="Boxed" Height="60" ItemsSource="@Names" @template="edit" @onRowSelected="Taken">
+        <TextBox Name="edit" Text="@edit" />
+    </RowList>
+</StackPanel>
 
 @code {
     public ReactiveList<string> Names { get; } = new() { "one", "two", "three", "four", "five" };
