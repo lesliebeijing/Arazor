@@ -1,0 +1,34 @@
+docs/微信公众号排版注意事项.md
+  s_d3d792f6c49638::t_97839dcd3c463e 119
+  s_d3d792f6c49638::t_4843b15ee3b996 3-4
+docs/wechat_format.py
+  s_d3d792f6c49638::t_2e20636c504759 7
+docs/鸿蒙平台适配方案.md
+  s_d3d792f6c49638::t_e7c9dbbc024884 154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "867ec46d642833b4d4d77295fcddd11299f76e7c",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":5,"deletions":5}},
+        "stats_total_additions": 5,
+        "stats_total_deletions": 5
+      }
+    }
+  }
+}
