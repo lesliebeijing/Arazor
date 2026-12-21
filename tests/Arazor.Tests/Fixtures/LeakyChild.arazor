@@ -1,0 +1,15 @@
+@* A component that follows a pulse anybody can send: once an instance is let go of, no pulse reaches it. *@
+<Border Name="child" Padding="4">
+    <TextBlock Text="child" />
+</Border>
+
+@code {
+    /// <summary>How many times a pulse reached an instance of this component. It stays where it is once the last one is gone.</summary>
+    public static int Pulses;
+
+    [Effect] private void Follow()
+    {
+        _ = Pulse.Value.Value;
+        Pulses++;
+    }
+}

@@ -1,0 +1,12 @@
+@* A page that shows a child while its state says so: the child is let go of when it is taken out. *@
+<StackPanel>
+    @if (Shown) {
+        <LeakyChild />
+    }
+    <Button Name="hide" Content="hide" @onClick="() => Shown = false" />
+    <Button Name="show" Content="show" @onClick="() => Shown = true" />
+</StackPanel>
+
+@code {
+    [State] public bool Shown { get; set; } = true;
+}

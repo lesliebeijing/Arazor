@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 687 个测试：39 个响应式核心 + 3 个架构边界 + 60 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 450 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 891 个测试：40 个响应式核心 + 3 个架构边界 + 92 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个 @foreach 行协调 + 14 个插槽 + 21 个端到端 + 23 个语法、编译入口和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 8 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 103 个文档里的代码 + 50 个随机与泄漏 + 446 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo

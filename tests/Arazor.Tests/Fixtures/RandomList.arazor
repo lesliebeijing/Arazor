@@ -1,0 +1,33 @@
+@* A list driven from its page: what is typed can be added, a row can be ticked and removed. The tests of it walk it
+   at random against a model of what it should show. *@
+<StackPanel Spacing="4">
+    <TextBox Name="draft" PlaceholderText="draft" @bind-Text="_draft" />
+    <Button Name="add" Content="add" @onClick="Add" IsEnabled="@(_draft.Trim().Length > 0)" />
+    <TextBlock Name="count" Text="@($"{Items.Count} item(s)")" />
+    @foreach (var item in Items) {
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Name="row" Classes="@(item.Done ? "done" : "")" Content="@($"{(item.Done ? "x" : "o")} {item.Text}")" @onClick="() => Toggle(item)" />
+            <Button Name="remove" Content="x" @onClick="() => Remove(item)" />
+        </StackPanel>
+    }
+</StackPanel>
+
+@code {
+    // A row is itself by its number, whatever it says: two rows that say the same are two rows.
+    public sealed record Row(int Number, string Text, bool Done);
+
+    private int _next = 1;
+
+    [State] public ReactiveList<Row> Items { get; } = new();
+    [State] private string _draft = "";
+
+    private void Add()
+    {
+        if (_draft.Trim().Length == 0) return;
+        Items.Add(new Row(_next++, _draft, false));
+        _draft = "";
+    }
+
+    private void Toggle(Row row) => Items[Items.IndexOf(row)] = row with { Done = !row.Done };
+    private void Remove(Row row) => Items.Remove(row);
+}
