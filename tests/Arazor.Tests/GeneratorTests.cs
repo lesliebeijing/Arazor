@@ -1522,6 +1522,21 @@ public sealed class GeneratorTests
     }
 
     [Theory]
+    [InlineData("@using Avalonia.Controls.Shapes   @* a note written after it *@", "using Avalonia.Controls.Shapes;")]
+    [InlineData("@using Avalonia.Controls.Shapes;  @* a note written after it *@", "using Avalonia.Controls.Shapes;")]
+    [InlineData("@using Avalonia.Controls.Shapes   // a note written after it", "using Avalonia.Controls.Shapes;")]
+    [InlineData("@namespace Arazor.Demo.Models   @* a note written after it *@", "namespace Arazor.Demo.Models")]
+    public void A_comment_written_after_a_directive_on_its_line_is_not_of_the_directive(string line, string written)
+    {
+        // What stood after the directive on its line used to be taken as part of it, and the C# did not compile.
+        var page = line + "\n\n<StackPanel>\n    <TextBlock Text=\"x\" />\n</StackPanel>\n";
+        var run = Run(true, ("/src/Page.arazor", page));
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Contains(written + "\n", run.Generated);
+    }
+
+    [Theory]
     [InlineData("@while (N > 0) { <TextBlock Text=\"x\" /> }", "@while / @do 循环不能写在标记里")]
     [InlineData("@do { <TextBlock Text=\"x\" /> } while (N > 0);", "@while / @do 循环不能写在标记里")]
     [InlineData("@try { <TextBlock Text=\"x\" /> } catch { }", "@try / catch / finally 不能写在标记里")]

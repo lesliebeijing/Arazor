@@ -219,9 +219,13 @@ internal sealed class ArzParser
         while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++; // using / namespace
         SkipWs();
         var textStart = _i;
-        while (_i < _n && _s[_i] != ';' && _s[_i] != '\n') _i++;
+        // The directive ends at its ";" or at the end of its line: a comment written after it on the line is not of it.
+        while (_i < _n && _s[_i] != ';' && _s[_i] != '\n' && !At("@*") && !At("//")) _i++;
         var text = _s.Substring(textStart, _i - textStart).Trim();
         if (_i < _n && _s[_i] == ';') _i++;
+        // A C# comment ends with the line. A Razor one is left where it is: the loop skips it.
+        SkipWs();
+        if (At("//")) while (_i < _n && _s[_i] != '\n') _i++;
         if (text.Length == 0) throw Fail("指令后面缺少内容", start);
         return text;
     }
