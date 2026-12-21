@@ -1,0 +1,11 @@
+@* The styles of the application. A file with a @style block and no view of its own is a style sheet: App.cs adds it
+   to the application next to the theme. A rule is a tag with the classes it selects by and the properties it sets;
+   a control joins it by its classes (Classes="nav", Classes="snippet selected"). *@
+@style {
+    @* A row of the list: the page says which one is being edited with the class "selected". *@
+    <Border Classes="snippet" Padding="12,10" />
+    <Border Classes="snippet:pointerover" Background="#10FFFFFF" />
+    <Border Classes="snippet selected" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" />
+    <Button Classes="nav" Background="Transparent" BorderThickness="0" Padding="10,7" HorizontalContentAlignment="Left" />
+    <Button Classes="nav selected" Background="#1E293B" />
+}

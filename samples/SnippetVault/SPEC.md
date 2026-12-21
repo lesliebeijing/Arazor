@@ -4,10 +4,10 @@
 
 - 产品名：Snippet Vault
 - 目标：做一个离线、单窗口、可持续使用的本地代码片段管理工具，同时作为 Arazor + AI 的真实项目试水。
-- 技术栈：.NET 10、Arazor 0.7.0、Avalonia 12.2.1、Fluent 主题。
+- 技术栈：.NET 10、Arazor 仓库当前源码、Avalonia 12.2.1、Fluent 主题。
 - 当前阶段：M0-M5 已完成；验收记录和已知限制见第 7、8 节。
 - 界面语言：简体中文。
-- 工程形态：独立工程，通过 NuGet 引用 Arazor；Arazor skill 已复制到 `.agents/skills/arazor/`。
+- 工程形态：仓库内工程，`ProjectReference` 引用 `src/Arazor.Runtime` 和 `src/Arazor.Generator`（和其它样例一样）；Arazor skill 已复制到 `.agents/skills/arazor/`。
 
 ## 1. 产品定位
 
@@ -73,16 +73,16 @@ Snippet Vault 给开发者保存常用代码片段、命令和配置。它不依
 - 窗口标题 `Snippet Vault`，默认约 1180×760，最小约 980×640；
 - 使用 Fluent 深色变体，界面文案为中文；
 - 三栏布局：左侧 `TagSidebar` 显示数量、收藏过滤、标签过滤和导入/导出入口，中间是带搜索框的虚拟化片段列表，右侧是编辑器；
-- 片段列表使用 `ListBox` + `@template`，行根节点是按钮，只创建可视区内的行；
+- 片段列表使用 `RowList` + `@template`，行根节点是带 `snippet` 样式的 `Border`，只创建可视区内的行；
 - 搜索匹配标题、语言、标签和正文；标签过滤、收藏过滤和搜索可以组合；
-- 切换或新建时若有未保存修改，用 `ConfirmDialog` 确认是否放弃；删除片段前也确认；
+- 切换或新建时若有未保存修改，用弹窗服务（`Dialog.Confirm`）确认是否放弃；删除片段前也确认；
 - 新建草稿和已有片段的修改都可以用“重置”放弃；新建草稿重置后退出新建状态；
 - 列表为空、搜索无结果、未选择片段分别显示对应空状态；搜索无结果时提供清除筛选按钮；
 - 首次启动为空库，不预置示例数据；
 - 未保存标记同时显示在编辑器标题旁和状态栏；
 - 启动时自动加载本地 JSON，新建、保存、删除和导入后自动写入；保存失败时状态栏显示“保存失败”，草稿不会丢失；
 - 快捷键：`Ctrl/Cmd+S` 保存、`Ctrl/Cmd+N` 新建、`Ctrl/Cmd+F` 聚焦搜索框，`Esc` 关闭确认弹窗；
-- 焦点在片段列表时，上下方向键按顺序切换片段，并走同一套未保存确认流程；ListBox 的原生选中状态会被立即清除，高亮继续由行按钮维护。
+- 焦点在片段列表里时（点过一行就在），上下方向键（以及 `Home` / `End`）按顺序切换片段，并走同一套未保存确认流程；列表不留原生选中，高亮由页面状态（行上的 `selected` 类）维护；被取消的那一次选择把 `RowList.CursorIndex` 改回当前片段。
 
 ## 4. 数据模型
 
@@ -142,13 +142,13 @@ Snippet Vault 给开发者保存常用代码片段、命令和配置。它不依
 
 - `ReactiveList<Snippet> Snippets`；
 - 搜索词、当前标签、只看收藏（M2）；
-- `VisibleSnippets` 过滤结果，作为 `ListBox.ItemsSource`；
+- `VisibleSnippets` 过滤结果，作为 `RowList.ItemsSource`；
 - `Guid? _selectedId`；
 - `_editingNew`；
 - 编辑器草稿：标题、语言、标签文本、正文、收藏；
-- 状态消息和对话框状态。
+- 状态消息。
 
-派生值包括片段数、收藏数、标签统计、筛选结果、当前选中片段和未保存状态。对象内部的属性修改不能通过对象型 `[State]` 自动传播，因此编辑器不直接绑定 `SelectedSnippet.Title`。片段列表用 `ListBox` 承载虚拟化，但 `SelectedItem` 不保存选中状态：鼠标选择由行按钮调用 `Select`，键盘上下键触发的原生选中变化会先被清空，再交给 `Select`，因此同样会经过未保存确认。
+派生值包括片段数、收藏数、标签统计、筛选结果、当前选中片段和未保存状态。对象内部的属性修改不能通过对象型 `[State]` 自动传播，因此编辑器不直接绑定 `SelectedSnippet.Title`。片段列表用 `RowList`：点一行或按方向键抛 `RowSelected`，都交给 `Select`，因此同样会经过未保存确认；列表不留原生选中。
 
 需要跟随条目属性变化的派生值，必须直接从 `ReactiveList<Snippet>` 读取条目（例如 `IsDirty` 通过 `Snippets.FirstOrDefault(...)` 取选中项），不能只读一个返回同一对象引用的 `[Derived]` 再读它的属性：对象引用没变，下游派生值不会失效。M1 的未保存判断已经按这个规则实现。
 
@@ -158,14 +158,14 @@ Snippet Vault 给开发者保存常用代码片段、命令和配置。它不依
 
 | 组件 | 职责 | 阶段 |
 |---|---|---|
-| `MainView.arazor` | 页面状态、搜索、虚拟化列表、编辑器、状态栏、快捷键处理 | M1-M5 |
+| `MainView.arazor` | 页面状态、搜索、虚拟化列表、编辑器、状态栏、弹窗、快捷键 | M1-M5 |
 | `TagSidebar.arazor` | 标签过滤、收藏过滤、数量、导入导出回调 | M2、M4 |
-| `ConfirmDialog.arazor` | 确认弹窗，使用插槽和回调 | M2 |
+| `AppStyles.arazor` | 样式表：列表的行和侧栏按钮的几条规则 | — |
 | `Services/SnippetStore.cs` | 文件路径、DTO 映射、加载、原子保存、导入导出 | M3、M4 |
 | `Services/SnippetQuery.cs` | 搜索、标签统计、过滤规则 | M2 |
 | `Services/SnippetJsonContext.cs` | JSON 源生成上下文 | M5 |
 
-M2 将左侧栏提取为 `TagSidebar`，把搜索和筛选规则放入 `SnippetQuery`；M3/M4 把读写和导入导出放入 `SnippetStore`；M5 将列表改为 `ListBox` + `@template`，并补上快捷键和测试工程。
+M2 将左侧栏提取为 `TagSidebar`，把搜索和筛选规则放入 `SnippetQuery`；M3/M4 把读写和导入导出放入 `SnippetStore`；M5 将列表改为 `ListBox` + `@template`，并补上快捷键和测试工程。之后迁到 0.8.0 的写法：列表换成 `RowList`，确认框换成弹窗服务，快捷键换成 `[Shortcut]` 方法，样式进样式表 `AppStyles.arazor`。
 
 ### Arazor 约束
 
@@ -173,7 +173,7 @@ M2 将左侧栏提取为 `TagSidebar`，把搜索和筛选规则放入 `SnippetQ
 - 控件事件用 `@onClick` 等，双向绑定用 `@bind-Text` 等，公共属性传值用 `[Param]`；
 - 自定义组件通过委托类型 `[Param]` + `@onXxx` 回传事件，不能用 `@bind` 绑定组件参数；
 - 组件根元素、`@template` 行模板只能有一个根元素；
-- 片段列表使用 `ListBox` + `ItemsSource="@VisibleSnippets"` + `@template="snippet"`；行根节点是 `Button`，不要依赖 `ListBox.SelectedItem`；
+- 片段列表使用 `RowList` + `ItemsSource="@VisibleSnippets"` + `@template="snippet"` + `@onRowSelected`；行根节点是 `Border`；
 - 标签列表使用 `@foreach`，暂时不使用 `@key`；循环必须从挂载起一直存在，不能包在新出现的 `@if` 分支里；
 - 插槽属性为 `Func<Control>?`，默认插槽使用 `ChildContent`；
 - 所有未支持的能力不得用 XAML 或第三方 UI 框架绕过。
@@ -238,9 +238,9 @@ M1 使用 Fluent 深色主题，固定一套低对比度深色背景和浅色文
 | 文件选择器和剪贴板在 Arazor 中验证较少 | 文件选择使用 `StorageProvider` 的 `OpenReadAsync`/`OpenWriteAsync` 流接口；headless 覆盖存储流、导入合并、导出内容和错误路径；剪贴板验证了复制成功状态；原生选择器的交互式点击仍需手动验收，必要时退化为路径输入 |
 | 对象属性变化不自动触发绑定 | 选中项存 `Id`，编辑器用独立 `[State]` 草稿字段 |
 | 数据丢失 | 未保存切换/新建和删除使用确认弹窗；每次修改原子写入；损坏文件自动备份 |
-| 列表和虚拟化 | M5 已改为 `ListBox` + `@template`；2000 条数据下只创建可视区行控件 |
+| 列表和虚拟化 | 列表是 `RowList` + `@template`；2000 条数据下只创建可视区行控件 |
 | 导入重复 `Id` | 导入统一生成新 `Guid`，第一版只追加 |
-| 键盘快捷键焦点问题 | 用窗口层 `KeyDown` 处理快捷键，测试覆盖 TextBox 聚焦时的保存和新建；确认弹窗打开时忽略快捷键 |
+| 键盘快捷键焦点问题 | 快捷键是 `[Shortcut]` 方法，一个方法上 `Ctrl` 和 `Cmd` 各一个手势；测试覆盖 TextBox 聚焦时的保存和新建；弹窗打开时快捷键等着（框架代劳） |
 | JSON 格式演进 | DTO 带 `version`；读取时拒绝未知版本；使用源生成 JSON 上下文 |
 | Arazor `@foreach` 行协调 | Arazor 0.5.0 下观察到两类 `ArgumentOutOfRangeException`：带 `@key` 的过滤列表从少行恢复多行、需要在已有行前后插入新行时；以及 `@foreach` 首次创建在一个新出现的 `@if` 分支内时。Arazor 0.6.1 已修复并补充了槽位回归测试；标签列表已恢复为动态 `@if` 分支 + `@key`，片段列表继续使用 `@template` 虚拟化 |
 

@@ -31,12 +31,12 @@ public sealed class PerformanceTests
         Assert.Equal(2000, view.Snippets.Count);
         Assert.Equal(2000, view.VisibleSnippets.Count);
 
-        var rowButtons = TestUi.FindAll<Button>(window).Count(button => button.Classes.Contains("snippet"));
-        Assert.InRange(rowButtons, 1, 50);
+        var rows = TestUi.FindAll<Border>(window).Count(border => border.Classes.Contains("snippet"));
+        Assert.InRange(rows, 1, 50); // virtualized: only the rows in view have a control
 
         TestUi.SetText(window, "搜索标题、语言、标签或正文", "Snippet 1999");
         Assert.Single(view.VisibleSnippets);
         Assert.Equal("Snippet 1999", view.VisibleSnippets[0].Title);
-        Assert.Single(TestUi.FindAll<Button>(window), button => button.Classes.Contains("snippet"));
+        Assert.Single(TestUi.FindAll<Border>(window), border => border.Classes.Contains("snippet"));
     }
 }

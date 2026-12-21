@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Input;
 
 namespace SnippetVault;
 
@@ -13,8 +12,6 @@ public sealed class MainWindow : Window
         Height = 760;
         MinWidth = 980;
         MinHeight = 640;
-        var view = new MainView();
-        Content = view;
-        KeyDown += (_, e) => view.HandleWindowKey(e);
+        Content = new MainView();
     }
 }

@@ -1,3 +1,4 @@
+@using Arazor.Controls
 @using Avalonia.Input.Platform
 @using Avalonia.Platform.Storage
 @using SnippetVault.Components
@@ -35,21 +36,19 @@
                          PlaceholderText="搜索标题、语言、标签或正文" />
 
                 <Grid Grid.Row="2">
-                    <ListBox Classes="snippet-list"
+                    @* A list whose rows are picked, with a click or with the arrow keys, and keep no selection: which
+                       snippet is being edited is the page's own state (the "selected" class of its row). *@
+                    <RowList Classes="snippet-list"
                              @ref="SnippetList"
                              ItemsSource="@VisibleSnippets"
                              @template="snippet"
-                             SelectionMode="Single"
+                             @onRowSelected="RowPicked"
                              IsVisible="@(VisibleSnippets.Count > 0)"
                              Background="Transparent"
                              BorderThickness="0"
                              Padding="8,0,8,12"
-                             AutoScrollToSelectedItem="False"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <Button Classes="snippet @(snippet.Id == _selectedId ? "selected" : "")"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                @onClick="() => Select(snippet.Id)">
+                        <Border Classes="snippet @(snippet.Id == _selectedId ? "selected" : "")">
                             <StackPanel Spacing="4">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="@snippet.Title" FontWeight="SemiBold" Foreground="#F8FAFC"
@@ -65,8 +64,8 @@
                                                Foreground="#64748B" TextTrimming="CharacterEllipsis" />
                                 }
                             </StackPanel>
-                        </Button>
-                    </ListBox>
+                        </Border>
+                    </RowList>
                     <StackPanel IsVisible="@(Snippets.Count == 0)" Margin="24,12,24,24" Spacing="10">
                             <TextBlock Text="还没有片段" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" />
                             <TextBlock Text="点击「+ 新建」创建第一条片段。" Foreground="#94A3B8" TextWrapping="Wrap" />
@@ -143,12 +142,6 @@
         </Border>
     </Grid>
 
-    @if (_dialogOpen) {
-        <ConfirmDialog Title="@_dialogTitle" ConfirmText="@_dialogConfirmText"
-                       @onConfirm="ConfirmDialogAction" @onCancel="CancelDialogAction">
-            <TextBlock Text="@_dialogMessage" TextWrapping="Wrap" Foreground="#CBD5E1" />
-        </ConfirmDialog>
-    }
 </Panel>
 
 @code {
@@ -164,13 +157,7 @@
     [State] private string _query = "";
     [State] private string _activeTag = "";
     [State] private bool _favoritesOnly;
-    [State] private bool _dialogOpen;
-    [State] private string _dialogTitle = "";
-    [State] private string _dialogMessage = "";
-    [State] private string _dialogConfirmText = "确定";
 
-    private Action? _pendingAction;
-    private bool _syncingListSelection;
     private readonly SnippetStore _store = new();
 
     private static readonly FilePickerFileType JsonFileType = new("Snippet Vault JSON")
@@ -181,7 +168,7 @@
 
     public TextBox? SearchBox { get; set; }
 
-    public ListBox? SnippetList { get; set; }
+    public RowList? SnippetList { get; set; }
 
     public ReactiveList<Snippet> Snippets { get; } = new();
 
@@ -242,59 +229,16 @@
     {
         base.OnMount();
         LoadStoredSnippets();
-        if (SnippetList != null) SnippetList.SelectionChanged += OnSnippetSelectionChanged;
     }
 
-    protected override void OnUnmount()
+    // The keys of the window are methods marked [Shortcut]: each runs while this view is shown in the window, whatever
+    // has the focus, and waits while a dialog is up. Ctrl and Cmd are separate gestures: a method carries one of each.
+    [Shortcut("Ctrl+N"), Shortcut("Meta+N")]
+    private async Task NewSnippet()
     {
-        if (SnippetList != null) SnippetList.SelectionChanged -= OnSnippetSelectionChanged;
-        base.OnUnmount();
+        if (IsDirty && !await AskToDropChanges()) return;
+        StartNew();
     }
-
-    private void OnSnippetSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingListSelection) return;
-        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not Snippet snippet) return;
-        if (!_editingNew && _selectedId == snippet.Id) return;
-
-        // The ListBox is a virtualizing host; the editor and row buttons own the
-        // selection. Clear any native keyboard selection before asking Select.
-        if (SnippetList == null) return;
-        _syncingListSelection = true;
-        try { SnippetList.SelectedItem = null; }
-        finally { _syncingListSelection = false; }
-        Select(snippet.Id);
-    }
-
-    public void HandleWindowKey(KeyEventArgs e)
-    {
-        if (_dialogOpen) return;
-
-        var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
-        if (!primary || e.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
-
-        switch (e.Key)
-        {
-            case Key.S:
-                Save();
-                e.Handled = true;
-                break;
-            case Key.N:
-                NewSnippet();
-                e.Handled = true;
-                break;
-            case Key.F:
-                if (SearchBox is { } search)
-                {
-                    search.Focus();
-                    search.SelectAll();
-                }
-                e.Handled = true;
-                break;
-        }
-    }
-
-    private void NewSnippet() => RunWhenSafe(StartNew);
 
     private void StartNew()
     {
@@ -304,27 +248,43 @@
         _message = "新建片段：填写内容并保存。";
     }
 
-    private void Select(Guid id)
+    // A row was picked, with a click or with the arrow keys. What is edited may have unsaved changes: leaving it is
+    // asked for, and a pick that is declined leaves the list's keys where they were — on the snippet still edited.
+    private void RowPicked(object? sender, RowSelectedEventArgs e)
     {
-        if (_selectedId == id && !_editingNew) return;
-        RunWhenSafe(() => DoSelect(id));
+        if (e.Item is Snippet snippet) _ = Select(snippet);
     }
 
-    private void DoSelect(Guid id)
+    private async Task Select(Snippet snippet)
     {
-        var snippet = Snippets.FirstOrDefault(item => item.Id == id);
-        if (snippet == null)
+        if (!_editingNew && _selectedId == snippet.Id) return;
+        if (IsDirty && !await AskToDropChanges())
+        {
+            if (SnippetList is { } list)
+                list.CursorIndex = _selectedId is Guid id ? VisibleSnippets.FindIndex(item => item.Id == id) : -1;
+            return;
+        }
+        DoSelect(snippet);
+    }
+
+    private Task<bool> AskToDropChanges()
+        => Dialog.Confirm(this, "有未保存的修改", "继续会丢弃当前未保存的修改。", "放弃修改");
+
+    private void DoSelect(Snippet snippet)
+    {
+        if (!Snippets.Contains(snippet))
         {
             _message = "片段不存在，可能已经被删除。";
             return;
         }
 
         _editingNew = false;
-        _selectedId = id;
+        _selectedId = snippet.Id;
         LoadDraft(snippet);
         _message = $"正在编辑「{snippet.Title}」。";
     }
 
+    [Shortcut("Ctrl+S"), Shortcut("Meta+S")]
     private void Save()
     {
         if (!HasEditor)
@@ -388,20 +348,19 @@
         if (Persist()) _message = $"已保存「{title}」。";
     }
 
-    private void Delete()
+    private async Task Delete()
     {
         if (_editingNew) return;
 
         var selected = SelectedSnippet;
         if (selected == null) return;
 
-        _pendingAction = () => DeleteConfirmed(selected);
-        _dialogTitle = "删除片段";
-        _dialogMessage = IsDirty
-            ? $"确定删除「{selected.Title}」吗？删除后无法恢复，当前未保存的修改也会被丢弃。"
-            : $"确定删除「{selected.Title}」吗？删除后无法恢复。";
-        _dialogConfirmText = "删除";
-        _dialogOpen = true;
+        var deleted = await Dialog.Confirm(this, "删除片段",
+            IsDirty
+                ? $"确定删除「{selected.Title}」吗？删除后无法恢复，当前未保存的修改也会被丢弃。"
+                : $"确定删除「{selected.Title}」吗？删除后无法恢复。",
+            "删除", danger: true);
+        if (deleted) DeleteConfirmed(selected);
     }
 
     private void DeleteConfirmed(Snippet selected)
@@ -622,33 +581,11 @@
         _message = "已清除搜索和筛选。";
     }
 
-    private void RunWhenSafe(Action action)
+    [Shortcut("Ctrl+F"), Shortcut("Meta+F")]
+    private void FocusSearch()
     {
-        if (!IsDirty)
-        {
-            action();
-            return;
-        }
-
-        _pendingAction = action;
-        _dialogTitle = "有未保存的修改";
-        _dialogMessage = "继续会丢弃当前未保存的修改。";
-        _dialogConfirmText = "放弃修改";
-        _dialogOpen = true;
-    }
-
-    private void ConfirmDialogAction()
-    {
-        var action = _pendingAction;
-        _dialogOpen = false;
-        _pendingAction = null;
-        action?.Invoke();
-    }
-
-    private void CancelDialogAction()
-    {
-        _dialogOpen = false;
-        _pendingAction = null;
+        SearchBox?.Focus();
+        SearchBox?.SelectAll();
     }
 
     private void LoadDraft(Snippet snippet)

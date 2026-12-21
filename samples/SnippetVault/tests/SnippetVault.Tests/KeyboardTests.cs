@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using SnippetVault.Components;
 using Xunit;
 
 namespace SnippetVault.Tests;
@@ -37,14 +36,14 @@ public sealed class KeyboardTests
         var (window, view) = TestUi.OpenFreshApp();
 
         TestUi.CreateSnippet(window, "Alpha", "C#", "", "body");
-        TestUi.Click(window, TestUi.SnippetButton(window, "Alpha"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
-        Assert.NotEmpty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
         TestUi.Key(window, PhysicalKey.Escape);
 
-        Assert.Empty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         Assert.Equal("Alpha changed", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
         Assert.Single(view.Snippets);
     }
@@ -57,7 +56,7 @@ public sealed class KeyboardTests
         TestUi.CreateSnippet(window, "Beta", "C#", "", "beta");
         TestUi.CreateSnippet(window, "Gamma", "C#", "", "gamma");
 
-        TestUi.Click(window, TestUi.SnippetButton(window, "Alpha"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
         var list = TestUi.Find<ListBox>(window, listBox => listBox.Classes.Contains("snippet-list"));
         Assert.Null(list.SelectedItem);
 
@@ -80,17 +79,26 @@ public sealed class KeyboardTests
         TestUi.CreateSnippet(window, "Alpha", "C#", "", "alpha");
         TestUi.CreateSnippet(window, "Beta", "C#", "", "beta");
 
-        TestUi.Click(window, TestUi.SnippetButton(window, "Alpha"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
         TestUi.Key(window, PhysicalKey.ArrowDown);
 
-        Assert.NotEmpty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
         Assert.Equal("Alpha changed", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
         Assert.Equal("Alpha", view.SelectedSnippet?.Title);
 
         TestUi.Key(window, PhysicalKey.Escape);
-        Assert.Empty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         Assert.Equal("Alpha changed", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
         Assert.Contains(view.Snippets, snippet => snippet.Title == "Alpha");
+
+        // The keys start again from the row that is still edited: the next one goes to Beta once more, and this time
+        // the changes are dropped for it.
+        TestUi.Key(window, PhysicalKey.ArrowDown);
+        Assert.True(TestUi.HasDialog(window));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "放弃修改"));
+        Assert.False(TestUi.HasDialog(window));
+        Assert.Equal("Beta", view.SelectedSnippet?.Title);
+        Assert.Equal("Beta", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
     }
 }

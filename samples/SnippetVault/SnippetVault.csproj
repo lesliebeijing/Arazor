@@ -14,10 +14,18 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!--
+    This sample reads the runtime and the generator of this repository, as the other samples do, instead of the
+    published Arazor package: its job is to put the current source under a real application and make a bug found here
+    fixable and verifiable in the same checkout.
+  -->
   <ItemGroup>
-    <!-- The runtime and the source generator, in one package: it hands every .arazor file of this project to
-         the generator. -->
-    <PackageReference Include="Arazor" Version="0.7.0" />
+    <ProjectReference Include="..\..\src\Arazor.Runtime\Arazor.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The platform backend and the theme, as in any Avalonia application. -->
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
@@ -26,6 +34,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SnippetVault.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <Watch Include="**/*.arazor" Exclude="bin/**;obj/**" />
+    <CompilerVisibleProperty Include="RootNamespace" />
   </ItemGroup>
 
 </Project>

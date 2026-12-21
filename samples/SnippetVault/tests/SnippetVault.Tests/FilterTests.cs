@@ -67,7 +67,7 @@ public sealed class FilterTests
         Assert.Equal(2, view.Snippets.Count);
         Assert.Equal(2, view.VisibleSnippets.Count);
         Assert.Equal("", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "搜索标题、语言、标签或正文").Text);
-        Assert.Contains(TestUi.Descendants(TestUi.SnippetButton(window, "Hidden")).OfType<TextBlock>(),
+        Assert.Contains(TestUi.Descendants(TestUi.SnippetRow(window, "Hidden")).OfType<TextBlock>(),
             text => text.Text == "SQL");
     }
 }

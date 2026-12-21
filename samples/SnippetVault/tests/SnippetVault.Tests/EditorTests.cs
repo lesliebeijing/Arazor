@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using SnippetVault.Components;
 using Xunit;
 
 namespace SnippetVault.Tests;
@@ -30,23 +29,23 @@ public sealed class EditorTests
         Assert.Equal("Console.WriteLine(\"hi\");\n", snippet.Content);
         Assert.False(snippet.IsFavorite);
         Assert.False(view.IsDirty);
-        Assert.Contains("selected", TestUi.SnippetButton(window, "First").Classes);
+        Assert.Contains("selected", TestUi.SnippetRow(window, "First").Classes);
 
         TestUi.SetText(window, "给片段起个名字", "First edited");
         TestUi.Click(window, TestUi.Button(window, "保存"));
         Assert.Equal("First edited", snippet.Title);
-        Assert.Contains("selected", TestUi.SnippetButton(window, "First edited").Classes);
+        Assert.Contains("selected", TestUi.SnippetRow(window, "First edited").Classes);
 
         var favorite = TestUi.Find<CheckBox>(window, checkBox => checkBox.Content is string label && label == "收藏这个片段");
         TestUi.Click(window, favorite);
         TestUi.Click(window, TestUi.Button(window, "保存"));
         Assert.True(snippet.IsFavorite);
-        Assert.Contains(TestUi.Descendants(TestUi.SnippetButton(window, "First edited")).OfType<TextBlock>(),
+        Assert.Contains(TestUi.Descendants(TestUi.SnippetRow(window, "First edited")).OfType<TextBlock>(),
             text => text.Text == "★");
 
         TestUi.Click(window, TestUi.Button(window, "删除"));
-        var dialog = TestUi.Dialog(window);
-        Assert.Contains(TestUi.FindAll<TextBlock>(dialog), text => text.Text?.Contains("确定删除") == true);
+        var dialog = TestUi.DialogBox(window);
+        Assert.Contains("确定删除", TestUi.DialogText(window, "dialog-message"));
         Assert.Single(view.Snippets);
 
         TestUi.Click(window, TestUi.Find<Button>(dialog, button => button.Content is string label && label == "删除"));
@@ -62,24 +61,24 @@ public sealed class EditorTests
         TestUi.CreateSnippet(window, "Beta", "SQL", "two", "beta body");
         Assert.Equal(2, view.Snippets.Count);
 
-        TestUi.Click(window, TestUi.SnippetButton(window, "Alpha"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
-        var dialog = TestUi.Dialog(window);
-        Assert.Contains(TestUi.FindAll<TextBlock>(dialog), text => text.Text?.Contains("有未保存的修改") == true);
+        var dialog = TestUi.DialogBox(window);
+        Assert.Contains("有未保存的修改", TestUi.DialogText(window, "dialog-title"));
         TestUi.Click(window, TestUi.Find<Button>(dialog, button => button.Content is string label && label == "取消"));
-        Assert.Empty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         Assert.Equal("Alpha changed", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
-        dialog = TestUi.Dialog(window);
+        dialog = TestUi.DialogBox(window);
         TestUi.Click(window, TestUi.Find<Button>(dialog, button => button.Content is string label && label == "放弃修改"));
-        Assert.Empty(TestUi.FindAll<ConfirmDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         Assert.Equal("", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
 
         TestUi.Click(window, TestUi.Button(window, "重置"));
-        TestUi.Click(window, TestUi.SnippetButton(window, "Beta"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Beta"));
         Assert.Equal("Beta", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
     }
 
@@ -89,7 +88,7 @@ public sealed class EditorTests
         var (window, view) = TestUi.OpenFreshApp();
 
         TestUi.CreateSnippet(window, "Persisted", "C#", "tag", "body");
-        TestUi.Click(window, TestUi.SnippetButton(window, "Persisted"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Persisted"));
         TestUi.SetText(window, "给片段起个名字", "Changed");
         TestUi.Click(window, TestUi.Button(window, "重置"));
 
@@ -110,7 +109,7 @@ public sealed class EditorTests
     {
         var (window, view) = TestUi.OpenFreshApp();
         TestUi.CreateSnippet(window, "Copy test", "", "", "copy-me");
-        TestUi.Click(window, TestUi.SnippetButton(window, "Copy test"));
+        TestUi.Click(window, TestUi.SnippetRow(window, "Copy test"));
         TestUi.Click(window, TestUi.Button(window, "复制"));
 
         Assert.False(view.IsDirty);

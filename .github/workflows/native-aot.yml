@@ -370,12 +370,12 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # SnippetVault is a real NuGet consumer of Arazor; it has its own headless tests and reports separately from the
-  # unit tests. It does not gate the package publish.
+  # The samples read the runtime and the generator of this repository; they have their own headless tests and report
+  # separately from the unit tests. They do not gate the package publish.
   samples:
     name: Sample tests (Linux)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -387,6 +387,12 @@ jobs:
 
       - name: Test SnippetVault
         run: dotnet test samples/SnippetVault/tests/SnippetVault.Tests/SnippetVault.Tests.csproj
+
+      - name: Test FlowDeck
+        run: dotnet test samples/FlowDeck/tests/FlowDeck.Tests/FlowDeck.Tests.csproj
+
+      - name: Test LogLens
+        run: dotnet test samples/LogLens/tests/LogLens.Tests/LogLens.Tests.csproj
 
   # `--check-window` opens a real window on the runner's desktop, drives it with real input and takes screenshots of it:
   # what the headless checks cannot see (the platform's windowing, focus, DPI, text input) is seen here, on each of the
