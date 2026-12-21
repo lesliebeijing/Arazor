@@ -1,0 +1,73 @@
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_25816c8109789f 202-208,213-214
+src/Arazor.Generator/ArazorGenerator.cs
+  s_d3d792f6c49638::t_ed6ba3bb05a40b 55-56,60,62,65,67,73,77,89-93
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_889de155f94819 1126,1134-1139
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_dac1113ed6a9bf 1569,1572
+  s_d3d792f6c49638::t_aa1b5c5cb436e5 78-80
+  s_d3d792f6c49638::t_eac6c6afc3492a 1491
+  s_d3d792f6c49638::t_3941cefa42d2e3 1530-1531
+  s_d3d792f6c49638::t_365f2b6b4f1992 1571
+  s_d3d792f6c49638::t_c062b1105c8246 1472-1490,1492-1529,1532-1548,1551-1568,1570,1573-1587
+  s_d3d792f6c49638::t_9b1bc48ed53e9f 1549-1550
+src/Arazor.LanguageServer/Program.cs
+  s_d3d792f6c49638::t_7cdc7cae7f0bf8 131-134
+getting_started.en.md
+  s_d3d792f6c49638::t_d1bacec52b20f1 808-809
+README.md
+  s_d3d792f6c49638::t_e05d5542df9611 387-388
+  s_d3d792f6c49638::t_a5234b2fed0885 693
+  s_d3d792f6c49638::t_ac3c2f561e8980 1119,1122-1123
+  s_d3d792f6c49638::t_57cff402834da7 1106-1107
+  s_d3d792f6c49638::t_85bed5a7d5de8d 1134
+  s_d3d792f6c49638::t_82df4e1769dedf 1124-1125
+tests/Arazor.Tests/CompilerTests.cs
+  s_d3d792f6c49638::t_424f5a93da28e9 78-79
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_f29f5821bd8bbd 33
+  s_d3d792f6c49638::t_46ea8b3d92ee90 230
+getting_started.md
+  s_d3d792f6c49638::t_81422290b2f5ac 809-810
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_6bd7f1b06b152b 511,513,520
+  s_d3d792f6c49638::t_67c25bc56190ca 612-614
+  s_d3d792f6c49638::t_7f901eb7636efb 780
+  s_d3d792f6c49638::t_044d02a46085b0 805-808
+  s_d3d792f6c49638::t_27554cdcf29706 368
+  s_d3d792f6c49638::t_e8234c2600a177 503
+  s_d3d792f6c49638::t_8d0477f5e52a74 500
+  s_d3d792f6c49638::t_c544f07f72aada 417-418
+  s_d3d792f6c49638::t_b0d6722c90bd11 367
+  s_d3d792f6c49638::t_6decb7359588c4 413-416,419-421,428-429,433-499,501-502,504-510,512,514-519,521-524
+  s_d3d792f6c49638::t_83ee5a453da3dd 609,611,615-616
+tests/Arazor.Tests/SessionTests.cs
+  s_d3d792f6c49638::t_cccaae07edf1a3 397-412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "1c1c59e246abb17ee244c21f9f7588e25e14556d",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":332,"deletions":53}},
+        "stats_total_additions": 332,
+        "stats_total_deletions": 53
+      }
+    }
+  }
+}
