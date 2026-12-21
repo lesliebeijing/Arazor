@@ -1,0 +1,55 @@
+ide/vs/README.md
+  s_c6dc8a0865e9bd::t_f49bc834932b53 103,106,133,135,137
+  s_c6dc8a0865e9bd::t_d66db5df7f2d3f 71,111-112
+  s_c6dc8a0865e9bd::t_33bda90d3e498f 72,109-110,113-125,246
+ide/vs/MARKETPLACE.md
+  s_c6dc8a0865e9bd::t_e26fa7063085e7 1-29
+.github/workflows/native-aot.yml
+  h_b6170ff743a2db 616-617
+  s_c6dc8a0865e9bd::t_d66db5df7f2d3f 619-620,625,631-633,645-654,688-693,708-711
+  h_b6170ff743a2db 18-26,247-249,266-295,297-364,540-615,618,712-714,719-720,722
+README.md
+  s_c6dc8a0865e9bd::t_d66db5df7f2d3f 263
+  s_c6dc8a0865e9bd::t_24e9e49e3f794f 233,235,255-262,264-266
+ide/vscode/package.json
+  s_c6dc8a0865e9bd::t_f49bc834932b53 5
+ide/vs/Arazor.VisualStudio/source.extension.vsixmanifest
+  s_c6dc8a0865e9bd::t_f49bc834932b53 4
+  s_c6dc8a0865e9bd::t_7a4d003dd6c44c 6-7,9
+ide/vs/vs-publish.json
+  s_c6dc8a0865e9bd::t_cea559bd54f10b 1-4,6-13
+  s_c6dc8a0865e9bd::t_d66db5df7f2d3f 5
+ide/vs/Arazor.VisualStudio/Arazor.VisualStudio.csproj
+  s_c6dc8a0865e9bd::t_f49bc834932b53 10
+ide/vs/scripts/check-vsix.ps1
+  s_c6dc8a0865e9bd::t_f49bc834932b53 11
+  s_c6dc8a0865e9bd::t_e00f9ca304183a 47-63
+ide/vscode/README.md
+  h_b6170ff743a2db 204-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6803f2fbd64ddd97c17d160208c09fba496ed251",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_c6dc8a0865e9bd": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-c15f806a-fa34-4152-855c-f6d75fff2fd0",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":58,"deletions":16}},
+        "stats_total_additions": 58,
+        "stats_total_deletions": 16
+      }
+    }
+  }
+}
