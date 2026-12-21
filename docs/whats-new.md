@@ -557,7 +557,8 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 
 ## 8. 这一版还有的
 
-- **响应式更可预期。** 会报告变化的对象，读到它的地方就跟随它。一个 `[Derived]` 经由另一个 `[Derived]` 读对象的属性也是对的（`IsDirty => SelectedSnippet is { } selected && selected.Title != _savedTitle`），以前这里是个陷阱。`[Effect]` 方法可以是异步的，带一个在重跑和释放时会被取消的 `CancellationToken`；也可以返回要释放的东西。每一次 effect 的运行都能观测：`Effect.RunCount` 是运行次数，`Rx.OnEffectRun` 在每次运行之后被调用，并带上是哪些依赖变了。窗口关闭时，里面的组件被释放。
+- **响应式更可预期。** 会报告变化的对象，读到它的地方就跟随它。一个 `[Derived]` 经由另一个 `[Derived]` 读对象的属性也是对的（`IsDirty => SelectedSnippet is { } selected && selected.Title != _savedTitle`），以前这里是个陷阱。`[Effect]` 方法可以是异步的，带一个在重跑和释放时会被取消的 `CancellationToken`；也可以返回要释放的东西。每一次 effect 的运行都能观测：`Effect.RunCount` 是运行次数，`Rx.OnEffectRun` 在每次运行之后被调用，并带上是哪些依赖变了。窗口关闭时，里面的组件被释放，它的样式表的 effect 也一起停掉。
+  `Rx.Batch` 里的写入由这一批所在的线程在批次结束时运行一次：别的线程的 flush 不再在批次做到一半时把它排队的 effect 抢先运行（多线程并行写状态时偶现）。
 - **架构上划了一条线。** 响应式核心和解析前端不依赖 Avalonia，一个架构测试把它们单独拿去只用 BCL 编译。哪些是语法、哪些是 Avalonia，一眼能看出来。
 - **IDE 跟上了新写法。** `@style` 规则里的补全、悬停、跳转定义、查找引用、重命名；store 文件里的诊断和导航；`[Provide]` / `[Context]` / `[Shortcut]` 的补全和诊断。
 - **三个系统上各开一次真窗口。** `--check-window` 在 GitHub Actions 的 macOS、Windows、Linux runner 上各跑一遍：经过真实的平台后端、合成器和本机字体，操作一遍示例窗口再关掉。Linux 上的示例因此第一次在 Linux 上构建并开窗。

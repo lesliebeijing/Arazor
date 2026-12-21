@@ -166,6 +166,42 @@ public sealed class SignalsTests
     }
 
     [Fact]
+    public void Another_threads_flush_does_not_run_what_a_batch_on_this_thread_has_queued_so_far()
+    {
+        // The queue is one for every thread. A flush on another thread used to take an effect this thread had queued
+        // inside a batch half done, and run it with half of the batch's changes: the once-a-batch was not once, nor whole.
+        var width = new Signal<int>(3);
+        var height = new Signal<int>(4);
+        var runs = 0;
+        var area = 0;
+        using var scope = new ReactiveScope();
+        scope.Effect(() => { runs++; area = width.Value * height.Value; });
+        var other = new Signal<int>(0);
+        using var otherScope = new ReactiveScope();
+        otherScope.Effect(() => _ = other.Value);
+
+        var queued = new ManualResetEventSlim();
+        var flushed = new ManualResetEventSlim();
+        var flusher = Task.Run(() =>
+        {
+            queued.Wait();
+            Rx.Batch(() => other.Value++); // its flush runs what it may: its own effect, not the one half a batch away
+            flushed.Set();
+        });
+        Rx.Batch(() =>
+        {
+            width.Value = 10;
+            queued.Set();
+            flushed.Wait();
+            Assert.Equal(1, runs); // not run yet, by anyone
+            height.Value = 20;
+        });
+        flusher.Wait();
+
+        Assert.Equal((2, 200), (runs, area));
+    }
+
+    [Fact]
     public void Untracked_reads_do_not_create_dependencies()
     {
         var tracked = new Signal<int>(1);

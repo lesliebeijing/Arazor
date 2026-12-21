@@ -210,6 +210,12 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     internal int FlushOwner;
 
     /// <summary>
+    /// The thread in whose batch it was queued (0: not in one). Until that batch is done, it is that thread's flush
+    /// that runs it: the batch is to be whole when it does. Guarded with the queue.
+    /// </summary>
+    internal int BatchedBy;
+
+    /// <summary>
     /// Where the effect runs when its scope is bound to a dispatcher: the effects below a component change its
     /// controls, so they run on that dispatcher's thread only. Null for the effect of a plain scope, which owns
     /// no controls and runs where it is queued.
@@ -625,6 +631,9 @@ public static class Rx
 
     /// <summary>Under <see cref="Gate"/>: the threads whose flush is going and took an effect. They keep what they took.</summary>
     private static readonly HashSet<int> FlushingThreads = new();
+
+    /// <summary>Under <see cref="Gate"/>: the threads inside a batch, by how deep. What they queue is theirs to run until they are out.</summary>
+    private static readonly Dictionary<int, int> Batching = new();
     [ThreadStatic] private static int _batchDepth;
     [ThreadStatic] private static bool _flushing;
 
@@ -688,6 +697,8 @@ public static class Rx
         {
             if (effect.Queued) return;
             effect.Queued = true;
+            // Queued in a batch: the batch's thread runs it, once the batch is whole. Another thread's flush leaves it.
+            effect.BatchedBy = _batchDepth > 0 ? Environment.CurrentManagedThreadId : 0;
             Queue.Add(effect);
             flush = _batchDepth == 0 && !_flushing;
         }
@@ -707,6 +718,8 @@ public static class Rx
     /// <summary>Groups mutations so affected effects run once, after the batch completes.</summary>
     public static void Batch(Action action)
     {
+        var thread = Environment.CurrentManagedThreadId;
+        lock (Gate) Batching[thread] = _batchDepth + 1;
         _batchDepth++;
         try
         {
@@ -715,6 +728,12 @@ public static class Rx
         finally
         {
             _batchDepth--;
+            // Out of every batch: what was queued is anyone's now that this thread's flush (below, or the one going) takes it.
+            lock (Gate)
+            {
+                if (_batchDepth == 0) Batching.Remove(thread);
+                else Batching[thread] = _batchDepth;
+            }
             if (_batchDepth == 0 && !_flushing) Flush();
         }
     }
@@ -887,6 +906,8 @@ public static class Rx
         if (effect.BoundTo is { } dispatcher && !dispatcher.CheckAccess()) return false;
         // Between two of its runs an effect is queued and runs nowhere: it is its flush's thread's all the same.
         if (effect.FlushOwner != thread && FlushingThreads.Contains(effect.FlushOwner)) return false;
+        // Queued in a batch of another thread that goes on still: it runs when that batch is whole, there.
+        if (effect.BatchedBy != 0 && effect.BatchedBy != thread && Batching.ContainsKey(effect.BatchedBy)) return false;
         return effect.RunningOn == 0 || effect.RunningOn == thread;
     }
 
