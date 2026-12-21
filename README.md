@@ -946,14 +946,18 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
     [Shortcut("Ctrl+S")] void Save() => Document.Save();
     [Shortcut("Ctrl+Shift+K")] async Task Open() => await PickAsync();
     [Shortcut("Delete")] void Remove() => Selected?.Remove();
+    [Shortcut("Ctrl+Z"), Shortcut("Meta+Z")] void Undo() => History.Undo();   // 每个平台一个键
 }
 ```
 
 - 写在无参、返回 `void` / `Task` / `ValueTask` 的方法上。手势是“修饰键 + 按键名”：修饰键 `Ctrl` `Shift` `Alt` `Meta`（也认 `Cmd` `Win`），按键名是 `Key` 的成员
   （`S`、`F5`、`Delete`、`Return`…），不分大小写。它在**编译期**校验（写错报 ARZ0007）并直接编译成 `KeyGesture`，运行时不解析字符串。
+- **一个方法可以写几个 `[Shortcut]`**：`Ctrl` 和 `Meta` 各是各的，框架不按平台替换，所以两个平台都要的快捷键就写两个手势
+  （`[Shortcut("Ctrl+Z"), Shortcut("Meta+Z")]`），按下哪一个都运行它。
 - 组件显示在窗口里时生效，离开窗口就不再触发。不用再手写 `MainWindow.KeyDown`，窗口类也不用知道页面有什么快捷键。
 - **焦点在哪个组件里，就先问哪个**：两个组件要同一个手势时，焦点所在的最内层那个运行，并把按键标记为已处理；焦点不在任何控件上时，最深的那个先。
-- 不带修饰键的手势（如 `Delete`）在焦点位于 `TextBox` 里时不触发——那是用户在打字；带修饰键的照常触发，`Ctrl+S` 在输入框里也生效。
+- **在 `TextBox` 里，两类手势让位**，按键留给输入框自己：不带修饰键的（如 `Delete`）——那是用户在打字；正好是平台的文本编辑键的——撤销、重做、剪切、复制、粘贴、全选、
+  跳到行首 / 行尾 / 文档头 / 文档尾（macOS 是 `Cmd`，别的系统是 `Ctrl`，以平台自己的配置为准）。别的不让：`Ctrl+S`、`Ctrl+F` 在输入框里照常生效。
 - **弹窗开着时不触发**：[弹窗服务](#弹窗服务)的弹窗盖在窗口上时，按键是弹窗的（`Escape` 取消、回车确定），页面和组件的快捷键都等它关掉。
 - 异步方法抛出的异常交给 `Rx.OnError`。
 

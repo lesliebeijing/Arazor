@@ -63,10 +63,13 @@ public sealed class ContextAttribute : Attribute
 /// <summary>
 /// Marks a method of a component that takes nothing as what runs when a key is pressed anywhere in the window the
 /// component is shown in: <c>[Shortcut("Ctrl+S")] void Save() { ... }</c>. The gesture is a key with its modifiers
-/// (<c>"Ctrl+Shift+K"</c>, <c>"Alt+F4"</c>, <c>"Delete"</c>); it may return a <c>Task</c>. Of two components that
-/// ask for the same gesture, the one the focused control lies in runs.
+/// (<c>"Ctrl+Shift+K"</c>, <c>"Alt+F4"</c>, <c>"Delete"</c>); it may return a <c>Task</c>. A method may carry several,
+/// one key for each platform: <c>[Shortcut("Ctrl+Z")] [Shortcut("Meta+Z")]</c>. Of two components that ask for the
+/// same gesture, the one the focused control lies in runs. A key the platform binds to what is done with the text of a
+/// text box (undo, redo, cut, copy, paste, select all, move to the start or the end) yields to the text box that has
+/// the focus, as a key with no modifier does.
 /// </summary>
-[AttributeUsage(AttributeTargets.Method)]
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ShortcutAttribute(string gesture) : Attribute
 {
     /// <summary>The gesture as it was written.</summary>

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -129,6 +130,8 @@ public abstract class ArazorComponent : ContentControl, IDisposable
             if (e.Handled || Dialog.OpenOver(window) > 0) return;
             // Where the key goes: the control that has the focus, or the window itself when no control has it.
             var source = e.Source as Visual;
+            // A key that goes to a text box may be one the user types with, or one the text box edits its text with.
+            var typing = source is Visual focused && focused.FindAncestorOfType<TextBox>(includeSelf: true) != null;
             foreach (var component in Components)
             {
                 if (component.IsDisposed || component._shortcuts is not { } shortcuts) continue;
@@ -138,12 +141,36 @@ public abstract class ArazorComponent : ContentControl, IDisposable
                 foreach (var (gesture, run) in shortcuts)
                 {
                     if (!gesture.Matches(e)) continue;
-                    // A key with no modifier is a character the user may be typing.
-                    if (gesture.KeyModifiers == KeyModifiers.None && source is Visual from && from.FindAncestorOfType<TextBox>(includeSelf: true) != null) continue;
+                    // A key with no modifier is a character the user may be typing. What a text box undoes, redoes, cuts,
+                    // copies, pastes, selects and moves in its text with is the text box's: the key is left to it, not taken.
+                    if (typing && (gesture.KeyModifiers == KeyModifiers.None || EditsText(gesture))) continue;
                     e.Handled = true;
                     run();
                     return;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Whether the gesture is one the platform binds to what is done with the text of a text box: undoing, redoing,
+        /// cutting, copying, pasting, selecting, moving to the start or the end of a line or of the text (the command key
+        /// with Z, Y, X, C, V, A, Home or End: Cmd on macOS, Ctrl elsewhere). Where the platform names none, no key is.
+        /// </summary>
+        private static bool EditsText(KeyGesture gesture)
+        {
+            var hotkeys = Application.Current?.PlatformSettings?.HotkeyConfiguration;
+            if (hotkeys == null) return false;
+            return Edits(hotkeys.Undo) || Edits(hotkeys.Redo) || Edits(hotkeys.Cut) || Edits(hotkeys.Copy) || Edits(hotkeys.Paste) || Edits(hotkeys.SelectAll) ||
+                   Edits(hotkeys.MoveCursorToTheStartOfLine) || Edits(hotkeys.MoveCursorToTheEndOfLine) ||
+                   Edits(hotkeys.MoveCursorToTheStartOfDocument) || Edits(hotkeys.MoveCursorToTheEndOfDocument);
+
+            bool Edits(System.Collections.Generic.IList<KeyGesture> keys)
+            {
+                foreach (var key in keys)
+                {
+                    if (key.Key == gesture.Key && key.KeyModifiers == gesture.KeyModifiers) return true;
+                }
+                return false;
             }
         }
     }

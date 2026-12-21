@@ -19,4 +19,14 @@
 
     [Shortcut("F7")]
     void Bare() => Saves += 100;
+
+    [State] public int Copies { get; set; }
+    [State] public int Undos { get; set; }
+
+    // One method with the key of each platform: either of the two runs it.
+    [Shortcut("Ctrl+C"), Shortcut("Meta+C")]
+    void TakeCopy() => Copies++;
+
+    [Shortcut("Ctrl+Z"), Shortcut("Meta+Z")]
+    void TakeUndo() => Undos++;
 }

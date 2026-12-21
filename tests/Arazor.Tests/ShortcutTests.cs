@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Arazor.Tests.Fixtures.Context;
@@ -107,5 +109,62 @@ public sealed class ShortcutTests
         Dispatcher.UIThread.RunJobs();
         Press(window, PhysicalKey.S, RawInputModifiers.Control);
         Assert.Equal(1, saved.Saves);
+    }
+
+    [AvaloniaFact]
+    public void A_method_may_carry_the_key_of_each_platform()
+    {
+        var saved = new Saved();
+        var window = Show(saved);
+
+        Press(window, PhysicalKey.C, RawInputModifiers.Control);
+        Press(window, PhysicalKey.C, RawInputModifiers.Meta);
+        Assert.Equal(2, saved.Copies);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Press(window, PhysicalKey.Z, RawInputModifiers.Meta);
+        Assert.Equal(2, saved.Undos);
+    }
+
+    /// <summary>
+    /// With the focus in a text box, a key it edits its text with is its own: undo and copy here, as the platform binds
+    /// them (Cmd on macOS, Ctrl elsewhere). The key is not taken, so the text box still gets it. Any other key runs.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_keys_a_text_box_edits_its_text_with_are_left_to_the_text_box()
+    {
+        var saved = new Saved();
+        var window = Show(saved);
+        Find<TextBox>(saved).Focus();
+        // Asked after the shortcuts were, so it sees the key as they left it (a key already taken is still told of).
+        bool? taken = null;
+        window.AddHandler(InputElement.KeyDownEvent, (_, e) => taken = e.Handled, RoutingStrategies.Bubble, handledEventsToo: true);
+
+        // What the platform binds (Cmd on macOS, Ctrl elsewhere); where it names nothing, no key is the text box's.
+        var hotkeys = Application.Current?.PlatformSettings?.HotkeyConfiguration;
+        bool Binds(List<KeyGesture>? keys, Key key, KeyModifiers modifiers)
+            => keys?.Any(gesture => gesture.Key == key && gesture.KeyModifiers == modifiers) == true;
+
+        Press(window, PhysicalKey.S, RawInputModifiers.Control);
+        Assert.Equal(1, saved.Saves); // not a key the text box does anything with
+        Assert.True(taken);            // so the shortcut took it
+
+        // The platform's copy key (Ctrl here, Cmd on macOS) is the text box's: the shortcut does not run. Whether the
+        // text box then marks the key its own is its business, so it is the counter that says the shortcut did not.
+        var boundCopy = (Binds(hotkeys?.Copy, Key.C, KeyModifiers.Control) ? 0 : 1) + (Binds(hotkeys?.Copy, Key.C, KeyModifiers.Meta) ? 0 : 1);
+        Press(window, PhysicalKey.C, RawInputModifiers.Control);
+        Assert.Equal(Binds(hotkeys?.Copy, Key.C, KeyModifiers.Control) ? 0 : 1, saved.Copies);
+        Press(window, PhysicalKey.C, RawInputModifiers.Meta);
+        Assert.Equal(boundCopy, saved.Copies);
+
+        var boundUndo = (Binds(hotkeys?.Undo, Key.Z, KeyModifiers.Control) ? 0 : 1) + (Binds(hotkeys?.Undo, Key.Z, KeyModifiers.Meta) ? 0 : 1);
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Press(window, PhysicalKey.Z, RawInputModifiers.Meta);
+        Assert.Equal(boundUndo, saved.Undos);
+
+        // On a control that is not for typing, every key is the shortcut's.
+        Find<Button>(saved, button => button.Name == "Other").Focus();
+        Press(window, PhysicalKey.C, RawInputModifiers.Control);
+        Assert.Equal(boundCopy + 1, saved.Copies);
     }
 }

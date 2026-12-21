@@ -614,6 +614,9 @@ internal sealed class Emitter
             Warn("ARZ0004", shape, MemberStart(member));
             return;
         }
+        var name = U(method.Identifier.ValueText, At(method.Identifier));
+        var asynchronous = Plain(method.ReturnType.ToString()) != "void";
+        // Every gesture the method carries: what each platform binds ("Ctrl+Z" here, "Meta+Z" there) is several on one method.
         foreach (var list in member.AttributeLists)
         {
             foreach (var attribute in list.Attributes)
@@ -625,12 +628,9 @@ internal sealed class Emitter
                     return;
                 }
                 if (Gesture(literal.Token.ValueText, At(literal)) is not { } gesture) return; // said of where it is written
-                var name = U(method.Identifier.ValueText, At(method.Identifier));
-                var asynchronous = Plain(method.ReturnType.ToString()) != "void";
                 _shortcuts.Add((asynchronous
                     ? "(global::System.Func<global::System.Threading.Tasks.Task>)(async () => await " + name + "())"
                     : name, gesture));
-                return;
             }
         }
     }
