@@ -1,0 +1,23 @@
+docs/whats-new.md
+  s_d3d792f6c49638::t_7b475dc848f7c8 560-561
+src/Arazor.Runtime/Signals.cs
+  s_d3d792f6c49638::t_1d86ffd7e4e08e 212-217,634-636,700-701,721-722,731-736,909-910
+tests/Arazor.Tests/SignalsTests.cs
+  s_d3d792f6c49638::t_7fb2db7336bad0 168-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "f2fc9df1f8b4a68c8376a12633eb685558b782dc",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
