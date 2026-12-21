@@ -1,0 +1,18 @@
+.github/workflows/native-aot.yml
+  h_b6170ff743a2db 290-294,582-587,610,614-616
+README.md
+  h_b6170ff743a2db 259-262
+ide/vs/README.md
+  h_b6170ff743a2db 119-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "422fc0498120ecad84f698a052cb1de463919bae",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
