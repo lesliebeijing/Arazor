@@ -394,6 +394,24 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_comment_of_C_sharp_in_markup_comes_as_a_warning_and_the_rest_of_the_file_is_said_all_the_same()
+    {
+        using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/List.arazor"));
+        const string page = "<StackPanel>\n    // 这里是说明\n    <ListBox NoSuch=\"1\" />\n</StackPanel>\n";
+        editor.Open("Views/List.arazor", page);
+        await editor.SettleAsync();
+
+        var diagnostics = editor.Last("Views/List.arazor").Diagnostics;
+        var said = Assert.Single(diagnostics, diagnostic => diagnostic.Id == "ARZ0014");
+        Assert.Equal(MessageKind.Warning, said.Severity);
+        var at = At(page, "// 这里是说明");
+        Assert.Equal(new TextRange(at, at with { Character = at.Character + "// 这里是说明".Length }), said.Range); // the whole comment
+        // What is wrong next to it is said with it, and is the error.
+        var wrong = Assert.Single(diagnostics, diagnostic => diagnostic.Id == "ARZ0006");
+        Assert.Equal(MessageKind.Error, wrong.Severity);
+    }
+
+    [Fact]
     public async Task A_file_outside_every_project_gets_the_parse_and_nothing_else()
     {
         using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/List.arazor"));

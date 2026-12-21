@@ -75,8 +75,8 @@ public sealed class CompilerTests
     private static string Key(Diagnostic diagnostic)
         => diagnostic.Id + "|" + diagnostic.Location.SourceSpan.Start + "|" + diagnostic.GetMessage();
 
-    // The build reports "ARZ0006: message"; the compiler keeps the id on its own.
-    private static string Key(ArzDiagnostic diagnostic) => diagnostic.Id + "|" + diagnostic.Offset + "|" + diagnostic.Id + ": " + diagnostic.Message;
+    // The build prints the id in front of the message itself; neither keeps it inside the message.
+    private static string Key(ArzDiagnostic diagnostic) => diagnostic.Id + "|" + diagnostic.Offset + "|" + diagnostic.Message;
 
     [Theory]
     [InlineData(true)]

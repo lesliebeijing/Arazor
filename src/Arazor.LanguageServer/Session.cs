@@ -1123,8 +1123,7 @@ public sealed class ArazorSession : IDisposable
     {
         if (OpenDocument(path) is not { } open) return;
         var document = open.Document;
-        var diagnostics = (markup.Output(path)?.Diagnostics ?? Array.Empty<ArzDiagnostic>())
-            .Select(diagnostic => new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, Ranges.Of(document, diagnostic.Offset))).ToList();
+        var diagnostics = (markup.Output(path)?.Diagnostics ?? Array.Empty<ArzDiagnostic>()).Select(diagnostic => Said(document, diagnostic)).ToList();
         // The compiler says exactly which characters it is about.
         diagnostics.AddRange(markup.CSharpOf(path).Select(diagnostic =>
             new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, document.RangeOf(diagnostic.Offset, diagnostic.Length), diagnostic.Kind)));
@@ -1132,8 +1131,12 @@ public sealed class ArazorSession : IDisposable
     }
 
     private static DocumentDiagnostics ToDiagnostics(DocumentText document, string path, IReadOnlyList<ArzDiagnostic> diagnostics)
-        => new(path, document.Version, diagnostics.Select(diagnostic =>
-            new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, Ranges.Of(document, diagnostic.Offset))).ToList());
+        => new(path, document.Version, diagnostics.Select(diagnostic => Said(document, diagnostic)).ToList());
+
+    /// <summary>What Arazor found in a file: over the characters it is about where it says how many, and a warning where it is one.</summary>
+    private static DocumentDiagnostic Said(DocumentText document, ArzDiagnostic diagnostic)
+        => new(diagnostic.Id, diagnostic.Message, diagnostic.Length > 1 ? document.RangeOf(diagnostic.Offset, diagnostic.Length) : Ranges.Of(document, diagnostic.Offset),
+            diagnostic.IsWarning ? MessageKind.Warning : MessageKind.Error);
 
     private void SetStatus(string? text) => Guard(() => Status?.Invoke(text));
 

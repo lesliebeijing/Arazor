@@ -364,6 +364,8 @@ internal sealed class ArzParser
                 throw Fail("@for (经典 for 循环) 暂不支持，请使用 @foreach（例如 @foreach (var i in Enumerable.Range(0, n))）", _i);
             if (ArzLex.IsTransitionAt(_s, _i))
             {
+                // A statement of C# where markup goes is said at its "@", with where it does go, and stepped over.
+                if (IdentifierAt(_i + 1) is { } word && StatementsInMarkup.TryGetValue(word, out var statement)) return StepOver(word, statement);
                 var start = _i;
                 var end = ArzLex.ScanAtExpression(_s, _i);
                 if (end < 0) throw Fail("表达式没有闭合", start);
@@ -408,13 +410,117 @@ internal sealed class ArzParser
                     _i += 2;
                     continue;
                 }
+                // A block of statements, as Razor writes one. It is not text either: said of where it is, and stepped over.
+                if (Peek(1) == '{')
+                {
+                    var at = _i;
+                    var close = CsLex.SkipBalanced(_s, _i + 1, '{', '}');
+                    _i = close < 0 ? _n : close;
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0001", "@{ … } 代码块不能写在标记里：语句写进 @code { }，标记里只写表达式；要在标记里显示 “@{” 写 @@{", at));
+                    continue;
+                }
                 if (At("@*") || AtKeyword("else") || AtKeyword("case") || AtKeyword("default") || AtKeyword("break") || ArzLex.IsTransitionAt(_s, _i)) break;
             }
             builder.Append(c);
             _i++;
         }
         if (_i == start) return null;
+        // What a rule of @style is allowed to hold is said by the emitter (ARZ0010), a comment of C# included.
+        if (!_inStyle) SayCSharpComments(start, _i);
         return new ArzText { Value = ArzLex.DecodeEntities(builder.ToString()), Offset = start };
+    }
+
+    /// <summary>
+    /// Says of each comment of C# in a run of text (<paramref name="end"/> exclusive): "//" or "/*" where a line of the
+    /// file begins, or where a line goes on after a tag or an expression with nothing but blanks between. Markup has no
+    /// comments of that kind — they are shown as they stand — so it is one meant for the reader of the code. Text that
+    /// begins with "//" right behind a tag ("&lt;TextBlock&gt;// 是内容&lt;/TextBlock&gt;") is content, and is left alone.
+    /// </summary>
+    private void SayCSharpComments(int start, int end)
+    {
+        var lineStart = start;
+        for (var i = start; i <= end; i++)
+        {
+            if (i != end && _s[i] != '\n') continue;
+            var first = lineStart;
+            while (first < i && char.IsWhiteSpace(_s[first])) first++;
+            if (first + 1 < i && _s[first] == '/' && (_s[first + 1] == '/' || _s[first + 1] == '*'))
+            {
+                var beginsLine = lineStart != start || BlanksOnlyBefore(start);
+                if (beginsLine || first > lineStart)
+                {
+                    var close = _s[first + 1] == '*' ? _s.IndexOf("*/", first + 2, StringComparison.Ordinal) : -1;
+                    var length = (close >= 0 && close < end ? close + 2 : i) - first;
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0014", "标记里的 // 或 /* 注释会原样显示成文字：注释写 @* … *@（要在标记里显示以 // 开头的文字，把斜杠写成 &#47;）", first, isWarning: true, length: length));
+                }
+            }
+            lineStart = i + 1;
+        }
+    }
+
+    /// <summary>Whether nothing but whitespace stands between the start of its line and <paramref name="at"/>.</summary>
+    private bool BlanksOnlyBefore(int at)
+    {
+        for (var i = at - 1; i >= 0; i--)
+        {
+            if (_s[i] == '\n') return true;
+            if (!char.IsWhiteSpace(_s[i])) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The identifier that starts at <paramref name="index"/> in the file, or null where none does.</summary>
+    private string? IdentifierAt(int index)
+    {
+        if (index >= _n || !ArzLex.IsIdentStart(_s[index])) return null;
+        var end = index + 1;
+        while (end < _n && ArzLex.IsIdentPart(_s[end])) end++;
+        return _s.Substring(index, end - index);
+    }
+
+    /// <summary>
+    /// What comes of a keyword written after "@", with where it does go; true of the ones that are read to the end of
+    /// their line, false of the ones that open parentheses and a block of their own.
+    /// </summary>
+    private static readonly Dictionary<string, (string Where, bool Line)> StatementsInMarkup = new(StringComparer.Ordinal)
+    {
+        ["while"] = ("@while / @do 循环不能写在标记里：循环用 @foreach（例如 @foreach (var i in Enumerable.Range(0, n))），按条件显示用 @if", false),
+        ["do"] = ("@while / @do 循环不能写在标记里：循环用 @foreach（例如 @foreach (var i in Enumerable.Range(0, n))），按条件显示用 @if", false),
+        ["try"] = ("@try / catch / finally 不能写在标记里：可能出错的调用写进 @code 的方法（在那里 try / catch），把结果写进状态，标记用 @if 显示", false),
+        ["lock"] = ("@lock 不能写在标记里：写在 @code 的方法里，标记里只写表达式", false),
+        ["await"] = ("@await 不能写在标记里：异步加载写成 [Effect] async Task 方法（可以带 CancellationToken），结果写进状态，标记用 @if 显示加载中", true),
+        ["return"] = ("标记里只能写表达式，return 写进 @code 的方法里", true),
+        ["throw"] = ("标记里只能写表达式，throw 写进 @code 的方法里", true),
+    };
+
+    /// <summary>
+    /// Steps over a statement of C# that stands in markup — to the end of its line, or over its parentheses and its
+    /// block — and says of its "@" where it goes instead. Nothing is left in its place, so the rest of the file reads on.
+    /// </summary>
+    private ArzNode StepOver(string word, (string Where, bool Line) statement)
+    {
+        var at = _i;
+        _i += 1 + word.Length;
+        if (statement.Line)
+        {
+            while (_i < _n && _s[_i] != '\n') _i++;
+        }
+        else
+        {
+            SkipWs();
+            if (Cur == '(') PassOver('(', ')');
+            SkipWs();
+            if (Cur == '{') PassOver('{', '}');
+        }
+        _diagnostics.Add(new ArzDiagnostic("ARZ0001", statement.Where, at));
+        return new ArzText { Value = "", Offset = at };
+    }
+
+    /// <summary>Past the "<paramref name="open"/>" at the cursor and what it holds, to the end of the file where it is never closed.</summary>
+    private void PassOver(char open, char close)
+    {
+        var end = CsLex.SkipBalanced(_s, _i, open, close);
+        _i = end < 0 ? _n : end;
     }
 
     /// <summary>The text without the whitespace around it, and where what is left starts.</summary>
@@ -500,14 +606,14 @@ internal sealed class ArzParser
         foreach (var child in children)
         {
             if (child is not ArzElement element) continue;
-            for (var i = element.Attributes.Count - 1; i >= 0; i--)
+            for (var i = 0; i < element.Attributes.Count; i++)
             {
-                if (element.Attributes[i] is ArzDirectiveAttribute { Kind: "key" } keyAttribute)
-                {
-                    key = keyAttribute.Value;
-                    keyOffset = keyAttribute.ValueOffset;
-                    element.Attributes.RemoveAt(i);
-                }
+                if (element.Attributes[i] is not ArzDirectiveAttribute { Kind: "key" } keyAttribute) continue;
+                // The one written first is the key (a second is said of where it is written, with the attributes).
+                key ??= keyAttribute.Value;
+                if (keyOffset < 0) keyOffset = keyAttribute.ValueOffset;
+                element.Attributes.RemoveAt(i);
+                i--;
             }
         }
 
@@ -671,6 +777,7 @@ internal sealed class ArzParser
     private bool ParseAttributes(string tag, int elementStart, out List<ArzAttribute> attributes)
     {
         attributes = new List<ArzAttribute>();
+        var written = new HashSet<string>(StringComparer.Ordinal);
         string? bindEvent = null;
         var selfClosing = false;
 
@@ -695,6 +802,10 @@ internal sealed class ArzParser
             while (_i < _n && !char.IsWhiteSpace(Cur) && Cur != '=' && Cur != '>' && !(Cur == '/' && Peek(1) == '>')) _i++;
             var name = _s.Substring(nameStart, _i - nameStart);
             if (name.Length == 0) throw Fail("无法识别的属性", attrStart);
+            // Written twice, the later one is the one that takes effect; that is nearly never what was meant. Of @key it is
+            // the first: the loop is keyed by the one written first.
+            if (!written.Add(name))
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", name == "@key" ? $"<{tag}> 上写了两个 @key，只有第一个生效" : $"<{tag}> 上写了两次 \"{name}\"，只有后写的生效", attrStart));
 
             SkipWs();
             string? value = null;

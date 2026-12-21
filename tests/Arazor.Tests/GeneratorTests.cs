@@ -75,6 +75,9 @@ public sealed class GeneratorTests
     private static Diagnostic[] Errors((string Generated, Diagnostic[] Diagnostics) run)
         => run.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
 
+    private static Diagnostic[] Warnings((string Generated, Diagnostic[] Diagnostics) run)
+        => run.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning).ToArray();
+
     /// <summary>Generated identifiers are numbered across prefixes, so statements are matched by shape rather than by id.</summary>
     private static void AssertCode(string pattern, string generated)
         => Assert.True(Regex.IsMatch(generated, pattern), "Expected /" + pattern + "/ in generated code:" + Environment.NewLine + generated);
@@ -1465,5 +1468,121 @@ public sealed class GeneratorTests
         var other = Assert.Single(built.Outputs.Single().Diagnostics, diagnostic => diagnostic.Id == "ARZ0013");
         Assert.Contains("不是控件", other.Message!);
         AssertCode(@"var __c\d+ = new global::Avalonia\.Controls\.TextBlock \{ Text = ""\[Arazor\] <Money> is not a control\."" \};", built.Outputs.Single().Source!);
+    }
+
+    // --- what was surely not meant, and that nothing said ---
+
+    [Fact]
+    public void A_comment_of_C_sharp_written_in_markup_is_a_warning_over_it()
+    {
+        // Each of the first three is shown as text: markup has no comment but @* … *@. The last two are content.
+        const string page = "<StackPanel>\n" +
+                            "    // 再传给每个子节点\n" +
+                            "    <TextBlock Text=\"x\" /> // 行尾的说明\n" +
+                            "    /* 块注释 */\n" +
+                            "    <TextBlock>// 是内容，不是注释</TextBlock>\n" +
+                            "    <TextBlock Text=\"&#47;&#47; 也是内容\" />\n" +
+                            "</StackPanel>\n";
+        var run = Run(true, ("/src/Page.arazor", page));
+
+        Assert.Empty(Errors(run));
+        var said = Warnings(run);
+        Assert.Equal(3, said.Length);
+        Assert.All(said, diagnostic => Assert.Equal("ARZ0014", diagnostic.Id));
+        Assert.Equal(new LinePosition(1, 4), said[0].Location.GetLineSpan().StartLinePosition);
+        Assert.Equal(new LinePosition(1, 4 + "// 再传给每个子节点".Length), said[0].Location.GetLineSpan().EndLinePosition);
+        Assert.Contains("@* … *@", said[0].GetMessage());
+        Assert.Contains("&#47;", said[0].GetMessage());
+        // The one behind a tag on the same line is said too, and over itself only.
+        Assert.Equal((2, 27, 35), Place(said[1]));
+        Assert.Equal((3, 4, 13), Place(said[2]));
+        // And it is still the text of the page.
+        Assert.Contains("// 再传给每个子节点", run.Generated);
+        AssertCode(@"__c\d+\.Text = ""// 是内容，不是注释"";", run.Generated);
+
+        static (int Line, int From, int To) Place(Diagnostic diagnostic)
+        {
+            var span = diagnostic.Location.GetLineSpan();
+            return (span.StartLinePosition.Line, span.StartLinePosition.Character, span.EndLinePosition.Character);
+        }
+    }
+
+    [Fact]
+    public void A_comment_where_comments_belong_is_not_said()
+    {
+        const string page = "@style {\n    // 规则里的注释\n    <Button Classes=\"primary\" />\n}\n\n" +
+                            "<StackPanel>\n    <TextBlock Text=\"x\" />\n</StackPanel>\n\n" +
+                            "@code {\n    // 这里的注释是 C# 的\n    public int N { get; set; }\n}\n";
+        var run = Run(true, ("/src/Page.arazor", page));
+
+        Assert.Empty(Warnings(run));
+        // Of the one standing in a rule the emitter says what is wrong there.
+        Assert.Contains(Errors(run), diagnostic => diagnostic.Id == "ARZ0010");
+        Assert.DoesNotContain(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
+    }
+
+    [Theory]
+    [InlineData("@while (N > 0) { <TextBlock Text=\"x\" /> }", "@while / @do 循环不能写在标记里")]
+    [InlineData("@do { <TextBlock Text=\"x\" /> } while (N > 0);", "@while / @do 循环不能写在标记里")]
+    [InlineData("@try { <TextBlock Text=\"x\" /> } catch { }", "@try / catch / finally 不能写在标记里")]
+    [InlineData("@lock (this) { <TextBlock Text=\"x\" /> }", "@lock 不能写在标记里")]
+    [InlineData("@await LoadAsync();", "@await 不能写在标记里")]
+    [InlineData("@return;", "标记里只能写表达式，return")]
+    [InlineData("@throw new Exception();", "标记里只能写表达式，throw")]
+    [InlineData("@{ var total = N + 1; }", "@{ … } 代码块不能写在标记里")]
+    public void A_statement_of_C_sharp_in_markup_is_said_at_its_arrobe_and_stepped_over(string statement, string said)
+    {
+        // Before, it became an expression and text, and the compiler said a dozen things about what was made of it.
+        var run = Run(true, ("/src/Page.arazor", "<StackPanel>\n    <TextBlock Text=\"before\" />\n    " + statement + "\n    <TextBlock Text=\"after\" />\n</StackPanel>\n\n" +
+                                                   "@code {\n    public int N { get; set; }\n    public Task LoadAsync() => Task.CompletedTask;\n}\n"));
+
+        var only = Assert.Single(run.Diagnostics);
+        Assert.Equal("ARZ0001", only.Id);
+        Assert.Equal(DiagnosticSeverity.Error, only.Severity);
+        var span = only.Location.GetLineSpan();
+        Assert.Equal("/src/Page.arazor", span.Path);
+        Assert.Equal(new LinePosition(2, 4), span.StartLinePosition); // at the "@"
+        Assert.StartsWith(said, only.GetMessage());
+        // What is around it is where it was, and nothing of the statement is left.
+        AssertCode(@"__c\d+\.Text = ""before"";", run.Generated);
+        AssertCode(@"__c\d+\.Text = ""after"";", run.Generated);
+        // Nothing of the statement is left: the markup it held is not in the page either.
+        Assert.DoesNotContain("\"x\"", run.Generated);
+    }
+
+    [Fact]
+    public void An_arrobe_before_a_brace_that_is_escaped_is_text()
+    {
+        var run = Run(true, ("/src/Page.arazor", "<StackPanel>\n    <TextBlock>@@{ 不是代码块 }</TextBlock>\n</StackPanel>\n"));
+
+        Assert.Empty(run.Diagnostics);
+        AssertCode(@"__c\d+\.Text = ""@\{ 不是代码块 \}"";", run.Generated);
+    }
+
+    [Fact]
+    public void A_second_key_on_a_row_and_an_attribute_written_twice_are_said()
+    {
+        const string page = "<StackPanel>\n    @foreach (var i in Items) {\n        <TextBlock @key=\"i\" @key=\"i\" Text=\"t\" Text=\"u\" />\n    }\n</StackPanel>\n\n" +
+                            "@code {\n    public int[] Items { get; } = new[] { 1, 2 };\n}\n";
+        var run = Run(true, ("/src/Page.arazor", page));
+
+        var key = Assert.Single(run.Diagnostics, diagnostic => diagnostic.GetMessage().Contains("两个 @key", StringComparison.Ordinal));
+        Assert.Equal("ARZ0002", key.Id);
+        Assert.Equal(new LinePosition(2, 28), key.Location.GetLineSpan().StartLinePosition); // the second one, the one that is lost
+        var twice = Assert.Single(run.Diagnostics, diagnostic => diagnostic.GetMessage().Contains("写了两次", StringComparison.Ordinal));
+        Assert.Equal("ARZ0002", twice.Id);
+        Assert.Contains("\"Text\"", twice.GetMessage());
+        Assert.Equal(new LinePosition(2, 46), twice.Location.GetLineSpan().StartLinePosition);
+        Assert.Equal(2, run.Diagnostics.Length);
+    }
+
+    [Fact]
+    public void The_build_prints_the_id_in_front_of_the_message_so_the_message_does_not_repeat_it()
+    {
+        var run = Run(true, ("/src/Page.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
+
+        var said = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
+        Assert.DoesNotContain("ARZ0001", said.GetMessage());
+        Assert.StartsWith("标签", said.GetMessage());
     }
 }

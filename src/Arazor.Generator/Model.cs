@@ -199,11 +199,19 @@ internal readonly struct ArzDiagnostic
     public readonly string Message;
     public readonly int Offset;
 
-    public ArzDiagnostic(string id, string message, int offset)
+    /// <summary>Of what is certainly not what was meant, but may be: said as a warning, and the build goes on.</summary>
+    public readonly bool IsWarning;
+
+    /// <summary>How many characters of the file it is about, for it to be underlined whole; one where only a place is said.</summary>
+    public readonly int Length;
+
+    public ArzDiagnostic(string id, string message, int offset, bool isWarning = false, int length = 1)
     {
         Id = id;
         Message = message;
         Offset = offset;
+        IsWarning = isWarning;
+        Length = length;
     }
 }
 

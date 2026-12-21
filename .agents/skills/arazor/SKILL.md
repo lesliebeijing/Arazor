@@ -30,6 +30,7 @@ This skill targets Arazor 0.7.x with Avalonia 12.2.x on .NET 10 or 11. Check the
 - A file must have exactly one root element. Wrap multiple siblings in a `StackPanel`, `Grid`, or `Border`. The exception is a style sheet: a file with only a `@style` block and no root element becomes a `StyleSheet` class (see Layout and styles).
 - The tag name is the Avalonia control type name. An uppercase tag that is not a built-in control is another Arazor component.
 - Markup expressions and `@code` are ordinary C#. `@* *@` is a Razor comment; write `@@` for a literal `@`.
+- Markup holds only markup and expressions. A `//` or `/* */` comment written in markup is not a comment: it shows up as text (ARZ0014, a warning). `@{ … }` code blocks and `@while`, `@do`, `@try`, `@lock`, `@await`, `@return`, `@throw` are errors (ARZ0001): statements go in `@code` methods, loops are `@foreach`, a fallible call is wrapped in `try` / `catch` inside a method, async loading is an `[Effect] async Task` method that writes state shown with `@if`.
 - Default namespaces include `System`, `Avalonia`, `Avalonia.Controls`, `Avalonia.Controls.Primitives`, `Avalonia.Layout`, `Avalonia.Media`, `Avalonia.Input`, `Avalonia.Interactivity`, `Arazor`, and `Arazor.Runtime`. Add `@using` for anything else, including a parent folder's components.
 - `Avalonia.Input.Platform` is not a default namespace: add `@using Avalonia.Input.Platform` for clipboard extensions such as `IClipboard.SetTextAsync`. Add `@using Avalonia.Platform.Storage` for `StorageProvider` / file-picker types, and read/write files through `OpenReadAsync` / `OpenWriteAsync` streams rather than assuming a local path.
 - Attributes are either literals (converted at compile time to the property's real type) or `@` expressions compiled into effects. Literal conversions include `"16,6"` for `Thickness`, `#RRGGBB` for brushes, `Auto`/`NaN` for doubles, and enum names.
@@ -226,7 +227,7 @@ Signal-backed properties are for a model class. For state that views share and t
 ## Verify before finishing
 
 - Run `dotnet build` on the affected project (and `dotnet test` where tests exist). Treat `ARZ` diagnostics as compile errors and fix the first one before the rest. C# errors in markup point back to `.arazor` lines.
-- Common diagnostics: `ARZ0003` bad root/template structure, `ARZ0005` unknown tag or namespace, `ARZ0006` unknown property/event/callback/slot, `ARZ0007` invalid literal, `ARZ0008` invalid binding.
+- Common diagnostics: `ARZ0001` a parse error or a C# statement in markup (`@while`, `@try`, `@await`, `@{ … }`), `ARZ0003` bad root/template structure, `ARZ0005` unknown tag or namespace, `ARZ0006` unknown property/event/callback/slot, `ARZ0007` invalid literal, `ARZ0008` invalid binding, `ARZ0014` a C# comment in markup (the one warning).
 - Inside the Arazor repository, run `dotnet test tests/Arazor.Tests` as described by `AGENTS.md`. Hot reload (`dotnet watch`, Debug only) is not a substitute for a successful build.
 - If you cannot build, say so explicitly; do not claim the code compiles. When an API is not in the docs or local examples, inspect the package/source rather than inventing one.
 

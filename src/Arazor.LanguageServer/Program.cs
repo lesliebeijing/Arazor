@@ -128,8 +128,10 @@ internal static class CommandLine
             foreach (var diagnostic in output.Diagnostics)
             {
                 var start = Ranges.Of(document, diagnostic.Offset).Start;
-                Console.WriteLine(output.File.Path + "(" + (start.Line + 1) + "," + (start.Character + 1) + "): error " + diagnostic.Id + ": " + diagnostic.Message);
-                errors++;
+                Console.WriteLine(output.File.Path + "(" + (start.Line + 1) + "," + (start.Character + 1) + "): " + (diagnostic.IsWarning ? "warning" : "error") + " " +
+                                 diagnostic.Id + ": " + diagnostic.Message);
+                if (diagnostic.IsWarning) warnings++;
+                else errors++;
             }
             // What the C# compiler says of the class made of the file, in the words of the file.
             foreach (var diagnostic in snapshot.CSharpOf(output.File.Path))
