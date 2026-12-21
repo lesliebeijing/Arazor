@@ -672,19 +672,21 @@ public sealed class WireTests
             textDocument = new { uri = new Uri(LooseFile).AbsoluteUri, version = 2 },
             contentChanges = new[] { new { range = new[] { 0, 4, 0, 7 }, text = "x" } },
         });
-        string log;
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        do
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-            log = editor.Log;
-        } while (!log.Contains("Unknown error handling notification", StringComparison.Ordinal) && DateTime.UtcNow < deadline);
-        Assert.Contains("Unknown error handling notification", log, StringComparison.Ordinal);
-        Assert.Contains("params.contentChanges[0].range", log, StringComparison.Ordinal);
 
-        // What matters is that the server is whole after.
+        // What matters is that the server is whole after. It is also what makes the log final: the server takes
+        // what the editor sends in the order it was sent, so a request sent after the change is taken only once
+        // the change has been read through. By then what the server said of it is in the log, however busy the
+        // server was when the change came.
         var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 3 } });
         Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+
+        // Each said with the whole of the server's log, and whether the server is still there: a run on CI once had
+        // no line to show and nothing else to go by.
+        Assert.True(editor.Log.Contains("Unknown error handling notification", StringComparison.Ordinal),
+            "The server answered a request sent after the change, so it read the change, and its log does not say that it could not. " +
+            editor.State() + " From the server: " + string.Join(", ", editor.Seen));
+        Assert.True(editor.Log.Contains("params.contentChanges[0].range", StringComparison.Ordinal),
+            "The server said the change could not be read, and not where. " + editor.State());
     }
     // --- what is said of names, in the words of the protocol ---
 
