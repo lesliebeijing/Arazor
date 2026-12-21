@@ -99,7 +99,7 @@ public sealed class DocumentationTests
         files.AddRange(shown);
         foreach (var (path, source) in stubs)
         {
-            if (path.EndsWith(".cs")) extra.Add(CSharpSyntaxTree.ParseText(source, path: path));
+            if (path.EndsWith(".cs")) extra.Add(CSharpSyntaxTree.ParseText(source, GeneratorTests.ParseOptions, path: path, cancellationToken: TestContext.Current.CancellationToken));
             else if (!shown.Any(file => file.Source == source)) files.Add(ArzFile.Parse("/docs/" + path, source, "Docs"));
         }
         if (!guides)
@@ -110,17 +110,18 @@ public sealed class DocumentationTests
         }
 
         // What a project of the reader's is: the framework, Avalonia, and the usings the SDK adds to every file.
+        var token = TestContext.Current.CancellationToken;
         var compilation = CSharpCompilation.Create("ArazorDocumentation",
-            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", GeneratorTests.ParseOptions), CSharpSyntaxTree.ParseText(ImplicitUsings) }.Concat(extra),
+            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", GeneratorTests.ParseOptions, cancellationToken: token), CSharpSyntaxTree.ParseText(ImplicitUsings, cancellationToken: token) }.Concat(extra),
             GeneratorTests.References(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var run = ArzCompiler.Run(files, compilation, TestContext.Current.CancellationToken);
+        var run = ArzCompiler.Run(files, compilation, token);
         said.AddRange(run.Outputs.SelectMany(output => output.Diagnostics).Select(diagnostic => $"{diagnostic.Id}: {diagnostic.Message}"));
 
         // The C# the generator wrote, compiled: a type used where another is wanted, a method of the wrong shape. What the
         // excerpt leaves out is not known here — a name it does not define is the reader's to define.
         var built = compilation.AddSyntaxTrees(run.Outputs.Where(output => output.Source != null)
-            .Select(output => CSharpSyntaxTree.ParseText(output.Source!, path: output.File.Path)));
-        said.AddRange(built.GetDiagnostics()
+            .Select(output => CSharpSyntaxTree.ParseText(output.Source!, cancellationToken: token, path: output.File.Path)));
+        said.AddRange(built.GetDiagnostics(token)
             .Where(error => error.Severity == DiagnosticSeverity.Error && !LeftToTheReader.Contains(error.Id))
             .Select(error => $"C# {error.Id} at {error.Location.GetLineSpan().Path}:{error.Location.GetLineSpan().StartLinePosition.Line + 1}: {error.GetMessage()}"));
 
@@ -211,7 +212,7 @@ public sealed class DocumentationTests
     {
         // A block is a whole file, the members of a class, or the statements of a method.
         var candidates = new[] { block, "class Shown {\n" + block + "\n}", "class Shown { void Shown() {\n" + block + "\n} }" };
-        var best = candidates.Select(candidate => CSharpSyntaxTree.ParseText(candidate, GeneratorTests.ParseOptions).GetDiagnostics()
+        var best = candidates.Select(candidate => CSharpSyntaxTree.ParseText(candidate, GeneratorTests.ParseOptions, cancellationToken: TestContext.Current.CancellationToken).GetDiagnostics(TestContext.Current.CancellationToken)
                 .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).ToArray())
             .OrderBy(errors => errors.Length).First();
         Assert.True(best.Length == 0, Where(document, number, line) + " the C# does not parse:" + Environment.NewLine + string.Join(Environment.NewLine, best.Take(5)));
