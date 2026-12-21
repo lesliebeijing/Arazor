@@ -1,0 +1,231 @@
+samples/LogLens/tests/LogLens.Tests/LensUi.cs
+  s_d3d792f6c49638::t_17a24261c0a6dd 1-50
+  s_d3d792f6c49638::t_d58bc7301c5ab0 51
+samples/SnippetVault/tests/SnippetVault.Tests/VaultUi.cs
+  s_d3d792f6c49638::t_c92db56a62afc4 1-38
+src/Arazor.Testing/TempDirectory.cs
+  s_d3d792f6c49638::t_86b3211d0e3c07 1-48
+src/Arazor.Testing/TestApp.cs
+  s_d3d792f6c49638::t_7dc6ed1fea124f 1-29
+samples/FlowDeck/tests/FlowDeck.Tests/DeckUi.cs
+  s_d3d792f6c49638::t_690f3db72b5f85 1-56
+samples/Lumen/tests/Lumen.Tests/LumenUi.cs
+  s_d3d792f6c49638::t_d6e1e207b976bf 1-34
+samples/Zipster/tests/Zipster.Tests/ZipUi.cs
+  s_d3d792f6c49638::t_0db62f365bd3e3 1-19
+src/Arazor.Testing/TestFiles.cs
+  s_d3d792f6c49638::t_4e190040df24f6 1-30
+samples/Branch/tests/Branch.Tests/BranchUi.cs
+  s_d3d792f6c49638::t_a3247db1d2676b 1-25
+src/Arazor.Testing/TestUi.cs
+  s_d3d792f6c49638::t_ca1af23a68190b 1-177
+  s_d3d792f6c49638::t_b5dbd69c34f42c 178-179
+src/Arazor.Testing/Arazor.Testing.csproj
+  s_d3d792f6c49638::t_47d3c31a9d6e36 1-38
+  s_d3d792f6c49638::t_0cdc0488145a37 39-41
+samples/Inkstone/tests/Inkstone.Tests/InkUi.cs
+  s_d3d792f6c49638::t_88ca14209cd223 1-66
+samples/GitClient/tests/GitClient.Tests/GitUi.cs
+  s_d3d792f6c49638::t_3f5022ce2ba13e 1-19
+Arazor.slnx
+  s_d3d792f6c49638::t_99f151617f4c27 9
+samples/Branch/README.md
+  s_d3d792f6c49638::t_ede0066b469ece 132
+samples/Branch/tests/Branch.Tests/Branch.Tests.csproj
+  s_d3d792f6c49638::t_08c212af42f469 20-25
+samples/Branch/tests/Branch.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_1b54f9749fb8a7 1-3
+samples/Branch/tests/Branch.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_062accad5d848b 8,10-11
+samples/Branch/tests/Branch.Tests/OutlineEdgeTests.cs
+  s_d3d792f6c49638::t_506bf8acd68f04 31,52,83
+samples/Branch/tests/Branch.Tests/OutlineEditUiTests.cs
+  s_d3d792f6c49638::t_5ca6b37e057301 186
+samples/Branch/tests/Branch.Tests/OutlineFileUiTests.cs
+  s_d3d792f6c49638::t_63809a6a3500a6 23,86,191,209
+samples/Branch/tests/Branch.Tests/OutlineReuseTests.cs
+  s_d3d792f6c49638::t_5c589fa1158329 61,83
+samples/Branch/tests/Branch.Tests/OutlineTreeUiTests.cs
+  s_d3d792f6c49638::t_e1c94b4a435628 19,39,67,90
+samples/Branch/tests/Branch.Tests/PerformanceTests.cs
+  s_d3d792f6c49638::t_9b7cceaca7d170 25,64,93
+samples/Branch/tests/Branch.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_7eccd77bdd553e 17
+samples/Branch/tests/Branch.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_ce1b5b47e15ca3 12
+samples/Branch/tests/Branch.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_7daa87e8ac2233 17
+samples/FlowDeck/tests/FlowDeck.Tests/BoardRenderTests.cs
+  s_d3d792f6c49638::t_8b053e3d71035b 26,64
+samples/FlowDeck/tests/FlowDeck.Tests/BoardTests.cs
+  s_d3d792f6c49638::t_126cb89577886c 14,20,23,27,30,34-36,40-42,47,50,56,60,63,65-66,74,78-79,82-84,87,90,93-95,105,111-112
+samples/FlowDeck/tests/FlowDeck.Tests/DragTests.cs
+  s_d3d792f6c49638::t_f00787d30bf330 18-19,21-22,34-35,37-38,41-44,54-55,58-59,66,69-70,73,82-83,86-87,93,95,105,108-111,122,127,134,146-147,151-152,161,169,186
+samples/FlowDeck/tests/FlowDeck.Tests/EditorTests.cs
+  s_d3d792f6c49638::t_aecbff8564b1d1 15,29,34,37,42,48,54,66,75,83,91,100,107,110,118,127,138,149,152,162,179,183,185,188,191,194,204
+samples/FlowDeck/tests/FlowDeck.Tests/FlowDeck.Tests.csproj
+  s_d3d792f6c49638::t_1ec2df78a5d47f 20-25
+samples/FlowDeck/tests/FlowDeck.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_d8da5e2782c138 1-3
+samples/FlowDeck/tests/FlowDeck.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_55c64466a1e133 8,10-11
+samples/FlowDeck/tests/FlowDeck.Tests/MenuTests.cs
+  s_d3d792f6c49638::t_b6cd5970ae4a99 19,23,32
+samples/FlowDeck/tests/FlowDeck.Tests/PerformanceTests.cs
+  s_d3d792f6c49638::t_12d34402944202 21,39,49
+samples/FlowDeck/tests/FlowDeck.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_fbe1fbabcfb94f 19
+samples/FlowDeck/tests/FlowDeck.Tests/SearchTests.cs
+  s_d3d792f6c49638::t_84b211d10db75f 39-40,43,47,49,58,71
+samples/FlowDeck/tests/FlowDeck.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_b42fd54b3778e0 12
+samples/FlowDeck/tests/FlowDeck.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_37e566fee24689 21
+samples/FlowDeck/tests/FlowDeck.Tests/UndoTests.cs
+  s_d3d792f6c49638::t_57467e32517b89 14,21,28,32,37,41,43,47,49,53,58,66,70,72,75,79,82,85,87,101
+samples/GitClient/tests/GitClient.Tests/GitClient.Tests.csproj
+  s_d3d792f6c49638::t_021630f6d40339 21-26
+samples/GitClient/tests/GitClient.Tests/GitClientUiTests.cs
+  s_d3d792f6c49638::t_feb26a3a883426 14,49
+samples/GitClient/tests/GitClient.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_019c220577377e 1-3
+samples/GitClient/tests/GitClient.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_7ab3f26238473e 8,10-11
+samples/GitClient/tests/GitClient.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_3f942bb2eef266 21
+samples/GitClient/tests/GitClient.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_a7f43235f8ca40 3
+samples/Inkstone/tests/Inkstone.Tests/AppUiTests.cs
+  s_d3d792f6c49638::t_cf6ba6634ed918 15,24,26,34,41,46-47,57,72,83
+samples/Inkstone/tests/Inkstone.Tests/FileOperationsUiTests.cs
+  s_d3d792f6c49638::t_0244556c1a664f 15,35-36,51-52,67-68,87-88,118,137-138,159,189,205-206,217,231,243-244,267,281,283,286
+samples/Inkstone/tests/Inkstone.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_18b39e9c17cea3 1-3
+samples/Inkstone/tests/Inkstone.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_f835ce4f1a1636 8,10-11
+samples/Inkstone/tests/Inkstone.Tests/ImageBlocksUiTests.cs
+  s_d3d792f6c49638::t_35fd04c1322954 16,26,40,46-47,62,82,87
+samples/Inkstone/tests/Inkstone.Tests/Inkstone.Tests.csproj
+  s_d3d792f6c49638::t_a6175fb60deebd 20-25
+samples/Inkstone/tests/Inkstone.Tests/PerformanceTests.cs
+  s_d3d792f6c49638::t_8ab37df40aa63f 27,29,40
+samples/Inkstone/tests/Inkstone.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_042dbecdf97692 52
+samples/Inkstone/tests/Inkstone.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_2c2dfa513e0d59 12
+samples/Inkstone/tests/Inkstone.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_50dd57eb64e75d 12
+samples/LogLens/tests/LogLens.Tests/CopyTests.cs
+  s_d3d792f6c49638::t_11f9b846b5ee22 15-16
+samples/LogLens/tests/LogLens.Tests/FilterUiTests.cs
+  s_d3d792f6c49638::t_86742671ef1801 14-15
+samples/LogLens/tests/LogLens.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_3efa0966fea370 1-3
+samples/LogLens/tests/LogLens.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_3e25f5b077b561 8,10-11
+samples/LogLens/tests/LogLens.Tests/KeyboardTests.cs
+  s_d3d792f6c49638::t_3944fe836994a2 16-17,32-33,53-54
+samples/LogLens/tests/LogLens.Tests/LogLens.Tests.csproj
+  s_d3d792f6c49638::t_51d71a5bd7fdde 20-25
+samples/LogLens/tests/LogLens.Tests/PerformanceTests.cs
+  s_d3d792f6c49638::t_62f8b586f67cff 21,23,42-43,66,68
+samples/LogLens/tests/LogLens.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_aa251b2c07f5a3 33-35
+samples/LogLens/tests/LogLens.Tests/SettingsTests.cs
+  s_d3d792f6c49638::t_b9caca5f8aca21 64-65,73
+samples/LogLens/tests/LogLens.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_16355af775dd6a 12
+samples/LogLens/tests/LogLens.Tests/TabTests.cs
+  s_d3d792f6c49638::t_7f0262b394ffce 17-18,20,25-26,32,44-46,61-63,67,69,74,77,80,92-93,95,97,100,121-122,124,127,131,143-145,164-165,167,169
+samples/LogLens/tests/LogLens.Tests/TailUiTests.cs
+  s_d3d792f6c49638::t_eb8da5487210b5 15,17,36-37,57-58,76,100-101
+samples/LogLens/tests/LogLens.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_a709aece1a4add 15
+samples/LogLens/tests/LogLens.Tests/VirtualizationTests.cs
+  s_d3d792f6c49638::t_863ccd78a10af4 16-17
+samples/Lumen/tests/Lumen.Tests/FolderPromptUiTests.cs
+  s_d3d792f6c49638::t_4b176cc6a52d80 19,45,70
+samples/Lumen/tests/Lumen.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_87ec26d696e55f 1-3
+samples/Lumen/tests/Lumen.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_829111b2338b9c 8,10-11
+samples/Lumen/tests/Lumen.Tests/ImageBrowserUiTests.cs
+  s_d3d792f6c49638::t_2ffb606779f3e8 20,40,63,79
+samples/Lumen/tests/Lumen.Tests/Lumen.Tests.csproj
+  s_d3d792f6c49638::t_8ab9c81cdd7515 20-25
+samples/Lumen/tests/Lumen.Tests/LumenLifecycleUiTests.cs
+  s_d3d792f6c49638::t_071acf0cb3ad82 15,34,57,81
+samples/Lumen/tests/Lumen.Tests/MultiWindowTests.cs
+  s_d3d792f6c49638::t_207fd9c1ae8264 16,45
+samples/Lumen/tests/Lumen.Tests/PerformanceTests.cs
+  s_d3d792f6c49638::t_5e186937bfd272 31
+samples/Lumen/tests/Lumen.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_ba182c6841bd4c 26
+samples/Lumen/tests/Lumen.Tests/SlideshowTests.cs
+  s_d3d792f6c49638::t_4b94ca4521600b 15
+samples/Lumen/tests/Lumen.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_cc2af3c85d38ea 12
+samples/Lumen/tests/Lumen.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_3e7ec01248c6b6 12
+samples/Lumen/tests/Lumen.Tests/ViewerToolbarUiTests.cs
+  s_d3d792f6c49638::t_450094620ce293 15,35,58
+samples/SnippetVault/tests/SnippetVault.Tests/EditorTests.cs
+  s_d3d792f6c49638::t_e60e2a05021167 12,32,37,43,58,60-61,64,81,88,90-91,110-112
+samples/SnippetVault/tests/SnippetVault.Tests/FilterTests.cs
+  s_d3d792f6c49638::t_79bb0fc804a966 13,15-16,22,58,60,65,70
+samples/SnippetVault/tests/SnippetVault.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_3dda32db5e9c15 1-3
+samples/SnippetVault/tests/SnippetVault.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_3bdde482d03ecb 8,10-11
+samples/SnippetVault/tests/SnippetVault.Tests/ImportExportTests.cs
+  s_d3d792f6c49638::t_83a846a422f0a9 14-15
+samples/SnippetVault/tests/SnippetVault.Tests/KeyboardTests.cs
+  s_d3d792f6c49638::t_44c8ca2475c463 13,36,38-39,54-57,59,78-80,82
+samples/SnippetVault/tests/SnippetVault.Tests/PersistenceTests.cs
+  s_d3d792f6c49638::t_ed41c721d3c17f 13,15,71
+samples/SnippetVault/tests/SnippetVault.Tests/SnippetVault.Tests.csproj
+  s_d3d792f6c49638::t_9a6f6df5403d6b 20-25
+samples/SnippetVault/tests/SnippetVault.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_1ed9d837045025 13
+samples/Zipster/tests/Zipster.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_b88d841b9bf648 1-3
+samples/Zipster/tests/Zipster.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_7a9076f848be3b 8,10-11
+samples/Zipster/tests/Zipster.Tests/ScreenshotTests.cs
+  s_d3d792f6c49638::t_6a2a7bbfa161ba 37,55
+samples/Zipster/tests/Zipster.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_15a10fa13c7ccf 3
+samples/Zipster/tests/Zipster.Tests/Zipster.Tests.csproj
+  s_d3d792f6c49638::t_922f46415ac82c 25-30
+samples/Zipster/tests/Zipster.Tests/ZipsterUiTests.cs
+  s_d3d792f6c49638::t_c5eaf08ad7abab 22,79,113,153,188,222,249
+tests/Arazor.Tests/Arazor.Tests.csproj
+  s_d3d792f6c49638::t_e5346552cbf5e8 25-29
+tests/Arazor.Tests/StringFormTests.cs
+  s_d3d792f6c49638::t_bb58241de23438 6,26-28,39,44,49,52,56,60,64,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "15ddf8a298517a85a5dba46b669568197114ef33",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":732}},
+        "stats_total_additions": 732
+      }
+    }
+  }
+}
