@@ -131,6 +131,19 @@ public static class Program
         Console.WriteLine($"  after dispose: {afterDispose} (unchanged = effect released)");
         Console.WriteLine($"  computed:      {doubled.Peek()}, list sum: {sum.Peek()}");
         var ok = observed == 42 && afterDispose == 42 && doubled.Peek() == 100 && sum.Peek() == 10;
+
+        // The run-time readers of the literal forms (a string expression given to a brush, a thickness, a column's width).
+        // A color by its name goes through the framework's own names: they must all be there in this binary too.
+        var named = Arazor.Runtime.Literals.Brush("AliceBlue") is Avalonia.Media.ISolidColorBrush alice && alice.Color == Avalonia.Media.Color.FromArgb(0xFF, 0xF0, 0xF8, 0xFF);
+        var literals = named
+                       && Arazor.Runtime.Literals.Brush("#80FF0000") is Avalonia.Media.ISolidColorBrush half && half.Color.A == 0x80
+                       && ReferenceEquals(Arazor.Runtime.Literals.Brush("#F00"), Arazor.Runtime.Literals.Brush("#FF0000"))
+                       && Arazor.Runtime.Literals.Thickness("8,4") == new Avalonia.Thickness(8, 4)
+                       && Arazor.Runtime.Literals.GridLength("2*") == new GridLength(2, GridUnitType.Star)
+                       && Arazor.Runtime.Literals.Point("4, 8") == new Avalonia.Point(4, 8);
+        Console.WriteLine($"  literals:      {(literals ? "read" : "WRONG")} (brush by name and by digits, shared; thickness; grid length; point)");
+        ok = ok && literals;
+
         Console.WriteLine(ok ? "  result:        OK" : "  result:        FAILED");
         return ok ? 0 : 1;
     }

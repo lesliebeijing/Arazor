@@ -562,6 +562,7 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 - **IDE 跟上了新写法。** `@style` 规则里的补全、悬停、跳转定义、查找引用、重命名；store 文件里的诊断和导航；`[Provide]` / `[Context]` / `[Shortcut]` 的补全和诊断。
 - **三个系统上各开一次真窗口。** `--check-window` 在 GitHub Actions 的 macOS、Windows、Linux runner 上各跑一遍：经过真实的平台后端、合成器和本机字体，操作一遍示例窗口再关掉。Linux 上的示例因此第一次在 Linux 上构建并开窗。
 - **新样例。** GitClient（桌面 Git 客户端）、Zipster（压缩包管理器）、WebViewDemo（内嵌浏览器）、VideoDemo（视频播放器）。
+- **字符串表达式按属性的类型读。** `Foreground="@(_saveFailed ? "#F87171" : "#94A3B8")"` 这样的写法以前报 `CS0029`：条件表达式是 `string`，属性要的是 `IBrush`，只能再写一个 `[Derived] IBrush`。现在表达式是 `string`、属性是有字面量形式的类型（画刷、`Thickness`、`GridLength`、`FontFamily`、`Parse` 类）时，运行时按字面量的写法读它；表达式里写死的颜色编译期就查；画刷按颜色缓存。绑定时能定型的表达式也多了：`"#@(Tone)"`、`Pad + ",0"` 这类带运算符的，以前在绑定器里定不了型（它把表达式放在类的成员之间读，隐式 `this` 在那里不成立），现在放在一个方法的代码里读。
 - **三个样例按这一版的写法重写。** FlowDeck、LogLens、SnippetVault 不再有自己的确认框、输入框和窗口级按键转发：弹窗用服务，快捷键是 `[Shortcut]`，样式在样式表里，右键菜单写在标记里。LogLens 的状态和逻辑搬进了 store（不开窗口就能测）；SnippetVault 的列表换成了 `RowList`，工程也从发布版包改为引用仓库源码，和其它样例一样。上面各节“原来卡在哪”的代码，就是它们迁移之前的样子。
 
 这一版还没有的：样式的设计变量与亮暗主题，选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。

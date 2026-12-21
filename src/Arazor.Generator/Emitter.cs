@@ -1145,7 +1145,7 @@ internal sealed class Emitter
                         break;
                     }
                     var value = Tracked(bound);
-                    setters.Add(SetterOf(member, ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + value + ")" : value));
+                    setters.Add(SetterOf(member, ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + value + ")" : GivenBy(member, bound, value) ?? value));
                     break;
                 }
                 default:
@@ -1617,11 +1617,25 @@ internal sealed class Emitter
             // selected by the C# compiler, so unrelated expression types still fail as before.
             var value = _binder!.IsImageType(member.Type) && _binder.IsStringExpression(_file, bound.Code)
                 ? Rt + ".ArazorRuntime.ToImageSource(" + tracked + ", typeof(" + _className + ").Assembly)"
-                : ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
+                : ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : GivenBy(member, bound, tracked) ?? tracked;
             return Effect(ctx, bound.Code, Assign(v, member, value));
         }
         var fallback = tag.Kind != ArzKind.Component && IsTextProperty(bound.Name) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
         return Effect(ctx, bound.Code, SyntacticAssign(v, bound.Name, fallback));
+    }
+
+    /// <summary>
+    /// The C# that gives <paramref name="member"/> the value of the expression bound to it (<paramref name="code"/> is
+    /// that expression as the generated code has it): the expression, or what reads it as the literal form of the
+    /// member's type when it is a string given to a brush, a color, a thickness, a font
+    /// (<c>Foreground="@(_failed ? "#EF4444" : "#22C55E")"</c>). Null where the expression is left as it is; a string
+    /// that would be read wrong at run time is said here, as a literal that cannot be converted is.
+    /// </summary>
+    private string? GivenBy(ArzMember member, ArzBoundAttribute bound, string code)
+    {
+        var value = _binder!.ExpressionFor(_file, member, bound.Code, code, out var error);
+        if (value == null && error != null) Warn("ARZ0007", error, bound.Offset);
+        return value;
     }
 
     /// <summary>Property that receives a component callback: "Click" first, then "OnClick". Must be delegate-typed.</summary>

@@ -1,0 +1,18 @@
+@* A string expression given to a property of a type that has a literal form: read as the literal is, at run time. *@
+<StackPanel>
+    <TextBlock Name="status" Text="ready" Foreground="@(Failed ? "#EF4444" : "#22C55E")" Padding="@(Pad)" FontFamily="@(Font)" />
+
+    <Border Name="frame" Background="@Tone" CornerRadius="@(Radius)" Height="12" />
+
+    <StringFormsColumn @ref="ColumnHost" Length="@(Column)" />
+</StackPanel>
+
+@code {
+    [State] public bool Failed { get; set; }
+    [State] public string Pad { get; set; } = "8,4";
+    [State] public string Font { get; set; } = "Inter";
+    [State] public string Tone { get; set; } = "#FF0000";
+    [State] public string Radius { get; set; } = "4";
+    [State] public string Column { get; set; } = "2*";
+    public StringFormsColumn? ColumnHost { get; set; }
+}

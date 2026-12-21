@@ -1054,6 +1054,7 @@ public sealed class GeneratorTests
         AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Path, typeof\(PathImage\)\.Assembly\);", run.Generated);
     }
 
+
     [Fact]
     public void An_image_path_made_of_parts_is_known_to_be_a_string()
     {
@@ -1066,6 +1067,156 @@ public sealed class GeneratorTests
         var run = Run(true, ("/src/PathImage.arazor", source));
         Assert.Empty(Errors(run));
         AssertCode("""\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Folder \+ "/logo\.png", typeof\(PathImage\)\.Assembly\);""", run.Generated);
+    }
+
+    // --- a string expression given to a property of a type that has a literal form ---
+
+    private const string StringStates = """
+
+        @code {
+            [State] public bool Failed { get; set; }
+            [State] public string Tone { get; set; } = "#FF0000";
+            [State] public string Pad { get; set; } = "8,4";
+            [State] public string Radius { get; set; } = "4";
+            [State] public string Column { get; set; } = "*,Auto";
+            [State] public string Font { get; set; } = "Inter";
+            [State] public string Data { get; set; } = "M 0,0 L 10,10";
+            [State] public string Spin { get; set; } = "rotate(90deg)";
+            [State] public string Spot { get; set; } = "4,8";
+            [State] public string Delay { get; set; } = "0:0:0.3";
+            [State] public string Locale { get; set; } = "zh-CN";
+            [State] public global::Avalonia.Media.IBrush Brush { get; set; } = global::Avalonia.Media.Brushes.Red;
+            [State] public int Count { get; set; }
+        }
+        """;
+
+    /// <summary>A component whose parameters are of types a string is the literal form of, and no built-in control has a property of.</summary>
+    private const string Badge = """
+        <Border />
+
+        @code {
+            [Param] public global::Avalonia.Media.Color Tint { get; set; }
+            [Param] public global::Avalonia.Point At { get; set; }
+            [Param] public global::Avalonia.Media.Geometry Shape { get; set; }
+            [Param] public global::Avalonia.Controls.GridLength Column { get; set; }
+            [Param] public System.TimeSpan Delay { get; set; }
+            [Param] public System.Globalization.CultureInfo Locale { get; set; }
+        }
+        """;
+
+    [Theory]
+    [InlineData("""<TextBlock Foreground="@(Failed ? "#EF4444" : "#22C55E")" />""",
+        """global::Arazor\.Runtime\.Literals\.Brush\(\(Failed \? "#EF4444" : "#22C55E"\)\)""")]
+    [InlineData("""<TextBlock Foreground="@Tone" />""", """Literals\.Brush\(\(Tone\)\)""")]
+    [InlineData("""<Border Background="#@(Tone)" />""", """Literals\.Brush\(\("#" \+ \(Tone\)\)\)""")]
+    [InlineData("""<Border Padding="@Pad" />""", """Literals\.Thickness\(\(Pad\)\)""")]
+    [InlineData("""<Border CornerRadius="@Radius" />""", """Literals\.CornerRadius\(\(Radius\)\)""")]
+    [InlineData("""<TextBlock FontFamily="@Font" />""", """new global::Avalonia\.Media\.FontFamily\(\(Font\)\)""")]
+    [InlineData("""<Badge Shape="@Data" />""", """global::Avalonia\.Media\.Geometry\.Parse\(\(Data\)\)""")]
+    [InlineData("""<TextBlock RenderTransform="@Spin" />""", """TransformOperations\.Parse\(\(Spin\)\)""")]
+    [InlineData("""<Badge Tint="@Tone" />""", """Literals\.Color\(\(Tone\)\)""")]
+    [InlineData("""<Badge At="@Spot" />""", """Literals\.Point\(\(Spot\)\)""")]
+    [InlineData("""<Badge Column="@Column" />""", """Literals\.GridLength\(\(Column\)\)""")]
+    [InlineData("""<Badge Delay="@Delay" />""", """global::System\.TimeSpan\.Parse\(\(Delay\), global::System\.Globalization\.CultureInfo\.InvariantCulture\)""")]
+    [InlineData("""<Badge Locale="@Locale" />""", """new global::System\.Globalization\.CultureInfo\(\(Locale\)\)""")]
+    public void A_string_expression_is_read_as_the_literal_form_of_the_property(string markup, string read)
+    {
+        var files = markup.Contains("<Badge", StringComparison.Ordinal)
+            ? new[] { ("/src/Widgets/Badge.arazor", Badge), ("/src/Widgets/Host.arazor", markup + StringStates) }
+            : new[] { ("/src/Widgets/Host.arazor", markup + StringStates) };
+        var run = Run(true, files);
+        Assert.Empty(Errors(run));
+        AssertCode(read, run.Generated);
+        Assert.Empty(CompiledErrors(files));
+    }
+
+    [Fact]
+    public void A_string_written_out_whole_is_read_as_the_literal_it_is()
+    {
+        // The conditional of two colors makes a brush at run time; a color written out alone is made at compile time, as an attribute's is.
+        var run = Run(true, ("/src/Host.arazor", """
+            <StackPanel>
+                <TextBlock Foreground="@(Failed ? "#EF4444" : "#22C55E")" />
+                <TextBlock Foreground="@("#F00")" />
+                <TextBlock Foreground="@("DodgerBlue")" />
+                <Border Padding="@("8,4")" />
+            </StackPanel>
+            """ + StringStates));
+        Assert.Empty(Errors(run));
+        var generated = run.Generated;
+        AssertCode("""Literals\.Brush\(\(Failed \? "#EF4444" : "#22C55E"\)\)""", generated);
+        AssertCode("""Foreground = new global::Avalonia\.Media\.SolidColorBrush\(global::Avalonia\.Media\.Color\.FromArgb\(0xFF, 0xFF, 0x00, 0x00\)\)""", generated);
+        AssertCode("""Foreground = global::Avalonia\.Media\.Brushes\.DodgerBlue""", generated);
+        AssertCode("""Padding = new global::Avalonia\.Thickness\(8, 4\)""", generated);
+        Assert.Empty(CompiledErrors(("/src/Host.arazor", """<StackPanel><TextBlock Foreground="@("#F00")" /><Border Padding="@("8,4")" /></StackPanel>""" + StringStates)));
+    }
+
+    [Fact]
+    public void A_string_written_out_wrong_in_an_expression_is_said_by_the_generator()
+    {
+        (string Markup, string Said)[] wrong =
+        [
+            ("""<TextBlock Foreground="@(Failed ? "#22C5" : "#22C55E")" />""", "未知的画刷"),
+            ("""<TextBlock Foreground="@(Failed ? "#22C55E" : "NotAColor")" />""", "未知的画刷"),
+            ("""<TextBlock Foreground="@("#F00F00F00")" />""", "未知的画刷"),
+            ("""<Border Padding="@(Failed ? "8" : "1,2,3")" />""", "数字"),
+            ("""<Border Padding="@("a")" />""", "不是数字"),
+        ];
+        foreach (var (markup, said) in wrong)
+        {
+            var errors = Errors(Run(true, ("/src/Host.arazor", markup + StringStates)));
+            var error = Assert.Single(errors);
+            Assert.True(error.Id == "ARZ0007", markup + ": " + error);
+            Assert.Contains(said, error.GetMessage().ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void What_is_not_a_string_expression_is_left_as_it_was()
+    {
+        const string source = """
+            <StackPanel>
+                <TextBlock Foreground="@Brush" />
+                <TextBlock Text="@(Failed ? "a" : "b")" />
+                <ContentControl Content="@(Failed ? "a" : "b")" />
+                <TextBlock Foreground="@(Count)" />
+            </StackPanel>
+            """ + StringStates;
+        var run = Run(true, ("/src/Host.arazor", source));
+        Assert.Empty(Errors(run)); // the generator has nothing to say: the C# compiler has.
+        var generated = run.Generated;
+        AssertCode("""Foreground = Brush;""", generated);
+        AssertCode("""Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(Failed \? "a" : "b"\)""", generated);
+        AssertCode("""Content = Failed \? "a" : "b";""", generated);
+        Assert.DoesNotContain("Literals.", generated, StringComparison.Ordinal);
+        var error = Assert.Single(CompiledErrors(("/src/Host.arazor", source)));
+        Assert.Contains("CS0029", error, StringComparison.Ordinal); // an int given to a brush
+    }
+
+    [Fact]
+    public void A_string_expression_is_read_as_the_literal_form_in_a_rule_too()
+    {
+        const string source = """
+            <StackPanel />
+
+            @style {
+                <TextBlock Classes="hint" Foreground="@(Tone)" />
+            }
+            """;
+        var run = Run(true, ("/src/Host.arazor", source + StringStates));
+        Assert.Empty(Errors(run));
+        AssertCode(@"ForegroundProperty, global::Arazor\.Runtime\.Literals\.Brush\(\(Tone\)\)", run.Generated);
+        Assert.Empty(CompiledErrors(("/src/Host.arazor", source + StringStates)));
+
+        const string wrong = """
+            <StackPanel />
+
+            @style {
+                <TextBlock Foreground="@(Failed ? "#12" : "#fff")" />
+            }
+            """;
+        var error = Assert.Single(Errors(Run(true, ("/src/Host.arazor", wrong + StringStates))));
+        Assert.Equal("ARZ0007", error.Id);
     }
 
     // --- @style ---

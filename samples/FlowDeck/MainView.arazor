@@ -141,7 +141,7 @@
                 <TextBlock Text="@_message" Foreground="#94A3B8" FontSize="12"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="@_saveStatus" FontSize="12" VerticalAlignment="Center"
-                           Foreground="@SaveStatusBrush" />
+                           Foreground="@(_saveFailed ? "#F87171" : "#94A3B8")" />
             </Grid>
         </Border>
     </Grid>
@@ -224,11 +224,6 @@
         IsFiltering
             ? $"{ActiveBoard.Columns.Count} 列 · 匹配 {VisibleCardCount}/{CardCount} 张"
             : $"{ActiveBoard.Columns.Count} 列 · {CardCount} 张卡片";
-
-    [Derived] private IBrush SaveStatusBrush =>
-        _saveFailed
-            ? new SolidColorBrush(Color.Parse("#F87171"))
-            : new SolidColorBrush(Color.Parse("#94A3B8"));
 
     public MainView()
     {

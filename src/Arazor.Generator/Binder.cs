@@ -835,6 +835,90 @@ internal sealed class ArzBinder
         return info.Type != null && info.Type.SpecialType == SpecialType.System_String;
     }
 
+    // --- string expressions ---
+
+    private const string Literals = "global::Arazor.Runtime.Literals";
+
+    /// <summary>
+    /// The C# that gives <paramref name="member"/> the value the expression <paramref name="code"/> writes for it in an
+    /// attribute: <paramref name="tracked"/>, the expression as the generated code has it, where the expression is of the
+    /// member's type, or of a type the C# compiler is to judge. Where the expression is a string and the member is of a
+    /// type with a literal form — a brush, a color, a thickness, a font — it is what reads that form at run time, as the
+    /// literal is read when the generator compiles it (<c>Foreground="@(_failed ? "#EF4444" : "#22C55E")"</c>).
+    /// A string written out in the expression is read now, as a literal is: what would be read wrong at run time is
+    /// said here (<paramref name="error"/>), and nothing is given back for it.
+    /// </summary>
+    public string? ExpressionFor(ArzFile file, ArzMember member, string code, string tracked, out string? error)
+    {
+        error = null;
+        var type = WithoutNull(member.Type);
+        // Text and raw content are given as they are (ToText is the emitter's); an image path too (ToImageSource).
+        if (type.SpecialType is SpecialType.System_String or SpecialType.System_Object || IsImageType(type)) return null;
+        var form = StringForm(type, type.ToDisplayString(Fq));
+        if (form == null) return null;
+
+        var expression = ParseExpression(code);
+        if (expression == null) return null;
+        var scope = Scope(file);
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        if (info.Type == null || info.Type.SpecialType != SpecialType.System_String) return null;
+
+        // A string written out whole is a literal, and is made into the value as one is.
+        if (expression is LiteralExpressionSyntax { Token.Value: string written })
+        {
+            var literal = ConvertLiteral(file, member, written, out error);
+            return literal;
+        }
+        // The arms of a conditional written out are read as literals too: the generator says what is wrong with them,
+        // not a run time.
+        if (expression is ConditionalExpressionSyntax { WhenTrue: LiteralExpressionSyntax { Token.Value: string yes }, WhenFalse: LiteralExpressionSyntax { Token.Value: string no } })
+        {
+            if (ConvertLiteral(file, member, yes, out var saidYes) == null) { error = saidYes; return null; }
+            if (ConvertLiteral(file, member, no, out var saidNo) == null) { error = saidNo; return null; }
+        }
+        return string.Format(CultureInfo.InvariantCulture, form, "(" + tracked + ")");
+    }
+
+    /// <summary>
+    /// How a string is read as the literal form of <paramref name="type"/>: a format whose <c>{0}</c> is where the string
+    /// expression goes, or null where the type has none. They are the forms the literal of an attribute is read with
+    /// (<see cref="ConvertLiteral"/>), read at run time by <c>Arazor.Runtime.Literals</c> and the type's own Parse.
+    /// </summary>
+    private string? StringForm(ITypeSymbol type, string display)
+    {
+        switch (type.ToDisplayString())
+        {
+            case ArzTarget.Thickness:
+            case ArzTarget.CornerRadius:
+            case ArzTarget.Point:
+            case ArzTarget.Size:
+            case ArzTarget.Rect:
+            case ArzTarget.GridLength:
+                return Literals + "." + type.Name + "({0})";
+            case "System.TimeSpan":
+                return "global::System.TimeSpan.Parse({0}, global::System.Globalization.CultureInfo.InvariantCulture)";
+            case "System.Globalization.CultureInfo":
+                return "new global::System.Globalization.CultureInfo({0})";
+        }
+        // The reader gives an IBrush: it is for a member that takes one (not for one typed SolidColorBrush).
+        if (_brush != null && IsImplicit(_brush, type)) return Literals + ".Brush({0})";
+        if (_color != null && Same(type, _color)) return Literals + ".Color({0})";
+        if (_transform != null && Same(type, _transform)) return _transformOperations + ".Parse({0})";
+
+        // A public constructor taking a single string: the string is that argument (FontFamily("Inter")).
+        var constructor = (type as INamedTypeSymbol)?.Constructors.FirstOrDefault(c =>
+            c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 1 && c.Parameters[0].Type.SpecialType == SpecialType.System_String);
+        if (constructor != null) return "new " + display + "({0})";
+
+        // A type of the UI framework that reads its own XAML literal form: Geometry, BoxShadows, KeyGesture…
+        var parser = (type as INamedTypeSymbol)?.GetMembers("Parse").OfType<IMethodSymbol>().FirstOrDefault(method =>
+            method.IsStatic && method.DeclaredAccessibility == Accessibility.Public && method.Parameters.Length == 1 &&
+            method.Parameters[0].Type.SpecialType == SpecialType.System_String && IsImplicit(method.ReturnType, type));
+        if (parser != null && type.ContainingNamespace?.ToDisplayString().StartsWith(ArzTarget.RootNamespace, StringComparison.Ordinal) == true)
+            return display + ".Parse({0})";
+        return null;
+    }
+
     private static ExpressionSyntax? ParseExpression(string text)
     {
         if (text.Length == 0) return null;

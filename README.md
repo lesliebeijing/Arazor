@@ -520,9 +520,13 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | 有 `string` 构造函数的类型 | `*,Auto` | `new global::Avalonia.Controls.ColumnDefinitions("*,Auto")` |
 | 其它 | C# 表达式：`Brushes.Red`、`FontFamily.Default` | 原样 |
 
-字面量转换只作用于字面量；带 `@` 的表达式按 C# 的实际类型编译。例如
-`Foreground="@(Active ? "#38BDF8" : "#94A3B8")"` 的条件表达式是 `string`，不能赋给 `IBrush`，会报 `CS0029`；
-把颜色作为 `IBrush` 属性暴露，或直接写 `Brushes` / `SolidColorBrush` 表达式。
+带 `@` 的表达式按 C# 的实际类型编译；表达式是 `string`、属性却是有字面量形式的类型（上表的画刷、`Thickness`、`GridLength`、
+有 `string` 构造函数的类型、`Parse` 类）时，这个字符串按字面量的写法在运行时读。所以
+`Foreground="@(Active ? "#38BDF8" : "#94A3B8")"` 可以直接写（生成 `Literals.Brush(…)`），`Padding="@(Pad)"`（`Pad` 是字符串
+状态）生成 `Literals.Thickness(Pad)`，组件参数和 `@style` 规则里的属性一样。表达式里写死的颜色现在就查：
+`Foreground="@(Active ? "#38BD" : "#94A3B8")"` 报 `ARZ0007`，不用等到运行时。整个表达式就是一个字符串字面量时
+（`Foreground="@("#F00")"`），和字面量一样在编译期转换。画刷按颜色缓存，状态来回变不会每次新建一个。
+其它类型不对的表达式（`Foreground="@(Count)"`）照旧由 C# 编译器报 `CS0029`。
 
 图片是绑定表达式的一个特例：目标属性类型是 `IImage` 且表达式类型是 `string` 时，生成器生成
 `ArazorRuntime.ToImageSource(expr, typeof(组件).Assembly)`。它接受动态文件路径、`avares://` 资源路径（在 Unix 上绝对文件路径
@@ -638,7 +642,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | 嵌套的规则 | 外层规则选中的控件**里面**任意一层的。外层规则自己不设属性时只是个容器，不生成 `Style`。 |
 | 外层规则上的 `@child` | 嵌套的规则选的是**直接**放在它选中的控件里的。不带值。 |
 | 外层规则上的 `@template` | 嵌套的规则选的是它选中的控件的**模板里**的部件。不带值。 |
-| 其它属性 | 要设置的值。字面量按属性类型转换（和控件属性同一张表）；`X="@表达式"` 的类型不对，编译期就报错。 |
+| 其它属性 | 要设置的值。字面量按属性类型转换（和控件属性同一张表）；`X="@表达式"` 按它的 C# 类型编译，是 `string` 时按属性的字面量形式读（和[控件属性](#属性)一样）；类型不对，编译期就报错。 |
 
 - **作用域**：组件文件里的 `@style` 只作用于这个组件的视图，按视觉树匹配，子组件里面的控件也算（和 Avalonia 的 `Styles`
   一样）。同一处后写的规则优先；组件里的规则比应用级的近，也优先。

@@ -310,17 +310,78 @@ public static class Literals
         }
     }
 
+    private static readonly Dictionary<Color, IBrush> Brushes = new();
+
+    /// <summary>
+    /// The brush of a color written as text (<c>#RRGGBB</c>, <c>#AARRGGBB</c>, or a color's name). One brush is made for
+    /// each color and shared: an expression that picks a color by state (<c>Foreground="@(_bad ? "#EF4444" : "#22C55E")"</c>)
+    /// is read again on every change of the state, and makes nothing.
+    /// </summary>
     public static IBrush Brush(string value)
     {
-        var text = value.Trim();
-        if (text.Length > 0 && text[0] != '#')
+        var color = Color(value);
+        lock (Brushes)
         {
-            if (!NamedColors.TryGetValue(text, out var hex))
-                throw new FormatException($"[Arazor] Unknown color name '{text}'. Use a #RRGGBB / #AARRGGBB literal.");
-            text = hex;
+            if (Brushes.TryGetValue(color, out var brush)) return brush;
         }
-        return new SolidColorBrush(Color.Parse(text));
+        // Immutable: one brush is shared by every place that names the color, so none of them may change it.
+        var made = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color);
+        lock (Brushes)
+        {
+            Brushes[color] = made;
+        }
+        return made;
     }
+
+    // What follows reads, at run time, the literal form of its type: what a string is read as when an expression
+    // gives it to a property of that type (Padding="@(Pad)" where Pad is a string state), as the literal is read
+    // when the generator compiles it.
+
+    /// <summary>
+    /// A color written <c>#RGB</c>, <c>#RRGGBB</c> or <c>#AARRGGBB</c> (the framework's own reading of the digits, the one
+    /// the generator reads a literal with), or by its name: as the UI framework names them, and a few more (Grey, Aqua…).
+    /// </summary>
+    public static Color Color(string value)
+    {
+        var text = value.Trim();
+        if (Avalonia.Media.Color.TryParse(text, out var color)) return color;
+        if (text.Length > 0 && text[0] != '#' && NamedColors.TryGetValue(text, out var hex) && Avalonia.Media.Color.TryParse(hex, out color)) return color;
+        throw new FormatException($"[Arazor] Unknown color '{value}'. Use #RRGGBB / #AARRGGBB or a color's name.");
+    }
+
+    public static Point Point(string value)
+    {
+        var parts = Parts(value);
+        if (parts.Length != 2) throw new FormatException($"[Arazor] Invalid Point literal '{value}'. Use 'x,y'.");
+        return new Point(Number(parts[0]), Number(parts[1]));
+    }
+
+    public static Size Size(string value)
+    {
+        var parts = Parts(value);
+        if (parts.Length != 2) throw new FormatException($"[Arazor] Invalid Size literal '{value}'. Use 'width,height'.");
+        return new Size(Number(parts[0]), Number(parts[1]));
+    }
+
+    public static Rect Rect(string value)
+    {
+        var parts = Parts(value);
+        if (parts.Length != 4) throw new FormatException($"[Arazor] Invalid Rect literal '{value}'. Use 'x,y,width,height'.");
+        return new Rect(Number(parts[0]), Number(parts[1]), Number(parts[2]), Number(parts[3]));
+    }
+
+    public static GridLength GridLength(string value)
+    {
+        var text = value.Trim();
+        if (string.Equals(text, "Auto", StringComparison.OrdinalIgnoreCase)) return Avalonia.Controls.GridLength.Auto;
+        if (text == "*") return Avalonia.Controls.GridLength.Star;
+        if (text.EndsWith("*", StringComparison.Ordinal) && double.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var stars))
+            return new GridLength(stars, GridUnitType.Star);
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var pixels)) return new GridLength(pixels);
+        throw new FormatException($"[Arazor] Invalid GridLength literal '{value}'. Use 'Auto', '*', '2*' or a number of pixels.");
+    }
+
+    private static string[] Parts(string value) => value.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
     private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 }

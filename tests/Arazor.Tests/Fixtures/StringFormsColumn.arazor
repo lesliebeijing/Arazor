@@ -1,0 +1,6 @@
+@* A parameter of the type a column's width is, for the view that gives it a string. *@
+<Border />
+
+@code {
+    [Param] public global::Avalonia.Controls.GridLength Length { get; set; }
+}
