@@ -640,7 +640,7 @@ jobs:
           $manifest = Join-Path $env:GITHUB_WORKSPACE 'ide/vs/vs-publish.json'
           & $env:VSIXPUBLISHER publish -payload $vsix -publishManifest $manifest -personalAccessToken $credential
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Add-Content $env:GITHUB_STEP_SUMMARY 'Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio'
+          Add-Content $env:GITHUB_STEP_SUMMARY 'Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.lesliefangarazor'
 
   # After the NuGet job too: a version tag stands for one release. If the package cannot be published, there is
   # no GitHub Release of that version either; the job is re-run when it can.
@@ -732,7 +732,7 @@ jobs:
             echo "两个 IDE 扩展也是这次运行编译并用受信任发布推到各自市场的："
             echo
             echo "- VS Code：[Arazor $vscode_version](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)"
-            echo "- Visual Studio：[Arazor $vs_version](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)"
+            echo "- Visual Studio：[Arazor $vs_version](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.lesliefangarazor)"
             echo
             echo "它们的 \`.vsix\` 也附在下面，不经过市场也能装：VS Code 在扩展面板的「… → 从 VSIX 安装」，Visual Studio 在「扩展 → 管理扩展 → 从 VSIX 安装」。"
             echo

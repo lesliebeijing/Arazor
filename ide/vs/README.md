@@ -68,7 +68,7 @@ API 都是 17.0 有的）；ARM64 的 Windows；C# 补全的选中说明、文�
 |---|---|
 | `Arazor.VisualStudio.csproj` | 扩展工程：net472，MEF 组件和 VSIX。语言服务由构建脚本发布进 `server/`（不入库）。 |
 | `source.extension.vsixmanifest` | VSIX 清单：名称、安装目标（2022/2026、amd64/arm64、Community/Pro/Enterprise）、MEF 资产、两个 pkgdef 资产。 |
-| `vs-publish.json` | Marketplace 的发布清单（`VsixPublisher.exe` 的 `-publishManifest`）：publisher `lesliebeijing`、`internalName` `ArazorVisualStudio`、overview 指向旁边的 `MARKETPLACE.md`。 |
+| `vs-publish.json` | Marketplace 的发布清单（`VsixPublisher.exe` 的 `-publishManifest`）：publisher `lesliebeijing`、`internalName` `lesliefangarazor`、overview 指向旁边的 `MARKETPLACE.md`。 |
 | `MARKETPLACE.md` | Marketplace 页面上的 overview，给用户看的那一份；这个 README 是开发说明。 |
 | `ArazorLanguageClient.cs` | `ILanguageClient`：按设置启动语言服务，日志开关，记住当前的连接，提供重启。 |
 | `ArazorMiddleLayer.cs` | 编辑器不原样接受的两件事：反编译文档变成临时文件；补全项里的 `arazor.suggestValue` 命令和片段改成 Visual Studio 能用的纯文本与光标位置。 |
@@ -108,8 +108,8 @@ powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dis
 
 ## 发布
 
-扩展在 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)，市场里
-的标识是 `lesliebeijing.ArazorVisualStudio`（`vs-publish.json` 的 `internalName` 是 `ArazorVisualStudio`；VSIX 清单的
+扩展在 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.lesliefangarazor)，市场里
+的标识是 `lesliebeijing.lesliefangarazor`（`vs-publish.json` 的 `internalName` 是 `lesliefangarazor`；VSIX 清单的
 Identity Id 仍是原来那个，装过的扩展靠它更新）。`vs-publish.json` 和旁边的 `MARKETPLACE.md` 是 `VsixPublisher.exe`
 发布时用的 manifest 和 overview。
 

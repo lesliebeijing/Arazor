@@ -263,7 +263,7 @@ OIDC 令牌换一个 15 分钟有效的凭据，再以 `-personalAccessToken` �
 在 publisher `lesliebeijing` 的 Trusted Publishing 页面建一条 policy：
 Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.yml`；两个市场都认它。扩展在
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor) 和
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)，
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.lesliefangarazor)，
 两个 `.vsix` 也挂在同一个 GitHub Release 上。扩展的版本是各自清单里的（`ide/vscode/package.json` 的 `version`、
 `ide/vs/Arazor.VisualStudio/Arazor.VisualStudio.csproj` 的 `Version`，VSIX 清单里的版本一起改），跟 tag 的版本无关：tag 发的是当时
 清单里的扩展版本。VS Code 市场里已有的版本会跳过（`--skip-duplicate`），Visual Studio 的同版本会被覆盖，所以重跑同一个 tag 也没有问题。
