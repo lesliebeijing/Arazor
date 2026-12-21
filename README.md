@@ -578,7 +578,8 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | `Command="{Binding Save}"` | `@onClick="Save"` |
 | `{x:Null}`、`{OnPlatform …}`、`IValueConverter` | C# 表达式：`@((IBrush?)null)`、`@(OperatingSystem.IsMacOS() ? a : b)` |
 | `x:Name` | `@ref="field"` |
-| `Effect="blur(8)"`、`Transitions`、`Flyout`、`ContextMenu`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象 |
+| `Effect="blur(8)"`、`Transitions`、`Flyout`、`Theme` | 没有字符串形式，用 `@(...)` 表达式构造对象（`Flyout` 也没有标记写法） |
+| `ContextMenu` | `<ContextMenu>` 写成元素的子元素，见[右键菜单](#右键菜单)；也可以用 `@(...)` 赋一个在 C# 里建的 |
 
 已端到端验证过（真实 Skia 渲染 + 交互）的有：`StackPanel` `Grid` `Border` `TextBlock` `TextBox` `Button` `CheckBox` `ToggleButton` `Slider`
 `ScrollViewer` `ListBox` `ItemsControl` `TabControl` `Image` `PathIcon` `Ellipse`，以及作为宿主的 `Window`；其余控件验证到“生成 + 编译”这一层。
@@ -1011,7 +1012,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 ```
 
 ```csharp
-string? name = await Dialog.Show(this, new NamePrompt()).Result; // 取消是 null
+string? name = await Dialog.Show(this, new NamePrompt()).Result as string; // 取消是 null
 ```
 
 - **换肤**：弹窗的每个部分带一个类——`dialog-backdrop`（遮罩）、`dialog-box`（框）、`dialog-title`、`dialog-message`、`dialog-label`
