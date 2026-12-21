@@ -166,7 +166,7 @@ public sealed class SignalsTests
     }
 
     [Fact]
-    public void Another_threads_flush_does_not_run_what_a_batch_on_this_thread_has_queued_so_far()
+    public async Task Another_threads_flush_does_not_run_what_a_batch_on_this_thread_has_queued_so_far()
     {
         // The queue is one for every thread. A flush on another thread used to take an effect this thread had queued
         // inside a batch half done, and run it with half of the batch's changes: the once-a-batch was not once, nor whole.
@@ -184,19 +184,19 @@ public sealed class SignalsTests
         var flushed = new ManualResetEventSlim();
         var flusher = Task.Run(() =>
         {
-            queued.Wait();
+            queued.Wait(TestContext.Current.CancellationToken);
             Rx.Batch(() => other.Value++); // its flush runs what it may: its own effect, not the one half a batch away
             flushed.Set();
-        });
+        }, TestContext.Current.CancellationToken);
         Rx.Batch(() =>
         {
             width.Value = 10;
             queued.Set();
-            flushed.Wait();
+            flushed.Wait(TestContext.Current.CancellationToken);
             Assert.Equal(1, runs); // not run yet, by anyone
             height.Value = 20;
         });
-        flusher.Wait();
+        await flusher;
 
         Assert.Equal((2, 200), (runs, area));
     }
