@@ -1,0 +1,32 @@
+.gitignore
+  s_d3d792f6c49638::t_57af4a1e88c12b 12-15
+微信公众号排版注意事项.md
+  s_d3d792f6c49638::t_a09683bfe5ce6b 3-5
+  s_d3d792f6c49638::t_0ba0fce2b49b1e 120-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "a87e49807cb841732bca2fcc28eb8e6850bcb617",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":9,"deletions":3}},
+        "stats_total_additions": 9,
+        "stats_total_deletions": 3
+      }
+    }
+  }
+}
