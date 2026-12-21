@@ -1,0 +1,47 @@
+tests/Arazor.Tests/RandomizedTests.cs
+  s_d3d792f6c49638::t_7151c29448de35 1-27,29-43,45-68,76-169,171-176,178,187-203,207,209-273
+  h_b6170ff743a2db 28,44,69-75,170,177,179-186,204-206,208
+AGENTS.md
+  s_d3d792f6c49638::t_ca4a66e309b07a 66
+README.md
+  s_d3d792f6c49638::t_86cf01b9d737ce 98
+tests/Arazor.Tests/Fixtures/Leaky.arazor
+  s_d3d792f6c49638::t_f846a43d4c55f3 1-12
+tests/Arazor.Tests/Fixtures/LeakyChild.arazor
+  s_d3d792f6c49638::t_f634f2b43984d6 1-15
+tests/Arazor.Tests/Fixtures/RandomList.arazor
+  s_d3d792f6c49638::t_34077c73021567 1-33
+tests/Arazor.Tests/LeakTests.cs
+  s_d3d792f6c49638::t_55902eb3243c75 1-98
+tests/Arazor.Tests/RandomListTests.cs
+  s_d3d792f6c49638::t_8611f13f9fbfee 1-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "96998c0e7cac8a114431085664d8f5cf933dcdb9",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 14
+      }
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":273,"deletions":8}},
+        "stats_total_additions": 273,
+        "stats_total_deletions": 8
+      }
+    }
+  }
+}
