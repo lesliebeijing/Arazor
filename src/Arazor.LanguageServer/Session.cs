@@ -294,6 +294,68 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
+    /// What takes away what is said of a range of a document, as an editor asks next to what is underlined there: the fixes
+    /// the diagnostics in it came with (<see cref="CodeActions"/>). What the parser says of the text as it is now is
+    /// always there; what the project's compiler says is there where the project was looked at in time for it. Null
+    /// where the document is not open.
+    /// </summary>
+    public async Task<IReadOnlyList<CodeAction>?> CodeActionsAsync(string path, TextRange range, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        DocumentText? document;
+        ProjectState? project;
+        string? rootNamespace;
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue(path, out document)) return null;
+            project = ProjectOf(path);
+            rootNamespace = project?.Snapshot?.Options.RootNamespace;
+        }
+        IReadOnlyList<ArzDiagnostic> said = ArzFile.Parse(path, document.Text, rootNamespace).Diagnostics;
+        if (project != null && await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is { } looked)
+            said = said.Concat(looked.Markup.Output(path)?.Diagnostics ?? Array.Empty<ArzDiagnostic>()).ToArray();
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return CodeActions.In(said, document, range);
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
+    /// The document with its whitespace made even (<see cref="Formatting"/>): a change for each line that is not as it
+    /// should be, in the whole document or — where a range is given — in the lines it touches, each as it would be in the
+    /// whole. Null where the document is not open; empty where all is as it should be.
+    /// </summary>
+    public async Task<IReadOnlyList<TextChange>?> FormatAsync(string path, TextRange? range, int tabSize, bool spaces, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        DocumentText? document;
+        string? rootNamespace;
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue(path, out document)) return null;
+            rootNamespace = ProjectOf(path)?.Snapshot?.Options.RootNamespace;
+        }
+        var edits = await Formatting.EditsAsync(document, ArzFile.Parse(path, document.Text, rootNamespace).Document, tabSize, spaces, cancellation).ConfigureAwait(false);
+        var changes = new List<TextChange>();
+        foreach (var edit in edits)
+        {
+            // The lines without their breaks, from the start of the first to the end of the last: leading whitespace included,
+            // as the indentation replaces it.
+            var lines = new TextRange(new TextPosition(edit.From, 0), document.PositionAt(document.LineEnd(edit.To)));
+            if (range is { } within && (Before(lines.End, within.Start) || Before(within.End, lines.Start))) continue;
+            changes.Add(new TextChange(lines, edit.Text));
+        }
+        return changes;
+
+        static bool Before(TextPosition a, TextPosition b) => a.Line < b.Line || (a.Line == b.Line && a.Character < b.Character);
+    }
+
+    /// <summary>
     /// Where what is at a position is declared: in the project's own files, or in a document the service provides for what
     /// a referenced assembly declares. Null where nothing is said: no project, nothing found there, or the document
     /// changed since it was looked at.

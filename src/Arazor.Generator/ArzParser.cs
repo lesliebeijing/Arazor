@@ -220,7 +220,15 @@ internal sealed class ArzParser
         else if (normalized.Count != 1 || elements.Count != 1)
         {
             var offset = normalized.Count > 0 ? normalized[0].Offset : 0;
-            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）；没有标记、只有 @style 或 @theme 的文件是样式表", offset));
+            // What is at the top is put in one element, as the message says: from the first of it to the last, indented one level.
+            ArzFix[] wrap = Array.Empty<ArzFix>();
+            if (normalized.Count > 1 && WrapEnd(normalized, _n, codeStart, document) is { } end)
+            {
+                var newline = _s.Contains("\r\n") ? "\r\n" : "\n";
+                var inside = string.Join(newline, _s.Substring(offset, end - offset).Split('\n').Select(line => line.TrimEnd('\r').Length == 0 ? string.Empty : "    " + line.TrimEnd('\r')));
+                wrap = new[] { new ArzFix("用一个 StackPanel 包起来", new ArzEdit(offset, end - offset, "<StackPanel>" + newline + inside + newline + "</StackPanel>")) };
+            }
+            _diagnostics.Add(new ArzDiagnostic("ARZ0003", "模板根节点必须是单个元素（把内容放进一个 StackPanel / Grid / Border 里）；没有标记、只有 @style 或 @theme 的文件是样式表", offset, fixes: wrap));
         }
         if (document.Theme != null && !document.IsStyleSheet)
         {
@@ -229,6 +237,30 @@ internal sealed class ArzParser
         }
         document.Root = elements.Count > 0 ? elements[0] : null;
         return document;
+    }
+
+    /// <summary>
+    /// Where the top-level markup of the file ends: at the block that follows it (<c>@style</c>, <c>@theme</c>,
+    /// <c>@code</c>: those stay outside) or at the end of the file, past the whitespace after the last of it.
+    /// </summary>
+    private int WrapEnd(List<ArzNode> top, int end, int codeStart, ArzDocument document)
+    {
+        var last = top[top.Count - 1].Offset;
+        var limit = end;
+        foreach (var block in new[] { document.StyleOffset, document.Theme?.Offset ?? -1, CodeKeyword(codeStart) })
+            if (block > last && block < limit) limit = block;
+        var stop = limit;
+        while (stop > last && char.IsWhiteSpace(_s[stop - 1])) stop--;
+        return stop;
+    }
+
+    /// <summary>Where the "<c>@code</c>" of the block whose content starts at <paramref name="contentStart"/> is written, or -1.</summary>
+    private int CodeKeyword(int contentStart)
+    {
+        if (contentStart < 0) return -1;
+        var at = contentStart;
+        while (at > 0 && (_s[at - 1] == '{' || char.IsWhiteSpace(_s[at - 1]))) at--;
+        return at - 1 - "code".Length;
     }
 
     private string ReadDirectiveText()
@@ -560,8 +592,12 @@ internal sealed class ArzParser
                 if (beginsLine || first > lineStart)
                 {
                     var close = _s[first + 1] == '*' ? _s.IndexOf("*/", first + 2, StringComparison.Ordinal) : -1;
-                    var length = (close >= 0 && close < end ? close + 2 : i) - first;
-                    _diagnostics.Add(new ArzDiagnostic("ARZ0014", "标记里的 // 或 /* 注释会原样显示成文字：注释写 @* … *@（要在标记里显示以 // 开头的文字，把斜杠写成 &#47;）", first, isWarning: true, length: length));
+                    var block = close >= 0 && close < end;
+                    var length = (block ? close + 2 : i) - first;
+                    // What it says stays, as Razor's comment says it: "@* … *@". (A "*/" that is not there makes it a line one.)
+                    var said = _s.Substring(first + 2, Math.Max(0, length - 2 - (block ? 2 : 0))).Trim();
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0014", "标记里的 // 或 /* 注释会原样显示成文字：注释写 @* … *@（要在标记里显示以 // 开头的文字，把斜杠写成 &#47;）", first, isWarning: true, length: length,
+                        said.Contains("*@") ? Array.Empty<ArzFix>() : new[] { new ArzFix("改成 Razor 注释 @* … *@", new ArzEdit(first, length, "@*" + (said.Length > 0 ? " " + said + " " : "") + "*@")) }));
                 }
             }
             lineStart = i + 1;
@@ -878,7 +914,8 @@ internal sealed class ArzParser
             if (Cur != '>') throw Fail($"闭合标签 </{closeTag}> 后面缺少 '>'", closeStart);
             _i++;
             if (!string.Equals(closeTag, tag, StringComparison.Ordinal))
-                _diagnostics.Add(new ArzDiagnostic("ARZ0003", $"闭合标签不匹配：期望 </{tag}>，实际是 </{closeTag}>", closeStart));
+                _diagnostics.Add(new ArzDiagnostic("ARZ0003", $"闭合标签不匹配：期望 </{tag}>，实际是 </{closeTag}>", closeStart,
+                    fixes: new ArzFix("改成 </" + tag + ">", new ArzEdit(closeStart, closeTag.Length, tag))));
         }
 
         return new ArzElement { Tag = tag, Attributes = attributes, Children = children, Offset = start, CloseOffset = closeStart };
@@ -893,6 +930,7 @@ internal sealed class ArzParser
 
         while (true)
         {
+            var blanks = _i; // where the whitespace before the next attribute starts, with it
             SkipWs();
             if (_i >= _n) throw Fail($"<{tag}> 的属性区域没有结束（缺少 '>'）", elementStart);
             if (At("/>"))
@@ -913,9 +951,8 @@ internal sealed class ArzParser
             var name = _s.Substring(nameStart, _i - nameStart);
             if (name.Length == 0) throw Fail("无法识别的属性", attrStart);
             // Written twice, the later one is the one that takes effect; that is nearly never what was meant. Of @key it is
-            // the first: the loop is keyed by the one written first.
-            if (!written.Add(name))
-                _diagnostics.Add(new ArzDiagnostic("ARZ0002", name == "@key" ? $"<{tag}> 上写了两个 @key，只有第一个生效" : $"<{tag}> 上写了两次 \"{name}\"，只有后写的生效", attrStart));
+            // the first: the loop is keyed by the one written first. Said once its value is read, with the whole of it.
+            var twice = !written.Add(name);
 
             SkipWs();
             string? value = null;
@@ -939,6 +976,10 @@ internal sealed class ArzParser
                     valueOffset = valueStart;
                 }
             }
+
+            if (twice)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", name == "@key" ? $"<{tag}> 上写了两个 @key，只有第一个生效" : $"<{tag}> 上写了两次 \"{name}\"，只有后写的生效", attrStart,
+                    fixes: new ArzFix(name == "@key" ? "删掉第二个 @key" : "删掉第二次写的 " + name, new ArzEdit(blanks, _i - blanks, string.Empty))));
 
             if (name == "@bind:event")
             {

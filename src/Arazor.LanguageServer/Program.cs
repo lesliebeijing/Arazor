@@ -194,6 +194,9 @@ internal static class CommandLine
                     RequestProcessType = OmniSharp.Extensions.JsonRpc.RequestProcessType.Serial,
                 })
                 .WithHandler<CompletionHandler>()
+                .WithHandler<CodeActionHandler>()
+                .WithHandler<DocumentFormattingHandler>()
+                .WithHandler<DocumentRangeFormattingHandler>()
                 .WithHandler<WatchedFilesHandler>()
                 .WithHandler<ConfigurationHandler>()
                 .WithHandler<ExecuteCommandHandler>()

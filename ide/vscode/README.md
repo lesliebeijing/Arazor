@@ -1,7 +1,7 @@
 # Arazor for VS Code
 
 `.arazor` 在 VS Code 里的支持：语法着色、诊断、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、重命名、文档高亮、
-补全（标记这一层的、`@using`，和文件里的 C#），还有一条带热重载运行工程的命令。
+补全（标记这一层的、`@using`，和文件里的 C#）、代码操作（灯泡）、格式化（文档、选中区域），还有一条带热重载运行工程的命令。
 能做什么、设置、限制见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」，热重载见「[热重载](../../README.md#热重载)」。
 
 ## 这个目录里有什么
@@ -11,7 +11,7 @@
 | `syntaxes/arazor.tmLanguage.json` | 语法着色（TextMate）。标记、指令属性和属性值是这里自己的规则；其中的 C# 引用编辑器内置的 C# 语法（`source.cs#…`），`package.json` 里的 `embeddedLanguages` 再把标了 `source.cs` 的区域当成 C#。 |
 | `language-configuration.json` | 括号、自动闭合（包括 `@*` → `*@`）、缩进。 |
 | `syntaxes/arazor-csharp.tmLanguage.json`、`language-configuration-csharp.json` | 语言 `arazor-csharp`，只给服务端提供的反编译文档用，编辑器按名字的形状认它（见“引用程序集里的文档是怎么来的”）；着色引用编辑器内置的 C# 语法。不用 C# 文件自己的语言：那会让 C# 扩展去管一个没有文件的文档。 |
-| `src/extension.js` | 扩展入口：启动语言服务，让文档、设置、磁盘上的文件跟着编辑器走，把诊断、悬停、跳转定义、查找引用、重命名、文档高亮、补全、消息、进度接到窗口上；编辑器选中一个 C# 的补全项时，再向服务端要它的说明；资源管理器里改文件名时问服务端要跟着改的，改完存盘；用文件系统提供器把服务端反编译出来的只读文档交给编辑器；一条命令在终端里用 `dotnet watch` 运行工程（热重载）。 |
+| `src/extension.js` | 扩展入口：启动语言服务，让文档、设置、磁盘上的文件跟着编辑器走，把诊断、悬停、跳转定义、查找引用、重命名、文档高亮、补全、代码操作、格式化、消息、进度接到窗口上；编辑器选中一个 C# 的补全项时，再向服务端要它的说明；资源管理器里改文件名时问服务端要跟着改的，改完存盘；用文件系统提供器把服务端反编译出来的只读文档交给编辑器；一条命令在终端里用 `dotnet watch` 运行工程（热重载）。 |
 | `src/lsp-client.js` | LSP 客户端，不依赖任何 npm 包：stdio 分帧、请求、通知、取消；握手完成前不发请求，也不发通知。 |
 | `package.json` | 扩展的清单：语言、语法、设置、命令。 |
 | `licenses/` | 随包带上的第三方许可证：反编译用的 ILSpy 库（`ICSharpCode.Decompiler`，MIT）。 |
@@ -155,6 +155,18 @@ node ide/vscode/scripts/check-grammar.mjs --tokens "@foreach"   # 再打印含�
 
 F12、Shift+F12、F2 可能要等。刚打开编辑器时工程还在加载（几秒）：悬停、文档高亮等 2 秒就放弃，这三样最多等 10 秒；等的途中文件又变了，
 就等新一轮，而不是干等到超时。编辑器放弃了，取消令牌传到服务端，它立刻停。
+
+## 代码操作、格式化是怎么来的
+
+都是直接问，不改回答的内容。`textDocument/codeAction`（灯泡、Ctrl+.）带着编辑器给的范围去问；回来的每一条是一个动作，带着它要消掉的那条诊断
+和它的改动。扩展把它换成编辑器的 `CodeAction`：`kind` 是 `quickfix`，`diagnostics` 是那一条诊断（编辑器据此把动作列在诊断下面），
+`edit` 是本文件的文字改动（和重命名用的是同一个换算）。`context.diagnostics` 没有送过去：服务端按范围自己找诊断，不依赖编辑器当时显示的是哪几条。
+
+`textDocument/formatting`（Shift+Alt+F）和 `textDocument/rangeFormatting`（Ctrl+K Ctrl+F）带着编辑器的缩进设置去问（`tabSize`、`insertSpaces`），
+服务端按它缩进；回来的是每一行的一段改动（行首到行尾，前面加上缩进），`@code` 块是整块一段（Roslyn 可能把一个花括号挪到自己的一行）。
+没有要改的就是 `null`，提供器回 `undefined`，编辑器什么都不做。
+
+Visual Studio 的扩展接的是同一个服务端，这两项在那里还没有单独验证过。
 
 ## 热重载命令是怎么来的
 

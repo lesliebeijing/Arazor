@@ -233,6 +233,7 @@ Signal-backed properties are for a model class. For state that views share and t
 
 - Run `dotnet build` on the affected project (and `dotnet test` where tests exist). Treat `ARZ` diagnostics as compile errors and fix the first one before the rest. C# errors in markup point back to `.arazor` lines.
 - Common diagnostics: `ARZ0001` a parse error or a C# statement in markup (`@while`, `@try`, `@await`, `@{ … }`), `ARZ0003` bad root/template structure, `ARZ0005` unknown tag or namespace, `ARZ0006` unknown property/event/callback/slot, `ARZ0007` invalid literal, `ARZ0008` invalid binding, `ARZ0014` a C# comment in markup (a warning), `ARZ0015` `@theme` in a view or a variable that has a value in `@dark` alone (a warning when `var(...)` names a variable no `@theme` defines).
+- In VS Code the light bulb offers the fix where it is mechanical: a `//` comment in markup as `@* … *@`, several roots wrapped in one `StackPanel`, a mismatched closing tag, an attribute written twice, a misspelt property name as the nearest one. Formatting (Shift+Alt+F) indents markup by depth and lays out the `@code` block with Roslyn's C# formatter; it moves whitespace only.
 - Inside the Arazor repository, run `dotnet test tests/Arazor.Tests` as described by `AGENTS.md`. Hot reload (`dotnet watch`, Debug only) is not a substitute for a successful build.
 - If you cannot build, say so explicitly; do not claim the code compiles. When an API is not in the docs or local examples, inspect the package/source rather than inventing one.
 

@@ -1901,4 +1901,101 @@ public sealed class GeneratorTests
         Assert.DoesNotContain("ARZ0001", said.GetMessage());
         Assert.StartsWith("标签", said.GetMessage());
     }
+
+    // --- what takes a diagnostic away: the fixes an editor offers with it ---
+
+    /// <summary>The file with each fix of each of its diagnostics applied on its own: what each one comes to.</summary>
+    private static string[] AfterFixes(string path, string source)
+        => ArzFile.Parse(path, source, null).Diagnostics.SelectMany(diagnostic => diagnostic.Fixes.Select(fix => Apply(source, fix))).ToArray();
+
+    private static string Apply(string source, ArzFix fix)
+    {
+        // From the end, so that no edit's place is moved by the one before it.
+        var text = source;
+        foreach (var edit in fix.Edits.OrderByDescending(edit => edit.Offset)) text = text.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Text);
+        return text;
+    }
+
+    private static ArzCompilation Compiled(string path, string source)
+    {
+        var compilation = CSharpCompilation.Create("ArazorGeneratorTest",
+            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", ParseOptions, cancellationToken: TestContext.Current.CancellationToken) },
+            References());
+        return ArzCompiler.Run(new[] { ArzFile.Parse(path, source, null) }, compilation, TestContext.Current.CancellationToken);
+    }
+
+    private static ArzDiagnostic[] SaidOf(ArzCompilation run, string id) => run.Outputs.Single().Diagnostics.Where(diagnostic => diagnostic.Id == id).ToArray();
+
+    [Fact]
+    public void A_comment_of_C_sharp_in_markup_is_taken_away_by_the_same_said_as_a_comment_of_Razor()
+    {
+        const string page = "<StackPanel>\n    // 再传给每个子节点\n    <TextBlock Text=\"x\" /> // 行尾的说明\n    /* 块注释 */\n    <TextBlock>// 是内容</TextBlock>\n</StackPanel>\n";
+        var fixedUp = AfterFixes("/src/Page.arazor", page);
+        Assert.Equal(new[]
+        {
+            "<StackPanel>\n    @* 再传给每个子节点 *@\n    <TextBlock Text=\"x\" /> // 行尾的说明\n    /* 块注释 */\n    <TextBlock>// 是内容</TextBlock>\n</StackPanel>\n",
+            "<StackPanel>\n    // 再传给每个子节点\n    <TextBlock Text=\"x\" /> @* 行尾的说明 *@\n    /* 块注释 */\n    <TextBlock>// 是内容</TextBlock>\n</StackPanel>\n",
+            "<StackPanel>\n    // 再传给每个子节点\n    <TextBlock Text=\"x\" /> // 行尾的说明\n    @* 块注释 *@\n    <TextBlock>// 是内容</TextBlock>\n</StackPanel>\n",
+        }, fixedUp);
+        // All three taken away at once (the last in the file first, so that no place moves): nothing is said any more.
+        var all = page;
+        foreach (var fix in ArzFile.Parse("/src/Page.arazor", page, null).Diagnostics.Select(diagnostic => diagnostic.Fixes[0]).OrderByDescending(fix => fix.Edits[0].Offset))
+            all = Apply(all, fix);
+        Assert.Equal("<StackPanel>\n    @* 再传给每个子节点 *@\n    <TextBlock Text=\"x\" /> @* 行尾的说明 *@\n    @* 块注释 *@\n    <TextBlock>// 是内容</TextBlock>\n</StackPanel>\n", all);
+        Assert.Empty(ArzFile.Parse("/src/Page.arazor", all, null).Diagnostics);
+
+        // One that says what a Razor comment ends with cannot be made one: nothing is offered for it.
+        var said = ArzFile.Parse("/src/Page.arazor", "<StackPanel>\n    // a *@ b\n</StackPanel>\n", null).Diagnostics;
+        Assert.Empty(Assert.Single(said).Fixes);
+    }
+
+    [Fact]
+    public void Several_roots_are_taken_away_by_putting_them_in_one_element()
+    {
+        const string page = "@using Avalonia.Controls\n\n<TextBlock Text=\"one\" />\n<TextBlock Text=\"two\" />\n\n@code {\n    public int Count { get; set; }\n}\n";
+        var wrapped = Assert.Single(AfterFixes("/src/Page.arazor", page));
+        Assert.Equal("@using Avalonia.Controls\n\n<StackPanel>\n    <TextBlock Text=\"one\" />\n    <TextBlock Text=\"two\" />\n</StackPanel>\n\n@code {\n    public int Count { get; set; }\n}\n", wrapped);
+        Assert.Empty(ArzFile.Parse("/src/Page.arazor", wrapped, null).Diagnostics);
+
+        // Rules and design variables after them stay outside; the file's own kind of line ending is kept.
+        const string styled = "<TextBlock Text=\"one\" />\r\n<TextBlock Text=\"two\" />\r\n\r\n@style {\r\n    <TextBlock Classes=\"x\" />\r\n}\r\n";
+        Assert.Equal("<StackPanel>\r\n    <TextBlock Text=\"one\" />\r\n    <TextBlock Text=\"two\" />\r\n</StackPanel>\r\n\r\n@style {\r\n    <TextBlock Classes=\"x\" />\r\n}\r\n", Assert.Single(AfterFixes("/src/P.arazor", styled)));
+
+        // A file whose markup does not parse has no root to put anywhere: nothing is offered for it.
+        Assert.Empty(SaidOf(Compiled("/src/P.arazor", "<TextBlock>\n<TextBlock />\n"), "ARZ0003").SelectMany(diagnostic => diagnostic.Fixes));
+    }
+
+    [Fact]
+    public void A_closing_tag_that_does_not_match_and_an_attribute_written_twice_are_taken_away()
+    {
+        const string page = "<StackPanel>\n    <Border Width=\"1\" Width=\"2\" />\n    <TextBlock Text=\"x\"></TextBox>\n    <Button @key=\"A\" @key=\"B\" />\n</StackPanel>\n";
+        var fixes = ArzFile.Parse("/src/P.arazor", page, null).Diagnostics.SelectMany(diagnostic => diagnostic.Fixes).ToArray();
+        Assert.Equal(["删掉第二次写的 Width", "改成 </TextBlock>", "删掉第二个 @key"], fixes.Select(fix => fix.Title));
+        Assert.Equal("<StackPanel>\n    <Border Width=\"1\" />\n    <TextBlock Text=\"x\"></TextBox>\n    <Button @key=\"A\" @key=\"B\" />\n</StackPanel>\n", Apply(page, fixes[0]));
+        Assert.Equal("<StackPanel>\n    <Border Width=\"1\" Width=\"2\" />\n    <TextBlock Text=\"x\"></TextBlock>\n    <Button @key=\"A\" @key=\"B\" />\n</StackPanel>\n", Apply(page, fixes[1]));
+        Assert.Equal("<StackPanel>\n    <Border Width=\"1\" Width=\"2\" />\n    <TextBlock Text=\"x\"></TextBox>\n    <Button @key=\"A\" />\n</StackPanel>\n", Apply(page, fixes[2]));
+
+        // A file whose closing tags match and whose attributes are written once is offered nothing.
+        Assert.Empty(ArzFile.Parse("/src/P.arazor", "<StackPanel>\n    <Border Width=\"1\" />\n</StackPanel>\n", null).Diagnostics.SelectMany(diagnostic => diagnostic.Fixes));
+    }
+
+    [Fact]
+    public void A_property_the_type_does_not_have_is_taken_away_by_the_nearest_one_it_does()
+    {
+        const string page = "<StackPanel>\n    <TextBlock Foregroud=\"Red\" TextWrapping=\"Wrap\" />\n    <Border backgroun=\"#FFF\" />\n</StackPanel>\n";
+        var said = SaidOf(Compiled("/src/P.arazor", page), "ARZ0006");
+        Assert.Equal(2, said.Length);
+        Assert.Equal(["改成 Foreground"], said[0].Fixes.Select(fix => fix.Title));
+        Assert.Equal(["改成 Background"], said[1].Fixes.Select(fix => fix.Title));
+        Assert.Equal("<StackPanel>\n    <TextBlock Foreground=\"Red\" TextWrapping=\"Wrap\" />\n    <Border backgroun=\"#FFF\" />\n</StackPanel>\n", Apply(page, said[0].Fixes[0]));
+        // Of what that comes to, nothing more is said than the other name.
+        var left = SaidOf(Compiled("/src/P.arazor", Apply(page, said[0].Fixes[0])), "ARZ0006");
+        Assert.Contains("backgroun", Assert.Single(left).Message, StringComparison.Ordinal);
+
+        // A name nothing is near is not guessed at.
+        Assert.Empty(SaidOf(Compiled("/src/P.arazor", "<StackPanel>\n    <TextBlock Zzzzzzzzzz=\"Red\" />\n</StackPanel>\n"), "ARZ0006").SelectMany(diagnostic => diagnostic.Fixes));
+        // A rule says so too.
+        var rule = SaidOf(Compiled("/src/AppStyles.arazor", "@style {\n    <TextBlock Classes=\"x\" Foregroud=\"Red\" />\n}\n"), "ARZ0006");
+        Assert.Equal(["改成 Foreground"], Assert.Single(rule).Fixes.Select(fix => fix.Title));
+    }
 }

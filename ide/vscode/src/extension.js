@@ -87,6 +87,10 @@ function activate(context) {
     // The editor asks what is to be renamed through `prepareRename`, and what it comes to through
     // `provideRenameEdits`: a method of another name is never asked for, and never says anything.
     vscode.languages.registerRenameProvider({ language: LANGUAGE }, { prepareRename, provideRenameEdits }),
+    // What takes a squiggle away (the bulb next to it), and formatting: of the whole document, or of what is selected.
+    vscode.languages.registerCodeActionsProvider({ language: LANGUAGE }, { provideCodeActions }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    vscode.languages.registerDocumentFormattingEditProvider({ language: LANGUAGE }, { provideDocumentFormattingEdits }),
+    vscode.languages.registerDocumentRangeFormattingEditProvider({ language: LANGUAGE }, { provideDocumentRangeFormattingEdits }),
     vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems, resolveCompletionItem }, ...TRIGGERS),
     vscode.workspace.registerFileSystemProvider(METADATA, decompiledFiles, {
       // Said by the editor where it says a document cannot be edited.
@@ -532,6 +536,52 @@ async function provideDocumentHighlights(document, position, token) {
   const result = await ask('textDocument/documentHighlight', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
   const marks = (Array.isArray(result) ? result : [result]).filter((from) => from?.range);
   return marks.length === 0 ? null : marks.map((from) => new vscode.DocumentHighlight(editorRange(from.range), vscode.DocumentHighlightKind[HIGHLIGHT_KINDS[from.kind] ?? 'Text']));
+}
+
+// --- what takes a squiggle away, and formatting ---
+
+// The fixes of what is underlined in a range (the bulb next to it): each with the diagnostic it takes away, so that
+// the editor shows it under that one, and with what choosing it changes in this document.
+async function provideCodeActions(document, range, context, token) {
+  if (!client || !isArazor(document)) return undefined;
+  if (!ready) await whenReady;
+  const result = await ask('textDocument/codeAction', {
+    textDocument: { uri: uriOf(document) }, range: { start: at(range.start), end: at(range.end) }, context: { diagnostics: [] },
+  }, token);
+  const offered = (Array.isArray(result) ? result : []).filter((from) => from?.title && from.edit);
+  if (offered.length === 0) return undefined;
+  const mine = uriOf(document);
+  const actions = offered.map((from) => {
+    const action = new vscode.CodeAction(from.title, from.kind ? new vscode.CodeActionKind(from.kind) : vscode.CodeActionKind.QuickFix);
+    action.edit = workspaceEdit(from.edit, (uri) => uri !== mine);
+    action.diagnostics = (from.diagnostics ?? []).map((said) => new vscode.Diagnostic(
+      editorRange(said.range) ?? new vscode.Range(0, 0, 0, 0),
+      said.message,
+      said.severity === 2 ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error,
+    ));
+    return action;
+  });
+  return actions.filter((action) => action.edit);
+}
+
+// "Format Document" and "Format Selection": each line that is not as it should be, with what it should be. The
+// editor's own settings — spaces or tabs, how wide — are what the server indents by.
+async function provideDocumentFormattingEdits(document, options, token) {
+  return formattingEdits(document, null, options, token);
+}
+
+async function provideDocumentRangeFormattingEdits(document, range, options, token) {
+  return formattingEdits(document, range, options, token);
+}
+
+async function formattingEdits(document, range, options, token) {
+  if (!client || !isArazor(document)) return undefined;
+  if (!ready) await whenReady;
+  const params = { textDocument: { uri: uriOf(document) }, options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces } };
+  if (range) params.range = { start: at(range.start), end: at(range.end) };
+  const result = await ask(range ? 'textDocument/rangeFormatting' : 'textDocument/formatting', params, token);
+  const edits = (Array.isArray(result) ? result : []).filter((from) => from?.range);
+  return edits.length === 0 ? undefined : edits.map((from) => vscode.TextEdit.replace(editorRange(from.range), from.newText ?? ''));
 }
 
 // --- renaming ---

@@ -58,6 +58,7 @@ The Arazor package can be consumed by a `net11.0` app too, but that is an applic
 - Never edit generated files under `bin/` or `obj/`, and do not commit build output. If generated output needs inspection, enable or locate generator output rather than copying it into source.
 - Prefer the existing types and runtime primitives over new dependencies. In particular, avoid adding a reflection-based helper to the runtime or generator for convenience.
 - Preserve public diagnostics and line mapping back to `.arazor` files. Error diagnostics in the language server should carry the same IDs and messages as build diagnostics.
+- A diagnostic may carry fixes (`ArzFix`: a title and edits of the file). The build ignores them; the language server offers them as code actions. Offer one only where the change is mechanical and the same whatever was meant, and test that applying it leaves nothing said (`GeneratorTests`, "taken away").
 
 ## Testing
 

@@ -398,6 +398,51 @@ internal sealed class Emitter
 
     private void Warn(string id, string message, int offset) => _diagnostics.Add(new ArzDiagnostic(id, message, offset));
 
+    /// <summary>
+    /// Said of a name the tag's type does not have (<c>ARZ0006</c>): a fix for each name it does have that is near
+    /// enough in spelling to be the one meant — a typo, another case — the nearest first, three at most.
+    /// </summary>
+    private void WarnUnknownName(string message, TagInfo tag, ArzAttribute attribute)
+    {
+        if (tag.Resolved && attribute.Name.IndexOf('.') < 0 && !attribute.Name.StartsWith("@", StringComparison.Ordinal)
+            && NearNames(attribute.Name, _binder!.SettableProperties(_file, tag.Semantic!).Select(member => member.Name)) is { } near)
+            _diagnostics.Add(new ArzDiagnostic("ARZ0006", message, attribute.Offset, fixes: near.Select(name => new ArzFix("改成 " + name, new ArzEdit(attribute.Offset, attribute.Name.Length, name))).ToArray()));
+        else Warn("ARZ0006", message, attribute.Offset);
+    }
+
+    /// <summary>
+    /// The names near enough to <paramref name="written"/> to be what was meant: differing in case alone, or by a few
+    /// characters (a third of the length, two at least). The nearest first, then alphabetically; three at most.
+    /// </summary>
+    private static string[]? NearNames(string written, IEnumerable<string> names)
+    {
+        var most = Math.Max(2, written.Length / 3);
+        var near = names.Select(name => (Name: name, Distance: EditDistance(written, name)))
+            .Where(one => one.Distance <= most)
+            .OrderBy(one => one.Distance).ThenBy(one => one.Name, StringComparer.Ordinal)
+            .Take(3).Select(one => one.Name).ToArray();
+        return near.Length == 0 ? null : near;
+    }
+
+    /// <summary>How many single characters would turn one into the other (insertions, deletions and changes counted).</summary>
+    private static int EditDistance(string a, string b)
+    {
+        var row = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) row[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var above = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                diagonal = above;
+            }
+        }
+        return row[b.Length];
+    }
+
     internal static string ToIdentifier(string name)
     {
         var builder = new StringBuilder();
@@ -1267,7 +1312,7 @@ internal sealed class Emitter
         var member = _binder!.ResolveProperty(_file, tag.Semantic!, attribute.Name, out var error);
         if (member == null)
         {
-            Warn("ARZ0006", error ?? ("没有可设置的属性 '" + attribute.Name + "'"), attribute.Offset);
+            WarnUnknownName(error ?? ("没有可设置的属性 '" + attribute.Name + "'"), tag, attribute);
             return null;
         }
         if (member.PropertyKey == null)
@@ -1619,7 +1664,7 @@ internal sealed class Emitter
         var member = _binder!.ResolveProperty(_file, tag.Semantic!, literal.Name, out var error);
         if (member == null)
         {
-            Warn("ARZ0006", error ?? ("没有可设置的属性 '" + literal.Name + "'"), literal.Offset);
+            WarnUnknownName(error ?? ("没有可设置的属性 '" + literal.Name + "'"), tag, literal);
             return null;
         }
         if (member.IsClasses)
@@ -1644,7 +1689,7 @@ internal sealed class Emitter
             var member = _binder!.ResolveProperty(_file, tag.Semantic!, literal.Name, out var error);
             if (member == null)
             {
-                Warn("ARZ0006", error ?? ("没有可设置的属性 '" + literal.Name + "'"), literal.Offset);
+                WarnUnknownName(error ?? ("没有可设置的属性 '" + literal.Name + "'"), tag, literal);
                 return null;
             }
             if (member.IsClasses) return ClassStatements(v, literal.Value, literal.Offset);

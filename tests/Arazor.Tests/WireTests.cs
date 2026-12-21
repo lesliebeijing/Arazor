@@ -310,6 +310,10 @@ public sealed class WireTests
         // The editor asks before it renames .arazor files: a component is named as its file is. For those only.
         var willRename = capabilities.GetProperty("workspace").GetProperty("fileOperations").GetProperty("willRename");
         Assert.Equal("**/*.arazor", Assert.Single(willRename.GetProperty("filters").EnumerateArray()).GetProperty("pattern").GetProperty("glob").GetString());
+        // What takes a squiggle away, and formatting: the whole document or a range of it, for .arazor documents.
+        Assert.Equal("quickfix", Assert.Single(capabilities.GetProperty("codeActionProvider").GetProperty("codeActionKinds").EnumerateArray()).GetString());
+        Assert.Contains(capabilities.GetProperty("documentFormattingProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
+        Assert.Contains(capabilities.GetProperty("documentRangeFormattingProvider").ValueKind, new[] { JsonValueKind.True, JsonValueKind.Object });
 
         editor.Notify("initialized", new { });
 
@@ -386,6 +390,67 @@ public sealed class WireTests
         await editor.RequestAsync("shutdown", new { });
         editor.Notify("exit", null);
         Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task What_takes_a_squiggle_away_and_formatting_are_answered_as_the_protocol_says_them()
+    {
+        using var editor = Editor.Start();
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = Capabilities });
+        editor.Notify("initialized", new { });
+
+        // A file with a comment of C# in its markup, a closing tag that does not match, and markup that lies anywhere.
+        const string page = "<StackPanel>\n// a note\n  <TextBlock Text=\"x\"></TextBox>\n   </StackPanel>\n";
+        var path = LooseFile;
+        editor.Notify("textDocument/didOpen", new { textDocument = new { uri = new Uri(path).AbsoluteUri, languageId = "arazor", version = 1, text = page } });
+        var published = await editor.NextAsync("textDocument/publishDiagnostics");
+        var said = published.GetProperty("diagnostics").EnumerateArray().ToArray();
+        Assert.Equal(["ARZ0014", "ARZ0003"], said.Select(diagnostic => diagnostic.GetProperty("code").GetString()));
+
+        // Asked about the whole file: one action per fix, each with the diagnostic it takes away and the edit it makes.
+        var on = new { textDocument = Document(path), range = new { start = new { line = 0, character = 0 }, end = new { line = 4, character = 0 } } };
+        var actions = (await editor.RequestAsync("textDocument/codeAction", on)).EnumerateArray().ToArray();
+        Assert.Equal(["改成 Razor 注释 @* … *@", "改成 </TextBlock>"], actions.Select(action => action.GetProperty("title").GetString()));
+        Assert.All(actions, action => Assert.Equal("quickfix", action.GetProperty("kind").GetString()));
+        var comment = actions[0];
+        var diagnostic = Assert.Single(comment.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("ARZ0014", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(2, diagnostic.GetProperty("severity").GetInt32()); // a warning
+        Assert.Equal((1, 0, 1, 9), At(diagnostic.GetProperty("range")));
+        var edit = Assert.Single(Assert.Single(comment.GetProperty("edit").GetProperty("documentChanges").EnumerateArray()).GetProperty("edits").EnumerateArray());
+        Assert.Equal("@* a note *@", edit.GetProperty("newText").GetString());
+        Assert.Equal((1, 0, 1, 9), At(edit.GetProperty("range")));
+        // A version the editor gave the document travels with the change, so that an old text is not edited.
+        Assert.Equal(1, Assert.Single(comment.GetProperty("edit").GetProperty("documentChanges").EnumerateArray()).GetProperty("textDocument").GetProperty("version").GetInt32());
+        var tag = Assert.Single(Assert.Single(actions[1].GetProperty("edit").GetProperty("documentChanges").EnumerateArray()).GetProperty("edits").EnumerateArray());
+        Assert.Equal("TextBlock", tag.GetProperty("newText").GetString());
+        Assert.Equal((2, 24, 2, 31), At(tag.GetProperty("range")));
+
+        // Asked about a range where nothing is said: an honest null. Asked about a document that is not open: the same.
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/codeAction", new { on.textDocument, range = new { start = new { line = 3, character = 0 }, end = new { line = 3, character = 4 } } })).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/codeAction", new { textDocument = Document(path + ".other"), range = on.range })).ValueKind);
+
+        // Formatting: the lines that are not as they should be, each with the indentation that replaces its own.
+        var options = new { tabSize = 4, insertSpaces = true };
+        var edits = (await editor.RequestAsync("textDocument/formatting", new { textDocument = Document(path), options, workDoneToken = (int?)null })).EnumerateArray().ToArray();
+        Assert.Equal(["    <TextBlock Text=\"x\"></TextBox>", "</StackPanel>"], edits.Select(change => change.GetProperty("newText").GetString()));
+        var lines = page.Split('\n');
+        Assert.Equal([(2, 0, 2, lines[2].Length), (3, 0, 3, lines[3].Length)], edits.Select(change => At(change.GetProperty("range"))));
+        // The same for a range of it, the lines it touches only.
+        var within = (await editor.RequestAsync("textDocument/rangeFormatting", new { textDocument = Document(path), range = new { start = new { line = 3, character = 0 }, end = new { line = 3, character = lines[3].Length } }, options })).EnumerateArray().ToArray();
+        Assert.Equal("</StackPanel>", Assert.Single(within).GetProperty("newText").GetString());
+        // A document as it should be: nothing to change is null, as the protocol says.
+        editor.Notify("textDocument/didChange", new { textDocument = new { uri = new Uri(path).AbsoluteUri, version = 2 }, contentChanges = new[] { new { text = "<StackPanel>\n    @* a note *@\n    <TextBlock Text=\"x\"></TextBlock>\n</StackPanel>\n" } } });
+        await editor.NextAsync("textDocument/publishDiagnostics", later => later.GetProperty("version").GetInt32() == 2);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/formatting", new { textDocument = Document(path), options })).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await editor.RequestAsync("textDocument/formatting", new { textDocument = Document(path + ".other"), options })).ValueKind);
+
+        await editor.RequestAsync("shutdown", new { });
+        editor.Notify("exit", null);
+        Assert.Equal(0, await editor.Exited.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        static (int, int, int, int) At(JsonElement range) => (range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("character").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("character").GetInt32());
     }
 
     [Fact]

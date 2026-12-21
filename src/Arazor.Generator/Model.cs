@@ -217,6 +217,38 @@ internal sealed class ArzDocument
     public IEnumerable<ArzNode> Markup => Root == null ? Styles : Styles.Append<ArzNode>(Root);
 }
 
+/// <summary>What to write in a file in place of <paramref name="Length"/> characters from <paramref name="Offset"/>: one edit of a fix.</summary>
+internal readonly struct ArzEdit
+{
+    public readonly int Offset;
+    public readonly int Length;
+    public readonly string Text;
+
+    public ArzEdit(int offset, int length, string text)
+    {
+        Offset = offset;
+        Length = length;
+        Text = text;
+    }
+}
+
+/// <summary>
+/// A change to the file that takes a diagnostic away, the same whatever was meant: a comment of C# made one of Razor's,
+/// a closing tag made to match, a property renamed to the one meant. Offered by an editor next to what it says.
+/// Several fixes may answer to one diagnostic (each name it could be), each with its own edits.
+/// </summary>
+internal sealed class ArzFix
+{
+    public readonly string Title;
+    public readonly IReadOnlyList<ArzEdit> Edits;
+
+    public ArzFix(string title, params ArzEdit[] edits)
+    {
+        Title = title;
+        Edits = edits;
+    }
+}
+
 internal readonly struct ArzDiagnostic
 {
     public readonly string Id;
@@ -229,14 +261,24 @@ internal readonly struct ArzDiagnostic
     /// <summary>How many characters of the file it is about, for it to be underlined whole; one where only a place is said.</summary>
     public readonly int Length;
 
-    public ArzDiagnostic(string id, string message, int offset, bool isWarning = false, int length = 1)
+    /// <summary>
+    /// What takes this away where that is mechanical, with what to call each; empty where what was meant is not to be
+    /// guessed. More than one where several names could be meant.
+    /// </summary>
+    public readonly IReadOnlyList<ArzFix> Fixes;
+
+    public ArzDiagnostic(string id, string message, int offset, bool isWarning = false, int length = 1, params ArzFix[] fixes)
     {
         Id = id;
         Message = message;
         Offset = offset;
         IsWarning = isWarning;
         Length = length;
+        Fixes = fixes;
     }
+
+    /// <summary>True where nothing takes it away: the one who wrote it has to say what was meant.</summary>
+    public bool HasFix => Fixes.Count > 0;
 }
 
 internal sealed class ArzParseException : Exception
