@@ -146,7 +146,7 @@ Signal-backed properties are for a model class. For state that views share and t
   }
   ```
 
-- When the page does need a current-selection state (a highlight, moving with the arrow keys, a confirmation before switching), use `ListBox` with `@template` and treat `SelectedItem` as native scaffolding, not app state. Avalonia 12 has no `SelectionMode="None"`; use `Single`, clear `SelectedItem` in a reentrancy-guarded `SelectionChanged` handler, and route both row-button clicks and keyboard-selected items through the same selection/confirmation method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
+- A page that keeps a current item of its own (a highlight, a confirmation before switching away — an editor) uses `RowList` too: the page's state says which row is current (a class on its row), and a pick it declines puts `CursorIndex` back on that row. The hand-written recipe is only for rows that carry buttons of their own while the page still wants the keyboard: `ListBox` with `@template`, `Single`, `SelectedItem` cleared in a reentrancy-guarded `SelectionChanged` handler, and every way of picking routed through one method. See the README section [“自定义行按钮”](https://github.com/lesliebeijing/Arazor/blob/main/README.md#自定义行按钮).
 - A template's single root element can itself be an Arazor component; it mounts/unmounts with the visible row. `ListBox.SelectedItem` is typed `object`, so `@bind-SelectedItem` to a typed state such as `ImageEntry?` gives `CS0266`; use one-way `SelectedItem="@state"` plus `@onSelectionChanged`, or hold the state as `object`.
 
 ## Dialogs

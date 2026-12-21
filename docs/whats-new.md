@@ -6,7 +6,7 @@
 
 样式、状态、快捷键、右键菜单、弹窗、沿树传递的服务，以前都要在 C# 里拼，或者一个工程抄一遍。现在它们各有一种写在 `.arazor` 里的写法，和标记、`@code` 在同一个文件里，受同一套编译期检查，也都有 IDE 支持。
 
-每一节按同一个顺序讲：**原来卡在哪** → **现在的写法** → **为什么这样设计**。老写法的代码都取自仓库的样例工程，它们至今仍然能用：8 个样例工程的 275 个测试在新运行时上全部通过。
+每一节按同一个顺序讲：**原来卡在哪** → **现在的写法** → **为什么这样设计**。老写法的代码都取自仓库的样例工程迁移之前的版本（FlowDeck、LogLens、SnippetVault 现在已经按这一版的写法重写，见第 8 节），它们至今仍然能用：样例工程的测试在新运行时上全部通过。
 
 | 改进 | 以前 | 现在 |
 |---|---|---|
@@ -23,7 +23,7 @@
 **原来卡在哪。** Arazor 里没有 XAML，样式只能用 C# 拼，通常拼在 `App.cs` 里。样例里 8 个应用的 `App.cs` 都是这样的（另外 4 个是单文件的小演示，没有样式）：
 
 ```csharp
-// SnippetVault/App.cs（摘录）
+// SnippetVault/App.cs（迁移前的摘录）
 Styles.Add(new Style(selector => selector.OfType<Button>().Class("snippet"))
 {
     Setters =
@@ -171,7 +171,7 @@ public sealed class OutlineSession
 **原来卡在哪。** 窗口级快捷键要自己写一个窗口类接按键，再转给页面：
 
 ```csharp
-// FlowDeck/MainWindow.cs（摘录）
+// FlowDeck/MainWindow.cs（迁移前的摘录）
 public sealed class MainWindow : Window
 {
     public MainWindow()
@@ -188,7 +188,7 @@ public sealed class MainWindow : Window
 页面里再用一个方法接住所有的键，并且自己处理那些每次都要重想的细节：
 
 ```csharp
-// FlowDeck/MainView.arazor 的 @code（摘录）
+// FlowDeck/MainView.arazor 的 @code（迁移前的摘录）
 public void HandleWindowKey(KeyEventArgs e)
 {
     if (e.Handled) return;
@@ -238,7 +238,7 @@ public void HandleWindowKey(KeyEventArgs e)
 **原来卡在哪。** 没有标记写法，只能在 `@code` 里拼，再用表达式挂上去。这是 12 个样例应用里唯一的一处右键菜单：
 
 ```csharp
-// FlowDeck/MainView.arazor 的 @code
+// FlowDeck/MainView.arazor 的 @code（迁移前）
 private ContextMenu CardMenu(Guid columnId, Guid cardId)
 {
     var edit = new MenuItem { Header = "编辑" };
@@ -253,7 +253,7 @@ private ContextMenu CardMenu(Guid columnId, Guid cardId)
 ```
 
 ```razor
-@* 同一个文件，卡片上（摘录，只留有关的属性） *@
+@* 同一个文件，卡片上（迁移前，摘录，只留有关的属性） *@
 <Border Classes="card" ContextMenu="@CardMenu(column.Id, card.Id)">
     …卡片内容…
 </Border>
@@ -392,12 +392,12 @@ private ContextMenu CardMenu(Guid columnId, Guid cardId)
 
 ## 6. 弹窗：`await Dialog.Confirm(...)`
 
-**原来卡在哪。** 确认一件事、输入一个名字、给一条提示，每个应用都自己写一遍弹窗组件。样例里有 13 个手写的弹窗组件：`ConfirmDialog` 5 个，每个 40 行上下；`TextPromptDialog` 4 个，每个 71 行。
+**原来卡在哪。** 确认一件事、输入一个名字、给一条提示，每个应用都自己写一遍弹窗组件。迁移之前，样例里有 13 个手写的弹窗组件：`ConfirmDialog` 5 个，每个 40 行上下；`TextPromptDialog` 4 个，每个 71 行。
 
-组件只是一半，另一半在页面里：要为“哪个弹窗开着、里面写什么、确定之后做什么”各存一份状态，业务逻辑被拆成一串回调。FlowDeck 为了一个确认框是这样写的：
+组件只是一半，另一半在页面里：要为“哪个弹窗开着、里面写什么、确定之后做什么”各存一份状态，业务逻辑被拆成一串回调。FlowDeck 为了一个确认框是这样写的（迁移前）：
 
 ```razor
-@* FlowDeck/MainView.arazor（摘录） *@
+@* FlowDeck/MainView.arazor（迁移前的摘录） *@
 <Panel>
     …页面内容…
     @* 根 Panel 的最后一个子元素，盖住整页 *@
@@ -412,7 +412,7 @@ private ContextMenu CardMenu(Guid columnId, Guid cardId)
 ```
 
 ```razor
-@* 同一个文件的 @code（摘录） *@
+@* 同一个文件的 @code（迁移前的摘录） *@
 @code {
     [State] private bool _confirmOpen;
     [State] private string _confirmHeading = "";
@@ -562,6 +562,7 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 - **IDE 跟上了新写法。** `@style` 规则里的补全、悬停、跳转定义、查找引用、重命名；store 文件里的诊断和导航；`[Provide]` / `[Context]` / `[Shortcut]` 的补全和诊断。
 - **三个系统上各开一次真窗口。** `--check-window` 在 GitHub Actions 的 macOS、Windows、Linux runner 上各跑一遍：经过真实的平台后端、合成器和本机字体，操作一遍示例窗口再关掉。Linux 上的示例因此第一次在 Linux 上构建并开窗。
 - **新样例。** GitClient（桌面 Git 客户端）、Zipster（压缩包管理器）、WebViewDemo（内嵌浏览器）、VideoDemo（视频播放器）。
+- **三个样例按这一版的写法重写。** FlowDeck、LogLens、SnippetVault 不再有自己的确认框、输入框和窗口级按键转发：弹窗用服务，快捷键是 `[Shortcut]`，样式在样式表里，右键菜单写在标记里。LogLens 的状态和逻辑搬进了 store（不开窗口就能测）；SnippetVault 的列表换成了 `RowList`，工程也从发布版包改为引用仓库源码，和其它样例一样。上面各节“原来卡在哪”的代码，就是它们迁移之前的样子。
 
 这一版还没有的：样式的设计变量与亮暗主题，选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
 

@@ -92,7 +92,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 668 个测试：39 个响应式核心 + 3 个架构边界 + 47 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 7 个上下文与快捷键 + 9 个弹窗 + 2 个内置套件 + 449 个语言服务 + 23 个语法、编译入口和片段
+dotnet test  tests/Arazor.Tests                  # 687 个测试：39 个响应式核心 + 3 个架构边界 + 60 个生成器 + 13 个热重载 + 9 个绑定器 + 14 个 @foreach 行协调 + 21 个端到端 + 11 个 @template 行模板 + 13 个样式 + 8 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 450 个语言服务 + 23 个语法、编译入口和片段
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -145,7 +145,8 @@ AOT 指南处理，例如为 DTO 加 `JsonSerializerContext`。完整应用示�
 [headless 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)。另一个完整示例是
 [FlowDeck](samples/FlowDeck/README.md)：鼠标拖拽、撤销/重做、异步保存和多看板，同样带
 [headless 测试工程](samples/FlowDeck/tests/FlowDeck.Tests)。第三个示例
-[LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。第四个示例
+[LogLens](samples/LogLens/README.md) 演示后台流式读取、批量 UI 更新和虚拟化列表。这三个示例用的是这一版的整套写法：[弹窗服务](#弹窗服务)、
+[快捷键](#快捷键)、`@style` 样式表，SnippetVault 的列表是 `RowList`，LogLens 的状态和逻辑在一个 [store](#store没有视图的响应式类) 里。第四个示例
 [Branch](samples/Branch/README.md) 演示递归组件、层级大纲和 keyed 子组件生命周期。第五个示例
 [Lumen](samples/Lumen/README.md) 演示自绘控件、异步图片解码、缩略图缓存和多窗口。第六个示例
 [Inkstone](samples/Inkstone/README.md) 演示 `TextBlock` 内联元素、动态图片路径绑定和本地 Markdown 笔记编辑器。
@@ -340,7 +341,7 @@ public static class HeadlessApp
 [SnippetVault 测试工程](samples/SnippetVault/tests/SnippetVault.Tests)：它构造真实窗口，覆盖编辑、弹窗、快捷键、持久化、
 导入导出和 2000 行虚拟化。[FlowDeck 测试工程](samples/FlowDeck/tests/FlowDeck.Tests) 另外覆盖指针拖拽、
 右键菜单、多看板、撤销/重做和异步保存。[LogLens 测试工程](samples/LogLens/tests/LogLens.Tests) 覆盖真实临时文件的
-后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针。
+后台 tail、批量 UI 追加、暂停/恢复、截断/重现、多标签、筛选、取消和 10,000/100,000 行性能探针，另有不开窗口的 store 测试。
 [Branch 测试工程](samples/Branch/tests/Branch.Tests) 覆盖递归组件、keyed 复用、子树卸载、100 层深链和 1000 节点性能探针。
 [Lumen 测试工程](samples/Lumen/tests/Lumen.Tests) 用临时生成的 PNG 覆盖异步缩略图服务、虚拟化行租约、自绘滚轮/拖动缩放、多窗口清理、幻灯片和 300 图探针。
 [Inkstone 测试工程](samples/Inkstone/tests/Inkstone.Tests) 覆盖 Markdown 解析、实时预览、内联/图片归属、文件读写、dirty 确认和 60KB 文档性能探针。应用会写本地文件时，把数据路径做成可注入的或环境变量，让每个测试用独立的临时目录；如果测试共享
@@ -825,8 +826,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 `List` 的原生 `SelectedItem` 只负责接住键盘方向键产生的临时选中，随后立刻清空；行按钮产生的高亮始终由 `_selected` 决定。
 这样既保留了 `ListBox` 的虚拟化和键盘导航，也不会出现原生选中框和自定义高亮同时对不上的问题。
 
-完整应用见 [SnippetVault 的列表实现](samples/SnippetVault/MainView.arazor) 和它的 [测试](samples/SnippetVault/tests/SnippetVault.Tests)；
-方向键切换也会走同一个未保存确认流程。
+完整应用见 [SnippetVault 的列表实现](samples/SnippetVault/MainView.arazor) 和它的 [测试](samples/SnippetVault/tests/SnippetVault.Tests)：
+“正在编辑哪一个”就是这样的页面状态（行上的 `selected` 类），切换前走同一个未保存确认。它的列表用的是上面的 `RowList`——点一行或按方向键抛
+`RowSelected`，被取消的那一次选择把 `CursorIndex` 改回当前片段。上面这段配方留给行里确实有按钮、要自己接住键盘的场合。
 
 ### 页签（Tab）
 
@@ -990,8 +992,9 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 ### 弹窗（Dialog）
 
-确认、输入一行字、给一条提示，用**弹窗服务**：一次调用，`await` 答案。自己设计的弹窗（带插槽的正文、自己的布局）仍然是一个用 `@if`
-显示的组件，见下面的[自定义弹窗](#自定义弹窗用-if-显示的组件)。示例窗口的第 11 块（`KitDemo.arazor`）用的是服务，第 9 块（`ConfirmDialog.arazor`）是后一种。
+确认、输入一行字、给一条提示，用**弹窗服务**：一次调用，`await` 答案。自己设计的弹窗也由服务放：一个普通的组件，`Dialog.Show(this, new MyDialog())`
+把它盖在窗口上，组件里用 `CloseDialog(结果)` 关掉自己（FlowDeck 的卡片编辑器 [CardEditorDialog.arazor](samples/FlowDeck/Components/CardEditorDialog.arazor)）。
+`@if` 显示的组件、自己画遮罩的写法见下面的[自定义弹窗](#自定义弹窗用-if-显示的组件)。示例窗口的第 11 块（`KitDemo.arazor`）用的是服务，第 9 块（`ConfirmDialog.arazor`）是后一种。
 
 #### 弹窗服务
 
