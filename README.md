@@ -1041,6 +1041,8 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 string? name = await Dialog.Show(this, new NamePrompt()).Result as string; // 取消是 null
 ```
 
+- **关掉就释放**：弹窗关闭时，作为 `content` 的组件随之释放（和 `@if` 撤掉它一样），里面起的东西在 `OnUnmount` 里收尾；
+  被释放的组件不再显示，要再开一次就再 `new` 一个。
 - **换肤**：弹窗的每个部分带一个类——`dialog-backdrop`（遮罩）、`dialog-box`（框）、`dialog-title`、`dialog-message`、`dialog-label`
   （输入框上面那行）、`dialog-input`、`dialog-error`、`dialog-confirm`、`dialog-cancel`，`danger` 另加在确定的按钮上。运行时给的默认外观
   （深色的框、变暗的页面）排在样式之下，样式表里一条规则就能改：

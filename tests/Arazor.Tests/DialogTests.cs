@@ -317,6 +317,47 @@ public sealed class DialogTests
         Assert.False(Dialog.IsOpen(ask));
     }
 
+    /// <summary>
+    /// A dialog of the application's that closes is out of the tree for good: its component is let go of, as one taken
+    /// out of a page is, whichever way the dialog was closed.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_dialog_of_the_application_is_let_go_of_when_its_dialog_closes()
+    {
+        var (panel, ask, _) = Page();
+        var window = Show(panel);
+
+        // By its own button.
+        var prompt = new NamePrompt();
+        var answer = Dialog.Show(ask, prompt).Result;
+        Assert.False(prompt.IsDisposed);
+        await Settled();
+        Click(window, Find<Button>(prompt, button => button.Name == "Ok"));
+        await Answered(answer);
+        Assert.True(prompt.IsDisposed);
+
+        // Dismissed with Escape.
+        prompt = new NamePrompt();
+        answer = Dialog.Show(ask, prompt).Result;
+        Press(window, PhysicalKey.Escape);
+        await Answered(answer);
+        Assert.True(prompt.IsDisposed);
+
+        // Dismissed by the dimming area.
+        prompt = new NamePrompt();
+        answer = Dialog.Show(ask, prompt).Result;
+        await Settled();
+        Release(window, new Point(4, 4));
+        await Answered(answer);
+        Assert.True(prompt.IsDisposed);
+
+        // Closed by the one that showed it.
+        prompt = new NamePrompt();
+        Dialog.Show(ask, prompt).Close(null);
+        Assert.True(prompt.IsDisposed);
+        Assert.Empty(Layers(window));
+    }
+
     [AvaloniaFact]
     public void An_owner_that_is_in_no_window_cannot_have_a_dialog_and_says_so()
     {

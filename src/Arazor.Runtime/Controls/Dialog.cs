@@ -236,6 +236,9 @@ internal sealed class DialogLayer : Panel
             var open = window.GetValue(OpenOn);
             open?.Remove(this);
             (Parent as Panel)?.Children?.Remove(this);
+            // A dialog of the application's that is closed is out of the tree for good: its component is let go of, as
+            // one taken out of a page is, so that what it started is stopped and it is not shown again.
+            (_content as Arazor.Runtime.ArazorComponent)?.Dispose();
             // The focus goes back to what had it when the last dialog closes, not between two.
             if (open is { Count: 0 }) _focusBefore?.Focus();
         }
