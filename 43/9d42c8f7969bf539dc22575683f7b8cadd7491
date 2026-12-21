@@ -1,0 +1,35 @@
+AGENTS.md
+  s_d3d792f6c49638::t_506a050c002249 66
+docs/whats-new.md
+  s_d3d792f6c49638::t_3637d0bc1c80ac 573
+  s_d3d792f6c49638::t_5e7e7c9cd6ed93 574
+  s_d3d792f6c49638::t_495a40fcd865e5 575
+.github/workflows/native-aot.yml
+  s_d3d792f6c49638::t_2e93bd50c93521 256-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "439d42c8f7969bf539dc22575683f7b8cadd7491",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":2,"deletions":1}},
+        "stats_total_additions": 2,
+        "stats_total_deletions": 1
+      }
+    }
+  }
+}
