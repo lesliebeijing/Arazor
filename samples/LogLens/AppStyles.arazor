@@ -1,0 +1,14 @@
+@* The styles of the application. A file with a @style block and no view of its own is a style sheet: App.cs adds it
+   to the application next to the theme. A rule is a tag with the classes it selects by and the properties it sets;
+   a control joins it by its classes (Classes="ghost", Classes="log-tab active"). *@
+@style {
+    <TextBlock Classes="logline" FontFamily="Menlo, Consolas, Courier New" FontSize="12" Foreground="#CBD5E1" />
+    <Button Classes="ghost" Background="Transparent" BorderThickness="0" Foreground="#CBD5E1" Padding="9,5" />
+    <Button Classes="primary" Background="#38BDF8" Foreground="#0B1220" BorderThickness="0" Padding="14,6" />
+    <Button Classes="small" Padding="7,2" FontSize="11" />
+    <Border Classes="log-tab" Background="Transparent" CornerRadius="6" />
+    <Border Classes="log-tab active" Background="#1E293B" />
+    <Button Classes="log-tab-title" Background="Transparent" BorderThickness="0" Foreground="#94A3B8" Padding="10,5" />
+    <Button Classes="log-tab-title active" Foreground="#F8FAFC" />
+    <Button Classes="log-tab-close" Background="Transparent" BorderThickness="0" Foreground="#64748B" Padding="6,2" FontSize="12" />
+}

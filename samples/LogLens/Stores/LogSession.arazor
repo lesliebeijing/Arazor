@@ -1,0 +1,304 @@
+@using System.Threading.Channels
+@using Arazor.Runtime
+@using LogLens.Models
+@using LogLens.Services
+
+@*
+  The session of the viewer, with no view of its own: which files are open, which of them is shown, the filter, the
+  counts, the status and the notice, and the reading of the files. MainView only shows it — the list, where it is
+  scrolled to and the clipboard are the view's. Its effects run where its state is written, so it is tested with no
+  window at all. The view makes it and lets go of it (Scope.Own), which stops every reader: what each of them was
+  given to stop on is linked to the scope's token.
+*@
+@code {
+    [State] public ReactiveList<LogTab> Tabs = new();
+    [State] public LogTab? ActiveTab;
+    [State] public string Search = "";
+    [State] public int LevelIndex;
+    [State] public long BufferCount;
+    [State] public long ShownCount;
+    [State] public long DroppedCount;
+    [State] public string Status = "";
+    [State] public bool Paused;
+    [State] public bool Follow = true;
+    [State] public string Notice = "";
+
+    public IReadOnlyList<string> LevelChoices => LogFilters.LevelChoices;
+
+    // The path opened last, for the prompt to start from.
+    public string RecentPath => _settings.RecentFiles.FirstOrDefault() ?? "";
+
+    /// <summary>Lines came to the tab that is shown while following is on: the view scrolls its list to the end.</summary>
+    public event Action? FollowEnd;
+
+    private readonly LogLensSettingsStore _settingsStore = new();
+    private LogLensSettings _settings = new();
+
+    // Before the effects start: FollowSaved below would otherwise write the default over what was saved.
+    protected override void OnInit()
+    {
+        _settings = _settingsStore.Load();
+        Follow = _settings.Follow;
+    }
+
+    // Let go of (with the view): every reader is told to stop.
+    protected override void OnDispose() => Stop();
+
+    public void OpenFile(string rawPath)
+    {
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(rawPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            Notice = $"路径无效：{ex.Message}";
+            return;
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            Notice = $"找不到文件：{fullPath}";
+            return;
+        }
+
+        var existing = Tabs.FirstOrDefault(tab => SamePath(tab.FilePath, fullPath));
+        if (existing != null)
+        {
+            RememberRecent(fullPath);
+            ActivateTab(existing);
+            Notice = "已切换到已打开的标签。";
+            return;
+        }
+
+        try
+        {
+            using var stream = new FileStream(
+                fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Notice = $"无法打开文件：{ex.Message}";
+            return;
+        }
+
+        RememberRecent(fullPath);
+        var tab = new LogTab(fullPath);
+        Rx.Batch(() =>
+        {
+            Tabs.Add(tab);
+            Show(tab);
+            Notice = "";
+        });
+        StartTab(tab);
+    }
+
+    /// <summary>Shows a tab that is open. False when it is the one shown already.</summary>
+    public bool ActivateTab(LogTab tab)
+    {
+        if (ReferenceEquals(tab, ActiveTab) || !Tabs.Contains(tab)) return false;
+        Rx.Batch(() =>
+        {
+            Show(tab);
+            Notice = "";
+        });
+        return true;
+    }
+
+    public void CloseActiveTab()
+    {
+        if (ActiveTab != null) CloseTab(ActiveTab);
+    }
+
+    /// <summary>Closes a tab and stops its reader; the neighbour takes its place. False when there is no such tab.</summary>
+    public bool CloseTab(LogTab tab)
+    {
+        var index = Tabs.IndexOf(tab);
+        if (index < 0) return false;
+
+        var wasActive = ReferenceEquals(tab, ActiveTab);
+        StopTab(tab);
+        LogTab? next = null;
+        Rx.Batch(() =>
+        {
+            Tabs.RemoveAt(index);
+            if (!wasActive) return;
+            next = Tabs.Count == 0 ? null : Tabs[Math.Min(index, Tabs.Count - 1)];
+            Show(next);
+            Notice = "";
+        });
+        return next != null;
+    }
+
+    // Makes a tab the one whose filter, counts and status are shown (null: nothing is shown).
+    private void Show(LogTab? tab)
+    {
+        ActiveTab = tab;
+        if (tab == null)
+        {
+            Search = "";
+            LevelIndex = 0;
+            Paused = false;
+            BufferCount = 0;
+            ShownCount = 0;
+            DroppedCount = 0;
+            Status = "";
+            return;
+        }
+
+        Search = tab.Search;
+        LevelIndex = tab.LevelIndex;
+        Paused = tab.Paused;
+        BufferCount = tab.BufferedCount;
+        ShownCount = tab.VisibleLines.Count;
+        DroppedCount = tab.DroppedCount;
+        Status = tab.Status;
+    }
+
+    public void TogglePause()
+    {
+        if (ActiveTab == null) return;
+        ActiveTab.Paused = !ActiveTab.Paused;
+        Paused = ActiveTab.Paused;
+    }
+
+    private void StartTab(LogTab tab)
+    {
+        var channel = Channel.CreateBounded<LogTailEvent>(new BoundedChannelOptions(8)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.Wait,
+        });
+        // Stops with the session, and with the tab when it is closed.
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Scope.CancellationToken);
+        tab.Cancellation = cancellation;
+        tab.ConsumerTask = ConsumeAsync(tab, channel.Reader, cancellation.Token);
+        var session = new LogTailSession(tab.FilePath, () => tab.Paused);
+        tab.TailTask = Task.Run(() => session.RunAsync(channel.Writer, cancellation.Token));
+    }
+
+    private static void StopTab(LogTab tab)
+    {
+        tab.Closed = true;
+        try
+        {
+            tab.Cancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task ConsumeAsync(LogTab tab, ChannelReader<LogTailEvent> reader, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await reader.WaitToReadAsync(cancellationToken))
+            {
+                while (reader.TryRead(out var item))
+                {
+                    if (tab.Closed) return;
+                    ApplyEvent(tab, item);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (tab.Closed) return;
+            tab.Status = $"界面更新失败：{ex.Message}";
+            SyncTab(tab);
+        }
+    }
+
+    private void ApplyEvent(LogTab tab, LogTailEvent item)
+    {
+        switch (item.Kind)
+        {
+            case LogTailEventKind.Lines:
+                tab.AppendLines(item.Lines);
+                SyncTab(tab);
+                if (ReferenceEquals(tab, ActiveTab) && tab.InitialLoadComplete && Follow) FollowEnd?.Invoke();
+                return;
+            case LogTailEventKind.CaughtUp:
+                tab.InitialLoadComplete = true;
+                tab.Status = item.Message ?? "正在跟随";
+                SyncTab(tab);
+                if (ReferenceEquals(tab, ActiveTab) && Follow) FollowEnd?.Invoke();
+                return;
+            case LogTailEventKind.Truncated:
+            case LogTailEventKind.Reappeared:
+                tab.ResetContent();
+                tab.InitialLoadComplete = false;
+                tab.Status = item.Message ?? "文件已变化，正在重新读取…";
+                SyncTab(tab);
+                return;
+            case LogTailEventKind.Missing:
+                tab.Status = item.Message ?? "文件不存在，等待重新出现";
+                SyncTab(tab);
+                return;
+            case LogTailEventKind.Error:
+                tab.Status = $"读取失败：{item.Message}";
+                SyncTab(tab);
+                return;
+            case LogTailEventKind.Recovered:
+                tab.Status = item.Message ?? "已恢复读取";
+                SyncTab(tab);
+                return;
+        }
+    }
+
+    // Copies what changed in a tab into what is shown — only when it is the tab that is shown.
+    private void SyncTab(LogTab tab)
+    {
+        if (!ReferenceEquals(tab, ActiveTab)) return;
+        BufferCount = tab.BufferedCount;
+        ShownCount = tab.VisibleLines.Count;
+        DroppedCount = tab.DroppedCount;
+        Status = tab.Status;
+        Paused = tab.Paused;
+    }
+
+    // The filter typed for the tab that is shown is the tab's own: it is kept when another tab is shown.
+    [Effect] private void FilterChanged()
+    {
+        var tab = ActiveTab;
+        var search = Search;
+        var level = LevelIndex;
+        if (tab == null) return;
+        if (tab.Search == search && tab.LevelIndex == level) return;
+
+        tab.SetFilter(search, level);
+        ShownCount = Rx.Untracked(() => (long)tab.VisibleLines.Count);
+    }
+
+    [Effect] private void FollowSaved()
+    {
+        _settings.Follow = Follow;
+        _settingsStore.Save(_settings);
+    }
+
+    // Every reader is told to stop. Closing the session does it; a window that closes releases the view, which lets go of the session.
+    public void Stop()
+    {
+        for (var i = 0; i < Tabs.Count; i++) StopTab(Tabs[i]);
+    }
+
+    private void RememberRecent(string fullPath)
+    {
+        _settings.RecentFiles.RemoveAll(path => SamePath(path, fullPath));
+        _settings.RecentFiles.Insert(0, fullPath);
+        if (_settings.RecentFiles.Count > 10)
+            _settings.RecentFiles.RemoveRange(10, _settings.RecentFiles.Count - 10);
+        _settingsStore.Save(_settings);
+    }
+
+    private static bool SamePath(string left, string right)
+        => string.Equals(
+            left, right,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+}

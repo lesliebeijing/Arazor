@@ -16,7 +16,7 @@ LogLens 是 Arazor 的第三个真实试水项目。它不追求复杂日志格�
 - 文件截断、删除、重新出现时清空并从头读取；
 - 复制在列表中选中的一行；
 - 最近打开路径和跟随偏好写入设置；
-- `Ctrl/Cmd+F` 聚焦搜索框，`Ctrl/Cmd+C` 在非文本焦点下复制选中行；
+- `Ctrl/Cmd+F` 聚焦搜索框，`Ctrl/Cmd+C` 在非文本焦点下复制选中行（快捷键是组件里标了 `[Shortcut]` 的方法，一个方法上 `Ctrl` 和 `Cmd` 各一个手势）；
 - 首次加载/重读期间只建立缓冲，追上文件末尾后一次滚到末尾；实时追加时按批跟随。
 
 明确不做：网络日志、正则搜索、逐字符高亮、行号、编辑文件、导出、原生文件选择器、拖拽文件、`FileSystemWatcher`、从文件末尾初始化（首次打开从文件头扫描，缓冲只留最后 20,000 行）。
@@ -53,7 +53,7 @@ dotnet build samples/LogLens/LogLens.csproj
 dotnet test samples/LogLens/tests/LogLens.Tests/LogLens.Tests.csproj
 ```
 
-测试使用 xUnit v3、Avalonia.Headless 和真实 Skia 渲染，并用真实临时文件驱动后台 tail。共 **63 个测试**，覆盖：
+测试使用 xUnit v3、Avalonia.Headless 和真实 Skia 渲染，并用真实临时文件驱动后台 tail。共 **65 个测试**，覆盖：
 
 - 等级词边界识别、LF/CRLF、UTF-8 跨块多字节字符、BOM、未完成行、超长行截断；
 - 有界缓冲、丢弃计数、过滤重建和裁剪；
@@ -61,7 +61,8 @@ dotnet test samples/LogLens/tests/LogLens.Tests/LogLens.Tests.csproj
 - 路径弹窗、错误提示、多标签、重复路径、后台标签继续 tail、标签级搜索/等级/暂停；
 - 剪贴板复制、`Ctrl/Cmd+F`、`Ctrl/Cmd+C` 的文本焦点边界；
 - 设置文件保存、重启恢复、脏数据兜底；
-- 10,000 / 100,000 行性能探针和可视行数验证。
+- 10,000 / 100,000 行性能探针和可视行数验证；
+- 会话 store 不开窗口的测试：打开、跟随追加、过滤、释放后读取停止。
 
 测试用 `LOGLENS_SETTINGS` 指向每个测试独立的临时设置文件，并关闭并行。
 
@@ -100,8 +101,9 @@ dotnet publish samples/LogLens/LogLens.csproj -c Release -r osx-arm64 \
 
 | 路径 | 作用 |
 |---|---|
-| `MainView.arazor` | 页面状态、布局、标签、文件打开、任务启动/停止、UI 消费循环 |
-| `Components/TextPromptDialog.arazor` | 打开路径输入弹窗 |
+| `Stores/LogSession.arazor` | 会话 store（没有视图）：打开了哪些文件、显示哪个标签、过滤、计数、状态和提示，以及读取文件的整套（任务启动/停止、UI 消费循环） |
+| `MainView.arazor` | 布局、标签、列表、复制、滚动；只显示会话 |
+| `AppStyles.arazor` | 应用的样式表：日志行、按钮、标签的几条规则 |
 | `Models/LogLine.cs` | `LogLevel`、`LogLine` |
 | `Services/LogLevelParser.cs` | 从行文本识别等级 |
 | `Services/LineFramer.cs` | UTF-8 字节流 → 完整行，处理 BOM、CRLF、跨块字符和超长行 |
@@ -117,13 +119,15 @@ dotnet publish samples/LogLens/LogLens.csproj -c Release -r osx-arm64 \
 
 ## 实现备注
 
+- 状态和逻辑在会话 store（`Stores/LogSession.arazor`，只有 `@code`）里：开了哪些标签、显示哪个、过滤、计数、状态，以及读文件的整套。视图只显示它，控件归视图：列表和它滚到哪里、剪贴板。store 的 effect 在写入状态的线程上跑（应用里就是 UI 线程），不碰控件；所以不开窗口就能测它（`SessionTests`）。
 - 后台读取器只负责文件读取、UTF-8 切行、等级识别、批次通道和暂停检查；它不接触 UI 对象。所有 `LogTab`、`ReactiveList` 和 `[State]` 的修改都发生在 UI 线程的消费循环中。
-- 每个标签保留自己的缓冲、显示列表、搜索/等级和暂停状态；切换标签时用 `Rx.Batch` 一次性提交活动标签和页面镜像状态，过滤 effect 只在条件确实变化时重建。
+- 每个标签保留自己的缓冲、显示列表、搜索/等级和暂停状态；切换标签时用 `Rx.Batch` 一次性提交活动标签和会话里显示的镜像状态，过滤 effect 只在条件确实变化时重建。
 - `LogTab.VisibleLines` 只包含当前过滤条件匹配的行；缓冲保留隐藏行。搜索/等级改变时从缓冲重建，追加时只增量加入新匹配行。
 - 首次加载以及截断/重现后的重新加载期间不会每批滚动，追上 EOF 后滚动一次；之后每批按跟随开关滚动。
 - 右侧色条来自 `LogLevelPresentation`；日志行本身是单个 `TextBlock`，没有使用内联 `Run` 或高亮。
 - 打开前先验证文件并尝试读打开；成功后才加入最近路径并创建标签。文件已打开时切到已有标签。
-- 路径弹窗是唯一入口；没有依赖原生文件选择器，测试可以完全确定地给出临时文件路径。
+- 路径弹窗是唯一入口，用的是弹窗服务（`await Dialog.Prompt(...)`，空路径由 `validate` 报“路径不能为空。”）；没有依赖原生文件选择器，测试可以完全确定地给出临时文件路径。
+- 快捷键是标了 `[Shortcut]` 的方法，`MainWindow` 不接 `KeyDown`；输入框里平台的复制键留给输入框，这条由框架代劳。
 
 ## 已知限制
 
@@ -131,7 +135,7 @@ dotnet publish samples/LogLens/LogLens.csproj -c Release -r osx-arm64 \
 - 轮询间隔约 100ms；不做 `FileSystemWatcher`。文件被替换为等长或更大的新文件时不能可靠识别轮转，只可靠处理截断、缺失和删除后重现。
 - 只显示完整行；没有换行结尾的尾部会等到换行到达。单行超过 32,768 字符时截断并附加标记。
 - 没有行内搜索高亮、行号、自动换行或原生文件选择器。
-- 关闭窗口时通过 `Window.Closing` 显式停止各标签任务；Arazor 根组件的 `OnUnmount` 在窗口关闭时不会被调用，因此不能依赖它清理后台任务。
+- 窗口关闭时里面的组件被释放（`OnUnmount`）：视图用它作用域的 `Scope.Own` 持有会话 store，释放时 store 跟着释放，各个标签的读取随之停止——读取拿到的取消令牌链在 store 作用域的令牌上。`MainWindow` 不接 `Closing`。
 - 仅在 macOS arm64 的 JIT + NativeAOT 上验证；Windows/Linux 真实桌面未在当前环境运行。
 
 ## Arazor 试水结论

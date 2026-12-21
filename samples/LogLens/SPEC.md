@@ -193,17 +193,19 @@ LogLens 查看本机日志文件：把文件内容按行显示，持续读取新
 | `Services/LogTab.cs` | 标签的缓冲、过滤、显示列表、计数和状态 |
 | `Services/LogFilters.cs` | 搜索/等级匹配规则 |
 | `Services/LogLensSettingsStore.cs`、`Services/SettingsJsonContext.cs` | 设置读取和保存 |
-| `MainView.arazor` | 页面状态、布局、标签、文件打开、任务启动/停止、UI 消费循环 |
-| `Components/TextPromptDialog.arazor` | 打开路径输入弹窗 |
-| `MainWindow.cs` | 窗口尺寸、关闭时停止所有读取任务 |
+| `Stores/LogSession.arazor` | 会话 store（只有 `@code`）：开了哪些标签、显示哪个、过滤、计数、状态和提示，以及文件打开、任务启动/停止、UI 消费循环 |
+| `MainView.arazor` | 布局、标签、列表、复制、滚动；只显示会话 |
+| `MainWindow.cs` | 窗口尺寸 |
+| `AppStyles.arazor` | 样式表：日志行、按钮、标签的几条 `@style` 规则 |
 | `tests/LogLens.Tests/` | 服务测试 + Avalonia.Headless 测试 |
 
 ### Arazor 约束
 
-- 没有 XAML、WebView、MVVM 框架、依赖注入、路由；主题和样式在 `App.cs` 用 C# 写。
+- 没有 XAML、WebView、MVVM 框架、依赖注入、路由；主题在 `App.cs`，样式写在样式表 `AppStyles.arazor` 的 `@style` 规则里。
 - 日志列表使用 `ListBox` + `ItemsSource="@ActiveLines"` + `@template`；模板行根元素只能有一个；不在模板中写 `@key`、行号或复杂高亮。
 - `@template` 的 `ItemsSource` 必须在 UI 线程修改；后台批次通过 Channel 交回 UI，再由 UI 消费循环修改 `ReactiveList`。
-- 后台任务不能持有页面状态并跨线程写 `[State]`；只把批次事件写进 Channel。页面状态更新在 UI 线程完成。
+- 后台任务不能持有页面状态并跨线程写 `[State]`；只把批次事件写进 Channel。会话状态更新在 UI 线程完成。
+- 状态和逻辑在会话 store 里，视图只显示它；弹窗用弹窗服务（`await Dialog.Prompt`），快捷键是 `[Shortcut]` 方法，窗口类不接按键和 `Closing`；窗口关闭时组件被释放，会话 store 随之释放，读取随之停止。
 - `[State]` 只跟踪引用；标签内部对象的属性变化不依赖绑定自动观察，活动标签的计数/状态由 MainView 显式镜像。
 - 不使用第三方包；不修改生成器或运行时来绕过应用需求。若高吞吐追加/裁剪暴露出 Arazor 集合或模板缺口，先记录最小复现，再决定是否在 `src/` 修复并在 `tests/Arazor.Tests` 加回归测试。
 - 不在普通测试中无条件写截图；截图测试仅在设置了 `LOGLENS_SCREENSHOT_PATH` 时写文件。

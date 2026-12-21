@@ -1,10 +1,10 @@
-@using System.Threading.Channels
+@using Arazor.Controls
 @using Arazor.Runtime
 @using Avalonia.Input.Platform
 @using Avalonia.Threading
-@using LogLens.Components
 @using LogLens.Models
 @using LogLens.Services
+@using LogLens.Stores
 
 <Panel Background="#0B1220">
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
@@ -16,8 +16,8 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button Content="打开文件" Classes="primary" @onClick="BeginOpenFile" />
-                    <Button Content="@PauseLabel" Classes="ghost" IsEnabled="@(_activeTab != null)" @onClick="TogglePause" />
-                    <CheckBox Content="跟随" @bind-IsChecked="_follow" VerticalAlignment="Center" />
+                    <Button Content="@PauseLabel" Classes="ghost" IsEnabled="@(Session.ActiveTab != null)" @onClick="Session.TogglePause" />
+                    <CheckBox Content="跟随" @bind-IsChecked="Session.Follow" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -25,16 +25,16 @@
         <Border Grid.Row="1" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,1,0,1" Padding="14,6">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                    @foreach (var tab in _tabs) {
+                    @foreach (var tab in Session.Tabs) {
                         <Border @key="tab.Id"
-                                Classes="log-tab @(ReferenceEquals(tab, _activeTab) ? "active" : "")"
+                                Classes="log-tab @(ReferenceEquals(tab, Session.ActiveTab) ? "active" : "")"
                                 ToolTip.Tip="@tab.FilePath">
                             <Grid ColumnDefinitions="Auto,Auto">
                                 <Button Content="@tab.Title" MaxWidth="240"
-                                        Classes="log-tab-title @(ReferenceEquals(tab, _activeTab) ? "active" : "")"
-                                        @onClick="() => ActivateTab(tab)" />
+                                        Classes="log-tab-title @(ReferenceEquals(tab, Session.ActiveTab) ? "active" : "")"
+                                        @onClick="() => Session.ActivateTab(tab)" />
                                 <Button Grid.Column="1" Content="×" Classes="log-tab-close"
-                                        @onClick="() => CloseTab(tab)" />
+                                        @onClick="() => Session.CloseTab(tab)" />
                             </Grid>
                         </Border>
                     }
@@ -46,21 +46,21 @@
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="搜索" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" />
-                    <TextBox @ref="SearchBox" @bind-Text="_search" PlaceholderText="搜索当前标签…"
-                             Width="240" IsEnabled="@(_activeTab != null)" />
+                    <TextBox @ref="SearchBox" @bind-Text="Session.Search" PlaceholderText="搜索当前标签…"
+                             Width="240" IsEnabled="@(Session.ActiveTab != null)" />
                     <TextBlock Text="等级" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="@LevelChoices" @bind-SelectedIndex="_levelIndex"
-                              Width="140" IsEnabled="@(_activeTab != null)" />
+                    <ComboBox ItemsSource="@Session.LevelChoices" @bind-SelectedIndex="Session.LevelIndex"
+                              Width="140" IsEnabled="@(Session.ActiveTab != null)" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Content="复制选中" Classes="ghost" IsEnabled="@(_activeTab != null)" @onClick="CopySelected" />
-                    <Button Content="关闭标签" Classes="ghost" IsEnabled="@(_activeTab != null)" @onClick="CloseCurrentTab" />
+                    <Button Content="复制选中" Classes="ghost" IsEnabled="@(Session.ActiveTab != null)" @onClick="CopySelected" />
+                    <Button Content="关闭标签" Classes="ghost" IsEnabled="@(Session.ActiveTab != null)" @onClick="Session.CloseActiveTab" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <Grid Grid.Row="3">
-            @if (_activeTab == null) {
+            @if (Session.ActiveTab == null) {
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                     <TextBlock Text="还没有打开日志文件" Foreground="#F8FAFC" FontSize="16" FontWeight="SemiBold" />
                     <TextBlock Text="点击顶部的“打开文件”，输入一个本地日志路径。" Foreground="#94A3B8" FontSize="12" />
@@ -77,11 +77,11 @@
                 </ListBox>
             }
 
-            @if (_notice.Length > 0) {
+            @if (Session.Notice.Length > 0) {
                 <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
                         Background="#E6111827" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8"
                         Padding="14,7" IsHitTestVisible="False">
-                    <TextBlock Text="@_notice" Foreground="#FCA5A5" FontSize="12" />
+                    <TextBlock Text="@Session.Notice" Foreground="#FCA5A5" FontSize="12" />
                 </Border>
             }
         </Grid>
@@ -96,421 +96,129 @@
         </Border>
     </Grid>
 
-    @if (_promptOpen) {
-        <TextPromptDialog Heading="打开日志文件"
-                          Label="本地文件路径"
-                          Placeholder="例如：/var/log/app.log"
-                          InitialText="@_promptInitial"
-                          ConfirmText="打开"
-                          @onSubmit="SubmitPath"
-                          @onCancel="CancelPrompt" />
-    }
 </Panel>
 
 @code {
-    [State] private ReactiveList<LogTab> _tabs = new();
-    [State] private LogTab? _activeTab;
-    [State] private string _search = "";
-    [State] private int _levelIndex;
-    [State] private long _bufferCount;
-    [State] private long _shownCount;
-    [State] private long _droppedCount;
-    [State] private string _status = "";
-    [State] private bool _paused;
-    [State] private bool _follow = true;
-    [State] private string _notice = "";
-    [State] private bool _promptOpen;
-    [State] private string _promptInitial = "";
+    // What is open, what is shown and what is filtered is the session's (a store, with no view). This view shows it,
+    // and the controls are its own: the list and where it is scrolled to, the clipboard.
+    public LogSession Session { get; } = new();
 
     private readonly ReactiveList<LogLine> _emptyLines = new();
-    private readonly LogLensSettingsStore _settingsStore = new();
-    private readonly LogLensSettings _settings;
-    private bool _closing;
 
     public ListBox? LogList { get; set; }
 
     public TextBox? SearchBox { get; set; }
 
-    public IReadOnlyList<string> LevelChoices => LogFilters.LevelChoices;
+    [Derived] private ReactiveList<LogLine> ActiveLines => Session.ActiveTab?.VisibleLines ?? _emptyLines;
 
-    [Derived] private ReactiveList<LogLine> ActiveLines => _activeTab?.VisibleLines ?? _emptyLines;
+    [Derived] private string PathText => Session.ActiveTab?.FilePath ?? "没有打开文件";
 
-    [Derived] private string PathText => _activeTab?.FilePath ?? "没有打开文件";
-
-    [Derived] private string PauseLabel => _paused ? "继续" : "暂停";
+    [Derived] private string PauseLabel => Session.Paused ? "继续" : "暂停";
 
     [Derived] private string StatusLine =>
-        $"{_shownCount} 显示 / {_bufferCount} 缓冲" +
-        (_droppedCount > 0 ? $" / {_droppedCount} 已丢弃" : "") +
-        " · " + (_paused ? "已暂停" : _status);
+        $"{Session.ShownCount} 显示 / {Session.BufferCount} 缓冲" +
+        (Session.DroppedCount > 0 ? $" / {Session.DroppedCount} 已丢弃" : "") +
+        " · " + (Session.Paused ? "已暂停" : Session.Status);
 
-    internal IReadOnlyList<LogTab> TabsForTests => _tabs;
+    // What the tests look at: the session's, by the same names.
+    internal IReadOnlyList<LogTab> TabsForTests => Session.Tabs;
 
-    internal LogTab? ActiveTabForTests => _activeTab;
+    internal LogTab? ActiveTabForTests => Session.ActiveTab;
 
-    internal bool IsLoadCompleteForTests => _activeTab?.InitialLoadComplete ?? false;
+    internal bool IsLoadCompleteForTests => Session.ActiveTab?.InitialLoadComplete ?? false;
 
-    internal int VisibleCountForTests => _activeTab?.VisibleLines.Count ?? 0;
+    internal int VisibleCountForTests => Session.ActiveTab?.VisibleLines.Count ?? 0;
 
-    internal string StatusForTests => _activeTab?.Status ?? "";
+    internal string StatusForTests => Session.ActiveTab?.Status ?? "";
 
-    internal string NoticeForTests => _notice;
+    internal string NoticeForTests => Session.Notice;
 
-    public MainView()
-    {
-        _settings = _settingsStore.Load();
-        _follow = _settings.Follow;
-    }
+    // The session is the view's: the view lets go of it when it is let go of itself (a window that closes), which
+    // stops every reader.
+    protected override void OnInit() => Scope.Own(Session);
 
     protected override void OnMount()
     {
         base.OnMount();
+        Session.FollowEnd += ScrollToEnd;
     }
 
     protected override void OnUnmount()
     {
-        StopForClose();
+        Session.FollowEnd -= ScrollToEnd;
         base.OnUnmount();
     }
 
-    public void StopForClose()
+    // The path is asked for with the dialog service: one call that awaits the answer. A path that is blank is said
+    // so in the dialog, which stays open; one that is cancelled opens nothing.
+    private static string? NotBlank(string text) => text.Trim().Length == 0 ? "路径不能为空。" : null;
+
+    private async Task BeginOpenFile()
     {
-        _closing = true;
-        _promptOpen = false;
-        for (var i = 0; i < _tabs.Count; i++) StopTab(_tabs[i]);
+        var path = await Dialog.Prompt(this, "打开日志文件", "本地文件路径", Session.RecentPath, "例如：/var/log/app.log", "打开", NotBlank);
+        if (path == null) return;
+        Session.OpenFile(path);
     }
 
-    private void BeginOpenFile()
+    // Following, the filter and the tab shown are the session's; when one of them changes while following, the list
+    // goes to its end — once what changed has been drawn.
+    [Effect] private void GoToEndOnFollow()
     {
-        if (_closing) return;
-        _promptInitial = _settings.RecentFiles.FirstOrDefault() ?? "";
-        _promptOpen = true;
+        // What the effect follows: follow, the tab shown, the filter typed for it.
+        _ = (Session.Follow, Session.ActiveTab, Session.Search, Session.LevelIndex);
+        if (Session.Follow) PostScrollToEnd();
     }
 
-    private void SubmitPath(string path)
-    {
-        _promptOpen = false;
-        OpenFile(path);
-    }
-
-    private void CancelPrompt() => _promptOpen = false;
-
-    private void OpenFile(string rawPath)
-    {
-        string fullPath;
-        try
-        {
-            fullPath = Path.GetFullPath(rawPath);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            _notice = $"路径无效：{ex.Message}";
-            return;
-        }
-
-        if (!File.Exists(fullPath))
-        {
-            _notice = $"找不到文件：{fullPath}";
-            return;
-        }
-
-        var existing = _tabs.FirstOrDefault(tab => SamePath(tab.FilePath, fullPath));
-        if (existing != null)
-        {
-            RememberRecent(fullPath);
-            ActivateTab(existing);
-            _notice = "已切换到已打开的标签。";
-            return;
-        }
-
-        try
-        {
-            using var stream = new FileStream(
-                fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            _notice = $"无法打开文件：{ex.Message}";
-            return;
-        }
-
-        RememberRecent(fullPath);
-        var tab = new LogTab(fullPath);
-        Rx.Batch(() =>
-        {
-            _tabs.Add(tab);
-            SetActiveTab(tab);
-            _notice = "";
-        });
-        StartTab(tab);
-        PostScrollToEndIfFollowing();
-    }
-
-    private void ActivateTab(LogTab tab)
-    {
-        if (ReferenceEquals(tab, _activeTab) || !_tabs.Contains(tab)) return;
-        Rx.Batch(() =>
-        {
-            SetActiveTab(tab);
-            _notice = "";
-        });
-        PostScrollToEndIfFollowing();
-    }
-
-    private void CloseCurrentTab()
-    {
-        if (_activeTab != null) CloseTab(_activeTab);
-    }
-
-    private void CloseTab(LogTab tab)
-    {
-        var index = _tabs.IndexOf(tab);
-        if (index < 0) return;
-
-        var wasActive = ReferenceEquals(tab, _activeTab);
-        StopTab(tab);
-        LogTab? next = null;
-        Rx.Batch(() =>
-        {
-            _tabs.RemoveAt(index);
-            if (!wasActive) return;
-            next = _tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)];
-            SetActiveTab(next);
-            _notice = "";
-        });
-        if (wasActive && next != null) PostScrollToEndIfFollowing();
-    }
-
-    private void SetActiveTab(LogTab? tab)
-    {
-        _activeTab = tab;
-        if (tab == null)
-        {
-            _search = "";
-            _levelIndex = 0;
-            _paused = false;
-            _bufferCount = 0;
-            _shownCount = 0;
-            _droppedCount = 0;
-            _status = "";
-            return;
-        }
-
-        _search = tab.Search;
-        _levelIndex = tab.LevelIndex;
-        _paused = tab.Paused;
-        _bufferCount = tab.BufferedCount;
-        _shownCount = tab.VisibleLines.Count;
-        _droppedCount = tab.DroppedCount;
-        _status = tab.Status;
-    }
-
-    private void StartTab(LogTab tab)
-    {
-        var channel = Channel.CreateBounded<LogTailEvent>(new BoundedChannelOptions(8)
-        {
-            SingleReader = true,
-            SingleWriter = true,
-            FullMode = BoundedChannelFullMode.Wait,
-        });
-        var cancellation = new CancellationTokenSource();
-        tab.Cancellation = cancellation;
-        tab.ConsumerTask = ConsumeAsync(tab, channel.Reader, cancellation.Token);
-        var session = new LogTailSession(tab.FilePath, () => tab.Paused);
-        tab.TailTask = Task.Run(() => session.RunAsync(channel.Writer, cancellation.Token));
-    }
-
-    private static void StopTab(LogTab tab)
-    {
-        tab.Closed = true;
-        try
-        {
-            tab.Cancellation?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
-
-    private async Task ConsumeAsync(LogTab tab, ChannelReader<LogTailEvent> reader, CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (await reader.WaitToReadAsync(cancellationToken))
-            {
-                while (reader.TryRead(out var item))
-                {
-                    if (tab.Closed) return;
-                    ApplyEvent(tab, item);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (tab.Closed) return;
-            tab.Status = $"界面更新失败：{ex.Message}";
-            SyncTab(tab);
-        }
-    }
-
-    private void ApplyEvent(LogTab tab, LogTailEvent item)
-    {
-        switch (item.Kind)
-        {
-            case LogTailEventKind.Lines:
-                tab.AppendLines(item.Lines);
-                SyncTab(tab);
-                if (ReferenceEquals(tab, _activeTab) && tab.InitialLoadComplete && _follow) ScrollToEnd();
-                return;
-            case LogTailEventKind.CaughtUp:
-                tab.InitialLoadComplete = true;
-                tab.Status = item.Message ?? "正在跟随";
-                SyncTab(tab);
-                if (ReferenceEquals(tab, _activeTab) && _follow) ScrollToEnd();
-                return;
-            case LogTailEventKind.Truncated:
-            case LogTailEventKind.Reappeared:
-                tab.ResetContent();
-                tab.InitialLoadComplete = false;
-                tab.Status = item.Message ?? "文件已变化，正在重新读取…";
-                SyncTab(tab);
-                return;
-            case LogTailEventKind.Missing:
-                tab.Status = item.Message ?? "文件不存在，等待重新出现";
-                SyncTab(tab);
-                return;
-            case LogTailEventKind.Error:
-                tab.Status = $"读取失败：{item.Message}";
-                SyncTab(tab);
-                return;
-            case LogTailEventKind.Recovered:
-                tab.Status = item.Message ?? "已恢复读取";
-                SyncTab(tab);
-                return;
-        }
-    }
-
-    private void SyncTab(LogTab tab)
-    {
-        if (!ReferenceEquals(tab, _activeTab)) return;
-        _bufferCount = tab.BufferedCount;
-        _shownCount = tab.VisibleLines.Count;
-        _droppedCount = tab.DroppedCount;
-        _status = tab.Status;
-        _paused = tab.Paused;
-    }
-
-    private void TogglePause()
-    {
-        if (_activeTab == null) return;
-        _activeTab.Paused = !_activeTab.Paused;
-        _paused = _activeTab.Paused;
-    }
-
-    [Effect] private void FilterChanged()
-    {
-        var tab = _activeTab;
-        var search = _search;
-        var level = _levelIndex;
-        if (tab == null) return;
-        if (tab.Search == search && tab.LevelIndex == level) return;
-
-        tab.SetFilter(search, level);
-        _shownCount = Rx.Untracked(() => (long)tab.VisibleLines.Count);
-        if (_follow) ScrollToEnd();
-    }
-
-    [Effect] private void FollowChanged()
-    {
-        _settings.Follow = _follow;
-        _settingsStore.Save(_settings);
-        if (_follow) PostScrollToEndIfFollowing();
-    }
-
-    private void PostScrollToEndIfFollowing()
-    {
-        if (!_follow) return;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_follow) ScrollToEnd();
-        }, DispatcherPriority.Background);
-    }
-
+    // Lines came to the tab that is shown (the session says so, following on): to the end now.
     private void ScrollToEnd()
     {
         Rx.Untracked(() =>
         {
-            if (_activeTab == null || LogList == null) return 0;
-            var count = _activeTab.VisibleLines.Count;
+            if (Session.ActiveTab == null || LogList == null) return 0;
+            var count = Session.ActiveTab.VisibleLines.Count;
             if (count > 0) LogList.ScrollIntoView(count - 1);
             return 0;
         });
     }
 
-    private async void CopySelected()
+    private void PostScrollToEnd() => Dispatcher.UIThread.Post(ScrollToEnd, DispatcherPriority.Background);
+
+    // The keys of the window are methods marked [Shortcut]: they run while the view is shown, whatever has the focus,
+    // and wait while a dialog is up. In a text box the platform's copy key is the box's: the shortcut yields to it.
+    [Shortcut("Ctrl+F"), Shortcut("Meta+F")]
+    private void FocusSearch()
+    {
+        SearchBox?.Focus();
+        SearchBox?.SelectAll();
+    }
+
+    [Shortcut("Ctrl+C"), Shortcut("Meta+C")]
+    private async Task CopySelected()
     {
         var line = LogList?.SelectedItem as LogLine;
         if (line == null)
         {
-            _notice = "请先在日志列表中选择一行。";
+            Session.Notice = "请先在日志列表中选择一行。";
             return;
         }
 
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard == null)
         {
-            _notice = "当前环境没有可用的剪贴板。";
+            Session.Notice = "当前环境没有可用的剪贴板。";
             return;
         }
 
         try
         {
             await clipboard.SetTextAsync(line.Text);
-            _notice = "已复制选中行。";
+            Session.Notice = "已复制选中行。";
         }
         catch (Exception ex)
         {
-            _notice = $"复制失败：{ex.Message}";
+            Session.Notice = $"复制失败：{ex.Message}";
         }
     }
-
-    public void HandleWindowKey(KeyEventArgs e)
-    {
-        if (e.Handled || _promptOpen) return;
-        var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        if (!command) return;
-        if (e.Key == Key.F)
-        {
-            e.Handled = true;
-            SearchBox?.Focus();
-            SearchBox?.SelectAll();
-            return;
-        }
-        if (e.Key == Key.C)
-        {
-            var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            if (focused is TextBox) return;
-            e.Handled = true;
-            CopySelected();
-        }
-    }
-
-    private void RememberRecent(string fullPath)
-    {
-        _settings.RecentFiles.RemoveAll(path => SamePath(path, fullPath));
-        _settings.RecentFiles.Insert(0, fullPath);
-        if (_settings.RecentFiles.Count > 10)
-            _settings.RecentFiles.RemoveRange(10, _settings.RecentFiles.Count - 10);
-        _settingsStore.Save(_settings);
-    }
-
-    private static bool SamePath(string left, string right)
-        => string.Equals(
-            left, right,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static IBrush LevelBrush(LogLevel level) => LogLevelPresentation.Brush(level);
 }

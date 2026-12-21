@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using LogLens.Components;
 using Xunit;
 
 namespace LogLens.Tests;
@@ -76,21 +75,20 @@ public sealed class TailUiTests
     {
         var (window, view) = TestUi.OpenFreshApp();
         TestUi.Click(window, TestUi.Button(window, "打开文件"));
-        var prompt = TestUi.Find<TextPromptDialog>(window);
-        TestUi.Click(window, TestUi.Button(prompt, "打开"));
-        Assert.Contains(TestUi.FindAll<TextBlock>(prompt), text => text.Text == "路径不能为空。");
-        Assert.NotNull(TestUi.Find<TextPromptDialog>(window));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "打开"));
+        Assert.Equal("路径不能为空。", TestUi.DialogText(window, "dialog-error"));
+        Assert.True(TestUi.HasDialog(window));
 
         var missing = Path.Combine(TestData.NewDirectory(), "missing.log");
         TestUi.SetText(window, "例如：/var/log/app.log", missing);
-        TestUi.Click(window, TestUi.Button(prompt, "打开"));
+        TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "打开"));
 
         Assert.Null(view.ActiveTabForTests);
         Assert.Contains("找不到文件", view.NoticeForTests);
         TestUi.Click(window, TestUi.Button(window, "打开文件"));
-        Assert.NotNull(TestUi.Find<TextPromptDialog>(window));
+        Assert.True(TestUi.HasDialog(window));
         TestUi.Key(window, PhysicalKey.Escape);
-        Assert.Empty(TestUi.FindAll<TextPromptDialog>(window));
+        Assert.False(TestUi.HasDialog(window));
         window.Close();
     }
 
