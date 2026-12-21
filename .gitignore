@@ -9,6 +9,10 @@ obj/
 dist/
 *.nupkg
 
+# The edition of an article for a WeChat Official Account (docs/wechat_format.py): it is made when an article is
+# to be posted, and pasted from the browser into the editor of the account. It is not kept.
+docs/*.wechat.html
+
 # The VS Code extension (ide/vscode): the language server is published into it by its scripts/build.sh, the
 # .vsix goes to dist/, and scripts/check-grammar.mjs installs the editor's tokenizer into .textmate/ to check
 # the grammar with it. None of them is kept.
