@@ -1,0 +1,66 @@
+templates/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj
+  s_d3d792f6c49638::t_6dd2130b94285d 1-26
+  s_d3d792f6c49638::t_ad622ca77edfe6 27
+templates/arazor-tests/ArazorApp.Tests/HeadlessApp.cs
+  s_d3d792f6c49638::t_c990f634ebcf95 1-13
+templates/arazor-tests/.template.config/template.json
+  s_d3d792f6c49638::t_911a1680ed2f07 1-15
+templates/arazor-tests/ArazorApp.Tests/SmokeTests.cs
+  s_d3d792f6c49638::t_0d6945d7364dcc 1-38
+templates/arazor-tests/ArazorApp.Tests/TestSupport.cs
+  s_d3d792f6c49638::t_8dd7e3069e5425 1-6
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_936b035e4a1b49 23-30,207-208,221,225,227-228,251
+.github/workflows/native-aot.yml
+  s_d3d792f6c49638::t_cf48f8c3aa0331 247-253,529-536,553-556
+AGENTS.md
+  s_d3d792f6c49638::t_e5d346bfdfb4c5 16-17,22
+README.md
+  s_d3d792f6c49638::t_fc38fca073af73 84-86,231,254-257,283,324-336,349,353-357,1513
+docs/whats-new.md
+  s_d3d792f6c49638::t_d188dd2423586c 566
+getting_started.en.md
+  s_d3d792f6c49638::t_b9c80e46b69714 53-55
+getting_started.md
+  s_d3d792f6c49638::t_3d018ddf4f0550 53-55
+pack/nuget.sh
+  s_d3d792f6c49638::t_87feb4bb647b71 4-5,9-11,62-88,117-121,136-139,179,187,242-270
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_24b16579f5eb02 23-30,207-208,221,225,227-228,251
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_2c916ea219b407 23-30,207-208,221,225,227-228,251
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_93e13059882fcd 23-30,207-208,221,225,227-228,251
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_79b92c2335bf79 23-30,207-208,221,225,227-228,251
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_461afa14930a20 23-30,207-208,221,225,227-228,251
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_58c8a236691eaf 23-30,207-208,221,225,227-228,251
+templates/Arazor.Templates.csproj
+  s_d3d792f6c49638::t_e61eada7ceb55e 5,25,38,43-47,49-58
+templates/README.md
+  s_d3d792f6c49638::t_854440e1e4e5f6 25-68
+templates/arazor-tests/ArazorApp.Tests/GlobalUsings.cs
+  s_d3d792f6c49638::t_04b2e82c68b9a7 1-4
+templates/arazor/ArazorApp.csproj
+  s_d3d792f6c49638::t_20b9474e075bbc 9-10
+tests/Arazor.Tests/DocumentationTests.cs
+  s_d3d792f6c49638::t_78442b53299546 108-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "78dfb418764b991972bb0692e93c475a8e7be70e",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
