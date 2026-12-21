@@ -1,0 +1,24 @@
+tests/Arazor.Tests/DocumentationTests.cs
+  s_d3d792f6c49638::t_9d40a3e039e4e6 1-248
+  s_d3d792f6c49638::t_dd4633d32b7cd8 249-340
+AGENTS.md
+  s_d3d792f6c49638::t_0b4960ef1150fc 68
+README.md
+  s_d3d792f6c49638::t_1e4f488a18a2bc 105-107,711,1095
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "ecfb961f2b0ec246f25d890e0283bdc6f08ec063",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
