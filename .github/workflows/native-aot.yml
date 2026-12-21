@@ -252,9 +252,11 @@ jobs:
           if-no-files-found: error
 
   # The unit tests drive compiled .arazor components on the headless platform with real Skia rendering, in a window
-  # that is never shown. They had only been run on macOS while this job stood alone, and pass on Linux now. A failure
-  # still fails the run, but the publish job intentionally does not wait for it while its occasional failures are
-  # being watched. The extension's check, on the published language server, is the vscode-extension job below.
+  # that is never shown. They run on Linux as on macOS, and are a gate of every publish job below: a version tag
+  # publishes nothing unless they pass. (The occasional failures that once kept this job from being one were most
+  # likely a race in the reactive core — another thread's flush ran an effect queued half a batch in — now fixed and
+  # held by a test of its own.) The extension's check, on the published language server, is the vscode-extension job
+  # below.
   tests:
     name: Unit tests (Linux)
     runs-on: ubuntu-24.04
@@ -494,9 +496,9 @@ jobs:
 
   publish-nuget:
     name: NuGet publish
-    needs: [osx-arm64, win-x64, nuget]
-    # A version tag publishes once the demo has passed its checks on both platforms and the package is verified.
-    # The unit-test job is intentionally not a gate while its occasional failures are being watched.
+    needs: [osx-arm64, win-x64, nuget, tests]
+    # A version tag publishes once the demo has passed its checks on both platforms, the package is verified, and the
+    # unit tests pass.
     # A manual run only asks for the API key and pushes nothing: that shows whether the trusted publisher is set
     # up right before a version is spent on finding out.
     if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
@@ -571,7 +573,7 @@ jobs:
   # re-run of the tag is harmless: --skip-duplicate leaves a version that is there as it is.
   publish-vscode:
     name: VS Code Marketplace publish
-    needs: [vscode-extension]
+    needs: [vscode-extension, tests]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -608,7 +610,7 @@ jobs:
   # workflow file. VsixPublisher overwrites a listing that has the same version, so re-running a tag is harmless.
   publish-vs:
     name: Visual Studio Marketplace publish
-    needs: [vs-extension]
+    needs: [vs-extension, tests]
     if: github.ref_type == 'tag'
     runs-on: windows-2025
     timeout-minutes: 15
