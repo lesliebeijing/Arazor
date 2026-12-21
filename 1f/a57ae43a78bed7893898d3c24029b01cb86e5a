@@ -1,0 +1,30 @@
+tests/Arazor.Tests/WireTests.cs
+  s_d3d792f6c49638::t_0052ae49909d79 676-679,682,685-689
+  s_d3d792f6c49638::t_f3b371ad2bf560 683-684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "1fa57ae43a78bed7893898d3c24029b01cb86e5a",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":14,"deletions":12}},
+        "stats_total_additions": 14,
+        "stats_total_deletions": 12
+      }
+    }
+  }
+}
