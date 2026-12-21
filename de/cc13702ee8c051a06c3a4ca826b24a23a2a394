@@ -1,0 +1,14 @@
+tests/Arazor.Tests/DocumentationTests.cs
+  h_b6170ff743a2db 102,113,115,117,123-124,215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "decc13702ee8c051a06c3a4ca826b24a23a2a394",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
