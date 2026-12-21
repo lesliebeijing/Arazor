@@ -1,0 +1,63 @@
+samples/FlowDeck/MainView.arazor
+  s_d3d792f6c49638::t_0e759ee9762302 97-101
+  s_d3d792f6c49638::t_6c2df5b190c3e1 4
+  s_d3d792f6c49638::t_5e631f650e0986 426
+  s_d3d792f6c49638::t_94ddfd3605d062 269,272
+  s_d3d792f6c49638::t_76fe7367b57e89 453-457,460-469,472,476-481,484,489,491-496,499,502-507,510,513-518,521,524,526-531,534,536,538-540,542-555,559-562,567-568,571,575-580,583-587,589-590,592-603,655,840,845
+samples/FlowDeck/Components/CardEditorDialog.arazor
+  s_d3d792f6c49638::t_f97f030314cb2c 1-10,12-14,16-23,50,55
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_70f4ca290bc951 30,33,54-56,58-69,88-90,97-98,100-112,117,129-158,163-164,168,173,193-195,222,224,230,251-262
+samples/FlowDeck/AGENTS.md
+  s_d3d792f6c49638::t_c5eb8f83f649f3 9,32,34,36,40-41
+samples/FlowDeck/App.cs
+  s_d3d792f6c49638::t_1d6af8b13fafa0 17,19
+samples/FlowDeck/AppStyles.arazor
+  s_d3d792f6c49638::t_940553535aeac3 1-13
+samples/FlowDeck/Components/CardEdit.cs
+  s_d3d792f6c49638::t_64aeeefda38794 1-4
+samples/FlowDeck/MainWindow.cs
+  s_d3d792f6c49638::t_7c536cfb10b500 5,15
+samples/FlowDeck/README.md
+  s_d3d792f6c49638::t_cc9760b908f494 53,96-99,117-119
+samples/FlowDeck/SPEC.md
+  s_d3d792f6c49638::t_7ec4915a432607 97,183-188,193,197
+samples/FlowDeck/tests/FlowDeck.Tests/BoardTests.cs
+  s_d3d792f6c49638::t_ee50c7c212244f 19,46,53-54,77
+samples/FlowDeck/tests/FlowDeck.Tests/DragTests.cs
+  s_d3d792f6c49638::t_31d4118342a5b4 173
+samples/FlowDeck/tests/FlowDeck.Tests/EditorTests.cs
+  s_d3d792f6c49638::t_5f50e90b001f4e 51-52,58,69,80,88-89,170,172
+samples/FlowDeck/tests/FlowDeck.Tests/MenuTests.cs
+  s_d3d792f6c49638::t_4caa610c9dc072 35
+samples/FlowDeck/tests/FlowDeck.Tests/TestUi.cs
+  s_d3d792f6c49638::t_32cce628760354 5,31-35,37,44,47,50-60
+samples/FlowDeck/tests/FlowDeck.Tests/UndoTests.cs
+  s_d3d792f6c49638::t_6b31e0356de2df 20,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "3df98c51e658c9df413c38ad369a12d35fcb6d1d",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":34,"deletions":100}},
+        "stats_total_additions": 34,
+        "stats_total_deletions": 100
+      }
+    }
+  }
+}
