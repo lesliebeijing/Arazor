@@ -65,7 +65,7 @@ The Arazor package can be consumed by a `net11.0` app too, but that is an applic
 - With xUnit v3 the test process is the test executable itself (`tests/Arazor.Tests/bin/**/Arazor.Tests`); there is no `testhost`. A run that is stopped from outside leaves that process running until it is ended by that name, so end it whenever a run is cut short, and give a wait inside a test a time limit.
 - Do not weaken assertions or skip regressions to make a change pass.
 - Screenshots under `artifacts/` are only regenerated when `ARAZOR_SCREENSHOTS=1` is set. Do not update them unless the task requires it.
-- Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples.
+- Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples. The code samples are read by `DocumentationTests`: `dotnet test tests/Arazor.Tests --filter FullyQualifiedName~DocumentationTests` takes every `razor` block of `README.md` and the two guides through the generator and the C# compiler (a part of a view goes into a `StackPanel`, a part of a component's code under a root element; a component the guide has the reader write is a stub in the test), parses every `csharp` block, checks every `xml` one, and holds the two guides to the same code. A block that uses a component defined elsewhere needs its stub there; an excerpt must be code a reader could compile, with nothing elided.
 
 ## Documentation
 

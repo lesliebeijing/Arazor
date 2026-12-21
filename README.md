@@ -102,6 +102,9 @@ $P --check-window # 打开一个真实的窗口，走真实的平台和合成器
 $P --bench-lists  # 同一个列表分别用 @foreach 和 @template 写，量首帧、控件数和常驻内存
 ```
 
+文档里的代码也有人读：`DocumentationTests` 把 README 和两份入门指南里的每个 `razor` 代码块交给生成器和 C# 编译器，
+`csharp` 块要能解析、`xml` 块要完整，两份入门指南的代码必须一致——文档里的示例写错了，测试就红。
+
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。
 只为测试而写的组件放在 `tests/Arazor.Tests/Fixtures/`，测试工程自己会编译它们。
 截图默认**不落盘**，每次跑测试不会改动仓库里的文件；只有设置了环境变量 `ARAZOR_SCREENSHOTS` 才重新生成
@@ -705,7 +708,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 </ListBox>
 
 @code {
-    public ReactiveList<TodoItem> Rows { get; } = new(…);
+    public ReactiveList<TodoItem> Rows { get; } = new();
 }
 ```
 
@@ -1089,7 +1092,7 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
         @onKeyDown="OnKey" @onPointerReleased="ReleasedOnBackdrop">
     <Border Width="360" Padding="20" CornerRadius="12" Background="#1E293B"
             HorizontalAlignment="Center" VerticalAlignment="Center" @onPointerReleased="ReleasedOnBox">
-        …标题、正文、按钮…
+        @* 标题、正文、按钮 *@
         <Button Content="取消" @onClick="Cancel" @autofocus />
     </Border>
 </Border>
