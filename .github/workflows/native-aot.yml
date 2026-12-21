@@ -287,11 +287,11 @@ jobs:
         with:
           node-version: "22"
 
-      # check-extension opens the demo project the way an editor does, and the language server reads its
-      # project.assets.json for the references. The tests job restores it as part of `dotnet test`; here it stands
-      # alone (without it the server can only look at syntax and the check of an ARZ diagnostic fails).
-      - name: Restore the demo project that the extension check opens
-        run: dotnet restore demo/Arazor.Demo/Arazor.Demo.csproj
+      # check-extension opens the demo project the way an editor does, and the design-time build the language server
+      # runs needs the project's references to exist. The tests job builds the demo as part of `dotnet test`; here it
+      # stands alone (a restore only is not enough: the server could only look at syntax, and the ARZ check fails).
+      - name: Build the demo project that the extension check opens
+        run: dotnet build demo/Arazor.Demo/Arazor.Demo.csproj
 
       - name: Publish the language server into the extension, pack it, and check the package
         run: sh ide/vscode/scripts/build.sh
@@ -579,12 +579,12 @@ jobs:
         run: |
           echo "Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor" >> "$GITHUB_STEP_SUMMARY"
 
-  # The same for Visual Studio. VsixPublisher 18.13 (18.13.1091 from NuGet, and 18.13.12503 in the Visual Studio
-  # 2026 runner) fails every upload with VS30063; 18.12.1606, from Microsoft.VSSDK.BuildTools, uploads. Its -oidc exchange
-  # has no api-version (VsixPub0047), so the job exchanges the GitHub OIDC token the way vsce does and passes the
-  # 15 minute credential to VsixPublisher as a PAT. The trusted publishing policy on the publisher
-  # (lesliebeijing) has to name this repository and this workflow file. VsixPublisher overwrites a listing that
-  # has the same version, so re-running a tag is harmless.
+  # The same for Visual Studio. VsixPublisher 18.13 fails every upload with VS30063, and 18.12.1606 cannot
+  # authenticate (VsixPub0031: its VsixPublisher.exe.config has no binding redirect for Microsoft.Identity.Client).
+  # 18.11.1098 uploads with the credential below, and its own -oidc exchange has no api-version (VsixPub0047), so
+  # the job exchanges the GitHub OIDC token the way vsce does and passes the 15 minute credential to VsixPublisher
+  # as a PAT. The trusted publishing policy on the publisher (lesliebeijing) has to name this repository and this
+  # workflow file. VsixPublisher overwrites a listing that has the same version, so re-running a tag is harmless.
   publish-vs:
     name: Visual Studio Marketplace publish
     needs: [vs-extension]
@@ -607,13 +607,13 @@ jobs:
           skip-decompress: true
 
       # The VsixPublisher that can upload (see above), from the same NuGet package the build tools come from.
-      - name: Get VsixPublisher 18.12.1606
+      - name: Get VsixPublisher 18.11.1098
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $package = Join-Path $env:RUNNER_TEMP 'microsoft.vssdk.buildtools.18.12.1606.nupkg'
-          Invoke-WebRequest -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/18.12.1606/microsoft.vssdk.buildtools.18.12.1606.nupkg' -OutFile $package
-          $dir = Join-Path $env:RUNNER_TEMP 'vsixpublisher-18.12.1606'
+          $package = Join-Path $env:RUNNER_TEMP 'microsoft.vssdk.buildtools.18.11.1098.nupkg'
+          Invoke-WebRequest -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/18.11.1098/microsoft.vssdk.buildtools.18.11.1098.nupkg' -OutFile $package
+          $dir = Join-Path $env:RUNNER_TEMP 'vsixpublisher-18.11.1098'
           if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [IO.Compression.ZipFile]::ExtractToDirectory($package, $dir)
