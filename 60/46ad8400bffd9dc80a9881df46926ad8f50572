@@ -1,0 +1,35 @@
+src/Arazor.Runtime/Controls/Dialog.cs
+  s_d3d792f6c49638::t_f26e96dfdd36a2 239-241
+README.md
+  s_d3d792f6c49638::t_4d8b217f60e3de 1044-1045
+tests/Arazor.Tests/DialogTests.cs
+  s_d3d792f6c49638::t_797e46db211ab6 334
+  s_d3d792f6c49638::t_e9504030f952ca 320-333,335-360
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_7591c0134a0b00 156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6046ad8400bffd9dc80a9881df46926ad8f50572",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":46}},
+        "stats_total_additions": 46
+      }
+    }
+  }
+}
