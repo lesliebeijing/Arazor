@@ -1,0 +1,30 @@
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_41f18b769855c7 1525-1538
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_17a82508f91602 222-223,226-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "d4914a64d8323a5b6b0594d83e01703e3113ba52",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":327}},
+        "stats_total_additions": 327
+      }
+    }
+  }
+}
