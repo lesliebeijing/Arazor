@@ -1054,6 +1054,20 @@ public sealed class GeneratorTests
         AssertCode(@"\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Path, typeof\(PathImage\)\.Assembly\);", run.Generated);
     }
 
+    [Fact]
+    public void An_image_path_made_of_parts_is_known_to_be_a_string()
+    {
+        // The expression is read in the body of a method, where a member on its own is this.Member to an operator.
+        const string source = """
+            <Image Source="@(Folder + "/logo.png")" />
+
+            @code { [State] public string Folder { get; set; } = ""; }
+            """;
+        var run = Run(true, ("/src/PathImage.arazor", source));
+        Assert.Empty(Errors(run));
+        AssertCode("""\.Source = global::Arazor\.Runtime\.ArazorRuntime\.ToImageSource\(Folder \+ "/logo\.png", typeof\(PathImage\)\.Assembly\);""", run.Generated);
+    }
+
     // --- @style ---
 
     private const string StyledSample = """

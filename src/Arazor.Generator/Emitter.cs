@@ -35,6 +35,9 @@ internal sealed class Emitter
 
     private enum HandlerForm { Lambda, MethodGroup, Statements }
 
+    /// <summary>An empty method of the declaration class, whose body is the context an expression of the markup is read in.</summary>
+    internal const string ScopeMethod = "private void __arzScope() {";
+
     /// <summary>Where the version of a component is written in its class until the compiler of the run knows it.</summary>
     internal const string VersionPlace = "private const string __arzVersion = \"0000000000000000\";";
 
@@ -145,14 +148,18 @@ internal sealed class Emitter
 
     /// <summary>
     /// The class without the template: what the binder needs to see (members, parameters, state).
-    /// <c>Position</c> is the offset right inside the class body and serves as the lookup context.
+    /// <c>Position</c> is where an expression of the markup is read: the body of <see cref="ScopeMethod"/>, a method of the
+    /// class, so that it is read as the code of a method reads it. Between the members it is not: there a member on its own
+    /// is no <c>this.Member</c> to an operator, and <c>Tone + "80"</c> has no type.
     /// </summary>
     public ArzDeclaration BuildDeclarations()
     {
         _mapping = false;
         _sb.Clear();
         AppendClassHead();
+        L(ScopeMethod);
         var position = _sb.Length;
+        L("}");
         if (_doc.IsStyleSheet) L("protected override void Fill() { }");
         else
         {
