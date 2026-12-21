@@ -256,8 +256,10 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 **IDE 的两个扩展也在这里构建，并随版本 tag 发布。** `vscode-extension` job 在 Linux 的 runner 上运行 `ide/vscode/scripts/build.sh`，
 `vs-extension` job 在带 Visual Studio 2026 的 `windows-2025` runner 上运行 `ide\vs\scripts\build.ps1`；两边都是把语言服务发布进扩展、
 把包打出来、再解开检查一遍，两个 `.vsix` 每次运行都作为 artifact 上传。只有版本 tag 才发布：`publish-vscode` 用
-`vsce publish --oidc`，`publish-vs` 用 `VsixPublisher.exe publish -oidc`，和 NuGet 一样是受信任发布（job 声明 `id-token: write`，
-GitHub 的 OIDC 令牌换一个 15 分钟有效的凭据，不用保存 PAT）。在 publisher `lesliebeijing` 的 Trusted Publishing 页面建一条 policy：
+`vsce publish --oidc`；`publish-vs` 用 `Microsoft.VSSDK.BuildTools` 18.12.1606 里的 `VsixPublisher.exe`，工作流自己用 GitHub 的
+OIDC 令牌换一个 15 分钟有效的凭据，再以 `-personalAccessToken` 交给它（18.13 的 VsixPublisher 每次上传都被市场以 VS30063 拒绝；
+18.12.1606 的 `-oidc` 交换没带 api-version，VsixPub0047）。和 NuGet 一样是受信任发布（job 声明 `id-token: write`，不用保存 PAT）。
+在 publisher `lesliebeijing` 的 Trusted Publishing 页面建一条 policy：
 Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.yml`；两个市场都认它。扩展在
 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor) 和
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)，

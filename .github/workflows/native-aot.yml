@@ -20,9 +20,10 @@
 # (`vs-extension`, the windows-2025 image, which has Visual Studio 2026) runs ide\vs\scripts\build.ps1, which also
 # copies Visual Studio's C# TextMate grammar into the package. Both .vsix files are artifacts of every run. A version
 # tag publishes each to its Marketplace by trusted publishing (id-token: write); GitHub's OIDC token is exchanged
-# for a 15 minute credential by vsce and VsixPublisher, so there is no PAT to keep. It also attaches them to the
-# GitHub Release. The extensions keep versions of their own (ide/vscode/package.json and the VisualStudio csproj),
-# apart from the tag's version: a tag publishes whatever those say.
+# for a 15 minute credential by vsce, and by the job itself before it calls VsixPublisher, so there is no PAT to
+# keep. It also attaches them to the GitHub Release. The extensions keep versions of their own
+# (ide/vscode/package.json and the VisualStudio csproj), apart from the tag's version: a tag publishes whatever
+# those say.
 #
 # The `window` job is about what no check above can see: it opens a real window on the runner's desktop (--check-window),
 # on each of the three systems, from a JIT build of the demo. Linux has no display on a runner, so it gets a virtual one.
@@ -285,6 +286,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+
+      # check-extension opens the demo project the way an editor does, and the language server reads its
+      # project.assets.json for the references. The tests job restores it as part of `dotnet test`; here it stands
+      # alone (without it the server can only look at syntax and the check of an ARZ diagnostic fails).
+      - name: Restore the demo project that the extension check opens
+        run: dotnet restore demo/Arazor.Demo/Arazor.Demo.csproj
 
       - name: Publish the language server into the extension, pack it, and check the package
         run: sh ide/vscode/scripts/build.sh
@@ -572,10 +579,12 @@ jobs:
         run: |
           echo "Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor" >> "$GITHUB_STEP_SUMMARY"
 
-  # The same for Visual Studio: VsixPublisher.exe, from the Visual Studio 2026 installation, publishes the .vsix
-  # that was built and checked with -oidc. The trusted publishing policy on the publisher (lesliebeijing) has to
-  # name this repository and this workflow file. It overwrites a listing that has the same version, so re-running
-  # a tag is harmless.
+  # The same for Visual Studio. VsixPublisher 18.13 (18.13.1091 from NuGet, and 18.13.12503 in the Visual Studio
+  # 2026 runner) fails every upload with VS30063; 18.12.1606, from Microsoft.VSSDK.BuildTools, uploads. Its -oidc exchange
+  # has no api-version (VsixPub0047), so the job exchanges the GitHub OIDC token the way vsce does and passes the
+  # 15 minute credential to VsixPublisher as a PAT. The trusted publishing policy on the publisher
+  # (lesliebeijing) has to name this repository and this workflow file. VsixPublisher overwrites a listing that
+  # has the same version, so re-running a tag is harmless.
   publish-vs:
     name: Visual Studio Marketplace publish
     needs: [vs-extension]
@@ -597,6 +606,21 @@ jobs:
           path: downloaded/vs
           skip-decompress: true
 
+      # The VsixPublisher that can upload (see above), from the same NuGet package the build tools come from.
+      - name: Get VsixPublisher 18.12.1606
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'microsoft.vssdk.buildtools.18.12.1606.nupkg'
+          Invoke-WebRequest -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/18.12.1606/microsoft.vssdk.buildtools.18.12.1606.nupkg' -OutFile $package
+          $dir = Join-Path $env:RUNNER_TEMP 'vsixpublisher-18.12.1606'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($package, $dir)
+          $publisher = Join-Path $dir 'tools\vssdk\bin\VsixPublisher.exe'
+          if (-not (Test-Path -LiteralPath $publisher -PathType Leaf)) { throw "VsixPublisher.exe is not in the package: $publisher" }
+          "VSIXPUBLISHER=$publisher" >> $env:GITHUB_ENV
+
       # The checkout is for the publish manifest and the overview next to it: run from ide/vs, where both the
       # manifest's overview path and any asset are relative to the manifest.
       - name: Publish it to the Visual Studio Marketplace
@@ -604,17 +628,17 @@ jobs:
         working-directory: ide/vs
         run: |
           $ErrorActionPreference = 'Stop'
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $installs = @(& $vswhere -products * -version '[18.0,19.0)' -property installationPath)
-          $publisher = $null
-          foreach ($install in $installs) {
-            $candidate = Join-Path $install 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
-            if (Test-Path -LiteralPath $candidate) { $publisher = $candidate; break }
-          }
-          if (-not $publisher) { throw 'VsixPublisher.exe was not found in the Visual Studio 2026 installation (the VSSDK component).' }
+          # The job's GitHub OIDC token (id-token: write), for the Marketplace audience, and the credential it buys.
+          $oidc = Invoke-RestMethod -Method Get -Uri "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"; Accept = 'application/json' }
+          if (-not $oidc.value) { throw 'GitHub returned no OIDC token' }
+          "::add-mask::$($oidc.value)"
+          $exchange = Invoke-RestMethod -Method Post -Uri 'https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1' -Headers @{ Authorization = "FederatedToken $($oidc.value)"; Accept = 'application/json' } -ContentType 'application/json' -Body (@{ publisherName = 'lesliebeijing' } | ConvertTo-Json)
+          $credential = $exchange.credential
+          if (-not $credential) { throw 'the Marketplace OIDC token exchange returned no credential' }
+          "::add-mask::$credential"
           $vsix = Join-Path $env:GITHUB_WORKSPACE 'downloaded/vs/arazor-vs-${{ needs.vs-extension.outputs.version }}.vsix'
           $manifest = Join-Path $env:GITHUB_WORKSPACE 'ide/vs/vs-publish.json'
-          & $publisher publish -payload $vsix -publishManifest $manifest -oidc
+          & $env:VSIXPUBLISHER publish -payload $vsix -publishManifest $manifest -personalAccessToken $credential
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content $env:GITHUB_STEP_SUMMARY 'Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio'
 

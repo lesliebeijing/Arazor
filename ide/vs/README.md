@@ -114,10 +114,12 @@ Identity Id 仍是原来那个，装过的扩展靠它更新）。`vs-publish.js
 发布时用的 manifest 和 overview。
 
 GitHub Actions 的 `native-aot.yml` 每次运行都在 `windows-2025`（带 Visual Studio 2026）上跑 `build.ps1`（`vs-extension` job），
-把 `dist\arazor-vs-<版本>.vsix` 作为 artifact 上传；推送版本 tag 时 `publish-vs` job 用 Visual Studio 2026 里的
-`VsixPublisher.exe publish ... -oidc` 发布它（受信任发布，不要 PAT），GitHub Release 也挂着这个 `.vsix`。扩展的版本是
-`Arazor.VisualStudio.csproj` 的 `Version`，和 VSIX 清单里的 `Version` 一起改；它和仓库 tag 的版本无关。市场已经有同版本时，
-VsixPublisher 会覆盖它，所以重跑同一个 tag 没有问题。
+把 `dist\arazor-vs-<版本>.vsix` 作为 artifact 上传；推送版本 tag 时 `publish-vs` job 发布它：用 GitHub 的 OIDC 令牌换一个
+15 分钟有效的市场凭据（和 vsce 同一套交换），再以 `-personalAccessToken` 交给 `VsixPublisher.exe`（不要 PAT）。GitHub Release
+也挂着这个 `.vsix`。VsixPublisher 用 `Microsoft.VSSDK.BuildTools` 18.12.1606 里的那一份：VS 2026 里自带的 18.13 每次上传
+都会得到 `VS30063`（不是授权设置的问题，18.12.1606 能上传），而它自己的 `-oidc` 交换没带市场要求的 api-version
+（VsixPub0047），所以凭据由 job 自己换。扩展的版本是 `Arazor.VisualStudio.csproj` 的 `Version`，和 VSIX 清单里的 `Version`
+一起改；它和仓库 tag 的版本无关。市场已经有同版本时，VsixPublisher 会覆盖它，所以重跑同一个 tag 没有问题。
 
 受信任发布认的是 publisher `lesliebeijing` 的 Trusted Publishing policy（Repository owner `lesliebeijing`、Repository
 `Arazor`、Workflow `native-aot.yml`，和 VS Code 扩展共用）。清单里的 `Description` 要在 280 个字符以内（VsixPublisher 的
