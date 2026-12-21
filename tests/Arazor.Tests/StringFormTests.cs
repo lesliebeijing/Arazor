@@ -1,13 +1,9 @@
-using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.LogicalTree;
 using Avalonia.Media;
-using Avalonia.Threading;
 using Arazor.Runtime;
+using Arazor.Testing;
 using Arazor.Tests.Fixtures;
 using Xunit;
 
@@ -19,24 +15,6 @@ namespace Arazor.Tests;
 /// </summary>
 public sealed class StringFormTests
 {
-    private static IEnumerable<ILogical> Descendants(ILogical root)
-    {
-        foreach (var child in root.LogicalChildren)
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child)) yield return descendant;
-        }
-    }
-
-    private static T Find<T>(Control root, string name) where T : Control
-        => Descendants(root).OfType<T>().First(control => control.Name == name);
-
-    private static void Settle()
-    {
-        Dispatcher.UIThread.RunJobs();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
-    }
-
     private static Avalonia.Media.Color ColorOf(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
 
     [AvaloniaFact]
@@ -45,9 +23,9 @@ public sealed class StringFormTests
         var view = new StringForms();
         var window = new Window { Width = 240, Height = 160, Content = view };
         window.Show();
-        Settle();
-        var status = Find<TextBlock>(view, "status");
-        var frame = Find<Border>(view, "frame");
+        TestUi.Settle(window);
+        var status = TestUi.ByName<TextBlock>(view, "status");
+        var frame = TestUi.ByName<Border>(view, "frame");
 
         Assert.Equal(Avalonia.Media.Color.Parse("#22C55E"), ColorOf(status.Foreground));
         Assert.Equal(new Thickness(8, 4), status.Padding);
@@ -58,36 +36,36 @@ public sealed class StringFormTests
         var green = status.Foreground;
 
         view.Failed = true;
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(Avalonia.Media.Color.Parse("#EF4444"), ColorOf(status.Foreground));
 
         // One brush is made for a color and shared: coming back to a color is coming back to its brush.
         view.Failed = false;
-        Settle();
+        TestUi.Settle(window);
         Assert.Same(green, status.Foreground);
 
         // A color by its name, as the generator accepts it in a literal.
         view.Tone = "AliceBlue";
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(Avalonia.Media.Color.Parse("AliceBlue"), ColorOf(frame.Background));
         view.Tone = "Transparent";
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(Avalonia.Media.Color.Parse("#00FFFFFF"), ColorOf(frame.Background));
 
         view.Pad = "1, 2, 3, 4";
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(new Thickness(1, 2, 3, 4), status.Padding);
 
         view.Radius = "6, 2";
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(new CornerRadius(6, 2), frame.CornerRadius);
 
         view.Font = "Menlo";
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal("Menlo", status.FontFamily.FamilyNames.PrimaryFamilyName);
 
         view.Column = "Auto"; // a parameter of a component is given the same reading
-        Settle();
+        TestUi.Settle(window);
         Assert.Equal(GridLength.Auto, view.ColumnHost!.Length);
         window.Close();
     }

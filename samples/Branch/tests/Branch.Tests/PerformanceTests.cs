@@ -22,7 +22,7 @@ public sealed class PerformanceTests
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, new[] { Chain(depth) })));
         TestData.SetDocument(path);
         var watch = Stopwatch.StartNew();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         watch.Stop();
         var session = view.SessionForTests;
         var controlCount = TestUi.Descendants(window).OfType<Control>().Count();
@@ -61,7 +61,7 @@ public sealed class PerformanceTests
         Assert.Null(OutlineDocumentStore.Save(path,
             new OutlineSession(path, new[] { new OutlineNode(title: "Before") })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var root = view.SessionForTests.Roots[0];
         var box = TestUi.Find<OutlineNodeView>(window, item => ReferenceEquals(item.Node, root)).TitleBox!;
         var watch = Stopwatch.StartNew();
@@ -90,7 +90,7 @@ public sealed class PerformanceTests
         TestData.SetDocument(path);
 
         var watch = Stopwatch.StartNew();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         watch.Stop();
         var session = view.SessionForTests;
         var controlCount = TestUi.Descendants(window).OfType<Control>().Count();

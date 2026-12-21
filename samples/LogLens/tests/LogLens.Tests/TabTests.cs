@@ -14,22 +14,22 @@ public sealed class TabTests
         var secondPath = Path.Combine(directory, "second.log");
         File.WriteAllText(firstPath, "INFO first\n");
         File.WriteAllText(secondPath, "INFO second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, firstPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, firstPath);
         var first = view.ActiveTabForTests!;
-        TestUi.OpenFile(window, view, secondPath);
+        LensUi.OpenFile(window, view, secondPath);
         var second = view.ActiveTabForTests!;
 
         Assert.Equal(2, view.TabsForTests.Count);
         Assert.Same(second, view.ActiveTabForTests);
-        Assert.NotNull(TestUi.Tab(view, "first.log"));
-        Assert.NotNull(TestUi.Tab(view, "second.log"));
+        Assert.NotNull(LensUi.Tab(view, "first.log"));
+        Assert.NotNull(LensUi.Tab(view, "second.log"));
 
         File.AppendAllText(firstPath, "INFO first-again\n");
         TestUi.WaitUntil(window, () => first.VisibleLines.Count == 2);
         Assert.Same(second, view.ActiveTabForTests);
 
-        TestUi.Click(window, TestUi.Tab(view, "first.log"));
+        TestUi.Click(window, LensUi.Tab(view, "first.log"));
         TestUi.WaitUntil(window, () => ReferenceEquals(view.ActiveTabForTests, first));
         Assert.Equal(2, view.VisibleCountForTests);
         Assert.Equal("INFO first-again", first.VisibleLines[1].Text);
@@ -41,9 +41,9 @@ public sealed class TabTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "duplicate.log");
         File.WriteAllText(path, "INFO one\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
+        LensUi.OpenFile(window, view, path);
 
         Assert.Single(view.TabsForTests);
         Assert.Contains("已切换", view.NoticeForTests);
@@ -58,26 +58,26 @@ public sealed class TabTests
         var secondPath = Path.Combine(directory, "two.log");
         File.WriteAllText(firstPath, "INFO alpha\n");
         File.WriteAllText(secondPath, "INFO beta\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, firstPath);
-        TestUi.OpenFile(window, view, secondPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, firstPath);
+        LensUi.OpenFile(window, view, secondPath);
 
         TestUi.SetText(window, "搜索当前标签…", "beta");
         TestUi.WaitUntil(window, () => view.VisibleCountForTests == 1);
-        TestUi.Click(window, TestUi.Tab(view, "one.log"));
+        TestUi.Click(window, LensUi.Tab(view, "one.log"));
         TestUi.WaitUntil(window, () => view.ActiveTabForTests!.Title == "one.log");
-        Assert.Equal("", TestUi.SearchText(window));
+        Assert.Equal("", LensUi.SearchText(window));
         TestUi.SetText(window, "搜索当前标签…", "alpha");
         TestUi.WaitUntil(window, () => view.VisibleCountForTests == 1);
 
         TestUi.Click(window, TestUi.Button(window, "暂停"));
-        TestUi.Click(window, TestUi.Tab(view, "two.log"));
+        TestUi.Click(window, LensUi.Tab(view, "two.log"));
         TestUi.WaitUntil(window, () => view.ActiveTabForTests!.Title == "two.log");
         Assert.NotNull(TestUi.Button(window, "暂停"));
-        TestUi.Click(window, TestUi.Tab(view, "one.log"));
+        TestUi.Click(window, LensUi.Tab(view, "one.log"));
         TestUi.WaitUntil(window, () => view.ActiveTabForTests!.Title == "one.log");
         Assert.NotNull(TestUi.Button(window, "继续"));
-        Assert.Equal("alpha", TestUi.SearchText(window));
+        Assert.Equal("alpha", LensUi.SearchText(window));
         window.Close();
     }
 
@@ -89,15 +89,15 @@ public sealed class TabTests
         var secondPath = Path.Combine(directory, "second.log");
         File.WriteAllText(firstPath, "first\n");
         File.WriteAllText(secondPath, "second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, firstPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, firstPath);
         var first = view.ActiveTabForTests!;
-        TestUi.OpenFile(window, view, secondPath);
+        LensUi.OpenFile(window, view, secondPath);
         var second = view.ActiveTabForTests!;
-        TestUi.Click(window, TestUi.Tab(view, "first.log"));
+        TestUi.Click(window, LensUi.Tab(view, "first.log"));
         TestUi.WaitUntil(window, () => ReferenceEquals(view.ActiveTabForTests, first));
 
-        TestUi.Click(window, TestUi.TabClose(view, "second.log"));
+        TestUi.Click(window, LensUi.TabClose(view, "second.log"));
         TestUi.WaitUntil(window, () => view.TabsForTests.Count == 1);
         Assert.Same(first, view.ActiveTabForTests);
         TestUi.WaitUntil(window, () => second.TailTask!.IsCompleted && second.ConsumerTask!.IsCompleted);
@@ -118,17 +118,17 @@ public sealed class TabTests
         var secondPath = Path.Combine(directory, "second.log");
         File.WriteAllText(firstPath, "first\n");
         File.WriteAllText(secondPath, "second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, firstPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, firstPath);
         var first = view.ActiveTabForTests!;
-        TestUi.OpenFile(window, view, secondPath);
+        LensUi.OpenFile(window, view, secondPath);
         Assert.Equal(2, view.TabsForTests.Count);
 
-        TestUi.Click(window, TestUi.TabClose(view, "second.log"));
+        TestUi.Click(window, LensUi.TabClose(view, "second.log"));
         TestUi.WaitUntil(window, () => view.TabsForTests.Count == 1);
 
         Assert.Same(first, view.ActiveTabForTests);
-        Assert.NotNull(TestUi.Tab(view, "first.log"));
+        Assert.NotNull(LensUi.Tab(view, "first.log"));
         window.Close();
     }
 
@@ -140,9 +140,9 @@ public sealed class TabTests
         var secondPath = Path.Combine(directory, "second.log");
         File.WriteAllText(firstPath, "first\n");
         File.WriteAllText(secondPath, "second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, firstPath);
-        TestUi.OpenFile(window, view, secondPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, firstPath);
+        LensUi.OpenFile(window, view, secondPath);
         var tabs = view.TabsForTests.ToArray();
 
         window.Close();
@@ -161,12 +161,12 @@ public sealed class TabTests
         var runningPath = Path.Combine(directory, "running.log");
         File.WriteAllText(pausedPath, "paused one\n");
         File.WriteAllText(runningPath, "running one\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, pausedPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, pausedPath);
         var paused = view.ActiveTabForTests!;
-        TestUi.OpenFile(window, view, runningPath);
+        LensUi.OpenFile(window, view, runningPath);
         var running = view.ActiveTabForTests!;
-        TestUi.Click(window, TestUi.Tab(view, "paused.log"));
+        TestUi.Click(window, LensUi.Tab(view, "paused.log"));
         TestUi.WaitUntil(window, () => ReferenceEquals(view.ActiveTabForTests, paused));
 
         TestUi.Click(window, TestUi.Button(window, "暂停"));

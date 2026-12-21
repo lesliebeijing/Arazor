@@ -30,9 +30,9 @@ public sealed class ScreenshotTests
             "2026-12-17 11:40:06.512 INFO  database connection restored",
         }) + "\n");
 
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, workerPath);
-        TestUi.OpenFile(window, view, appPath);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, workerPath);
+        LensUi.OpenFile(window, view, appPath);
         TestUi.Settle(window);
 
         var frame = window.CaptureRenderedFrame();

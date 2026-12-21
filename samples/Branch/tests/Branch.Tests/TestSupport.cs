@@ -14,10 +14,5 @@ internal static class TestData
     public static void SetDocument(string path)
         => Environment.SetEnvironmentVariable(DocumentEnvironmentVariable, path);
 
-    public static string NewDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "BranchTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
+    public static string NewDirectory() => TestFiles.NewDirectory("BranchTests");
 }

@@ -49,7 +49,7 @@ public sealed class ScreenshotTests
             ---
             """);
 
-        var (window, view) = TestUi.OpenFileApp(note);
+        var (window, view) = InkUi.OpenFileApp(note);
         TestUi.WaitUntil(window, () => view.PreviewBlocksForTests.Count > 0);
         TestUi.WaitUntil(window, () => TestUi.FindAll<MarkdownImageBlock>(window).Any(block => block.BitmapForTests != null), 5000);
         TestUi.PumpFor(window, 180);

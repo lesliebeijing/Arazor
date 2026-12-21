@@ -18,9 +18,9 @@ public sealed class PerformanceTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "initial-10k.log");
         File.WriteAllText(path, BuildLines(10_000));
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = LensUi.OpenFreshApp();
         var watch = Stopwatch.StartNew();
-        TestUi.OpenFile(window, view, path, pollMs: 1, timeoutMs: 30_000);
+        LensUi.OpenFile(window, view, path, pollMs: 1, timeoutMs: 30_000);
         watch.Stop();
         var realized = RealizedLineCount(window);
         var tab = view.ActiveTabForTests!;
@@ -39,8 +39,8 @@ public sealed class PerformanceTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "append-10k.log");
         File.WriteAllText(path, "INFO start\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path, pollMs: 1);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path, pollMs: 1);
         var tab = view.ActiveTabForTests!;
         var addition = BuildLines(10_000, start: 1);
 
@@ -63,9 +63,9 @@ public sealed class PerformanceTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "scan-100k.log");
         File.WriteAllText(path, BuildLines(100_000));
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = LensUi.OpenFreshApp();
         var watch = Stopwatch.StartNew();
-        TestUi.OpenFile(window, view, path, pollMs: 1, timeoutMs: 60_000);
+        LensUi.OpenFile(window, view, path, pollMs: 1, timeoutMs: 60_000);
         watch.Stop();
         var tab = view.ActiveTabForTests!;
         var realized = RealizedLineCount(window);

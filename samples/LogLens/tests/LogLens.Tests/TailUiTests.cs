@@ -12,9 +12,9 @@ public sealed class TailUiTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "app.log");
         File.WriteAllText(path, "INFO one\nERROR two\n");
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = LensUi.OpenFreshApp();
 
-        TestUi.OpenFile(window, view, path);
+        LensUi.OpenFile(window, view, path);
 
         Assert.True(view.IsLoadCompleteForTests);
         Assert.Equal(2, view.VisibleCountForTests);
@@ -33,8 +33,8 @@ public sealed class TailUiTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "pause.log");
         File.WriteAllText(path, "one\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         Assert.Equal(1, view.VisibleCountForTests);
 
         TestUi.Click(window, TestUi.Button(window, "暂停"));
@@ -54,8 +54,8 @@ public sealed class TailUiTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "rotate.log");
         File.WriteAllText(path, "old0\nold1\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
 
         File.WriteAllText(path, "new\n");
         TestUi.WaitUntil(window, () => view.ActiveTabForTests!.VisibleLines.Any(line => line.Text == "new"));
@@ -73,7 +73,7 @@ public sealed class TailUiTests
     [AvaloniaFact]
     public void The_path_prompt_validates_input_and_a_missing_file_does_not_open_a_tab()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = LensUi.OpenFreshApp();
         TestUi.Click(window, TestUi.Button(window, "打开文件"));
         TestUi.Click(window, TestUi.Button(TestUi.DialogBox(window), "打开"));
         Assert.Equal("路径不能为空。", TestUi.DialogText(window, "dialog-error"));
@@ -97,8 +97,8 @@ public sealed class TailUiTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "close.log");
         File.WriteAllText(path, "one\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         var tab = view.ActiveTabForTests!;
 
         window.Close();

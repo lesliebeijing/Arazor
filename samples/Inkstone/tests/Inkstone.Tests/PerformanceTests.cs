@@ -24,9 +24,9 @@ public sealed class PerformanceTests
         _output.WriteLine($"parse {source.Length} chars / {parsed.Count} blocks: {parseWatch.ElapsedMilliseconds} ms");
         Assert.True(parseWatch.ElapsedMilliseconds < 2000);
 
-        var (window, view) = TestUi.OpenEmptyApp();
+        var (window, view) = InkUi.OpenEmptyApp();
         var previewWatch = Stopwatch.StartNew();
-        TestUi.Editor(window).Text = source;
+        InkUi.Editor(window).Text = source;
         TestUi.Settle(window);
         TestUi.WaitUntil(window, () => view.PreviewBlocksForTests.Count == parsed.Count, 30000);
         previewWatch.Stop();
@@ -37,7 +37,7 @@ public sealed class PerformanceTests
 
         for (var i = 0; i < 60; i++)
         {
-            TestUi.Editor(window).Text = $"# Draft {i}\n\nText **bold {i}** and *italic*.";
+            InkUi.Editor(window).Text = $"# Draft {i}\n\nText **bold {i}** and *italic*.";
             TestUi.Settle(window);
         }
         Assert.Equal(2, view.PreviewBlocksForTests.Count);

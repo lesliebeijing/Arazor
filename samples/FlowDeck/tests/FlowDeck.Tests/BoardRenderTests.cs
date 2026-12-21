@@ -23,7 +23,7 @@ public sealed class BoardRenderTests
                 new BoardColumn(secondColumnId, "进行中", Array.Empty<BoardCard>()),
             }),
         });
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
 
         view.ShowWorkspaceForTests(workspace);
         TestUi.Settle(window);
@@ -61,7 +61,7 @@ public sealed class BoardRenderTests
                 original.Columns[1],
             },
         };
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
 
         view.ShowWorkspaceForTests(new Workspace(new[] { original }));
         TestUi.Settle(window);

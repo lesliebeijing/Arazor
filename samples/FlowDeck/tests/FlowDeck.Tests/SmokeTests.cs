@@ -9,7 +9,7 @@ public sealed class SmokeTests
     [AvaloniaFact]
     public void The_main_window_opens_with_the_FlowDeck_view()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
 
         Assert.Equal("FlowDeck", window.Title);
         Assert.IsType<MainView>(view);

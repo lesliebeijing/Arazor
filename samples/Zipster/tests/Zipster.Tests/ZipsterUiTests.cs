@@ -19,7 +19,7 @@ public sealed class ZipsterUiTests
     {
         using var temp = new TempDirectory();
         var archive = await CreateUiZipAsync(temp);
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenArchiveAsync(archive);
@@ -76,7 +76,7 @@ public sealed class ZipsterUiTests
         await CreateUiZipAsync(temp);
         temp.Write("notes.txt", "hello from notes\n");
 
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenDirectoryAsync(temp.Root);
@@ -110,7 +110,7 @@ public sealed class ZipsterUiTests
     {
         using var temp = new TempDirectory();
         var archive = await CreateUiZipAsync(temp);
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenArchiveAsync(archive);
@@ -150,7 +150,7 @@ public sealed class ZipsterUiTests
     {
         using var temp = new TempDirectory();
         temp.Write("payload/hello.txt", "hello add\n");
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenDirectoryAsync(temp.Root);
@@ -185,7 +185,7 @@ public sealed class ZipsterUiTests
     {
         using var temp = new TempDirectory();
         var archive = await CreateUiZipAsync(temp);
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenArchiveAsync(archive);
@@ -219,7 +219,7 @@ public sealed class ZipsterUiTests
         using var temp = new TempDirectory();
         var archive = await CreateUiZipAsync(temp);
         var fake = temp.Write("notreally.zip", "this is not an archive");
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenArchiveAsync(archive);
@@ -246,7 +246,7 @@ public sealed class ZipsterUiTests
         await CreateUiZipAsync(temp);
         temp.Write("alpha.txt", "a");
         temp.Write("zeta.txt", "z");
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenDirectoryAsync(temp.Root);

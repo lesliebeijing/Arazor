@@ -12,8 +12,8 @@ public sealed class CopyTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "copy.log");
         File.WriteAllText(path, "INFO first\nERROR second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         var list = TestUi.Find<ListBox>(window);
         list.SelectedIndex = 1;
         TestUi.Settle(window);

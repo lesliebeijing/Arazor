@@ -183,7 +183,7 @@ public sealed class OutlineEditUiTests
         var path = Path.Combine(TestData.NewDirectory(), "edit.branch.json");
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, roots)));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         return (window, view, view.SessionForTests);
     }
 

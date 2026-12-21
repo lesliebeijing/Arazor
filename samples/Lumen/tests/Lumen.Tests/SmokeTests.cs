@@ -9,7 +9,7 @@ public sealed class SmokeTests
     [AvaloniaFact]
     public void Main_window_shows_the_lumen_heading()
     {
-        var (window, view) = TestUi.OpenEmptyApp();
+        var (window, view) = LumenUi.OpenEmptyApp();
 
         Assert.Equal("Lumen", window.Title);
         Assert.IsType<MainView>(window.Content);

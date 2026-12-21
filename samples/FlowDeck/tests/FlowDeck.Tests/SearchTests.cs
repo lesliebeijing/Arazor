@@ -36,17 +36,17 @@ public sealed class SearchTests
     {
         var (window, view) = OpenWithSearchableCards();
         TestUi.SetText(window, "搜索卡片…", "Alpha");
-        var card = TestUi.Card(view, "Alpha");
-        var doing = TestUi.Column(view, "进行中");
+        var card = DeckUi.Card(view, "Alpha");
+        var doing = DeckUi.Column(view, "进行中");
         var target = TestUi.Center(window, doing);
 
-        TestUi.DragCardTo(window, card, target);
+        DeckUi.DragCardTo(window, card, target);
         Assert.Equal(new[] { "Alpha", "Beta" }, Titles(view, "待办"));
         Assert.Equal(new[] { "Gamma" }, Titles(view, "进行中"));
         Assert.Empty(TestUi.FindAll<CardEditorDialog>(window));
-        Assert.False(TestUi.Button(TestUi.Column(view, "待办"), "＋ 卡片").IsEnabled);
+        Assert.False(TestUi.Button(DeckUi.Column(view, "待办"), "＋ 卡片").IsEnabled);
 
-        card = TestUi.Card(view, "Alpha");
+        card = DeckUi.Card(view, "Alpha");
         card.Focus();
         TestUi.Settle(window);
         TestUi.Key(window, PhysicalKey.ArrowDown, RawInputModifiers.Control);
@@ -55,7 +55,7 @@ public sealed class SearchTests
         Assert.Equal(new[] { "Alpha", "Beta" }, Titles(view, "待办"));
         Assert.Equal(new[] { "Gamma" }, Titles(view, "进行中"));
 
-        TestUi.Click(window, TestUi.Card(view, "Alpha"));
+        TestUi.Click(window, DeckUi.Card(view, "Alpha"));
         Assert.NotNull(TestUi.Find<CardEditorDialog>(window));
     }
 
@@ -68,7 +68,7 @@ public sealed class SearchTests
         workspace = BoardOps.AddCard(workspace, board.Id, todo.Id, Guid.NewGuid(), "Alpha", "first note");
         workspace = BoardOps.AddCard(workspace, board.Id, todo.Id, Guid.NewGuid(), "Beta", "green note");
         workspace = BoardOps.AddCard(workspace, board.Id, doing.Id, Guid.NewGuid(), "Gamma", "BLUE note");
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
         view.ShowWorkspaceForTests(workspace);
         TestUi.Settle(window);
         return (window, view);

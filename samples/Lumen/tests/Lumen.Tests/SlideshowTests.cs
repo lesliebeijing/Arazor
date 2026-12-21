@@ -12,7 +12,7 @@ public sealed class SlideshowTests
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "a.png", 200, 100);
         TestImages.Png(directory, "b.png", 200, 100);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var first = view.SelectedEntryForTests!;
 

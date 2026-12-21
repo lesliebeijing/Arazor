@@ -9,7 +9,7 @@ public sealed class SmokeTests
     [AvaloniaFact]
     public void Main_window_shows_the_branch_heading()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = BranchUi.OpenFreshApp();
 
         Assert.Equal("Branch", window.Title);
         Assert.IsType<MainView>(window.Content);

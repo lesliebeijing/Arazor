@@ -11,8 +11,8 @@ public sealed class ImportExportTests
     [AvaloniaFact]
     public void Import_appends_with_new_ids_clears_filters_and_export_round_trips()
     {
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.CreateSnippet(window, "Existing", "C#", "existing", "existing body");
+        var (window, view) = VaultUi.OpenFreshApp();
+        VaultUi.CreateSnippet(window, "Existing", "C#", "existing", "existing body");
         TestUi.SetText(window, "搜索标题、语言、标签或正文", "does not match");
 
         var importPath = Path.Combine(TestData.NewDirectory(), "import.json");

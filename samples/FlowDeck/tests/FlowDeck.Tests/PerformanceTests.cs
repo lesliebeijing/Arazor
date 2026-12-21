@@ -18,7 +18,7 @@ public sealed class PerformanceTests
     public void Two_hundred_and_forty_cards_render_filter_and_move()
     {
         var workspace = BuildWorkspace();
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
         var watch = Stopwatch.StartNew();
         view.ShowWorkspaceForTests(workspace);
         TestUi.Settle(window);
@@ -36,7 +36,7 @@ public sealed class PerformanceTests
         Assert.Equal(1, visible);
 
         TestUi.SetText(window, "搜索卡片…", "");
-        var card = TestUi.Card(view, "Card 5");
+        var card = DeckUi.Card(view, "Card 5");
         card.Focus();
         TestUi.Settle(window);
         watch.Restart();
@@ -46,7 +46,7 @@ public sealed class PerformanceTests
         _output.WriteLine($"move one card in an 80-card column: {watch.ElapsedMilliseconds} ms; first cards: {string.Join(", ", moved)}");
         Assert.Equal("Card 6", moved[5]);
         Assert.Equal("Card 5", moved[6]);
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
     }
 
     private static Workspace BuildWorkspace()

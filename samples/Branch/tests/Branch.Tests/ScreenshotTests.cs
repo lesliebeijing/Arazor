@@ -14,7 +14,7 @@ public sealed class ScreenshotTests
         var output = Environment.GetEnvironmentVariable("BRANCH_SCREENSHOT_PATH");
         if (string.IsNullOrWhiteSpace(output)) return;
 
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = BranchUi.OpenFreshApp();
         var target = view.SessionForTests.AllNodes().First(node => node.Title.StartsWith("键盘操作", StringComparison.Ordinal));
         TestUi.Find<OutlineNodeView>(window, node => ReferenceEquals(node.Node, target)).TitleBox!.Focus();
         TestUi.Settle(window);

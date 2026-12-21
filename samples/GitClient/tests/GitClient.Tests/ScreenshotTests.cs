@@ -18,7 +18,7 @@ public sealed class ScreenshotTests
         repo.Write("Models/GitCommit.cs", "namespace Demo;\n\npublic sealed record GitCommit(string Subject);\n");
         repo.Write("notes.txt", "draft notes\n");
         await repo.RunAsync("add", "Models/GitCommit.cs");
-        var (window, view) = TestUi.Open();
+        var (window, view) = GitUi.Open();
         try
         {
             await view.OpenRepositoryAsync(repo.Root);

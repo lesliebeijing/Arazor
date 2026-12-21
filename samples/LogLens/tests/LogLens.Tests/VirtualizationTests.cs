@@ -13,8 +13,8 @@ public sealed class VirtualizationTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "large.log");
         File.WriteAllText(path, string.Concat(Enumerable.Range(0, 10_000).Select(i => $"INFO line {i}\n")));
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
 
         var realized = window.GetVisualDescendants()
             .OfType<TextBlock>()

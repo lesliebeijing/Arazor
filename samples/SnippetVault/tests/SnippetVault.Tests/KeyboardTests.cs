@@ -10,7 +10,7 @@ public sealed class KeyboardTests
     [AvaloniaFact]
     public void Shortcuts_save_new_and_focus_search()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
         TestUi.SetText(window, "给片段起个名字", "Shortcut");
@@ -33,10 +33,10 @@ public sealed class KeyboardTests
     [AvaloniaFact]
     public void Escape_dismisses_the_confirmation_dialog()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Alpha", "C#", "", "body");
-        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "", "body");
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
@@ -51,12 +51,12 @@ public sealed class KeyboardTests
     [AvaloniaFact]
     public void Arrow_keys_navigate_the_list_without_leaving_a_native_selection()
     {
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.CreateSnippet(window, "Alpha", "C#", "", "alpha");
-        TestUi.CreateSnippet(window, "Beta", "C#", "", "beta");
-        TestUi.CreateSnippet(window, "Gamma", "C#", "", "gamma");
+        var (window, view) = VaultUi.OpenFreshApp();
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "", "alpha");
+        VaultUi.CreateSnippet(window, "Beta", "C#", "", "beta");
+        VaultUi.CreateSnippet(window, "Gamma", "C#", "", "gamma");
 
-        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Alpha"));
         var list = TestUi.Find<ListBox>(window, listBox => listBox.Classes.Contains("snippet-list"));
         Assert.Null(list.SelectedItem);
 
@@ -75,11 +75,11 @@ public sealed class KeyboardTests
     [AvaloniaFact]
     public void Arrow_key_selection_uses_the_unsaved_guard()
     {
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.CreateSnippet(window, "Alpha", "C#", "", "alpha");
-        TestUi.CreateSnippet(window, "Beta", "C#", "", "beta");
+        var (window, view) = VaultUi.OpenFreshApp();
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "", "alpha");
+        VaultUi.CreateSnippet(window, "Beta", "C#", "", "beta");
 
-        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
         TestUi.Key(window, PhysicalKey.ArrowDown);
 

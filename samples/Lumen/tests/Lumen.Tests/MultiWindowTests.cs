@@ -13,7 +13,7 @@ public sealed class MultiWindowTests
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "first.png", 320, 240);
         TestImages.Png(directory, "second.png", 200, 100);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var image = view.SelectedEntryForTests!;
 
@@ -42,7 +42,7 @@ public sealed class MultiWindowTests
     {
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "a.png", 300, 200);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         TestUi.Click(window, TestUi.Button(window, "新窗口"));
         var child = Assert.IsType<ImageDetailWindow>(Assert.Single(view.ChildWindowsForTests));

@@ -11,8 +11,8 @@ public sealed class FilterUiTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "filter.log");
         File.WriteAllText(path, "INFO alpha\nERROR beta\nWARN gamma\nDEBUG delta\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
 
         TestUi.SetText(window, "搜索当前标签…", "alpha");
         TestUi.WaitUntil(window, () => view.VisibleCountForTests == 1);

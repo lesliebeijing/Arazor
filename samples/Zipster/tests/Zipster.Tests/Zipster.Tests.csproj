@@ -22,4 +22,10 @@
   <ItemGroup>
     <None Update="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Finding, clicking, typing, waiting: what the tests of every Arazor application need (TestUi, TestApp, TestFiles). -->
+    <ProjectReference Include="..\..\..\..\src\Arazor.Testing\Arazor.Testing.csproj" />
+  </ItemGroup>
+
 </Project>

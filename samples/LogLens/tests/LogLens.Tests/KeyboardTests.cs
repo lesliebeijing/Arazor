@@ -13,8 +13,8 @@ public sealed class KeyboardTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "keyboard.log");
         File.WriteAllText(path, "INFO one\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         view.LogList!.Focus();
         TestUi.Settle(window);
 
@@ -29,8 +29,8 @@ public sealed class KeyboardTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "keyboard-copy.log");
         File.WriteAllText(path, "INFO first\nERROR second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         var list = TestUi.Find<ListBox>(window);
         list.SelectedIndex = 1;
         list.Focus();
@@ -50,8 +50,8 @@ public sealed class KeyboardTests
     {
         var path = Path.Combine(TestData.NewDirectory(), "keyboard-text.log");
         File.WriteAllText(path, "INFO first\nERROR second\n");
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenFreshApp();
+        LensUi.OpenFile(window, view, path);
         TestUi.Find<ListBox>(window).SelectedIndex = 1;
         view.SearchBox!.Focus();
         TestUi.Settle(window);

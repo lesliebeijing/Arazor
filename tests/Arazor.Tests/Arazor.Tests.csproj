@@ -22,6 +22,11 @@
     <ProjectReference Include="..\..\src\Arazor.LanguageServer\Arazor.LanguageServer.csproj" />
   </ItemGroup>
 
+  <!-- The helpers the tests of an application use (finding, clicking, waiting): the tests here are under them too. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arazor.Testing\Arazor.Testing.csproj" />
+  </ItemGroup>
+
   <!-- Components written for a test only: compiled like the ones of an application. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

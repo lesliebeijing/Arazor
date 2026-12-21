@@ -58,7 +58,7 @@ public sealed class OutlineReuseTests
         Assert.Null(OutlineDocumentStore.Save(secondPath,
             new OutlineSession(secondPath, new[] { new OutlineNode(title: "New root") })));
         TestData.SetDocument(firstPath);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var oldSession = view.SessionForTests;
         Assert.Equal(3, oldSession.LiveNodeViews);
         var oldUnmounted = oldSession.NodeViewsUnmounted;
@@ -80,7 +80,7 @@ public sealed class OutlineReuseTests
         var path = Path.Combine(TestData.NewDirectory(), "reuse.branch.json");
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, roots)));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         return (window, view, view.SessionForTests);
     }
 

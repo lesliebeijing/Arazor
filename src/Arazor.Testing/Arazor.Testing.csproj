@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Arazor.Testing</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <Description>What the tests of an Arazor application were copying from project to project: the headless application, finding controls, clicking, typing, waiting for the interface. Reference it from the test project; dotnet new arazor-tests starts one.</Description>
+    <PackageId>Arazor.Testing</PackageId>
+    <!-- What a pack without a version gets; pack/nuget.sh passes the version of the tag. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>fanglin</Authors>
+    <PackageTags>arazor;avalonia;testing;headless;xunit;desktop;ui</PackageTags>
+    <PackageProjectUrl>https://github.com/lesliebeijing/Arazor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lesliebeijing/Arazor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
+    <!-- The doc comments of the public API go with the assembly, for the tooltips of whoever uses it. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The platform without a window and its real drawing. Nothing of a test framework: the helpers fail with the
+         exceptions of the runtime (InvalidOperationException, TimeoutException), so the test project brings the
+         framework it wants ([AvaloniaFact] is Avalonia.Headless.XUnit's) and this package runs under any. -->
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The runtime the helpers drive: a dependency of the package on Arazor, in the version of this one (the two are
+         packed by the same run, and dotnet pack writes the version it is given into both). A dependency that comes
+         from a project brings its build assets to nobody, NuGet writes that into the package: a test project gets the
+         runtime from here, and the generator through the application it tests (or by referencing Arazor itself, where
+         the tests have .arazor files of their own). -->
+    <ProjectReference Include="..\Arazor.Runtime\Arazor.Runtime.csproj" />
+    <None Include="..\..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="\" Link="logo.png" />
+  </ItemGroup>
+
+</Project>

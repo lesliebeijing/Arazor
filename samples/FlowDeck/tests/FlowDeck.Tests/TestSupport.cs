@@ -18,10 +18,5 @@ internal static class TestData
         return path;
     }
 
-    public static string NewDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "FlowDeckTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
+    public static string NewDirectory() => TestFiles.NewDirectory("FlowDeckTests");
 }

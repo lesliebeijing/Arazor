@@ -129,7 +129,7 @@ BRANCH_SCREENSHOT_PATH="$PWD/samples/Branch/Screenshot.png" \
 
 ## 性能
 
-本机 Debug、Avalonia.Headless、macOS arm64；时间包含 `TestUi.OpenApp` 的显示/布局/渲染等待，控件数为可视树里的 `Control` 总数：
+本机 Debug、Avalonia.Headless、macOS arm64；时间包含 `BranchUi.OpenApp` 的显示/布局/渲染等待，控件数为可视树里的 `Control` 总数：
 
 | 场景 | 打开耗时 | 其它 | 细节 |
 |---|---:|---|---|

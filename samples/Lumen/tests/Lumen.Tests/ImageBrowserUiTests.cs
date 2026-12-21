@@ -17,7 +17,7 @@ public sealed class ImageBrowserUiTests
         TestImages.Png(directory, "a.png", 320, 240);
         TestImages.Png(directory, "b.png", 200, 100);
 
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
 
         var library = view.LibraryForTests!;
         Assert.Equal(new[] { "a.png", "b.png", "c.png" }, library.Entries.Select(entry => entry.FileName));
@@ -37,7 +37,7 @@ public sealed class ImageBrowserUiTests
         for (var i = 0; i < 30; i++)
             TestImages.Png(directory, $"image-{i:00}.png", 40, 30);
 
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         Assert.Equal(30, entries.Count);
         TestUi.WaitUntil(window, () => TestUi.FindAll<ThumbnailTile>(window).Length is > 0 and < 30);
@@ -60,7 +60,7 @@ public sealed class ImageBrowserUiTests
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "a.png", 320, 240);
         TestImages.Png(directory, "b.png", 200, 100);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests?.PixelSize == new PixelSize(320, 240));
         var entries = view.LibraryForTests!.Entries;
 
@@ -76,7 +76,7 @@ public sealed class ImageBrowserUiTests
     public void An_empty_folder_and_a_missing_folder_have_explicit_states()
     {
         var empty = TestData.NewDirectory();
-        var (window, view) = TestUi.OpenFolderApp(empty);
+        var (window, view) = LumenUi.OpenFolderApp(empty);
         Assert.NotNull(view.LibraryForTests);
         Assert.Empty(view.LibraryForTests!.Entries);
         Assert.Null(view.SelectedEntryForTests);

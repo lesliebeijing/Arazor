@@ -12,7 +12,7 @@ public sealed class LumenLifecycleUiTests
     {
         var directory = TestData.NewDirectory();
         for (var i = 0; i < 5; i++) TestImages.Png(directory, $"image-{i}.png", 80, 60);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var library = view.LibraryForTests!;
         TestUi.WaitUntil(window, () => library.Thumbnails.ActiveLeases > 0);
@@ -31,7 +31,7 @@ public sealed class LumenLifecycleUiTests
         var newDirectory = TestData.NewDirectory();
         for (var i = 0; i < 4; i++) TestImages.Png(oldDirectory, $"old-{i}.png", 80, 60);
         TestImages.Png(newDirectory, "new.png", 100, 100);
-        var (window, view) = TestUi.OpenFolderApp(oldDirectory);
+        var (window, view) = LumenUi.OpenFolderApp(oldDirectory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var oldLibrary = view.LibraryForTests!;
         TestUi.WaitUntil(window, () => oldLibrary.Thumbnails.ActiveLeases > 0);
@@ -54,7 +54,7 @@ public sealed class LumenLifecycleUiTests
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "a.png", 320, 240);
         File.WriteAllText(Path.Combine(directory, "b.png"), "not a png");
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         TestUi.WaitUntil(window, () => view.FullImageForTests?.PixelSize == new PixelSize(320, 240));
 
@@ -78,7 +78,7 @@ public sealed class LumenLifecycleUiTests
         TestImages.Png(directory, "a.png", 320, 240);
         TestImages.Png(directory, "b.png", 200, 100);
         TestImages.Png(directory, "c.png", 240, 320);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var list = TestUi.Find<ListBox>(window);

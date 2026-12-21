@@ -16,7 +16,7 @@ public sealed class ScreenshotTests
         if (string.IsNullOrWhiteSpace(path)) return;
 
         var workspace = BuildSampleWorkspace();
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
         view.ShowWorkspaceForTests(workspace);
         TestUi.Settle(window);
 

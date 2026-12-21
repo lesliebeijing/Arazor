@@ -12,7 +12,7 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Cards_can_be_created_edited_and_deleted_with_the_dialogs()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
         var board = view.WorkspaceForTests.Boards[0];
         var column = board.Columns[0];
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
@@ -26,32 +26,32 @@ public sealed class EditorTests
         TestUi.SetText(window, "补充说明（可选）", "2 bottles");
         TestUi.Click(window, TestUi.Button(editor, "保存"));
         Assert.Empty(TestUi.FindAll<CardEditorDialog>(window));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
         var card = Assert.Single(view.WorkspaceForTests.Boards[0].Columns[0].Cards);
         Assert.Equal("Buy milk", card.Title);
         Assert.Equal("2 bottles", card.Notes);
-        Assert.NotNull(TestUi.Card(view, "Buy milk"));
+        Assert.NotNull(DeckUi.Card(view, "Buy milk"));
         Assert.Contains("已添加卡片", view.MessageForTests);
 
-        TestUi.Click(window, TestUi.Card(view, "Buy milk"));
+        TestUi.Click(window, DeckUi.Card(view, "Buy milk"));
         editor = TestUi.Find<CardEditorDialog>(window);
         TestUi.SetText(window, "卡片标题", "Buy milk!");
         TestUi.SetText(window, "补充说明（可选）", "");
         TestUi.Click(window, TestUi.Button(editor, "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
         card = Assert.Single(view.WorkspaceForTests.Boards[0].Columns[0].Cards);
         Assert.Equal("Buy milk!", card.Title);
         Assert.Equal("", card.Notes);
 
-        TestUi.Click(window, TestUi.Card(view, "Buy milk!"));
+        TestUi.Click(window, DeckUi.Card(view, "Buy milk!"));
         editor = TestUi.Find<CardEditorDialog>(window);
         TestUi.Click(window, TestUi.Button(editor, "删除"));
         var confirm = TestUi.DialogBox(window);
         Assert.Contains("Buy milk!", TestUi.DialogText(window, "dialog-message"));
         TestUi.Click(window, TestUi.Button(confirm, "删除"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
         Assert.Empty(view.WorkspaceForTests.Boards[0].Columns[0].Cards);
         Assert.Empty(TestUi.FindAll<CardEditorDialog>(window));
@@ -63,7 +63,7 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Columns_can_be_added_renamed_and_deleted_with_prompts_and_confirmation()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
 
         TestUi.Click(window, TestUi.Button(window, "＋ 列"));
         var prompt = TestUi.DialogBox(window);
@@ -72,7 +72,7 @@ public sealed class EditorTests
 
         TestUi.SetText(window, "例如：待办", "  Review  ");
         TestUi.Click(window, TestUi.Button(prompt, "创建"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
         Assert.Equal(new[] { "待办", "进行中", "完成", "Review" },
             view.WorkspaceForTests.Boards[0].Columns.Select(column => column.Title));
 
@@ -80,7 +80,7 @@ public sealed class EditorTests
         prompt = TestUi.DialogBox(window);
         TestUi.SetText(window, "输入列名称", "复查");
         TestUi.Click(window, TestUi.Button(prompt, "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
         Assert.Equal(new[] { "待办", "进行中", "完成", "复查" },
             view.WorkspaceForTests.Boards[0].Columns.Select(column => column.Title));
 
@@ -88,7 +88,7 @@ public sealed class EditorTests
         var confirm = TestUi.DialogBox(window);
         Assert.Contains("0 张卡片", TestUi.DialogText(window, "dialog-message"));
         TestUi.Click(window, TestUi.Button(confirm, "删除"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
         Assert.Equal(new[] { "待办", "进行中", "完成" },
             view.WorkspaceForTests.Boards[0].Columns.Select(column => column.Title));
     }
@@ -97,17 +97,17 @@ public sealed class EditorTests
     public void Data_survives_reopen_and_the_window_flushes_on_close()
     {
         TestData.UseFreshFile();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = DeckUi.OpenApp();
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
         TestUi.SetText(window, "卡片标题", "Persisted");
         var editor = TestUi.Find<CardEditorDialog>(window);
         TestUi.Click(window, TestUi.Button(editor, "保存"));
         window.Close();
 
-        var (reopened, secondView) = TestUi.OpenApp();
+        var (reopened, secondView) = DeckUi.OpenApp();
 
         Assert.Equal("Persisted", Assert.Single(secondView.WorkspaceForTests.Boards[0].Columns[0].Cards).Title);
-        Assert.NotNull(TestUi.Card(reopened, "Persisted"));
+        Assert.NotNull(DeckUi.Card(reopened, "Persisted"));
     }
 
     [AvaloniaFact]
@@ -115,7 +115,7 @@ public sealed class EditorTests
     {
         var path = TestData.UseNewFile();
         File.WriteAllText(path, "{ nope");
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = DeckUi.OpenApp();
 
         Assert.Contains("备份", view.MessageForTests);
         Assert.Equal(3, view.WorkspaceForTests.Boards[0].Columns.Count);
@@ -124,7 +124,7 @@ public sealed class EditorTests
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
         TestUi.SetText(window, "卡片标题", "After recovery");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
         Assert.Contains("After recovery", File.ReadAllText(path));
     }
 
@@ -135,7 +135,7 @@ public sealed class EditorTests
         var path = Path.Combine(directory, "workspace.json");
         Directory.CreateDirectory(path);
         Environment.SetEnvironmentVariable(FlowDeckStore.DataPathEnvironmentVariable, path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = DeckUi.OpenApp();
 
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
         TestUi.SetText(window, "卡片标题", "Keep me");
@@ -146,10 +146,10 @@ public sealed class EditorTests
         Assert.Contains("保存失败", view.SaveStatusForTests);
 
         Directory.Delete(path, recursive: true);
-        TestUi.Click(window, TestUi.Card(view, "Keep me"));
+        TestUi.Click(window, DeckUi.Card(view, "Keep me"));
         TestUi.SetText(window, "卡片标题", "Keep me too");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
         Assert.False(view.SaveFailedForTests);
         Assert.Equal("已保存", view.SaveStatusForTests);
@@ -159,7 +159,7 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Escape_cancels_the_card_editor_and_the_name_prompt()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
 
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
         Assert.NotNull(TestUi.Find<CardEditorDialog>(window));
@@ -176,22 +176,22 @@ public sealed class EditorTests
     public void Fast_edits_end_with_the_latest_snapshot_on_disk()
     {
         var path = TestData.UseNewFile();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = DeckUi.OpenApp();
         TestUi.Click(window, ColumnButton(view, "待办", "＋ 卡片"));
         TestUi.SetText(window, "卡片标题", "v1");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
-        TestUi.Click(window, TestUi.Card(view, "v1"));
+        TestUi.Click(window, DeckUi.Card(view, "v1"));
         TestUi.SetText(window, "卡片标题", "v2");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.Click(window, TestUi.Card(view, "v2"));
+        TestUi.Click(window, DeckUi.Card(view, "v2"));
         TestUi.SetText(window, "卡片标题", "v3");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.Click(window, TestUi.Card(view, "v3"));
+        TestUi.Click(window, DeckUi.Card(view, "v3"));
         TestUi.SetText(window, "卡片标题", "v4");
         TestUi.Click(window, TestUi.Button(TestUi.Find<CardEditorDialog>(window), "保存"));
-        TestUi.WaitForSaved(window, view);
+        DeckUi.WaitForSaved(window, view);
 
         var text = File.ReadAllText(path);
         Assert.Contains("\"v4\"", text);
@@ -201,7 +201,7 @@ public sealed class EditorTests
 
     private static Button ColumnButton(Control view, string columnTitle, string buttonLabel)
     {
-        var column = TestUi.Column(view, columnTitle);
+        var column = DeckUi.Column(view, columnTitle);
         return TestUi.Button(column, buttonLabel);
     }
 }

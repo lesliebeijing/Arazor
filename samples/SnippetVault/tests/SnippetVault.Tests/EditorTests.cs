@@ -9,7 +9,7 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Create_edit_favorite_and_delete_update_the_model()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
         Assert.Empty(view.Snippets);
 
@@ -29,18 +29,18 @@ public sealed class EditorTests
         Assert.Equal("Console.WriteLine(\"hi\");\n", snippet.Content);
         Assert.False(snippet.IsFavorite);
         Assert.False(view.IsDirty);
-        Assert.Contains("selected", TestUi.SnippetRow(window, "First").Classes);
+        Assert.Contains("selected", VaultUi.SnippetRow(window, "First").Classes);
 
         TestUi.SetText(window, "给片段起个名字", "First edited");
         TestUi.Click(window, TestUi.Button(window, "保存"));
         Assert.Equal("First edited", snippet.Title);
-        Assert.Contains("selected", TestUi.SnippetRow(window, "First edited").Classes);
+        Assert.Contains("selected", VaultUi.SnippetRow(window, "First edited").Classes);
 
         var favorite = TestUi.Find<CheckBox>(window, checkBox => checkBox.Content is string label && label == "收藏这个片段");
         TestUi.Click(window, favorite);
         TestUi.Click(window, TestUi.Button(window, "保存"));
         Assert.True(snippet.IsFavorite);
-        Assert.Contains(TestUi.Descendants(TestUi.SnippetRow(window, "First edited")).OfType<TextBlock>(),
+        Assert.Contains(TestUi.Descendants(VaultUi.SnippetRow(window, "First edited")).OfType<TextBlock>(),
             text => text.Text == "★");
 
         TestUi.Click(window, TestUi.Button(window, "删除"));
@@ -55,13 +55,13 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Unsaved_changes_are_confirmed_before_switching_or_creating()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
-        TestUi.CreateSnippet(window, "Beta", "SQL", "two", "beta body");
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
+        VaultUi.CreateSnippet(window, "Beta", "SQL", "two", "beta body");
         Assert.Equal(2, view.Snippets.Count);
 
-        TestUi.Click(window, TestUi.SnippetRow(window, "Alpha"));
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Alpha"));
         TestUi.SetText(window, "给片段起个名字", "Alpha changed");
 
         TestUi.Click(window, TestUi.Button(window, "+ 新建"));
@@ -78,17 +78,17 @@ public sealed class EditorTests
         Assert.Equal("", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
 
         TestUi.Click(window, TestUi.Button(window, "重置"));
-        TestUi.Click(window, TestUi.SnippetRow(window, "Beta"));
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Beta"));
         Assert.Equal("Beta", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "给片段起个名字").Text);
     }
 
     [AvaloniaFact]
     public void Reset_discards_existing_edits_and_exits_a_new_draft()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Persisted", "C#", "tag", "body");
-        TestUi.Click(window, TestUi.SnippetRow(window, "Persisted"));
+        VaultUi.CreateSnippet(window, "Persisted", "C#", "tag", "body");
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Persisted"));
         TestUi.SetText(window, "给片段起个名字", "Changed");
         TestUi.Click(window, TestUi.Button(window, "重置"));
 
@@ -107,9 +107,9 @@ public sealed class EditorTests
     [AvaloniaFact]
     public void Copy_reports_success()
     {
-        var (window, view) = TestUi.OpenFreshApp();
-        TestUi.CreateSnippet(window, "Copy test", "", "", "copy-me");
-        TestUi.Click(window, TestUi.SnippetRow(window, "Copy test"));
+        var (window, view) = VaultUi.OpenFreshApp();
+        VaultUi.CreateSnippet(window, "Copy test", "", "", "copy-me");
+        TestUi.Click(window, VaultUi.SnippetRow(window, "Copy test"));
         TestUi.Click(window, TestUi.Button(window, "复制"));
 
         Assert.False(view.IsDirty);

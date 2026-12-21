@@ -10,9 +10,9 @@ public sealed class PersistenceTests
     [AvaloniaFact]
     public void Saved_snippets_are_loaded_by_a_new_window()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Persisted", "C#", "tag", "persisted body");
+        VaultUi.CreateSnippet(window, "Persisted", "C#", "tag", "persisted body");
         var favorite = TestUi.Find<CheckBox>(window, checkBox => checkBox.Content is string label && label == "收藏这个片段");
         TestUi.Click(window, favorite);
         TestUi.Click(window, TestUi.Button(window, "保存"));
@@ -68,7 +68,7 @@ public sealed class PersistenceTests
         window.Show();
         TestUi.Settle(window);
 
-        TestUi.CreateSnippet(window, "Not written", "C#", "x", "body");
+        VaultUi.CreateSnippet(window, "Not written", "C#", "x", "body");
 
         Assert.Single(view.Snippets);
         Assert.Contains(TestUi.FindAll<TextBlock>(window), text => text.Text == "保存失败");

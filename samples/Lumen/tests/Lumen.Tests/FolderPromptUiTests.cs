@@ -16,7 +16,7 @@ public sealed class FolderPromptUiTests
     {
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "one.png", 200, 100);
-        var (window, view) = TestUi.OpenEmptyApp();
+        var (window, view) = LumenUi.OpenEmptyApp();
 
         TestUi.Click(window, TestUi.Button(window, "打开文件夹…"));
         var dialog = TestUi.Find<TextPromptDialog>(window);
@@ -42,7 +42,7 @@ public sealed class FolderPromptUiTests
     {
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "one.png", 200, 100);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         var original = view.LibraryForTests;
         var missing = Path.Combine(TestData.NewDirectory(), "does-not-exist");
@@ -67,7 +67,7 @@ public sealed class FolderPromptUiTests
         var directory = TestData.NewDirectory();
         TestImages.Png(directory, "a.png", 200, 100);
         TestImages.Png(directory, "b.png", 200, 100);
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         view.ImageViewer!.Focus();

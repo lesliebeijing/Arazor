@@ -9,12 +9,7 @@ internal static class TestData
     public const string FileEnvironmentVariable = "INKSTONE_FILE";
     public const string ScreenshotEnvironmentVariable = "INKSTONE_SCREENSHOT_PATH";
 
-    public static string NewDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "InkstoneTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
+    public static string NewDirectory() => TestFiles.NewDirectory("InkstoneTests");
 
     public static string NewMarkdownFile(string text = "", string name = "note.md")
     {

@@ -11,7 +11,7 @@ public sealed class GitClientUiTests
         using var repo = await GitTestRepository.CreateAsync();
         repo.Write("readme.md", "hello changed\n");
         repo.Write("notes.txt", "untracked\n");
-        var (window, view) = TestUi.Open();
+        var (window, view) = GitUi.Open();
         try
         {
             await view.OpenRepositoryAsync(repo.Root);
@@ -46,7 +46,7 @@ public sealed class GitClientUiTests
         using var repo = await GitTestRepository.CreateAsync();
         repo.Write("readme.md", "hello again\n");
         repo.Write("notes.txt", "untracked\n");
-        var (window, view) = TestUi.Open();
+        var (window, view) = GitUi.Open();
         try
         {
             await view.OpenRepositoryAsync(repo.Root);

@@ -16,11 +16,11 @@ public sealed class MenuTests
         var workspace = BoardOps.CreateDefaultWorkspace();
         var board = workspace.Boards[0];
         workspace = BoardOps.AddCard(workspace, board.Id, board.Columns[0].Id, Guid.NewGuid(), "A");
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = DeckUi.OpenFreshApp();
         view.ShowWorkspaceForTests(workspace);
         TestUi.Settle(window);
 
-        var menu = Assert.IsType<ContextMenu>(TestUi.Card(view, "A").ContextMenu);
+        var menu = Assert.IsType<ContextMenu>(DeckUi.Card(view, "A").ContextMenu);
         var items = menu.Items.OfType<MenuItem>().ToArray();
         Assert.Equal(new[] { "编辑", "删除" }, items.Select(item => item.Header as string).ToArray());
 
@@ -29,7 +29,7 @@ public sealed class MenuTests
         Assert.NotNull(TestUi.Find<CardEditorDialog>(window));
         TestUi.Key(window, PhysicalKey.Escape);
 
-        menu = Assert.IsType<ContextMenu>(TestUi.Card(view, "A").ContextMenu);
+        menu = Assert.IsType<ContextMenu>(DeckUi.Card(view, "A").ContextMenu);
         menu.Items.OfType<MenuItem>().ElementAt(1).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         TestUi.Settle(window);
         Assert.True(TestUi.HasDialog(window));

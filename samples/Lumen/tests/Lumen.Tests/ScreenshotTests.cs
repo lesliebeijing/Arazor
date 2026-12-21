@@ -23,7 +23,7 @@ public sealed class ScreenshotTests
         TestImages.Png(directory, "quartz.png", 1400, 1000, 0xFF6D28D9, 0xFFFFFFFF);
         TestImages.Png(directory, "sunroom.png", 1200, 1200, 0xFF0F766E, 0xFFFDE047);
 
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         TestUi.Find<Avalonia.Controls.ListBox>(window).SelectedItem = entries[3];
         TestUi.WaitUntil(window, () => ReferenceEquals(view.SelectedEntryForTests, entries[3]) &&

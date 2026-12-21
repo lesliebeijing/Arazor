@@ -28,7 +28,7 @@ public sealed class OutlineEdgeTests
         var path = Path.Combine(TestData.NewDirectory(), "empty.branch.json");
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path)));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
 
         Assert.Empty(view.SessionForTests.Roots);
         Assert.Contains(TestUi.FindAll<TextBlock>(window), block => block.Text == "这个大纲是空的");
@@ -49,7 +49,7 @@ public sealed class OutlineEdgeTests
         Assert.Null(OutlineDocumentStore.Save(path,
             new OutlineSession(path, new[] { new OutlineNode(title: "Before") })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var root = view.SessionForTests.Roots[0];
         File.Delete(path);
         Directory.CreateDirectory(path);
@@ -80,7 +80,7 @@ public sealed class OutlineEdgeTests
             new OutlineNode(title: "C"),
         })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var session = view.SessionForTests;
         var b = session.Roots[1];
         var c = session.Roots[2];

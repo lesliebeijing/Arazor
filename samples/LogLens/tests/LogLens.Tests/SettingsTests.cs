@@ -61,8 +61,8 @@ public sealed class SettingsTests
         TestData.UseFreshSettings();
         var path = Path.Combine(TestData.NewDirectory(), "remembered.log");
         File.WriteAllText(path, "INFO one\n");
-        var (window, view) = TestUi.OpenApp();
-        TestUi.OpenFile(window, view, path);
+        var (window, view) = LensUi.OpenApp();
+        LensUi.OpenFile(window, view, path);
         var follow = TestUi.CheckBox(window, "跟随");
         Assert.True(follow.IsChecked);
 
@@ -70,7 +70,7 @@ public sealed class SettingsTests
         Assert.False(follow.IsChecked);
         window.Close();
 
-        var (reopened, secondView) = TestUi.OpenApp();
+        var (reopened, secondView) = LensUi.OpenApp();
         Assert.False(TestUi.CheckBox(reopened, "跟随").IsChecked);
         TestUi.Click(reopened, TestUi.Button(reopened, "打开文件"));
         var pathBox = TestUi.Find<TextBox>(reopened, box => box.PlaceholderText == "例如：/var/log/app.log");

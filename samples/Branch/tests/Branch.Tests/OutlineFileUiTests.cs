@@ -20,7 +20,7 @@ public sealed class OutlineFileUiTests
         var path = Environment.GetEnvironmentVariable(TestData.DocumentEnvironmentVariable)!;
         Assert.False(File.Exists(path));
 
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
 
         Assert.True(File.Exists(path));
         var loaded = OutlineDocumentStore.Load(path).Session;
@@ -83,7 +83,7 @@ public sealed class OutlineFileUiTests
         SaveSingle(firstPath, "Alpha");
         SaveSingle(secondPath, "Beta");
         TestData.SetDocument(firstPath);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var root = view.SessionForTests.Roots[0];
         NodeView(window, root).TitleBox!.Text = "Alpha edited";
         TestUi.Settle(window);
@@ -188,7 +188,7 @@ public sealed class OutlineFileUiTests
         File.WriteAllText(path, "{ this is not valid json");
         TestData.SetDocument(path);
 
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
 
         Assert.Contains("备份", view.NoticeForTests);
         Assert.True(File.Exists(path));
@@ -206,7 +206,7 @@ public sealed class OutlineFileUiTests
         var path = Path.Combine(TestData.NewDirectory(), "single.branch.json");
         SaveSingle(path, title);
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         return (window, view, path);
     }
 

@@ -9,7 +9,7 @@ public sealed class SmokeTests
     [AvaloniaFact]
     public void The_main_window_opens_with_the_LogLens_view()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = LensUi.OpenFreshApp();
 
         Assert.Equal("LogLens", window.Title);
         Assert.IsType<MainView>(view);

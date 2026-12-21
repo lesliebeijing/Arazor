@@ -34,7 +34,7 @@ public sealed class ScreenshotTests
         var output = Environment.GetEnvironmentVariable("ZIPSTER_SCREENSHOT_PATH");
         if (string.IsNullOrWhiteSpace(output)) return;
 
-        using var temp = new TempDirectory("zipster-shot-");
+        using var temp = new TempDirectory("ZipsterTests");
         temp.Write("files/README.md", Readme);
         temp.Write("files/CHANGELOG.md", "# Changelog\n\n## 1.0.0\n\n- First public drop of Zipster.\n- Added 7Z and RAR reading.\n");
         temp.Write("files/LICENSE", "MIT License\n\nCopyright (c) 2026 Zipster sample\n");
@@ -52,7 +52,7 @@ public sealed class ScreenshotTests
         var archive = temp.PathOf("Zipster-release.zip");
         await ArchiveService.CreateAsync(archive, ArchiveKind.Zip, CompressionPreset.Normal, sources);
 
-        var (window, view) = TestUi.Open();
+        var (window, view) = ZipUi.Open();
         try
         {
             await view.OpenArchiveAsync(archive);

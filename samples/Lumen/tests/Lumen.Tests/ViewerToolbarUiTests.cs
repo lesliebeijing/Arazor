@@ -12,7 +12,7 @@ public sealed class ViewerToolbarUiTests
     [AvaloniaFact]
     public void Zoom_buttons_drive_the_custom_control_and_fit_and_actual_size_are_distinct()
     {
-        var (window, view) = TestUi.OpenFolderApp(ThreeImages());
+        var (window, view) = LumenUi.OpenFolderApp(ThreeImages());
         TestUi.WaitUntil(window, () => view.FullImageForTests != null && !view.IsLoadingImageForTests);
         var viewer = view.ImageViewer!;
 
@@ -32,7 +32,7 @@ public sealed class ViewerToolbarUiTests
     public void Previous_next_and_arrow_keys_change_selection_with_wraparound()
     {
         var directory = ThreeImages();
-        var (window, view) = TestUi.OpenFolderApp(directory);
+        var (window, view) = LumenUi.OpenFolderApp(directory);
         var entries = view.LibraryForTests!.Entries;
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
 
@@ -55,7 +55,7 @@ public sealed class ViewerToolbarUiTests
     [AvaloniaFact]
     public void Plus_minus_zero_and_one_keys_drive_the_viewer_zoom()
     {
-        var (window, view) = TestUi.OpenFolderApp(ThreeImages());
+        var (window, view) = LumenUi.OpenFolderApp(ThreeImages());
         TestUi.WaitUntil(window, () => view.FullImageForTests != null);
         view.ImageViewer!.Focus();
         TestUi.Settle(window);

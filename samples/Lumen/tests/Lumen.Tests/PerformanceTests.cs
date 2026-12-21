@@ -28,7 +28,7 @@ public sealed class PerformanceTests
 
         TestData.SetFolder(directory);
         var watch = Stopwatch.StartNew();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = LumenUi.OpenApp();
         TestData.ClearFolder();
         TestUi.WaitUntil(window, () => view.LibraryForTests?.Entries.Count == 300, 15000, 2);
         watch.Stop();

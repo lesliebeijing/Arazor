@@ -9,7 +9,7 @@ public sealed class SmokeTests
     public void App_opens_without_a_file()
     {
         TestData.ClearFile();
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = InkUi.OpenApp();
         Assert.Same(view, window.Content);
         window.Close();
     }

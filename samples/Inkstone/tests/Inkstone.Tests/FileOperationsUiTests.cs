@@ -12,7 +12,7 @@ public sealed class FileOperationsUiTests
     public void The_path_prompt_opens_a_markdown_file()
     {
         var target = TestData.NewMarkdownFile("# Opened\n\nFrom the prompt.");
-        var (window, view) = TestUi.OpenEmptyApp();
+        var (window, view) = InkUi.OpenEmptyApp();
 
         TestUi.Click(window, TestUi.Button(window, "打开…"));
         var dialog = TestUi.Find<PathPromptDialog>(window);
@@ -32,8 +32,8 @@ public sealed class FileOperationsUiTests
     public void Save_writes_the_current_text_and_clears_the_dirty_state()
     {
         var path = TestData.NewMarkdownFile("old");
-        var (window, view) = TestUi.OpenFileApp(path);
-        TestUi.Editor(window).Text = "new text";
+        var (window, view) = InkUi.OpenFileApp(path);
+        InkUi.Editor(window).Text = "new text";
         TestUi.Settle(window);
         Assert.True(view.IsDirtyForTests);
 
@@ -48,8 +48,8 @@ public sealed class FileOperationsUiTests
     public void Control_S_saves_and_Control_Shift_S_opens_save_as()
     {
         var path = TestData.NewMarkdownFile("old");
-        var (window, view) = TestUi.OpenFileApp(path);
-        TestUi.Editor(window).Text = "keyboard save";
+        var (window, view) = InkUi.OpenFileApp(path);
+        InkUi.Editor(window).Text = "keyboard save";
         TestUi.Settle(window);
 
         TestUi.Key(window, PhysicalKey.S, RawInputModifiers.Control);
@@ -64,8 +64,8 @@ public sealed class FileOperationsUiTests
     public void Save_as_creates_a_new_file_and_updates_the_document_path()
     {
         var target = Path.Combine(TestData.NewDirectory(), "saved-as.md");
-        var (window, view) = TestUi.OpenEmptyApp();
-        TestUi.Editor(window).Text = "# Saved as";
+        var (window, view) = InkUi.OpenEmptyApp();
+        InkUi.Editor(window).Text = "# Saved as";
         TestUi.Settle(window);
         TestUi.Click(window, TestUi.Button(window, "另存为…"));
         var dialog = TestUi.Find<PathPromptDialog>(window);
@@ -84,8 +84,8 @@ public sealed class FileOperationsUiTests
     public void Dirty_new_and_open_ask_before_discarding_edits()
     {
         var path = TestData.NewMarkdownFile("original");
-        var (window, view) = TestUi.OpenFileApp(path);
-        TestUi.Editor(window).Text = "changed";
+        var (window, view) = InkUi.OpenFileApp(path);
+        InkUi.Editor(window).Text = "changed";
         TestUi.Settle(window);
 
         TestUi.Click(window, TestUi.Button(window, "打开…"));
@@ -115,7 +115,7 @@ public sealed class FileOperationsUiTests
     public void Missing_open_paths_report_an_error_and_keep_the_current_note()
     {
         var path = TestData.NewMarkdownFile("keep me");
-        var (window, view) = TestUi.OpenFileApp(path);
+        var (window, view) = InkUi.OpenFileApp(path);
         var missing = Path.Combine(TestData.NewDirectory(), "missing.md");
         TestUi.Click(window, TestUi.Button(window, "打开…"));
         var dialog = TestUi.Find<PathPromptDialog>(window);
@@ -134,8 +134,8 @@ public sealed class FileOperationsUiTests
     [AvaloniaFact]
     public void Invalid_save_directories_keep_the_dirty_document()
     {
-        var (window, view) = TestUi.OpenEmptyApp();
-        TestUi.Editor(window).Text = "unsaved";
+        var (window, view) = InkUi.OpenEmptyApp();
+        InkUi.Editor(window).Text = "unsaved";
         TestUi.Settle(window);
         TestUi.Click(window, TestUi.Button(window, "另存为…"));
         var dialog = TestUi.Find<PathPromptDialog>(window);
@@ -156,7 +156,7 @@ public sealed class FileOperationsUiTests
     public void Oversize_and_non_UTF8_files_are_rejected_without_changing_the_note()
     {
         var current = TestData.NewMarkdownFile("current");
-        var (window, view) = TestUi.OpenFileApp(current);
+        var (window, view) = InkUi.OpenFileApp(current);
         var directory = TestData.NewDirectory();
         var huge = Path.Combine(directory, "huge.md");
         using (var stream = File.Create(huge)) stream.SetLength(4 * 1024 * 1024 + 1);
@@ -186,7 +186,7 @@ public sealed class FileOperationsUiTests
         File.WriteAllBytes(path, new byte[] { 0xEF, 0xBB, 0xBF }
                                    .Concat(System.Text.Encoding.UTF8.GetBytes("# Title\r\n\r\nLine"))
                                    .ToArray());
-        var (window, view) = TestUi.OpenFileApp(path);
+        var (window, view) = InkUi.OpenFileApp(path);
         Assert.Equal("# Title\n\nLine", view.MarkdownForTests);
 
         TestUi.Click(window, TestUi.Button(window, "保存"));
@@ -202,8 +202,8 @@ public sealed class FileOperationsUiTests
     public void Control_O_opens_the_prompt_and_prompt_blocks_other_shortcuts()
     {
         var path = TestData.NewMarkdownFile("hello");
-        var (window, view) = TestUi.OpenFileApp(path);
-        TestUi.Editor(window).Focus();
+        var (window, view) = InkUi.OpenFileApp(path);
+        InkUi.Editor(window).Focus();
         TestUi.Settle(window);
 
         TestUi.Key(window, PhysicalKey.O, RawInputModifiers.Control);
@@ -214,7 +214,7 @@ public sealed class FileOperationsUiTests
         TestUi.Key(window, PhysicalKey.Escape);
         Assert.False(view.IsPromptOpenForTests);
 
-        TestUi.Editor(window).Text = "changed by keyboard test";
+        InkUi.Editor(window).Text = "changed by keyboard test";
         TestUi.Settle(window);
         TestUi.Key(window, PhysicalKey.N, RawInputModifiers.Control);
         var confirm = TestUi.Find<ConfirmDialog>(window);
@@ -228,7 +228,7 @@ public sealed class FileOperationsUiTests
     public void The_open_prompt_prefills_the_current_file_path()
     {
         var path = TestData.NewMarkdownFile("current");
-        var (window, view) = TestUi.OpenFileApp(path);
+        var (window, view) = InkUi.OpenFileApp(path);
         TestUi.Click(window, TestUi.Button(window, "打开…"));
         var dialog = TestUi.Find<PathPromptDialog>(window);
         Assert.Equal(Path.GetFullPath(path), TestUi.Find<TextBox>(dialog).Text);
@@ -240,8 +240,8 @@ public sealed class FileOperationsUiTests
     [AvaloniaFact]
     public void Control_S_without_a_path_opens_save_as_and_empty_paths_are_validated()
     {
-        var (window, view) = TestUi.OpenEmptyApp();
-        TestUi.Editor(window).Text = "new note";
+        var (window, view) = InkUi.OpenEmptyApp();
+        InkUi.Editor(window).Text = "new note";
         TestUi.Settle(window);
         TestUi.Key(window, PhysicalKey.S, RawInputModifiers.Control);
         Assert.True(view.IsPromptOpenForTests);
@@ -264,7 +264,7 @@ public sealed class FileOperationsUiTests
     {
         var missing = Path.Combine(TestData.NewDirectory(), "no-such-note.md");
         TestData.SetFile(missing);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = InkUi.OpenApp();
         TestData.ClearFile();
         TestUi.WaitUntil(window, () => view.HasLoadedFileForTests);
         Assert.Contains("找不到文件", view.NoticeForTests);
@@ -278,12 +278,12 @@ public sealed class FileOperationsUiTests
     public void Save_writes_the_text_snapshot_from_when_it_started()
     {
         var path = TestData.NewMarkdownFile("old");
-        var (window, view) = TestUi.OpenFileApp(path);
+        var (window, view) = InkUi.OpenFileApp(path);
         var first = new string('a', 120_000);
-        TestUi.Editor(window).Text = first;
+        InkUi.Editor(window).Text = first;
         TestUi.Settle(window);
         TestUi.Click(window, TestUi.Button(window, "保存"));
-        TestUi.Editor(window).Text = "newer text";
+        InkUi.Editor(window).Text = "newer text";
         TestUi.Settle(window);
 
         TestUi.WaitUntil(window, () => { try { return new FileInfo(path).Length == first.Length; } catch (IOException) { return false; } });

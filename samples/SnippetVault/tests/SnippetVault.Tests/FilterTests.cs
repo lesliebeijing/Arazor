@@ -10,16 +10,16 @@ public sealed class FilterTests
     [AvaloniaFact]
     public void Search_tag_and_favorite_filters_narrow_the_list()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
-        TestUi.CreateSnippet(window, "Beta", "SQL", "two", "beta body");
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
+        VaultUi.CreateSnippet(window, "Beta", "SQL", "two", "beta body");
 
         var favorite = TestUi.Find<CheckBox>(window, checkBox => checkBox.Content is string label && label == "收藏这个片段");
         TestUi.Click(window, favorite);
         TestUi.Click(window, TestUi.Button(window, "保存"));
 
-        TestUi.CreateSnippet(window, "Gamma", "C#", "one", "gamma body");
+        VaultUi.CreateSnippet(window, "Gamma", "C#", "one", "gamma body");
         Assert.Equal(3, view.Snippets.Count);
         Assert.Equal(3, view.VisibleSnippets.Count);
 
@@ -55,19 +55,19 @@ public sealed class FilterTests
     [AvaloniaFact]
     public void Saving_a_new_snippet_clears_filters_that_would_hide_it()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = VaultUi.OpenFreshApp();
 
-        TestUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
+        VaultUi.CreateSnippet(window, "Alpha", "C#", "one", "alpha body");
         TestUi.SetText(window, "搜索标题、语言、标签或正文", "does not match");
         Assert.Empty(view.VisibleSnippets);
         Assert.Contains(TestUi.FindAll<TextBlock>(window), text => text.Text == "没有匹配的片段");
 
-        TestUi.CreateSnippet(window, "Hidden", "SQL", "two", "hidden body");
+        VaultUi.CreateSnippet(window, "Hidden", "SQL", "two", "hidden body");
 
         Assert.Equal(2, view.Snippets.Count);
         Assert.Equal(2, view.VisibleSnippets.Count);
         Assert.Equal("", TestUi.Find<TextBox>(window, box => box.PlaceholderText == "搜索标题、语言、标签或正文").Text);
-        Assert.Contains(TestUi.Descendants(TestUi.SnippetRow(window, "Hidden")).OfType<TextBlock>(),
+        Assert.Contains(TestUi.Descendants(VaultUi.SnippetRow(window, "Hidden")).OfType<TextBlock>(),
             text => text.Text == "SQL");
     }
 }

@@ -16,7 +16,7 @@ public sealed class OutlineTreeUiTests
         var nodes = MakeChain(4);
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, new[] { nodes[0] })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var session = view.SessionForTests;
         var loadedNodes = session.AllNodes().ToArray();
 
@@ -36,7 +36,7 @@ public sealed class OutlineTreeUiTests
         var nodes = MakeChain(3);
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, new[] { nodes[0] })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var session = view.SessionForTests;
         var root = session.Roots[0];
         var child = root.Children[0];
@@ -64,7 +64,7 @@ public sealed class OutlineTreeUiTests
         var nodes = MakeChain(3);
         Assert.Null(OutlineDocumentStore.Save(path, new OutlineSession(path, new[] { nodes[0] })));
         TestData.SetDocument(path);
-        var (window, view) = TestUi.OpenApp();
+        var (window, view) = BranchUi.OpenApp();
         var session = view.SessionForTests;
         var root = session.Roots[0];
         var child = root.Children[0];
@@ -87,7 +87,7 @@ public sealed class OutlineTreeUiTests
     [AvaloniaFact]
     public void The_default_document_is_a_nested_starter_outline()
     {
-        var (window, view) = TestUi.OpenFreshApp();
+        var (window, view) = BranchUi.OpenFreshApp();
         var session = view.SessionForTests;
 
         Assert.True(session.Roots.Count >= 3);

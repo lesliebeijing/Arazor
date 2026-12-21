@@ -12,10 +12,5 @@ internal static class TestData
         => Environment.SetEnvironmentVariable(
             SettingsEnvironmentVariable, Path.Combine(NewDirectory(), "settings.json"));
 
-    public static string NewDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "LogLensTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
+    public static string NewDirectory() => TestFiles.NewDirectory("LogLensTests");
 }
