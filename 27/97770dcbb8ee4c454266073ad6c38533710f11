@@ -1,0 +1,51 @@
+demo/Arazor.Demo/Program.cs
+  s_d3d792f6c49638::t_5fbdf1c1be70c4 134-146
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_1242402f2192c3 36,175
+README.md
+  s_d3d792f6c49638::t_f0caa62f3c0b92 523-529,645
+docs/whats-new.md
+  s_d3d792f6c49638::t_5462e013cba462 565
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_87ac1aaed098c8 30,33,36,54-56,58-62,64-69,88-90,97-98,100-112,117,129-158,163,168,173,175,193-195,224,230,255-262
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_d0a6a5f122190d 36,175
+samples/FlowDeck/MainView.arazor
+  s_d3d792f6c49638::t_1fdada8d11e40c 144
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_da951aefe77235 30,33,36,54-56,58-62,64-69,88-90,97-98,100,129-149,152-159,168,173,175,224,230,259-262
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_c9959c82e97242 36,175
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_33dddb0f97462a 30,33,36,54-56,58-62,64-69,88-90,97-98,100-112,117,129-149,152-159,163,168,173,175,194-195,224,230,257-262
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_bbad3f8b7fe80d 36,175
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_32344bd0c70cf4 1148,1620,1627-1640
+src/Arazor.Runtime/Helpers.cs
+  s_d3d792f6c49638::t_26a05e73689807 313-319,322-323,325,327-349,352-385
+tests/Arazor.Tests/Fixtures/StringForms.arazor
+  s_d3d792f6c49638::t_7a0c7beeba27d1 1-18
+tests/Arazor.Tests/Fixtures/StringFormsColumn.arazor
+  s_d3d792f6c49638::t_01282651213baa 1-6
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_1bd63e59baf7ef 1057,1072-1221
+tests/Arazor.Tests/StringFormTests.cs
+  s_d3d792f6c49638::t_ea4f9b99dabf82 1-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "2797770dcbb8ee4c454266073ad6c38533710f11",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
