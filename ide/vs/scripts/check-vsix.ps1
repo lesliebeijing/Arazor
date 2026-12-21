@@ -8,7 +8,7 @@ component, both pkgdef files, the TextMate grammar and language configuration, t
 that the server can be started from the unpacked copy. Also makes sure Visual Studio's own assemblies were not
 packaged along with the extension.
 
-  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.2.0.vsix
+  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.3.0.vsix
 
 Exits 0 when everything is there, 1 otherwise.
 #>
@@ -43,6 +43,23 @@ try {
     if (-not $identity) { throw 'the manifest has no Identity' }
     if (-not $identity.Publisher) { throw 'the manifest has no Publisher' }
     if ($identity.Version -notmatch '^\d+\.\d+\.\d+') { throw "unexpected version '$($identity.Version)' in the manifest" }
+
+    $description = $manifest.SelectSingleNode('/v:PackageManifest/v:Metadata/v:Description', $ns)
+    if (-not $description -or $description.InnerText.Length -lt 1 -or $description.InnerText.Length -gt 280) {
+        throw 'the manifest Description has to be 1 to 280 characters; VsixPublisher refuses anything else (VsixPub0024)'
+    }
+
+    # What VsixPublisher is given on a version tag: the publish manifest names the listing and the overview file.
+    $publishPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'vs-publish.json'
+    if (-not (Test-Path -LiteralPath $publishPath -PathType Leaf)) { throw "the publish manifest is missing: $publishPath" }
+    $publish = Get-Content -LiteralPath $publishPath -Raw | ConvertFrom-Json
+    if ($publish.publisher -ne $identity.Publisher) { throw "vs-publish.json is for publisher '$($publish.publisher)', not '$($identity.Publisher)'" }
+    if ($publish.identity.internalName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or $publish.identity.internalName.Length -gt 63) {
+        throw "vs-publish.json's identity.internalName '$($publish.identity.internalName)' is not one VsixPublisher accepts"
+    }
+    if (@($publish.categories).Count -lt 1 -or @($publish.categories).Count -gt 3) { throw 'vs-publish.json needs 1 to 3 categories' }
+    $overview = Join-Path (Split-Path -Parent $publishPath) $publish.overview
+    if (-not (Test-Path -LiteralPath $overview -PathType Leaf)) { throw "vs-publish.json's overview is not there: $($publish.overview)" }
 
     $targets = @($manifest.SelectNodes('/v:PackageManifest/v:Installation/v:InstallationTarget', $ns) | ForEach-Object { $_ })
     if ($targets.Count -eq 0) { throw 'the manifest has no InstallationTarget' }

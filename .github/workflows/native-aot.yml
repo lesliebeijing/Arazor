@@ -15,6 +15,15 @@
 # no secret is kept anywhere. NuGet.org trusts this by the name of this workflow file, so the job that pushes has
 # to live here.
 #
+# The two IDE extensions are built and checked here too. The VS Code extension (`vscode-extension`, Linux) runs
+# ide/vscode/scripts/build.sh, which packs the published language server into the .vsix; the Visual Studio extension
+# (`vs-extension`, the windows-2025 image, which has Visual Studio 2026) runs ide\vs\scripts\build.ps1, which also
+# copies Visual Studio's C# TextMate grammar into the package. Both .vsix files are artifacts of every run. A version
+# tag publishes each to its Marketplace by trusted publishing (id-token: write); GitHub's OIDC token is exchanged
+# for a 15 minute credential by vsce and VsixPublisher, so there is no PAT to keep. It also attaches them to the
+# GitHub Release. The extensions keep versions of their own (ide/vscode/package.json and the VisualStudio csproj),
+# apart from the tag's version: a tag publishes whatever those say.
+#
 # The `window` job is about what no check above can see: it opens a real window on the runner's desktop (--check-window),
 # on each of the three systems, from a JIT build of the demo. Linux has no display on a runner, so it gets a virtual one.
 name: Native AOT packages
@@ -235,9 +244,9 @@ jobs:
           if-no-files-found: error
 
   # The unit tests drive compiled .arazor components on the headless platform with real Skia rendering, in a window
-  # that is never shown; the step after them starts the published language server from the extension. Both had only
-  # been run on macOS while this job stood alone, and both pass on Linux now. A failure still fails the run, but
-  # the publish job intentionally does not wait for it while its occasional failures are being watched.
+  # that is never shown. They had only been run on macOS while this job stood alone, and pass on Linux now. A failure
+  # still fails the run, but the publish job intentionally does not wait for it while its occasional failures are
+  # being watched. The extension's check, on the published language server, is the vscode-extension job below.
   tests:
     name: Unit tests (Linux)
     runs-on: ubuntu-24.04
@@ -254,12 +263,105 @@ jobs:
       - name: Test
         run: dotnet test tests/Arazor.Tests
 
-      # The extension with the language server as it is published for it, started for real on a document of the
-      # demo project, with a stand-in for the editor: beyond the SDK it needs the node that is on the runner.
-      - name: The extension
+  # The VS Code extension as it is installed: the language server published into it, packed, and then unpacked again
+  # and checked from the package itself. It is an artifact of every run; a version tag also publishes it
+  # (publish-vscode).
+  vscode-extension:
+    name: VS Code extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      # @vscode/vsce 4 (which knows --oidc) needs Node 22 or newer.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Publish the language server into the extension, pack it, and check the package
+        run: sh ide/vscode/scripts/build.sh
+
+      # build.sh names the package after the version in package.json.
+      - name: Read the version, and write the digest
+        id: package
+        shell: bash
         run: |
-          sh ide/vscode/scripts/build.sh --no-pack
-          node ide/vscode/scripts/check-extension.mjs
+          set -euo pipefail
+          version="$(node -p "require('./ide/vscode/package.json').version")"
+          vsix="dist/arazor-vscode-$version.vsix"
+          [ -f "$vsix" ] || { echo "::error::$vsix was not packed"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          sha="$(sha256sum "$vsix" | cut -d' ' -f1)"
+          echo "::notice title=VS Code extension::$version, sha256 $sha"
+          {
+            echo "| Extension | Version | Size | SHA-256 |"
+            echo "|---|---|---|---|"
+            echo "| VS Code | $version | $(awk -v b="$(stat -c%s "$vsix")" 'BEGIN { printf "%.1f", b / 1000000 }') MB | $sha |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # One file per artifact, each named after its file: the way the publish and release jobs find it again.
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/arazor-vscode-${{ steps.package.outputs.version }}.vsix
+          archive: false
+          if-no-files-found: error
+
+  # The Visual Studio extension: a net472 VSIX with the same language server published inside. Its build also takes
+  # the C# TextMate grammar out of Visual Studio 2026's installation, so this runs on windows-2025 (the GitHub
+  # runner image with Visual Studio 2026, not windows-2022). It is an artifact of every run; a version tag also
+  # publishes it (publish-vs).
+  vs-extension:
+    name: Visual Studio extension
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish the language server into the extension, build it, and check the package
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1
+
+      # build.ps1 names the package after the <Version> in the csproj.
+      - name: Read the version, and write the digest
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vsix = Get-ChildItem -Path dist -Filter 'arazor-vs-*.vsix' | Select-Object -First 1
+          if (-not $vsix) { throw 'the Visual Studio extension was not packed into dist' }
+          if ($vsix.Name -notmatch '^arazor-vs-(.+)\.vsix$') { throw "unexpected package name: $($vsix.Name)" }
+          $version = $Matches[1]
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $sha = (Get-FileHash -LiteralPath $vsix.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $mb = [math]::Round($vsix.Length / 1000000, 1).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+          Write-Output "::notice title=Visual Studio extension::$version, sha256 $sha"
+          Add-Content $env:GITHUB_STEP_SUMMARY "| Extension | Version | Size | SHA-256 |"
+          Add-Content $env:GITHUB_STEP_SUMMARY "|---|---|---|---|"
+          Add-Content $env:GITHUB_STEP_SUMMARY "| Visual Studio | $version | $mb MB | $sha |"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/arazor-vs-${{ steps.package.outputs.version }}.vsix
+          archive: false
+          if-no-files-found: error
 
   # SnippetVault is a real NuGet consumer of Arazor; it has its own headless tests and reports separately from the
   # unit tests. It does not gate the package publish.
@@ -435,19 +537,100 @@ jobs:
             echo "Published: https://www.nuget.org/packages/$id/$version" >> "$GITHUB_STEP_SUMMARY"
           done
 
+  # A version tag's VS Code extension goes to the Marketplace by trusted publishing: the job has an OIDC token
+  # (id-token), vsce exchanges it for a 15 minute credential, and the very .vsix that was packed and checked is
+  # uploaded. The publisher's Trusted Publishing policy has to name this repository and this workflow file. A
+  # re-run of the tag is harmless: --skip-duplicate leaves a version that is there as it is.
+  publish-vscode:
+    name: VS Code Marketplace publish
+    needs: [vscode-extension]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Take the extension that was packed and checked
+        uses: actions/download-artifact@v8
+        with:
+          name: arazor-vscode-${{ needs.vscode-extension.outputs.version }}.vsix
+          path: downloaded/vscode
+          skip-decompress: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # The same @vscode/vsce that packed it; it reads publisher and version from the .vsix itself.
+      - name: Publish it to the VS Code Marketplace
+        env:
+          VSIX: downloaded/vscode/arazor-vscode-${{ needs.vscode-extension.outputs.version }}.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "$VSIX"
+
+      - name: Note the listing
+        run: |
+          echo "Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor" >> "$GITHUB_STEP_SUMMARY"
+
+  # The same for Visual Studio: VsixPublisher.exe, from the Visual Studio 2026 installation, publishes the .vsix
+  # that was built and checked with -oidc. The trusted publishing policy on the publisher (lesliebeijing) has to
+  # name this repository and this workflow file. It overwrites a listing that has the same version, so re-running
+  # a tag is harmless.
+  publish-vs:
+    name: Visual Studio Marketplace publish
+    needs: [vs-extension]
+    if: github.ref_type == 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Take the extension that was built and checked
+        uses: actions/download-artifact@v8
+        with:
+          name: arazor-vs-${{ needs.vs-extension.outputs.version }}.vsix
+          path: downloaded/vs
+          skip-decompress: true
+
+      # The checkout is for the publish manifest and the overview next to it: run from ide/vs, where both the
+      # manifest's overview path and any asset are relative to the manifest.
+      - name: Publish it to the Visual Studio Marketplace
+        shell: pwsh
+        working-directory: ide/vs
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $installs = @(& $vswhere -products * -version '[18.0,19.0)' -property installationPath)
+          $publisher = $null
+          foreach ($install in $installs) {
+            $candidate = Join-Path $install 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
+            if (Test-Path -LiteralPath $candidate) { $publisher = $candidate; break }
+          }
+          if (-not $publisher) { throw 'VsixPublisher.exe was not found in the Visual Studio 2026 installation (the VSSDK component).' }
+          $vsix = Join-Path $env:GITHUB_WORKSPACE 'downloaded/vs/arazor-vs-${{ needs.vs-extension.outputs.version }}.vsix'
+          $manifest = Join-Path $env:GITHUB_WORKSPACE 'ide/vs/vs-publish.json'
+          & $publisher publish -payload $vsix -publishManifest $manifest -oidc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content $env:GITHUB_STEP_SUMMARY 'Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio'
+
   # After the NuGet job too: a version tag stands for one release. If the package cannot be published, there is
   # no GitHub Release of that version either; the job is re-run when it can.
   release:
     name: GitHub Release
-    needs: [osx-arm64, win-x64, nuget, publish-nuget]
+    needs: [osx-arm64, win-x64, nuget, publish-nuget, vscode-extension, vs-extension, publish-vscode, publish-vs]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      # Each artifact is one zip that was uploaded as it is. Without `skip-decompress` the action
-      # unpacks that zip instead of saving it. The action checks the download's SHA-256 against
-      # the upload's, so these are the bytes that the build jobs verified. It names the file
+      # Each artifact is one file that was uploaded as it is (a demo zip, or an extension's .vsix). Without
+      # `skip-decompress` the action unpacks that zip instead of saving it. The action checks the download's
+      # SHA-256 against the upload's, so these are the bytes that the build jobs verified. It names the file
       # after the storage service's headers, so every package gets a directory of its own.
       - uses: actions/download-artifact@v8
         with:
@@ -458,6 +641,16 @@ jobs:
         with:
           name: Arazor.Demo-win-x64-aot.zip
           path: downloaded/windows
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: arazor-vscode-${{ needs.vscode-extension.outputs.version }}.vsix
+          path: downloaded/vscode
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: arazor-vs-${{ needs.vs-extension.outputs.version }}.vsix
+          path: downloaded/vs
           skip-decompress: true
 
       - name: Publish the packages
@@ -492,6 +685,12 @@ jobs:
           mkdir -p dist
           pick downloaded/mac Arazor.Demo-osx-arm64-aot Arazor.Demo
           pick downloaded/windows Arazor.Demo-win-x64-aot Arazor.Demo.exe
+          vscode_version='${{ needs.vscode-extension.outputs.version }}'
+          vs_version='${{ needs.vs-extension.outputs.version }}'
+          vscode_vsix="dist/arazor-vscode-$vscode_version.vsix"
+          vs_vsix="dist/arazor-vs-$vs_version.vsix"
+          cp "downloaded/vscode/arazor-vscode-$vscode_version.vsix" "$vscode_vsix" || fail "the VS Code extension did not download"
+          cp "downloaded/vs/arazor-vs-$vs_version.vsix" "$vs_vsix" || fail "the Visual Studio extension did not download"
           ls -l dist
           row() {
             printf '| `%s` | %s | %s MB | `%s` |\n' "$(basename "$1")" "$2" \
@@ -506,12 +705,21 @@ jobs:
             echo
             echo "项目模板包 \`Arazor.Templates\` ${GITHUB_REF_NAME#v} 也在那里：<https://www.nuget.org/packages/Arazor.Templates/${GITHUB_REF_NAME#v}>。\`dotnet new install Arazor.Templates\` 之后，\`dotnet new arazor -n Hello\` 得到一个能运行的 Arazor 工程。"
             echo
+            echo "两个 IDE 扩展也是这次运行编译并用受信任发布推到各自市场的："
+            echo
+            echo "- VS Code：[Arazor $vscode_version](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)"
+            echo "- Visual Studio：[Arazor $vs_version](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)"
+            echo
+            echo "它们的 \`.vsix\` 也附在下面，不经过市场也能装：VS Code 在扩展面板的「… → 从 VSIX 安装」，Visual Studio 在「扩展 → 管理扩展 → 从 VSIX 安装」。"
+            echo
             echo "| 文件 | 平台 | 大小 | SHA-256 |"
             echo "|---|---|---|---|"
             row dist/Arazor.Demo-osx-arm64-aot.zip "macOS（Apple Silicon）"
             row dist/Arazor.Demo-win-x64-aot.zip "Windows x64"
+            row "$vscode_vsix" "VS Code 扩展"
+            row "$vs_vsix" "Visual Studio 扩展（2022 / 2026）"
           } > notes.md
-          packages=(dist/Arazor.Demo-osx-arm64-aot.zip dist/Arazor.Demo-win-x64-aot.zip)
+          packages=(dist/Arazor.Demo-osx-arm64-aot.zip dist/Arazor.Demo-win-x64-aot.zip "$vscode_vsix" "$vs_vsix")
           if gh release view "$tag" > /dev/null 2>&1; then
             # The job was re-run: replace the assets and the notes of the existing release.
             ghx release upload "$tag" "${packages[@]}" --clobber

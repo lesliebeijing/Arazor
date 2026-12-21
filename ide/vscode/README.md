@@ -201,3 +201,9 @@ Extension Development Host 并打开示例的 `VirtualList.arazor`。扩展的�
 
 扩展在扩展市场里：[Arazor](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)。热重载的命令从 0.11.0 起。
 市场上的版本还没跟上时，`build.sh` 打出的 vsix 可以在扩展面板里「… → 从 VSIX 安装」。
+
+GitHub Actions 的 `native-aot.yml` 每次运行都跑 `build.sh`（`vscode-extension` job），把 `dist/arazor-vscode-<版本>.vsix` 作为
+artifact 上传；推送版本 tag 时 `publish-vscode` 用受信任发布（`npx @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath`）
+把它推到 Marketplace，GitHub Release 也挂着它。版本是 `package.json` 的 `version`，和仓库 tag 的版本无关：要发新的扩展版本就改它；
+已经在市场里的版本会被跳过。这个 job 的 `id-token: write` 换来的凭据由 publisher `lesliebeijing` 的 Trusted Publishing policy 认
+（Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.yml`）。

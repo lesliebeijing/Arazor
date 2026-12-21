@@ -230,9 +230,9 @@ pack/nuget.sh               # 任何系统           → dist/nuget/Arazor.<版�
 上面两个原生包的脚本，把 `Arazor.Demo-osx-arm64-aot.zip` 和 `Arazor.Demo-win-x64-aot.zip` 挂在该次运行页面的
 Artifacts 里（下载需要登录 GitHub，保留期默认 90 天，以仓库设置为准）。每个 job 还会把打好的 zip 解开，从解开的目录里
 再跑一遍 `--check` 和 `--check-ui`，所以 job 是绿色的就表示包在目标系统上能跑；体积、SHA-256 和构建用的 SDK 版本
-写在这次运行的标注（Notice）里。两个 job 各两分钟左右。还有一个 job 在 Linux 的 runner 上跑单元测试和扩展的检查（都不开窗口）：
+写在这次运行的标注（Notice）里。两个 job 各两分钟左右。还有一个 job 在 Linux 的 runner 上跑单元测试（不开窗口）：
 它失败了，这次运行就算失败，发布和 Release 也都不进行。还有一组 `window` job，在三个系统的 runner 上各用 JIT 构建示例、开一次真窗口
-（见[真实窗口的验证](#真实窗口的验证)）。名字是 `ci-*` 或 `ci/*` 的分支推送时，整个工作流照样跑（打包但不发布）。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包还会发布成一个
+（见[真实窗口的验证](#真实窗口的验证)）。名字是 `ci-*` 或 `ci/*` 的分支推送时，整个工作流照样跑（打包但不发布）。推送 `0.1.0` 或 `v0.1.0` 这样的版本 tag 时，这两个包和两个 IDE 扩展的 `.vsix` 还会发布成一个
 GitHub Release（说明里带 SHA-256）：在仓库的 [Releases](https://github.com/lesliebeijing/Arazor/releases) 页面里（比如
 [0.1.0](https://github.com/lesliebeijing/Arazor/releases/tag/0.1.0)），不用登录就能下载，也不会过期。
 
@@ -252,6 +252,18 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 所以推送的 job 只能放在这个文件里。推到 NuGet.org 的版本收不回来，同版本也不能重传，因此先验证、后发布，GitHub Release 也排在它后面：
 一个版本 tag 要么全部发出去，要么重跑。在 Actions 页面手动运行只做到换取 API key 这一步，不推送，可以在花掉一个版本号之前
 确认发布者配置是对的。
+
+**IDE 的两个扩展也在这里构建，并随版本 tag 发布。** `vscode-extension` job 在 Linux 的 runner 上运行 `ide/vscode/scripts/build.sh`，
+`vs-extension` job 在带 Visual Studio 2026 的 `windows-2025` runner 上运行 `ide\vs\scripts\build.ps1`；两边都是把语言服务发布进扩展、
+把包打出来、再解开检查一遍，两个 `.vsix` 每次运行都作为 artifact 上传。只有版本 tag 才发布：`publish-vscode` 用
+`vsce publish --oidc`，`publish-vs` 用 `VsixPublisher.exe publish -oidc`，和 NuGet 一样是受信任发布（job 声明 `id-token: write`，
+GitHub 的 OIDC 令牌换一个 15 分钟有效的凭据，不用保存 PAT）。在 publisher `lesliebeijing` 的 Trusted Publishing 页面建一条 policy：
+Repository owner `lesliebeijing`、Repository `Arazor`、Workflow `native-aot.yml`；两个市场都认它。扩展在
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor) 和
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)，
+两个 `.vsix` 也挂在同一个 GitHub Release 上。扩展的版本是各自清单里的（`ide/vscode/package.json` 的 `version`、
+`ide/vs/Arazor.VisualStudio/Arazor.VisualStudio.csproj` 的 `Version`，VSIX 清单里的版本一起改），跟 tag 的版本无关：tag 发的是当时
+清单里的扩展版本。VS Code 市场里已有的版本会跳过（`--skip-duplicate`），Visual Studio 的同版本会被覆盖，所以重跑同一个 tag 也没有问题。
 
 ### 接入自己的项目
 

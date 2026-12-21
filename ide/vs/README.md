@@ -68,6 +68,8 @@ API 都是 17.0 有的）；ARM64 的 Windows；C# 补全的选中说明、文�
 |---|---|
 | `Arazor.VisualStudio.csproj` | 扩展工程：net472，MEF 组件和 VSIX。语言服务由构建脚本发布进 `server/`（不入库）。 |
 | `source.extension.vsixmanifest` | VSIX 清单：名称、安装目标（2022/2026、amd64/arm64、Community/Pro/Enterprise）、MEF 资产、两个 pkgdef 资产。 |
+| `vs-publish.json` | Marketplace 的发布清单（`VsixPublisher.exe` 的 `-publishManifest`）：publisher `lesliebeijing`、`internalName` `ArazorVisualStudio`、overview 指向旁边的 `MARKETPLACE.md`。 |
+| `MARKETPLACE.md` | Marketplace 页面上的 overview，给用户看的那一份；这个 README 是开发说明。 |
 | `ArazorLanguageClient.cs` | `ILanguageClient`：按设置启动语言服务，日志开关，记住当前的连接，提供重启。 |
 | `ArazorMiddleLayer.cs` | 编辑器不原样接受的两件事：反编译文档变成临时文件；补全项里的 `arazor.suggestValue` 命令和片段改成 Visual Studio 能用的纯文本与光标位置。 |
 | `ArazorDotnet.cs` | 找 `dotnet`（设置、环境变量、PATH、常见位置，检查 .NET 10 运行时）。 |
@@ -98,11 +100,28 @@ powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1
 # 只发布、构建、复制到 dist，不检查包：
 powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1 -NoPack
 # 单独检查一个包：
-powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.2.0.vsix
+powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.3.0.vsix
 ```
 
-产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.2.0）。`check-vsix.ps1` 检查的是打出来的包本身，
+产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.3.0）。`check-vsix.ps1` 检查的是打出来的包本身，
 不是仓库或 `bin/` 里的文件。
+
+## 发布
+
+扩展在 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.ArazorVisualStudio)，市场里
+的标识是 `lesliebeijing.ArazorVisualStudio`（`vs-publish.json` 的 `internalName` 是 `ArazorVisualStudio`；VSIX 清单的
+Identity Id 仍是原来那个，装过的扩展靠它更新）。`vs-publish.json` 和旁边的 `MARKETPLACE.md` 是 `VsixPublisher.exe`
+发布时用的 manifest 和 overview。
+
+GitHub Actions 的 `native-aot.yml` 每次运行都在 `windows-2025`（带 Visual Studio 2026）上跑 `build.ps1`（`vs-extension` job），
+把 `dist\arazor-vs-<版本>.vsix` 作为 artifact 上传；推送版本 tag 时 `publish-vs` job 用 Visual Studio 2026 里的
+`VsixPublisher.exe publish ... -oidc` 发布它（受信任发布，不要 PAT），GitHub Release 也挂着这个 `.vsix`。扩展的版本是
+`Arazor.VisualStudio.csproj` 的 `Version`，和 VSIX 清单里的 `Version` 一起改；它和仓库 tag 的版本无关。市场已经有同版本时，
+VsixPublisher 会覆盖它，所以重跑同一个 tag 没有问题。
+
+受信任发布认的是 publisher `lesliebeijing` 的 Trusted Publishing policy（Repository owner `lesliebeijing`、Repository
+`Arazor`、Workflow `native-aot.yml`，和 VS Code 扩展共用）。清单里的 `Description` 要在 280 个字符以内（VsixPublisher 的
+VsixPub0024）。
 
 ## 安装和验证
 
@@ -111,11 +130,11 @@ powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dis
 ```powershell
 # 双击也可以，或在 扩展 → 管理扩展 → 从 VSIX 安装。
 # VS 2026：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.2.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.3.0.vsix
 # VS 2022 的路径形如：
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.2.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.3.0.vsix
 # 要装进实验实例（不碰平时用的 Visual Studio；先运行 devenv /rootSuffix ArazorExp 让它建好）：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.2.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.3.0.vsix
 ```
 
 已经装过旧版时，关掉 Visual Studio 后直接装新的；VSIXInstaller 会升级。如果“管理扩展”里还是旧版，先在
@@ -224,7 +243,7 @@ VS Code 的旧，没有 `class-or-struct-members`、`raw-string-literal`、`raw-
   会提示，但不会替你启动服务。
 - 在 VS 2022 上热重载使用外部控制台窗口，而不是 Visual Studio 自己的终端。
 - VS 2026 把经典选项页列在统一设置里，显示“这些设置尚未迁移”，需要再点一次链接打开旧对话框。
-- 图标、市场发布。
+- 图标。
 
 ## 开发时换包
 
