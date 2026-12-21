@@ -1,0 +1,90 @@
+getting_started.en.md
+  s_d3d792f6c49638::t_9c41fd991b6c70 690-691
+  h_b6170ff743a2db 813
+src/Arazor.Runtime/Theme.cs
+  s_d3d792f6c49638::t_83cf593a54c80a 15-16,18-20,26-28,31-36,39-40,42,46-51,96-100
+  s_d3d792f6c49638::t_6043f99ea07f3b 1-12,14,17,21-25,29-30,37-38,41,43-45,52-95,102-112
+  h_b6170ff743a2db 13,101
+  s_d3d792f6c49638::t_77ecef6f7449c0 113-128
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_8a49cd162b4841 38,165,182,235
+README.md
+  s_d3d792f6c49638::t_ca9eed8a5ea2cd 411-412,663,673-674,678-741,1147-1148,1207-1208,1212,1217,1220,1223-1224,1236,1275-1276,1556-1558,1595
+demo/Arazor.Demo/AppStyles.arazor
+  s_d3d792f6c49638::t_28f349ae4b4a0b 1-15,24-26,30
+demo/Arazor.Demo/Program.cs
+  s_d3d792f6c49638::t_9e13c8a6355474 147-157,461-474
+docs/whats-new.md
+  s_d3d792f6c49638::t_99d4edc9a55cb1 91,566-569,573
+getting_started.md
+  s_d3d792f6c49638::t_fc130e7bbb7feb 691-694,817
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_a0b9aa59a3d621 38,165,182,235
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_446954ad71824a 38,165,182,235
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_96122f880913e0 38,165,182,235
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_81b1eebdc94366 38,165,182,235
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_3cbe1b70fec263 38,165,182,235
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_9a5b6689054d2c 38,165,182,235
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_b64949d8620b34 155-168,208,210,213,223-228,325-410,444
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_f862415f34f4e9 183-184,217-225,849-909
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_910222ae8c58fd 1046,1056-1084,1161-1173,1177,1511-1514,1613-1639
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_f793d43a1fe0aa 164-181,198-204
+src/Arazor.LanguageServer/Completion.cs
+  s_d3d792f6c49638::t_8e239c03050a75 46,263,265-268,284-288
+src/Arazor.Runtime/ArazorComponent.cs
+  s_d3d792f6c49638::t_74981d61970099 440-443,459,461,463-464
+src/Arazor.Runtime/StyleSheet.cs
+  s_d3d792f6c49638::t_8241e3574c7e16 46-52,68-77,111-114
+templates/README.md
+  s_d3d792f6c49638::t_6680335d7bca53 18-19
+templates/arazor/AppStyles.arazor
+  s_d3d792f6c49638::t_214fd71e6d47b0 1-19,24,27-28,30-33
+tests/Arazor.Tests/CompletionTests.cs
+  s_d3d792f6c49638::t_5f5fe19bf52a05 456-486,753-754
+tests/Arazor.Tests/Fixtures/Themed.arazor
+  s_d3d792f6c49638::t_bec327e05188c0 1-13
+tests/Arazor.Tests/Fixtures/ThemedSheet.arazor
+  s_d3d792f6c49638::t_2b62652c7ee3d3 1-17
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_8eab72de022d5d 1222-1357
+tests/Arazor.Tests/ThemeTests.cs
+  s_d3d792f6c49638::t_04ca7ca901facc 1-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "517dd45640744d8f223eb0dd94f61a2db6594d35",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 2
+      }
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":119,"deletions":6}},
+        "stats_total_additions": 119,
+        "stats_total_deletions": 6
+      }
+    }
+  }
+}
