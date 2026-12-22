@@ -1,0 +1,23 @@
+src/Arazor.LanguageServer/CSharpCompletion.cs
+  s_d3d792f6c49638::t_153924fb505aa7 19-25,140-141,145-214,493-494,496,683,690-691
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_ba3c7d729a47c7 734-759
+tests/Arazor.Tests/CSharpDocumentCompletionTests.cs
+  s_d3d792f6c49638::t_6eb68ec3b57c6b 1-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "5c4f1081fa906d5a6276c377a33b891dcd53e7b9",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
