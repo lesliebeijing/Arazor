@@ -828,7 +828,7 @@ internal sealed class Emitter
         Unmap();
         _sb.Append(LeadingTrivia(field));
         var attributes = CarryAttributes(member);
-        L(access + " readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ");");
+        L(access + " readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ", " + SaidMember(name, At(variable.Identifier)) + ");");
         L(attributes.Length > 0 ? attributes + " " : string.Empty);
         L(access + " " + typeHere + " " + nameHere + " { get => " + signal + ".Value;" + (readOnly ? string.Empty : " set => " + signal + ".Value = value;") + " }");
         return true;
@@ -871,7 +871,7 @@ internal sealed class Emitter
         Unmap();
         _sb.Append(LeadingTrivia(property));
         var attributes = CarryAttributes(member);
-        L("private readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ");");
+        L("private readonly " + Rt + ".Signal<" + typeHere + "> " + signal + " = new(" + initializerHere + ", " + SaidMember(name, At(property.Identifier)) + ");");
 
         var getModifiers = KeepModifiers(get.Modifiers);
         var text = (attributes.Length > 0 ? attributes + " " : string.Empty) + modifiers + " " + typeHere + " " + nameHere +
@@ -926,7 +926,7 @@ internal sealed class Emitter
         L("private " + Rt + ".Computed<" + typeHere + ">? __d_" + name + ";");
         Map(MemberOffset(member));
         L(attributes + (attributes.Length > 0 ? " " : string.Empty) + modifiers + " " + typeHere + " " + nameHere +
-          " => (__d_" + name + " ??= this.Scope.Own(new " + Rt + ".Computed<" + type + ">(() => " + body + "))).Value;");
+          " => (__d_" + name + " ??= this.Scope.Own(new " + Rt + ".Computed<" + type + ">(() => " + body + ", " + SaidMember(name, At(property.Identifier)) + "))).Value;");
     }
 
     /// <summary>
@@ -999,17 +999,33 @@ internal sealed class Emitter
     private string Register((string Name, int Offset, EffectForm Form) effect)
     {
         var name = U(effect.Name, effect.Offset);
+        // Named, as the states and the derived values are: a run of it is said by it where effects are explained.
+        var said = ArzCode.Str(_className + ".") + " + nameof(" + name + ")";
         const string asTask = "global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.AsTask";
         switch (effect.Form)
         {
-            case EffectForm.Teardown: return "__s0.EffectWithTeardown(" + name + ");";
-            case EffectForm.AsyncToken: return "__s0.AsyncEffect(" + name + ");";
-            case EffectForm.Async: return "__s0.AsyncEffect(() => " + name + "());";
-            case EffectForm.AsyncValueTaskToken: return "__s0.AsyncEffect(token => " + asTask + "(" + name + "(token)));";
-            case EffectForm.AsyncValueTask: return "__s0.AsyncEffect(() => " + asTask + "(" + name + "()));";
-            default: return "__s0.Effect(" + name + ");";
+            case EffectForm.Teardown: return "__s0.EffectWithTeardown(" + name + ", " + said + ");";
+            case EffectForm.AsyncToken: return "__s0.AsyncEffect(" + name + ", " + said + ");";
+            case EffectForm.Async: return "__s0.AsyncEffect(() => " + name + "(), " + said + ");";
+            case EffectForm.AsyncValueTaskToken: return "__s0.AsyncEffect(token => " + asTask + "(" + name + "(token)), " + said + ");";
+            case EffectForm.AsyncValueTask: return "__s0.AsyncEffect(() => " + asTask + "(" + name + "()), " + said + ");";
+            default: return "__s0.Effect(" + name + ", " + said + ");";
         }
     }
+
+    /// <summary>
+    /// The name of a member of what the file declares, as what it makes is named by: the class and the member, so that
+    /// what a run of an effect is explained with (Rx.Explain) tells a source of another object (a store's) from one of
+    /// the component's own. The member by <c>nameof</c>, its own name where it was written, on the map as any of the
+    /// user's names is.
+    /// </summary>
+    private string SaidMember(string member, int offset) => ArzCode.Str(_className + ".") + " + nameof(" + U(member, offset) + ")";
+
+    /// <summary>
+    /// The name of a binding's effect: the attribute and the line it is written on, as the rules and the templates are
+    /// by what they are.
+    /// </summary>
+    private string Explained(string what, int offset) => _className + "." + what + (offset >= 0 ? "@" + LineOf(offset) : "");
 
     // --- template ---
 
@@ -1078,7 +1094,7 @@ internal sealed class Emitter
         var shown = EmitRules(_doc.Styles, null, false, false);
         Unmap();
         L("__styles(" + string.Join(", ", shown) + ");");
-        L("});");
+        L("}, " + ArzCode.Str(_className + ".@style") + ");");
     }
 
     /// <summary>A style sheet file: the class is a <c>StyleSheet</c>, and this is what it shows, made the same way.</summary>
@@ -1094,7 +1110,7 @@ internal sealed class Emitter
         var shown = EmitRules(_doc.Styles, null, false, false);
         Unmap();
         L("__show(" + string.Join(", ", shown) + ");");
-        L("});");
+        L("}, " + ArzCode.Str(_className + ".@style") + ");");
         L("}");
     }
 
@@ -1458,10 +1474,10 @@ internal sealed class Emitter
         return IsKeywordLiteral(text) ? text : ArzCode.Str(text);
     }
 
-    private string Effect(Ctx ctx, string code, string statement)
+    private string Effect(Ctx ctx, string code, string statement, string attribute, int offset)
     {
         var tracking = ctx.Item != null && UsesVar(code, ctx.Item) ? " _ = " + ctx.ItemVer + ".Value;" : string.Empty;
-        return ctx.Scope + ".Effect(() => {" + tracking + " " + statement + "; });";
+        return ctx.Scope + ".Effect(() => {" + tracking + " " + statement + "; }, " + ArzCode.Str(Explained(attribute, offset)) + ");";
     }
 
     /// <summary>
@@ -1689,7 +1705,7 @@ internal sealed class Emitter
             return null;
         }
         if (doubt != null) _diagnostics.Add(new ArzDiagnostic("ARZ0015", doubt, literal.Offset, isWarning: true));
-        return Effect(ctx, literal.Value, Assign(v, member, value));
+        return Effect(ctx, literal.Value, Assign(v, member, value), literal.Name, literal.Offset);
     }
 
     private string? LiteralStatement(TagInfo tag, string v, ArzLiteralAttribute literal)
@@ -1754,7 +1770,7 @@ internal sealed class Emitter
                 return null;
             }
             // Classes="a @expr": the names are replaced on every change (a "a b" string or any sequence of names).
-            if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + tracked + ")");
+            if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + tracked + ")", bound.Name, bound.Offset);
             // The value whole a call of a template (@Row(item) given to Child): shown in a host of its own, where the property takes a control.
             if (bound.Parts.Count == 1 && bound.Parts[0].IsExpr)
             {
@@ -1787,10 +1803,10 @@ internal sealed class Emitter
             var value = _binder!.IsImageType(member.Type) && _binder.IsStringExpression(_file, bound.Code)
                 ? Rt + ".ArazorRuntime.ToImageSource(" + tracked + ", typeof(" + _className + ").Assembly)"
                 : ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : GivenBy(member, bound, tracked) ?? tracked;
-            return Effect(ctx, bound.Code, Assign(v, member, value));
+            return Effect(ctx, bound.Code, Assign(v, member, value), bound.Name, bound.Offset);
         }
         var fallback = tag.Kind != ArzKind.Component && IsTextProperty(bound.Name) ? Rt + ".ArazorRuntime.ToText(" + tracked + ")" : tracked;
-        return Effect(ctx, bound.Code, SyntacticAssign(v, bound.Name, fallback));
+        return Effect(ctx, bound.Code, SyntacticAssign(v, bound.Name, fallback), bound.Name, bound.Offset);
     }
 
     /// <summary>
@@ -1924,7 +1940,7 @@ internal sealed class Emitter
         var target = U(bind.Target, bind.TargetOffset);
         var after = After(bind);
         Map(bind.Offset);
-        L(Effect(ctx, bind.Target, v + "." + property + " = " + target));
+        L(Effect(ctx, bind.Target, v + "." + property + " = " + target, property, bind.Offset));
         Map(bind.Offset);
         var read = v + "." + property + (nullableBoolean ? " == true" : string.Empty);
         if (eventName != null)
@@ -2007,7 +2023,7 @@ internal sealed class Emitter
         var target = U(bind.Target, bind.TargetOffset);
         var given = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + target + ")" : target;
         Map(bind.Offset);
-        L(Effect(ctx, bind.Target, Assign(v, member, given)));
+        L(Effect(ctx, bind.Target, Assign(v, member, given), property, bind.Offset));
 
         // The callback: its parameters as they are declared, the last one the new value; async where it returns a task.
         var invoke = callbackType.DelegateInvokeMethod!;
@@ -2414,11 +2430,11 @@ internal sealed class Emitter
         if (ctx.Item != null && ctx.ItemVer != null && call.Item == ctx.Item)
         {
             if (call.TemplateOffset >= 0) Map(call.TemplateOffset);
-            L(ctx.Scope + ".Effect(() => { " + host + ".Show(" + template + ", " + ctx.Scope + ", " + ctx.ItemVer + ", " + item + "); });");
+            L(ctx.Scope + ".Effect(() => { " + host + ".Show(" + template + ", " + ctx.Scope + ", " + ctx.ItemVer + ", " + item + "); }, " + ArzCode.Str(Explained(call.Template, call.TemplateOffset)) + ");");
             return;
         }
         if (call.TemplateOffset >= 0) Map(call.TemplateOffset);
-        L(Effect(ctx, code, host + ".Show(" + template + ", () => " + item + ")"));
+        L(Effect(ctx, code, host + ".Show(" + template + ", () => " + item + ")", call.Template, call.TemplateOffset));
     }
 
     private static List<Unit> Group(List<ArzNode> nodes)
@@ -2500,7 +2516,7 @@ internal sealed class Emitter
             if (part.IsExpr) TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: false);
         }
         Map(text.Parts[0].Offset);
-        L(Effect(ctx, text.Expression, target + "." + property + " = " + Tracked(text)));
+        L(Effect(ctx, text.Expression, target + "." + property + " = " + Tracked(text), property, text.Parts[0].Offset));
     }
 
     /// <summary>The expression of text with <c>@expressions</c> in it, each one marked with where it was written.</summary>
@@ -2569,7 +2585,7 @@ internal sealed class Emitter
             else if (!said)
             {
                 Map(part.Offset);
-                L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+                L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")", "Child", part.Offset));
             }
         }
         else if (text != null)
@@ -2614,7 +2630,7 @@ internal sealed class Emitter
             else
             {
                 Map(part.Offset);
-                L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+                L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")", property, part.Offset));
             }
         }
         else if (text != null && stringsAllowed)

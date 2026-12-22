@@ -60,7 +60,7 @@ public sealed class TemplateHost : Decorator, IDisposable
             _item = item;
             _shown = true;
             Place(template, _owner.CreateChild(), _version, item);
-        });
+        }, "template");
     }
 
     /// <summary>

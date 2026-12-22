@@ -297,7 +297,7 @@ public sealed class IfSlot : Slot
         _branches = branches;
     }
 
-    protected override void Initialize() => Scope.Effect(Update);
+    protected override void Initialize() => Scope.Effect(Update, "@if");
 
     private void Update()
     {
@@ -446,7 +446,7 @@ public sealed class ForEachSlot<T> : Slot
     protected override void Initialize()
     {
         Scope.Add(new ActionDisposable(UnwatchAll));
-        Scope.Effect(Update);
+        Scope.Effect(Update, "@foreach");
     }
 
     private void Update()

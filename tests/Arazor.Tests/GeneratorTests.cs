@@ -117,14 +117,14 @@ public sealed class GeneratorTests
         Assert.Contains("public partial class TodoApp : global::Arazor.Runtime.ArazorComponent", generated);
 
         // [State] keeps the declared name; the signal is hidden behind a prefix.
-        Assert.Contains("private readonly global::Arazor.Runtime.Signal<string> __sig__draft = new(\"\");", generated);
+        Assert.Contains("private readonly global::Arazor.Runtime.Signal<string> __sig__draft = new(\"\", \"TodoApp.\" + nameof(_draft));", generated);
         Assert.Contains("private string _draft { get => __sig__draft.Value; set => __sig__draft.Value = value; }", generated);
         // [Param] auto-property → signal-backed, same name
         Assert.Contains("public int Step { get => __sig_Step.Value; set => __sig_Step.Value = value; }", generated);
         // [Derived] → cached Computed, created lazily so the body may touch instance state
         Assert.Contains("private global::Arazor.Runtime.Computed<int>? __d_Remaining;", generated);
         // …and owned by the component scope, so it is released with the component
-        Assert.Contains("public int Remaining => (__d_Remaining ??= this.Scope.Own(new global::Arazor.Runtime.Computed<int>(() => (Items.Count)))).Value;", generated);
+        Assert.Contains("public int Remaining => (__d_Remaining ??= this.Scope.Own(new global::Arazor.Runtime.Computed<int>(() => (Items.Count), \"TodoApp.\" + nameof(Remaining)))).Value;", generated);
 
         // Native Avalonia controls, no wrapper layer
         AssertCode(@"var __c0 = new global::Avalonia\.Controls\.StackPanel\(\);", generated);
@@ -197,7 +197,7 @@ public sealed class GeneratorTests
         Assert.Empty(Errors(run));
         // Classes is read-only: literal names are appended, a bound value replaces them
         AssertCode(@"\.Classes\.Add\(""primary""\); __c\d+\.Classes\.Add\(""large""\);", generated);
-        AssertCode(@"__s\d\.Effect\(\(\) => \{ global::Arazor\.Runtime\.ArazorRuntime\.SetClasses\(__c\d+, ""card "" \+ \(Tone\)\); \}\);", generated);
+        AssertCode(@"__s\d\.Effect\(\(\) => \{ global::Arazor\.Runtime\.ArazorRuntime\.SetClasses\(__c\d+, ""card "" \+ \(Tone\)\); \}, ""[^""]*""\);", generated);
         // Avalonia types that read their own literal form through a public Parse(string)
         AssertCode(@"\.HotKey = global::Avalonia\.Input\.KeyGesture\.Parse\(""Ctrl\+S""\);", generated);
         AssertCode(@"\.Data = global::Avalonia\.Media\.Geometry\.Parse\(""M 0 0 L 10 10""\);", generated);
@@ -295,7 +295,7 @@ public sealed class GeneratorTests
         AssertCode(@"global::Avalonia\.Controls\.Grid\.SetColumn\(__c\d+, 0\);", generated);
         AssertCode(@"\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(Count\);", generated);
         // Slider has a CLR ValueChanged event
-        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = Level; \}\);", generated);
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = Level; \}, ""[^""]*\.Value@\d+""\);", generated);
         AssertCode(@"\.ValueChanged \+= \(__arzSender, __arzArgs\) => \{ Level = __c\d+\.Value; \};", generated);
         // SplitView.IsPaneOpen has no CLR event: observe the styled property instead
         AssertCode(@"\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.SplitView\.IsPaneOpenProperty\) \{ Open = __c\d+\.IsPaneOpen; \} \};", generated);
@@ -321,7 +321,7 @@ public sealed class GeneratorTests
         Assert.Empty(Errors(run));
         // The same default as for ListBox and ComboBox. A TabControl has no CLR "SelectedIndexChanged" event,
         // so its styled property is observed, like SplitView.IsPaneOpen above.
-        AssertCode(@"__s0\.Effect\(\(\) => \{ __c0\.SelectedIndex = Tab; \}\);", generated);
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c0\.SelectedIndex = Tab; \}, ""[^""]*\.SelectedIndex@\d+""\);", generated);
         AssertCode(@"__c0\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.Primitives\.SelectingItemsControl\.SelectedIndexProperty\) \{ Tab = __c0\.SelectedIndex; \} \};", generated);
     }
 
@@ -665,7 +665,7 @@ public sealed class GeneratorTests
         AssertCode(@"__c\d+\.OnClose = \(\) => \{ _done = true; \};", hostCode);
         AssertCode(@"__c\d+\.OnRename = \(reason\) => Last = reason;", hostCode);
         // [Effect] method → scope-owned effect; a state field keeps its name and accessibility
-        AssertCode(@"__s0\.Effect\(Log\);", hostCode);
+        AssertCode(@"__s0\.Effect\(Log, ""[^""]*\."" \+ nameof\(Log\)\);", hostCode);
         AssertCode(@"internal bool _done \{ get => __sig__done\.Value; set => __sig__done\.Value = value; \}", hostCode);
         // object-typed content takes a Control as is: no wrapper, no conversion
         AssertCode(@"__c0\.Content = ChildContent\(\);", cardCode);
@@ -700,12 +700,12 @@ public sealed class GeneratorTests
         Assert.Empty(Errors(run));
         // The token-taking asynchronous forms are method groups; the others are wrapped into the one signature the
         // runtime has for each kind. A ValueTask becomes a Task on the way.
-        AssertCode(@"__s0\.Effect\(Plain\);", run.Generated);
-        AssertCode(@"__s0\.EffectWithTeardown\(Kept\);", run.Generated);
-        AssertCode(@"__s0\.AsyncEffect\(\(\) => Follow\(\)\);", run.Generated);
-        AssertCode(@"__s0\.AsyncEffect\(Poll\);", run.Generated);
-        AssertCode(@"__s0\.AsyncEffect\(token => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tick\(token\)\)\);", run.Generated);
-        AssertCode(@"__s0\.AsyncEffect\(\(\) => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tock\(\)\)\);", run.Generated);
+        AssertCode(@"__s0\.Effect\(Plain, ""[^""]*\."" \+ nameof\(Plain\)\);", run.Generated);
+        AssertCode(@"__s0\.EffectWithTeardown\(Kept, ""[^""]*\."" \+ nameof\(Kept\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(\(\) => Follow\(\), ""[^""]*\."" \+ nameof\(Follow\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(Poll, ""[^""]*\."" \+ nameof\(Poll\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(token => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tick\(token\)\), ""[^""]*\."" \+ nameof\(Tick\)\);", run.Generated);
+        AssertCode(@"__s0\.AsyncEffect\(\(\) => global::System\.Threading\.Tasks\.TaskAsyncEnumerableExtensions\.AsTask\(Tock\(\)\), ""[^""]*\."" \+ nameof\(Tock\)\);", run.Generated);
     }
 
     [Fact]
@@ -908,13 +908,13 @@ public sealed class GeneratorTests
         // ...and the child of the control is built as a row of a @foreach is: on a scope of its own, with the
         // version of its item read first by everything that looks at the item.
         AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.CheckBox\(\);", generated);
-        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.IsChecked = \(?row\.Done\)?; \}\);", generated);
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.IsChecked = \(?row\.Done\)?; \}, ""[^""]*""\);", generated);
         AssertCode(@"return __c\d+;\s*\}\);", generated);
         // A two-way binding writes the item of its row, as it does in a row of a @foreach.
         AssertCode(@"__c\d+\.IsCheckedChanged \+= \(__arzSender, __arzArgs\) => \{ row\.Done = __c\d+\.IsChecked == true; \};", generated);
         // The children are the template of a row, not items of the control.
         Assert.DoesNotMatch(@"ChildList\.OfItems", generated);
-        AssertCode(@"__s\d+\.Effect\(\(\) => \{ __c\d+\.ItemsSource = Items; \}\);", generated);
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ __c\d+\.ItemsSource = Items; \}, ""[^""]*""\);", generated);
     }
 
     [Fact]
@@ -942,7 +942,7 @@ public sealed class GeneratorTests
         // The source is the outer row's: it is read again when the outer item reports a change...
         AssertCode(@"\(\) => \{ _ = __v\d+\.Value; return \(group\.Rows\); \},", generated);
         // ...while a row of the list follows its own item.
-        AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.TextBlock\(\);\s*(?:#line[^\n]*\n\s*)*__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(row\.Title\); \}\);", generated);
+        AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.TextBlock\(\);\s*(?:#line[^\n]*\n\s*)*__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(row\.Title\); \}, ""[^""]*""\);", generated);
     }
 
     [Fact]
@@ -1041,16 +1041,16 @@ public sealed class GeneratorTests
         // The template is a function of the scope the component hands it, the signal that says the item changed, and the item.
         AssertCode(@"__c\d+\.Row = \(__s\d+, __v\d+, item\) =>\s*\{\s*var __c\d+ = new global::Avalonia\.Controls\.Border\(\);", hostCode);
         // What looks at the item reads that signal first, to run again in place; the scope is the template's own.
-        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(item\.Title\); \}\);", hostCode);
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(item\.Title\); \}, ""[^""]*""\);", hostCode);
         AssertCode(@"__s\d+\.RunPending\(\);\s*return __c\d+;\s*\};", hostCode);
         // The directives said where the element goes and what it is: the control has neither.
         Assert.DoesNotContain("__slot(", hostCode);
 
         // In the row whose item it is: a host in the row, shown on a scope of the row's with the row's version; the effect
         // reads the template and nothing else, so that a change inside the item is not a reason to show it anew.
-        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__n\d+\.Bind\(__c\d+\);\s*__r\d+\.Add\(__c\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, __s\d+, __v\d+, item\); \}\);", pickerCode);
+        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__n\d+\.Bind\(__c\d+\);\s*__r\d+\.Add\(__c\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, __s\d+, __v\d+, item\); \}, ""[^""]*""\);", pickerCode);
         // Elsewhere: an effect of the scope, reading the template and what it is called with.
-        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, \(\) => Selected\); \}\);\s*__c\d+\.Child = __c\d+;", pickerCode);
+        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, \(\) => Selected\); \}, ""[^""]*""\);\s*__c\d+\.Child = __c\d+;", pickerCode);
 
         // An items control takes the template the view was given by name: its rows follow it.
         AssertCode(@"global::Arazor\.Runtime\.ArazorRuntime\.ItemTemplateOf\(__s\d+, __c\d+,\s*\(\) => \(Rows\), \(\) => Row\);", hostCode);
@@ -1160,7 +1160,7 @@ public sealed class GeneratorTests
             @"^#line[^\n]*\n", "", RegexOptions.Multiline);
 
         // The value goes in as any bound attribute does...
-        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(_name\); \}\);", code);
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(_name\); \}, ""[^""]*""\);", code);
         // ...and comes back through the callback, whose parameters are as declared, the last one the new value. What
         // @bind:after says runs once the target was written: a method's name is called, statements end where they should.
         AssertCode(@"__c\d+\.ValueChanged = \(string\? __arzArg0\) => \{ _name = __arzArg0; Recount\(\); \};", code);
@@ -1493,7 +1493,7 @@ public sealed class GeneratorTests
         Assert.Empty(Errors(run));
         var generated = run.Generated;
         // Not a literal made once: the value is read where an effect of the scope runs, as the literal of the property's type is.
-        AssertCode("""__s0\.Effect\(\(\) => \{ __c\d+\.Background = global::Arazor\.Runtime\.ThemeVariables\.Value\("Surface", static __arzT => global::Arazor\.Runtime\.Literals\.Brush\(__arzT\)\); \}\);""", generated);
+        AssertCode("""__s0\.Effect\(\(\) => \{ __c\d+\.Background = global::Arazor\.Runtime\.ThemeVariables\.Value\("Surface", static __arzT => global::Arazor\.Runtime\.Literals\.Brush\(__arzT\)\); \}, "[^"]*"\);""", generated);
         AssertCode("""__c\d+\.CornerRadius = global::Arazor\.Runtime\.ThemeVariables\.Value\("Radius", static __arzT => global::Arazor\.Runtime\.Literals\.CornerRadius\(__arzT\)\)""", generated);
         AssertCode("""__c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(global::Arazor\.Runtime\.ThemeVariables\.Value\("Title", static __arzT => __arzT\)\)""", generated);
         Assert.DoesNotContain("Literals.Brush(\"#FFFFFF\")", generated, StringComparison.Ordinal);
@@ -1711,7 +1711,7 @@ public sealed class GeneratorTests
 
         // The rules are shown on the component from inside an effect of its scope: one made from what it read is made anew.
         AssertCode(@"__s0\.Effect\(\(\) =>\s*\{", generated);
-        AssertCode(@"__styles\(__arzRule\d+(, __arzRule\d+)*\);\s*\}\);", generated);
+        AssertCode(@"__styles\(__arzRule\d+(, __arzRule\d+)*\);\s*\}, ""[^""]*\.@style""\);", generated);
 
         // The tag is the type, Classes narrows it, and every other attribute is a setter typed by the property: the literal
         // converted as an attribute's is, the expression as it was written.
@@ -1817,7 +1817,7 @@ public sealed class GeneratorTests
         AssertCode(@"\[global::System\.Runtime\.CompilerServices\.CreateNewOnMetadataUpdate\]", generated);
         Assert.DoesNotContain("__arzUnparsed", generated);
         AssertCode(@"protected override void Fill\(\)\s*\{\s*Scope\.Effect\(\(\) =>\s*\{", generated);
-        AssertCode(@"__show\(__arzRule\d+, __arzRule\d+\);\s*\}\);\s*\}", generated);
+        AssertCode(@"__show\(__arzRule\d+, __arzRule\d+\);\s*\}, ""[^""]*\.@style""\);\s*\}", generated);
         Assert.Empty(CompiledErrors(("/src/AppStyles.arazor", sheet)));
     }
 
@@ -1907,11 +1907,11 @@ public sealed class GeneratorTests
 
             var generated = run.Generated;
             AssertCode(@"public partial class CounterStore : global::Arazor\.Runtime\.ArazorStore", generated);
-            AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Count = new\(default\(int\)\);", generated);
+            AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Count = new\(default\(int\), ""[^""]*\."" \+ nameof\(Count\)\);", generated);
             AssertCode(@"public int Count \{ get => __sig_Count\.Value; set => __sig_Count\.Value = value; \}", generated);
             AssertCode(@"public int Doubled => \(__d_Doubled \?\?= this\.Scope\.Own\(", generated);
             // The [Effect] methods are started by the constructor of the base class; that is all the file has beyond its members.
-            AssertCode(@"protected override void __effects\(\)\s*\{\s*var __s0 = this\.Scope;\s*__s0\.Effect\(Observe\);\s*\}", generated);
+            AssertCode(@"protected override void __effects\(\)\s*\{\s*var __s0 = this\.Scope;\s*__s0\.Effect\(Observe, ""[^""]*\."" \+ nameof\(Observe\)\);\s*\}", generated);
             Assert.DoesNotContain("ArazorComponent", generated);
             Assert.DoesNotContain("CreateNewOnMetadataUpdate", generated);
             Assert.DoesNotContain("__arzVersion", generated);
@@ -1964,7 +1964,7 @@ public sealed class GeneratorTests
 
         var said = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0004");
         Assert.Equal(1, said.Location.GetLineSpan().StartLinePosition.Line);
-        AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Step = new\(default\(int\)\);", run.Generated);
+        AssertCode(@"private readonly global::Arazor\.Runtime\.Signal<int> __sig_Step = new\(default\(int\), ""[^""]*\."" \+ nameof\(Step\)\);", run.Generated);
     }
 
     // --- [Provide], [Context], [Shortcut] ---

@@ -100,7 +100,7 @@ public sealed class RowTemplate<TItem> : IDataTemplate, IDisposable
             control.ContainerClearing += row.Cleared;
             control.ItemTemplate = row;
             return row; // let go of, rows first, when this runs again or goes
-        });
+        }, "rows");
     }
 
     public bool Match(object? data) => data is TItem;

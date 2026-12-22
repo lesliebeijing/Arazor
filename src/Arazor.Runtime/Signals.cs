@@ -1,7 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,7 +31,16 @@ public sealed class Signal<T> : ReactiveSource
 {
     private T _value;
 
-    public Signal(T initial) => _value = initial;
+    public Signal(T initial) : this(initial, null)
+    {
+    }
+
+    /// <summary>The same, named — <see cref="ReactiveSource.Name"/>: said of a run of an effect that reads it.</summary>
+    public Signal(T initial, string? name) : base("Signal<" + typeof(T).Name + ">")
+    {
+        _value = initial;
+        Name = name;
+    }
 
     /// <summary>
     /// Current value. Reading it inside an effect or computed registers a dependency: on the signal, and on the object
@@ -35,7 +48,7 @@ public sealed class Signal<T> : ReactiveSource
     /// </summary>
     public T Value
     {
-        get { Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value); return _value; }
+        get { Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value, this); return _value; }
         set => Set(value);
     }
 
@@ -45,6 +58,7 @@ public sealed class Signal<T> : ReactiveSource
     public void Set(T value)
     {
         if (EqualityComparer<T>.Default.Equals(_value, value)) return;
+        Changing(_value);
         _value = value;
         BumpVersion();
         NotifySubscribers();
@@ -53,6 +67,8 @@ public sealed class Signal<T> : ReactiveSource
     public override void Refresh()
     {
     }
+
+    internal override object? Held => _value;
 }
 
 /// <summary>
@@ -69,10 +85,16 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
     private bool _disposed;
     private readonly object _gate = new();
 
-    public Computed(Func<T> fn)
+    public Computed(Func<T> fn) : this(fn, null)
+    {
+    }
+
+    /// <summary>The same, named — <see cref="ReactiveSource.Name"/>: said of a run of an effect that reads it.</summary>
+    public Computed(Func<T> fn, string? name) : base("Computed<" + typeof(T).Name + ">")
     {
         _fn = fn;
         _dependencies = new DependencyList(this);
+        Name = name;
     }
 
     private readonly DependencyList _dependencies;
@@ -84,7 +106,7 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
     /// </summary>
     public T Value
     {
-        get { Refresh(); Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value); return _value; }
+        get { Refresh(); Rx.Track(this); if (Followed<T>.Maybe) Rx.Follow(_value, this); return _value; }
     }
 
     /// <summary>Current value without registering a dependency.</summary>
@@ -130,7 +152,11 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
         {
             // No owner to notify any more: recompute on demand without subscribing to anything.
             var fresh = _fn();
-            if (!EqualityComparer<T>.Default.Equals(_value, fresh)) BumpVersion();
+            if (!EqualityComparer<T>.Default.Equals(_value, fresh))
+            {
+                if (_initialized) Changing(_value);
+                BumpVersion();
+            }
             _value = fresh;
             _dirty = false;
             return;
@@ -151,6 +177,7 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
                 var next = _fn();
                 if (!_initialized || !EqualityComparer<T>.Default.Equals(_value, next))
                 {
+                    if (_initialized) Changing(_value);
                     _value = next;
                     BumpVersion();
                 }
@@ -163,6 +190,8 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
             }
         });
     }
+
+    internal override object? Held => _value;
 
     public void NotifyChanged()
     {
@@ -177,8 +206,8 @@ public sealed class Computed<T> : ReactiveSource, IReactiveSubscriber, IDisposab
 
 /// <summary>
 /// Side effect that re-runs whenever any signal it read during the last run changes. Its body is one of three:
-/// an action; one that returns what has to be let go before it runs again (<see cref="WithTeardown"/>); or an
-/// asynchronous one (<see cref="Async"/>) that depends on what it reads before its first await, and whose token is
+/// an action; one that returns what has to be let go before it runs again (<see cref="WithTeardown(Func{IDisposable?})"/>); or an
+/// asynchronous one (<see cref="Async(Func{CancellationToken, Task})"/>) that depends on what it reads before its first await, and whose token is
 /// cancelled when it has to run again.
 /// </summary>
 public sealed class Effect : IReactiveSubscriber, IDisposable
@@ -187,7 +216,7 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     private readonly Func<IDisposable?>? _withTeardown;
     private readonly Func<CancellationToken, Task>? _async;
 
-    /// <summary>What the last run returned that has to be let go (<see cref="WithTeardown"/>).</summary>
+    /// <summary>What the last run returned that has to be let go (<see cref="WithTeardown(Func{IDisposable?})"/>).</summary>
     private IDisposable? _teardown;
 
     /// <summary>The token of the asynchronous run going on, if there is one: cancelled when the effect has to run again or is gone.</summary>
@@ -227,11 +256,28 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     /// <summary>How many times the effect has run, the run on making it included.</summary>
     public int RunCount => _runs;
 
-    private Effect(Action? run, Func<IDisposable?>? withTeardown, Func<CancellationToken, Task>? async)
+    /// <summary>
+    /// What it is called when a run of it is explained (<see cref="Rx.Explain"/>, <see cref="Rx.EffectLog"/>): the name
+    /// the generator gave it — the method of an <c>[Effect]</c>, the attribute and line of a binding — or one given where
+    /// it is made. Null of an effect nobody named.
+    /// </summary>
+    public string? Name { get; }
+
+    /// <summary>
+    /// Its number among the effects whose runs were looked at: what tells one from another of the same name (a row's
+    /// binding from the binding of another row). 0 until its first run is looked at.
+    /// </summary>
+    public int Number { get; private set; }
+
+    // Kept only while someone looks: what the last run read, to say of a run what it reads anew and what it no longer does.
+    private ReactiveSource[]? _lastRead;
+
+    private Effect(Action? run, Func<IDisposable?>? withTeardown, Func<CancellationToken, Task>? async, string? name)
     {
         _run = run;
         _withTeardown = withTeardown;
         _async = async;
+        Name = name;
         _dependencies = new DependencyList(this);
         try
         {
@@ -248,20 +294,29 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
     private readonly DependencyList _dependencies;
     DependencyList IReactiveSubscriber.Dependencies => _dependencies;
 
-    public static Effect Create(Action run) => new(run, null, null);
+    public static Effect Create(Action run) => new(run, null, null, null);
+
+    /// <summary>The same, named — <see cref="Name"/>.</summary>
+    public static Effect Create(Action run, string name) => new(run, null, null, name);
 
     /// <summary>
     /// An effect whose body returns what has to be let go before it runs again, and when the effect is let go of:
     /// a timer it started, a subscription, a file it opened.
     /// </summary>
-    public static Effect WithTeardown(Func<IDisposable?> run) => new(null, run, null);
+    public static Effect WithTeardown(Func<IDisposable?> run) => new(null, run, null, null);
+
+    /// <summary>The same, named — <see cref="Name"/>.</summary>
+    public static Effect WithTeardown(Func<IDisposable?> run, string name) => new(null, run, null, name);
 
     /// <summary>
     /// An effect whose body awaits. It depends on what the body reads before its first await. The token is
     /// cancelled when the effect has to run again and when it is let go of. What the body writes is not a reason
     /// for the effect to run again, wherever in the body it is written.
     /// </summary>
-    public static Effect Async(Func<CancellationToken, Task> run) => new(null, null, run);
+    public static Effect Async(Func<CancellationToken, Task> run) => new(null, null, run, null);
+
+    /// <summary>The same, named — <see cref="Name"/>.</summary>
+    public static Effect Async(Func<CancellationToken, Task> run, string name) => new(null, null, run, name);
 
     /// <summary>Re-runs the effect now and re-collects its dependencies.</summary>
     public void Run()
@@ -269,8 +324,11 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
         if (_disposed) return;
         RunningOn = Environment.CurrentManagedThreadId;
         var watching = Rx.OnEffectRun;
+        var log = Rx.EffectLog;
+        var looked = watching != null || log != null;
         // What it read last time and is not what it was then: known only while that list is still there.
-        var changed = watching == null ? null : _dependencies.ChangedSources();
+        var changed = looked ? _dependencies.ChangedSince() : [];
+        var followed = looked ? _dependencies.ChangedObjects() : [];
         // The last run is over before this one's body starts: what it was still doing is told to stop, then what it
         // returned is let go.
         EndLastRun();
@@ -294,10 +352,42 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
             // Not while an exception is on its way up: running more effects then could hide it.
             if (completed)
             {
-                if (watching != null) watching(new EffectRun(this, _runs, changed!, _dependencies.Sources()));
+                if (looked)
+                {
+                    var run = LookedAt(changed, followed, _dependencies.Sources());
+                    if (watching != null) watching(run);
+                    if (log != null) Rx.Log(log, Rx.Explain(run));
+                }
                 Rx.FlushIfLeftBehind(this);
             }
         }
+    }
+
+    /// <summary>
+    /// The run as it is looked at: which sources changed and what each was and is, the objects that reported a change
+    /// through them, and what is read anew and what no longer is.
+    /// </summary>
+    private EffectRun LookedAt((ReactiveSource Source, int Observed)[] changed, (ReactiveSource? Through, object Object)[] followed, ReactiveSource[] read)
+    {
+        if (Number == 0) Number = Interlocked.Increment(ref Rx.EffectNumbers);
+        var changes = new SourceChange[changed.Length];
+        for (var i = 0; i < changed.Length; i++)
+        {
+            var source = changed[i].Source;
+            var (known, before, times) = source.At(changed[i].Observed);
+            changes[i] = new SourceChange(source, known, before, source.Held, times);
+        }
+        // What is read anew and what no longer is, of a run there is a last one that was looked at.
+        var last = _lastRead;
+        var run = new EffectRun(this, _runs, changed.Select(item => item.Source).ToArray(), read)
+        {
+            Changes = changes,
+            Followed = followed.Select(item => new FollowedChange(item.Through, item.Object)).ToArray(),
+            Newly = last == null ? [] : read.Where(source => !last.Contains(source)).ToArray(),
+            Dropped = last == null ? [] : last.Where(source => !read.Contains(source)).ToArray(),
+        };
+        _lastRead = read;
+        return run;
     }
 
     private void RunBody()
@@ -385,12 +475,35 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
 }
 
 /// <summary>
+/// A source that made an effect run: what it was when the effect last read it, where that is kept (<see cref="Known"/>:
+/// it is kept while someone looks, and only when it changed once since), what it is now, and how many times it changed.
+/// </summary>
+public sealed record SourceChange(ReactiveSource Source, bool Known, object? Before, object? Now, int Changes);
+
+/// <summary>An object an effect was handed by a source (<see cref="Rx.Follow"/>) that reported a change since the effect last ran.</summary>
+public sealed record FollowedChange(ReactiveSource? Through, object Object);
+
+/// <summary>
 /// One run of an effect, for <see cref="Rx.OnEffectRun"/>: the effect and which run of it (the run on making it is
 /// 1); which of what it read the time before had changed to make it run (none when nothing it read had: its first
-/// run, or a run asked for by hand); and what it reads now. An object it follows is in neither list.
+/// run, or a run asked for by hand); and what it reads now. An object it follows is in neither list. Of the same,
+/// said as <see cref="Rx.Explain"/> says it: <see cref="Changes"/> for <see cref="Changed"/>, <see cref="Followed"/>,
+/// and what is read anew and what no longer is.
 /// </summary>
 public sealed record EffectRun(Effect Effect, int Run, IReadOnlyList<ReactiveSource> Changed, IReadOnlyList<ReactiveSource> Read)
 {
+    /// <summary>What each of <see cref="Changed"/> was and is, in the same order.</summary>
+    public IReadOnlyList<SourceChange> Changes { get; init; } = [];
+
+    /// <summary>The objects read through the sources that reported a change since the last run, with the source each was handed by.</summary>
+    public IReadOnlyList<FollowedChange> Followed { get; init; } = [];
+
+    /// <summary>Read this run and not the one before.</summary>
+    public IReadOnlyList<ReactiveSource> Newly { get; init; } = [];
+
+    /// <summary>Read the run before and not this one.</summary>
+    public IReadOnlyList<ReactiveSource> Dropped { get; init; } = [];
+
     public override string ToString() => $"run {Run}: {Changed.Count} changed, {Read.Count} read";
 }
 
@@ -399,9 +512,51 @@ public abstract class ReactiveSource
 {
     private readonly object _gate = new();
     private List<IReactiveSubscriber>? _subscribers;
+    private readonly string _kind;
+
+    protected ReactiveSource() => _kind = GetType().Name;
+
+    /// <param name="kind">What it is, said of it where it has no name: <c>Signal&lt;Int32&gt;</c>.</param>
+    protected ReactiveSource(string kind) => _kind = kind;
+
+    /// <summary>
+    /// What it is called when a run of an effect is explained (<see cref="Rx.Explain"/>, <see cref="Rx.EffectLog"/>): the
+    /// name the generator gave a state or a derived value, or one given here. Null of a source nobody named, which is said
+    /// by what it is and a number.
+    /// </summary>
+    public string? Name { get; set; }
 
     /// <summary>Increments whenever the value changes.</summary>
     public int Version { get; private set; }
+
+    // Kept only while someone looks (<see cref="Rx.Watching"/>): the value before the last change, and the version it was
+    // had then.
+    private int _beforeVersion = -1;
+    private object? _before;
+
+    /// <summary>
+    /// Says of <paramref name="before"/>, the value up to now, before it changes: kept only while someone looks. <c>At</c>
+    /// says of a version an effect last observed whether what was kept is what it was then.
+    /// </summary>
+    protected void Changing(object? before)
+    {
+        if (!Rx.Watching) return;
+        _before = before;
+        _beforeVersion = Version;
+    }
+
+    internal (bool Known, object? Before, int Changes) At(int observed)
+    {
+        var changes = Version - observed;
+        // What was kept is the value before the last change: the one at the observed version only when that was the one.
+        return (changes == 1 && _beforeVersion == observed, _before, changes);
+    }
+
+    /// <summary>What it holds now, as an object: of a signal and a computed; null of any other source.</summary>
+    internal virtual object? Held => null;
+
+    /// <summary>Its name; or what it is, with a number that tells it from another of its kind.</summary>
+    public override string ToString() => Name ?? _kind + "#" + RuntimeHelpers.GetHashCode(this).ToString("x", CultureInfo.InvariantCulture);
 
     /// <summary>Effects and computeds currently observing this source. A number that only grows points at a leak.</summary>
     public int SubscriberCount
@@ -500,9 +655,10 @@ internal sealed class DependencyList
 
     /// <summary>
     /// Makes the owner run again (compute again) when the object reports a change, any property of it: the object is
-    /// a plain object, so there is no telling which of its properties were read.
+    /// a plain object, so there is no telling which of its properties were read. <paramref name="through"/> is the source
+    /// that handed it, for what watches a run.
     /// </summary>
-    public void DependOn(INotifyPropertyChanged notify)
+    public void DependOn(INotifyPropertyChanged notify, ReactiveSource? through)
     {
         var objects = _objects ??= new List<ObjectDependency>(2);
         for (var i = 0; i < _objectCount; i++)
@@ -510,7 +666,7 @@ internal sealed class DependencyList
             if (ReferenceEquals(objects[i].Object, notify)) return;
         }
         if (objects.Count == _objectCount) objects.Add(new ObjectDependency(this));
-        objects[_objectCount++].Watch(notify);
+        objects[_objectCount++].Watch(notify, through);
     }
 
     public void UnsubscribeAll()
@@ -538,20 +694,41 @@ internal sealed class DependencyList
         return false;
     }
 
-    /// <summary>The sources observed at the last run that are not what they were then: for what watches an effect run.</summary>
-    internal ReactiveSource[] ChangedSources()
+    /// <summary>
+    /// The sources observed at the last run that are not what they were then, each with the version it was observed at:
+    /// for what watches an effect run. Asked before the list is let go, as the last run's versions are.
+    /// </summary>
+    internal (ReactiveSource Source, int Observed)[] ChangedSince()
     {
-        ReactiveSource[]? changed = null;
+        (ReactiveSource, int)[]? changed = null;
         var count = 0;
         for (var i = 0; i < _items.Count; i++)
         {
             var item = _items[i];
             item.Source.Refresh();
             if (item.Source.Version == item.Version) continue;
-            changed ??= new ReactiveSource[_items.Count];
-            changed[count++] = item.Source;
+            changed ??= new (ReactiveSource, int)[_items.Count];
+            changed[count++] = (item.Source, item.Version);
         }
-        if (changed == null) return Array.Empty<ReactiveSource>();
+        if (changed == null) return [];
+        if (count != changed.Length) Array.Resize(ref changed, count);
+        return changed;
+    }
+
+    /// <summary>The objects the owner was handed that reported a change since it last ran, each with the source that handed it: before they are let go.</summary>
+    internal (ReactiveSource? Through, object Object)[] ChangedObjects()
+    {
+        if (_objects == null) return [];
+        (ReactiveSource?, object)[]? changed = null;
+        var count = 0;
+        for (var i = 0; i < _objectCount; i++)
+        {
+            var dependency = _objects[i];
+            if (!dependency.Changed || dependency.Object == null) continue;
+            changed ??= new (ReactiveSource?, object)[_objectCount];
+            changed[count++] = (dependency.Through, dependency.Object);
+        }
+        if (changed == null) return [];
         if (count != changed.Length) Array.Resize(ref changed, count);
         return changed;
     }
@@ -576,6 +753,9 @@ internal sealed class DependencyList
 
         public INotifyPropertyChanged? Object { get; private set; }
 
+        /// <summary>The source that handed the object, where one did.</summary>
+        public ReactiveSource? Through { get; private set; }
+
         /// <summary>Set when the object reported a change since it was watched, and cleared when it is watched again.</summary>
         public volatile bool Changed;
 
@@ -585,9 +765,10 @@ internal sealed class DependencyList
             _handler = Reported;
         }
 
-        public void Watch(INotifyPropertyChanged notify)
+        public void Watch(INotifyPropertyChanged notify, ReactiveSource? through)
         {
             Object = notify;
+            Through = through;
             Changed = false;
             notify.PropertyChanged += _handler;
         }
@@ -650,6 +831,109 @@ public static class Rx
     /// </summary>
     public static Action<EffectRun>? OnEffectRun { get; set; }
 
+    /// <summary>
+    /// Where every run of every effect is written, one line each, as <see cref="Explain"/> says it: set it to see why
+    /// effects run — the console (<c>Console.Out</c>), a file, the debugger. Null by default: nothing is written, and
+    /// nothing is kept to say it with. Written on the thread the effect ran on.
+    /// </summary>
+    public static TextWriter? EffectLog { get; set; }
+
+    /// <summary>
+    /// True while a run of an effect is looked at — <see cref="OnEffectRun"/> or <see cref="EffectLog"/> is set. Only
+    /// then is what a run is explained with kept: what a source was before it changed.
+    /// </summary>
+    internal static bool Watching => OnEffectRun != null || EffectLog != null;
+
+    /// <summary>How many effects have had a run looked at: the last number given to one (<see cref="Effect.Number"/>).</summary>
+    internal static int EffectNumbers;
+
+    /// <summary>
+    /// One line saying of a run of an effect why it ran: the effect by its name and number, and which run; then what made
+    /// it run — the sources that changed, each with what it was and is; the objects that reported a change through what
+    /// it read; its first run; or that nothing it read changed and it was asked to run by hand; then what it reads, and
+    /// what it reads anew or no longer. A source of the effect's own class is named by its member alone, the effect's
+    /// name having said the class.
+    /// </summary>
+    public static string Explain(EffectRun run)
+    {
+        var name = run.Effect.Name ?? "effect";
+        // The class the effect's name starts with, its dot with it: what the names of that class's sources start with too.
+        var dot = name.IndexOf('.');
+        var own = dot > 0 ? name.Substring(0, dot + 1) : null;
+        string Said(ReactiveSource source)
+            => own != null && source.Name is { } named && named.StartsWith(own, StringComparison.Ordinal) ? named.Substring(own.Length) : source.ToString();
+
+        var text = new StringBuilder();
+        text.Append(name).Append('#').Append(run.Effect.Number).Append(" run ").Append(run.Run).Append(": ");
+        if (run.Run == 1) text.Append("first run");
+        else if (run.Changes.Count > 0)
+            text.Append("because ").Append(string.Join(", ", run.Changes.Select(change => Said(change.Source) + " " + WasAndIs(change))));
+        else if (run.Followed.Count > 0)
+            text.Append("because what ").Append(string.Join(", ", run.Followed.Select(followed => followed.Through is { } through ? Said(through) : "it read")))
+                .Append(run.Followed.Count == 1 ? " holds reported a change: " : " hold reported changes: ")
+                .Append(string.Join(", ", run.Followed.Select(followed => Describe(followed.Object))));
+        else text.Append("nothing it read changed: asked to run by hand");
+        text.Append(run.Read.Count == 0 ? "; reads nothing" : "; reads " + string.Join(", ", run.Read.Select(Said)));
+        if (run.Newly.Count > 0) text.Append(" (newly: ").Append(string.Join(", ", run.Newly.Select(Said))).Append(')');
+        if (run.Dropped.Count > 0) text.Append(" (no longer: ").Append(string.Join(", ", run.Dropped.Select(Said))).Append(')');
+        return text.ToString();
+
+        // What it was and is where that was kept, and it changed once; else what it is, and how many times it changed.
+        static string WasAndIs(SourceChange change)
+            => change.Known
+                ? Describe(change.Before) + " → " + Describe(change.Now)
+                : "now " + Describe(change.Now) + (change.Changes > 1 ? " (changed " + change.Changes + " times)" : "");
+    }
+
+    /// <summary>
+    /// A value as a line says it: null; a string in quotes, cut at 40 characters; a number, a date, an enum, as it is
+    /// written; any other object by its type, by how many it holds where it is a collection, and by a number that
+    /// tells it from another like it — a list made anew with the same items is seen to be another list, which is why
+    /// an effect ran. No reflection.
+    /// </summary>
+    public static string Describe(object? value)
+    {
+        switch (value)
+        {
+            case null: return "null";
+            case string textValue: return textValue.Length <= 40 ? "\"" + textValue + "\"" : "\"" + textValue.Substring(0, 40) + "\"…";
+            case Enum:
+            case bool:
+            case char:
+            case byte:
+            case sbyte:
+            case short:
+            case ushort:
+            case int:
+            case uint:
+            case long:
+            case ulong:
+            case float:
+            case double:
+            case decimal:
+            case DateTime:
+            case DateTimeOffset:
+            case TimeSpan:
+            case Guid:
+                return Convert.ToString(value, CultureInfo.InvariantCulture) ?? value.GetType().Name;
+        }
+        var held = value is ICollection collection ? "(" + collection.Count + ")" : "";
+        return value.GetType().Name + held + "#" + RuntimeHelpers.GetHashCode(value).ToString("x", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Writes the line of a run. What the writer throws is reported, as what an effect throws is.</summary>
+    internal static void Log(TextWriter log, string line)
+    {
+        try
+        {
+            log.WriteLine(line);
+        }
+        catch (Exception ex)
+        {
+            Report(ex);
+        }
+    }
+
     internal static void Track(ReactiveSource source) => _current?.Dependencies.DependOn(source);
 
     /// <summary>What happens to an exception thrown by an effect: <see cref="OnError"/> has it, or it goes up.</summary>
@@ -685,9 +969,9 @@ public static class Rx
     /// held by a state or handed out by a derived value count however long it stays the same object: a derived value
     /// that is the same object as before is not a change, but a change inside it is.
     /// </summary>
-    internal static void Follow(object? value)
+    internal static void Follow(object? value, ReactiveSource through)
     {
-        if (_current != null && value is INotifyPropertyChanged notify) _current.Dependencies.DependOn(notify);
+        if (_current != null && value is INotifyPropertyChanged notify) _current.Dependencies.DependOn(notify, through);
     }
 
     internal static void Enqueue(Effect effect)
@@ -988,14 +1272,26 @@ public sealed partial class ReactiveScope : IDisposable
     /// <summary>Creates an effect owned by this scope (runs immediately).</summary>
     public Effect Effect(Action run) => Add(global::Arazor.Runtime.Effect.Create(run));
 
+    /// <summary>The same, named (<see cref="Effect.Name"/>): said of a run of it where effects are explained.</summary>
+    public Effect Effect(Action run, string name) => Add(global::Arazor.Runtime.Effect.Create(run, name));
+
     /// <summary>Creates an effect owned by this scope that returns what has to be let go before it runs again (runs immediately).</summary>
     public Effect EffectWithTeardown(Func<IDisposable?> run) => Add(global::Arazor.Runtime.Effect.WithTeardown(run));
+
+    /// <summary>The same, named (<see cref="Effect.Name"/>).</summary>
+    public Effect EffectWithTeardown(Func<IDisposable?> run, string name) => Add(global::Arazor.Runtime.Effect.WithTeardown(run, name));
 
     /// <summary>Creates an asynchronous effect owned by this scope: it starts now, and again when what it read before its first await changes.</summary>
     public Effect AsyncEffect(Func<CancellationToken, Task> run) => Add(global::Arazor.Runtime.Effect.Async(run));
 
+    /// <summary>The same, named (<see cref="Effect.Name"/>).</summary>
+    public Effect AsyncEffect(Func<CancellationToken, Task> run, string name) => Add(global::Arazor.Runtime.Effect.Async(run, name));
+
     /// <summary>The same, for a body that takes no token.</summary>
     public Effect AsyncEffect(Func<Task> run) => Add(global::Arazor.Runtime.Effect.Async(_ => run()));
+
+    /// <summary>The same, named (<see cref="Effect.Name"/>).</summary>
+    public Effect AsyncEffect(Func<Task> run, string name) => Add(global::Arazor.Runtime.Effect.Async(_ => run(), name));
 
     public T Add<T>(T disposable) where T : IDisposable
     {
