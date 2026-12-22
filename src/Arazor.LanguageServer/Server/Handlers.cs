@@ -127,6 +127,51 @@ public sealed class SignatureHelpHandler(ArazorSession session) : SignatureHelpH
 }
 
 /// <summary>
+/// The outline of a document, for the editor's outline and breadcrumbs. Most editors show symbols in a tree; one that
+/// did not say it can takes the flat kind the protocol had before. Nothing is worked out here.
+/// </summary>
+public sealed class DocumentSymbolHandler(ArazorSession session) : DocumentSymbolHandlerBase
+{
+    private bool _hierarchical = true;
+
+    public override async Task<SymbolInformationOrDocumentSymbolContainer?> Handle(DocumentSymbolParams request, CancellationToken cancellationToken)
+    {
+        var path = request.TextDocument.Uri.GetFileSystemPath();
+        var items = await session.DocumentSymbolsAsync(path, cancellationToken).ConfigureAwait(false);
+        if (items == null) return null;
+        if (_hierarchical)
+            return items.Select(item => new SymbolInformationOrDocumentSymbol(Symbol(item))).ToArray();
+        var flat = new List<SymbolInformationOrDocumentSymbol>();
+        foreach (var item in items) Flat(item, path, null, flat);
+        return flat.ToArray();
+    }
+
+    private static Document.DocumentSymbol Symbol(DocumentSymbolItem item)
+        => new()
+        {
+            Name = item.Name,
+            Detail = item.Detail,
+            Kind = (SymbolKind)(int)item.Kind,
+            Range = Places.Protocol(item.Range),
+            SelectionRange = Places.Protocol(item.SelectionRange),
+            Children = item.Children.Count == 0 ? null : new Container<Document.DocumentSymbol>(item.Children.Select(Symbol)),
+        };
+
+    private static void Flat(DocumentSymbolItem item, string path, string? within, List<SymbolInformationOrDocumentSymbol> flat)
+    {
+        flat.Add(new Document.SymbolInformation { Name = item.Name, Kind = (SymbolKind)(int)item.Kind, Location = Places.At(path, item.Range), ContainerName = within });
+        foreach (var child in item.Children) Flat(child, path, item.Name, flat);
+    }
+
+    protected override DocumentSymbolRegistrationOptions CreateRegistrationOptions(DocumentSymbolCapability capability, ClientCapabilities clientCapabilities)
+    {
+        // An editor that says nothing of it is taken to show symbols in a tree, as most do.
+        _hierarchical = capability?.HierarchicalDocumentSymbolSupport ?? true;
+        return new() { DocumentSelector = ArazorDocuments.AllSelector };
+    }
+}
+
+/// <summary>
 /// Where what the cursor is on is declared. Nothing is worked out here either: what the session gives is said where
 /// the protocol says it is.
 /// </summary>

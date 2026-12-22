@@ -415,6 +415,23 @@ public sealed class ArazorSession : IDisposable
     /// The signatures of the call the cursor is in the arguments of — in an expression, in the <c>@code</c> block of a
     /// view, or in a C# file — and the parameter the cursor is in. Null where the cursor is in no argument list.
     /// </summary>
+    /// <summary>
+    /// The outline of a document — the blocks, rules and members of a view, the declarations of a C# file — or null
+    /// where nothing of it was read.
+    /// </summary>
+    public async Task<IReadOnlyList<DocumentSymbolItem>?> DocumentSymbolsAsync(string path, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (IsCSharpDocument(path))
+        {
+            if (await SettledCSharpAsync(path, SettleTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+            return Outline.InCSharp(document.Document.Text);
+        }
+        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        // From what is written alone: it does not wait for the compiler, and it is the same while the file does not compile.
+        return Outline.InView(looked.Document.Text, looked.File, Path.GetFileName(path));
+    }
+
     public async Task<SignatureHelpResult?> SignatureHelpAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);

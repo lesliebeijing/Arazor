@@ -182,6 +182,7 @@ internal static class CommandLine
                 .WithHandler<DocumentSyncHandler>()
                 .WithHandler<HoverHandler>()
                 .WithHandler<SignatureHelpHandler>()
+                .WithHandler<DocumentSymbolHandler>()
                 .WithHandler<DefinitionHandler>()
                 .WithHandler<ReferencesHandler>()
                 .WithHandler<PrepareRenameHandler>()
