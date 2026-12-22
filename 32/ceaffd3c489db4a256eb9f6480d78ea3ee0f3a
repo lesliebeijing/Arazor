@@ -1,0 +1,50 @@
+src/Arazor.LanguageClient/LanguageServerClient.cs
+  s_d3d792f6c49638::t_1ced120086280f 670-671,673,690-691,697,699-700
+  s_d3d792f6c49638::t_69c78c753ef116 1-596,598-669,672,674-689,692-696,698,701-774
+  h_b6170ff743a2db 597
+  s_d3d792f6c49638::t_3415477a245c3e 775-785
+tests/Arazor.Tests/LanguageClientTests.cs
+  s_d3d792f6c49638::t_869f79b1c1ea1d 1-69,72-88,91,93-104,106-137,142-143
+  h_b6170ff743a2db 70-71,89-90,105
+  s_d3d792f6c49638::t_807431a8b1bdbd 92
+  s_d3d792f6c49638::t_a65d485da9d80c 138-141,144-164
+Arazor.slnx
+  s_d3d792f6c49638::t_af42b82789de82 7
+src/Arazor.LanguageClient/Arazor.LanguageClient.csproj
+  s_d3d792f6c49638::t_4f2a5c02a88b19 1-15
+src/Arazor.LanguageClient/LanguageServerLocator.cs
+  s_d3d792f6c49638::t_acde9fc0301c7f 1-63
+src/Arazor.LanguageClient/LspModels.cs
+  s_d3d792f6c49638::t_8bfd214f2cd0f7 1-96
+tests/Arazor.Tests/Arazor.Tests.csproj
+  s_d3d792f6c49638::t_9d01b46db63821 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "32ceaffd3c489db4a256eb9f6480d78ea3ee0f3a",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 6
+      }
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":924,"deletions":7}},
+        "stats_total_additions": 924,
+        "stats_total_deletions": 7
+      }
+    }
+  }
+}
