@@ -1,0 +1,29 @@
+src/Arazor.LanguageServer/CSharpDocuments.cs
+  s_d3d792f6c49638::t_819abe9045404f 24-26,44,46,55
+src/Arazor.LanguageServer/Definition.cs
+  s_d3d792f6c49638::t_7a760f768c0627 35-39,46
+src/Arazor.LanguageServer/Server/Settings.cs
+  s_d3d792f6c49638::t_3c453438d21e05 50,52-58
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_ba146f00ce8c79 60-66,120,151-155,168,385,394
+tests/Arazor.Tests/DefinitionTests.cs
+  s_d3d792f6c49638::t_cf01511234178b 69-89,354-390
+tests/Arazor.Tests/MetadataTests.cs
+  s_d3d792f6c49638::t_26b0330ee01599 77,80,98-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "132bf467c07e7c948de3e59c6c3fe0ee84c41e77",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
