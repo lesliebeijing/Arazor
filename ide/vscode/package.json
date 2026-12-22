@@ -42,6 +42,10 @@
         "completionProvider": {
           "path": "**/*.arazor",
           "triggerCharacters": [ "<", "@", ".", "=", "\"", "'", " " ]
+        },
+        "signatureHelpProvider": {
+          "path": "**/*.arazor",
+          "triggerCharacters": [ "(", "," ]
         }
       },
       {

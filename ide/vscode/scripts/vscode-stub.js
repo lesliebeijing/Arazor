@@ -194,6 +194,35 @@ function createEditor() {
       Object.assign(this, { base, pattern });
     }
   }
+  // What the editor shows under the line while the cursor is in the arguments of a call: the ways of calling it,
+  // and which parameter the cursor is in.
+  class ParameterInformation {
+    constructor(label, documentation) {
+      Object.assign(this, { label, documentation });
+    }
+  }
+  class SignatureInformation {
+    constructor(label, documentation) {
+      Object.assign(this, { label, documentation, parameters: [] });
+    }
+  }
+  class SignatureHelp {
+    constructor() {
+      Object.assign(this, { signatures: [], activeSignature: 0, activeParameter: 0 });
+    }
+  }
+  // One thing in the outline of a document: where it is, where its name is, and what is in it.
+  class DocumentSymbol {
+    constructor(name, detail, kind, range, selectionRange) {
+      Object.assign(this, { name, detail, kind, range, selectionRange, children: [] });
+    }
+  }
+  // What a symbol is, counted from 0 as the editor counts them (the protocol counts the same names from 1).
+  const SymbolKind = {
+    File: 0, Module: 1, Namespace: 2, Package: 3, Class: 4, Method: 5, Property: 6, Field: 7, Constructor: 8, Enum: 9, Interface: 10, Function: 11,
+    Variable: 12, Constant: 13, String: 14, Number: 15, Boolean: 16, Array: 17, Object: 18, Key: 19, Null: 20, EnumMember: 21, Struct: 22, Event: 23,
+    Operator: 24, TypeParameter: 25,
+  };
   // A terminal the extension made. What it would run is what it was made with; nothing is run here. The editor
   // closes it: `closeTerminal` says so, as the editor does when the user does or when what runs in it ends.
   class Terminal {
@@ -263,6 +292,8 @@ function createEditor() {
     'document formatting': ['provideDocumentFormattingEdits'],
     'document range formatting': ['provideDocumentRangeFormattingEdits'],
     completion: ['provideCompletionItems', 'resolveCompletionItem'],
+    'signature help': ['provideSignatureHelp'],
+    'document symbol': ['provideDocumentSymbols'],
   };
   function taken(kind, selector, provider) {
     const names = ASKED[kind];
@@ -291,6 +322,8 @@ function createEditor() {
     formattingProvider: null,
     rangeFormattingProvider: null,
     completionProvider: null, // { selector, provider, triggerCharacters }
+    signatureHelpProvider: null, // { selector, provider, triggerCharacters }
+    symbolProvider: null,
     fileSystemProviders: new Map(), // scheme → { provider, options }
     languagesSet: [], // the documents whose language the extension set, as { document, languageId }
     saved: [], // the addresses of the documents saved, in order
@@ -336,6 +369,11 @@ function createEditor() {
     SnippetString,
     MarkdownString,
     RelativePattern,
+    ParameterInformation,
+    SignatureInformation,
+    SignatureHelp,
+    DocumentSymbol,
+    SymbolKind,
     Uri: { file: uriOf, parse: uriFrom },
     StatusBarAlignment: { Left: 1, Right: 2 },
     languages: {
@@ -383,6 +421,14 @@ function createEditor() {
       },
       registerDocumentRangeFormattingEditProvider: (selector, provider) => {
         state.rangeFormattingProvider = taken('document range formatting', selector, provider);
+        return { dispose() {} };
+      },
+      registerSignatureHelpProvider: (selector, provider, ...triggerCharacters) => {
+        state.signatureHelpProvider = { ...taken('signature help', selector, provider), triggerCharacters };
+        return { dispose() {} };
+      },
+      registerDocumentSymbolProvider: (selector, provider) => {
+        state.symbolProvider = taken('document symbol', selector, provider);
         return { dispose() {} };
       },
       setTextDocumentLanguage: async (document, languageId) => {

@@ -1,8 +1,9 @@
 'use strict';
 
 // The Arazor extension. It starts the language server that comes with it, keeps the server in step with the
-// editor's documents and settings, and shows what the server says: diagnostics, hover, completion, where a name
-// is declared and where else it is written, what renaming it comes to, messages, progress. And it gives the
+// editor's documents and settings, and shows what the server says: diagnostics, hover, completion, the ways of
+// calling what the cursor is in the arguments of, the outline of a document, where a name is declared and where
+// else it is written, what renaming it comes to, messages, progress. And it gives the
 // editor the documents the server says a definition is in when it is in a referenced assembly. The protocol
 // itself is in lsp-client.js. And from a command it runs a project with hot reload, under `dotnet watch`.
 
@@ -32,6 +33,14 @@ const HIGHLIGHT_KINDS = [undefined, 'Text', 'Read', 'Write'];
 // Typed after one of these, the editor asks for completion at once (on top of asking at the start of a word).
 // The manifest says the same for the language, and the server says the same to the editor; tests hold the three together.
 const TRIGGERS = ['<', '@', '.', '=', '"', "'", ' '];
+// Typed after these, the editor asks for the ways of calling what the cursor is in the arguments of. The server
+// says the same to the editor; tests hold the two together.
+const SIGNATURE_TRIGGERS = ['(', ','];
+// What the protocol counts a symbol as, by number from 1; the editor counts the same names from 0.
+const SYMBOL_KINDS = [
+  'File', 'Module', 'Namespace', 'Package', 'Class', 'Method', 'Property', 'Field', 'Constructor', 'Enum', 'Interface', 'Function', 'Variable',
+  'Constant', 'String', 'Number', 'Boolean', 'Array', 'Object', 'Key', 'Null', 'EnumMember', 'Struct', 'Event', 'Operator', 'TypeParameter',
+];
 // What the protocol counts a completion item as, by number from 1; the editor counts the same names from 0.
 const LSP_KINDS = [
   'Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value',
@@ -92,6 +101,8 @@ function activate(context) {
     vscode.languages.registerDocumentFormattingEditProvider({ language: LANGUAGE }, { provideDocumentFormattingEdits }),
     vscode.languages.registerDocumentRangeFormattingEditProvider({ language: LANGUAGE }, { provideDocumentRangeFormattingEdits }),
     vscode.languages.registerCompletionItemProvider({ language: LANGUAGE }, { provideCompletionItems, resolveCompletionItem }, ...TRIGGERS),
+    vscode.languages.registerSignatureHelpProvider({ language: LANGUAGE }, { provideSignatureHelp }, ...SIGNATURE_TRIGGERS),
+    vscode.languages.registerDocumentSymbolProvider({ language: LANGUAGE }, { provideDocumentSymbols }),
     vscode.workspace.registerFileSystemProvider(METADATA, decompiledFiles, {
       // Said by the editor where it says a document cannot be edited.
       isReadonly: new vscode.MarkdownString('这是从引用的程序集里**反编译**出来的代码，不是源码，只读。'),
@@ -459,6 +470,41 @@ async function provideHover(document, position, token) {
   const markdown = contents.map((content) => (typeof content === 'string' ? content : content.value)).join('\n\n');
   const range = result.range ? document.validateRange(editorRange(result.range)) : undefined;
   return new vscode.Hover(new vscode.MarkdownString(markdown), range);
+}
+
+// The ways of calling what the cursor is in the arguments of, for the editor to show under the line, with the
+// parameter the cursor is in. Asked for when "(" or "," is typed.
+async function provideSignatureHelp(document, position, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  const result = await ask('textDocument/signatureHelp', { textDocument: { uri: uriOf(document) }, position: at(position) }, token);
+  if (!result || !Array.isArray(result.signatures) || result.signatures.length === 0) return null;
+  const said = (from) => (typeof from === 'string' ? new vscode.MarkdownString(from) : from ? new vscode.MarkdownString(from.value) : undefined);
+  const help = new vscode.SignatureHelp();
+  help.signatures = result.signatures.map((from) => {
+    const signature = new vscode.SignatureInformation(from.label, said(from.documentation));
+    signature.parameters = (from.parameters ?? []).map((parameter) => new vscode.ParameterInformation(parameter.label, said(parameter.documentation)));
+    return signature;
+  });
+  help.activeSignature = result.activeSignature ?? 0;
+  help.activeParameter = result.activeParameter ?? 0;
+  return help;
+}
+
+// What the document holds — the blocks of the markup, the rules, the members of the code — for the editor's
+// outline and breadcrumbs, in a tree as the server gives it.
+async function provideDocumentSymbols(document, token) {
+  if (!client || !isArazor(document)) return null;
+  if (!ready) await whenReady;
+  const result = await ask('textDocument/documentSymbol', { textDocument: { uri: uriOf(document) } }, token);
+  if (!Array.isArray(result) || result.length === 0) return null;
+  const symbol = (from) => {
+    const item = new vscode.DocumentSymbol(from.name, from.detail ?? '', vscode.SymbolKind[SYMBOL_KINDS[from.kind - 1]] ?? vscode.SymbolKind.Class,
+      document.validateRange(editorRange(from.range)), document.validateRange(editorRange(from.selectionRange)));
+    item.children = (from.children ?? []).map(symbol);
+    return item;
+  };
+  return result.map(symbol);
 }
 
 // What can be written where the cursor is. The token of the request goes along: typing on makes the editor give

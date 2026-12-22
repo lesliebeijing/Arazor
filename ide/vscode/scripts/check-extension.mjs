@@ -673,6 +673,8 @@ step('a question the server cannot answer is nothing to show and a line in the o
     ['definition', (token) => state.definitionProvider.provider.provideDefinition(document, onTheList, token)],
     ['references', (token) => state.referenceProvider.provider.provideReferences(document, onTheList, { includeDeclaration: true }, token)],
     ['document highlight', (token) => state.highlightProvider.provider.provideDocumentHighlights(document, onTheList, token)],
+    ['signature help', (token) => state.signatureHelpProvider.provider.provideSignatureHelp(document, onTheList, token)],
+    ['the outline', (token) => state.symbolProvider.provider.provideDocumentSymbols(document, token)],
     ['rename', (token) => state.renameProvider.provider.prepareRename(document, onList, token)],
     ['what a renaming comes to', (token) => state.renameProvider.provider.provideRenameEdits(document, onList, 'Names', token)],
   ];
@@ -1199,6 +1201,58 @@ step('completion: nothing is offered where nothing is written, and giving up is 
 
   // The document is left as the checks after this one have it.
   change(text, theDocument().version + 1, [{ text }]);
+});
+
+// --- signature help and the outline ---
+
+// What the editor asks once `next` is typed, with the cursor where "|" stands in it: the document becomes it, and
+// where the cursor is comes back. The document stays as typed for the next ask.
+async function typedWithCursor(next) {
+  const cursor = next.indexOf('|');
+  const source = next.replace('|', '');
+  change(source, theDocument().version + 1, [{ text: source }]);
+  return spot(source, cursor);
+}
+
+step('signature help: the ways of calling what the cursor is in the arguments of are asked of the server, and given to the editor as it answered', async () => {
+  const provider = state.signatureHelpProvider.provider;
+  const askAt = async (source) => {
+    const at = await typedWithCursor(source);
+    return provider.provideSignatureHelp(theDocument(), new editor.api.Position(at.line, at.character), asking().token);
+  };
+  const help = await askAt('<StackPanel>\n    <TextBlock Text="@Math.Max(1,|2)" />\n</StackPanel>\n');
+  check(help instanceof editor.api.SignatureHelp && help.signatures.length === 1 && help.signatures[0] instanceof editor.api.SignatureInformation, 'the way of calling it, once');
+  check(help?.signatures?.[0]?.label === 'int Math.Max(int val1, int val2)', 'as the server says it', help?.signatures?.[0]?.label);
+  check(help.activeSignature === 0 && help.activeParameter === 1, 'in its second parameter, where the cursor is');
+  check(help.signatures[0].parameters.every((parameter) => parameter instanceof editor.api.ParameterInformation) && help.signatures[0].parameters.map((parameter) => parameter.label).join('|') === 'int val1|int val2', 'each parameter, named as in the signature');
+  const asked = sent('textDocument/signatureHelp').at(-1).params;
+  check(asked.textDocument.uri === uri && asked.position.line === 1 && asked.position.character === '    <TextBlock Text="@Math.Max(1,'.length, 'asked of the server for the document, where the cursor is');
+  // In the code block as in an expression; nothing where the cursor is in no arguments.
+  const inCode = await askAt('<StackPanel />\n\n@code {\n    private int Scale(int by) => Math.Max(by,|1);\n}\n');
+  check(inCode?.signatures?.[0]?.label === 'int Math.Max(int val1, int val2)' && inCode.activeParameter === 1, 'in the code block as in an expression');
+  check((await askAt('<StackPanel />\n\n@code {\n    private int Scale(|int by) => 1;\n}\n')) === null, 'nothing where the cursor is in no arguments');
+  check(state.signatureHelpProvider.selector.language === 'arazor', 'for Arazor documents');
+  check(JSON.stringify(state.signatureHelpProvider.triggerCharacters) === JSON.stringify(['(', ',']), 'asking at once after "(" and ","');
+  check(state.signatureHelpProvider.triggerCharacters.every((character) => manifest.contributes.languages[0].signatureHelpProvider.triggerCharacters.includes(character)), 'the characters the manifest names');
+});
+
+step('the outline of a document is asked of the server, and given to the editor as a tree as it answered', async () => {
+  const provider = state.symbolProvider.provider;
+  const source = '<StackPanel>\n    @if (Ok) {\n        <TextBlock Text="@Title" />\n    }\n</StackPanel>\n\n@code {\n    [State] private int count = 0;\n    [Param] public string Title { get; set; } = "";\n    private bool Ok() => count > 0;\n}\n';
+  change(source, theDocument().version + 1, [{ text: source }]);
+  const outline = await provider.provideDocumentSymbols(theDocument(), asking().token);
+  const page = outline?.[0];
+  check(page instanceof editor.api.DocumentSymbol && page.name === path.basename(sample, '.arazor') && page.kind === editor.api.SymbolKind.Class, 'the document is a class, named as its file', page?.name);
+  check(same(page.range, over(source, 0, source.length)) && same(page.selectionRange, over(source, source.indexOf('StackPanel'), source.indexOf('StackPanel') + 10)), 'over the whole file, its name selected where the root element is');
+  check(outline.length === 1 && page.children.map((child) => child.name).join('|') === '@if (Ok)|count|Title|Ok', 'its blocks in the markup, then the members of its code, in the order of the file', page?.children?.map((child) => child.name).join('|'));
+  const block = page.children[0];
+  check(block.kind === editor.api.SymbolKind.Object && block.children.length === 1 && block.children[0].name === '@if (Ok)', 'a block, with its branches in it');
+  check(same(block.range, over(source, source.indexOf('@if'), source.indexOf('    }\n</StackPanel>') + 5)), 'from its "@" to the "}" of its last branch');
+  const count = page.children[1];
+  check(count.kind === editor.api.SymbolKind.Field && count.detail === '[State] int' && same(count.selectionRange, over(source, source.indexOf('int count') + 4, source.indexOf('int count') + 9)), 'a member: what it is, said by its attributes and its type, its name selected');
+  check(page.children[2].kind === editor.api.SymbolKind.Property && page.children[3].kind === editor.api.SymbolKind.Method, 'a property and a method');
+  check(sent('textDocument/documentSymbol').at(-1).params.textDocument.uri === uri, 'asked of the server for the document');
+  check(state.symbolProvider.selector.language === 'arazor', 'for Arazor documents');
 });
 
 step('a file that changed on disk is told to the server in one piece', async () => {
