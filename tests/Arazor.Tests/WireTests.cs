@@ -25,13 +25,14 @@ public sealed class WireTests
     {
         private readonly AnonymousPipeServerStream _serverInput;
         private readonly AnonymousPipeServerStream _serverOutput;
-        private readonly Stream _toServer;
+        private Stream _toServer; // the editor's end of the pipe to the server; a Racing one where Start was asked for that
         private readonly Stream _fromServer;
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _answers = new();
         private readonly BlockingCollection<(string Method, JsonElement Params)> _incoming = new();
         private readonly StringWriter _log = new();
         private readonly ConcurrentQueue<string> _seen = new();
         private int _nextId;
+        private Racing? _racing;
         private Task<int>? _exited;
 
         private Editor(AnonymousPipeServerStream serverInput, AnonymousPipeServerStream serverOutput, Stream toServer, Stream fromServer)
@@ -42,21 +43,24 @@ public sealed class WireTests
             _fromServer = fromServer;
         }
 
-        public static Editor Start()
+        public static Editor Start(bool racing = false)
         {
             // Two pipes, one each way, and real ones (in the kernel, as between an extension host and the
             // server process). A stream in memory would do if its data were not already waiting: a read that
-            // comes back at once makes the server's pipe reader keep on reading instead of handing over what
-            // it has, so a message already written is never answered.
+            // comes back at once makes the server's pipe reader keep on reading instead of handing over what it
+            // has, so a message already written is never answered.
             var input = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
             var output = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.None);
-            var editor = new Editor(input, output,
-                new AnonymousPipeClientStream(PipeDirection.Out, input.ClientSafePipeHandle),
-                new AnonymousPipeClientStream(PipeDirection.In, output.ClientSafePipeHandle));
+            var pipe = new AnonymousPipeClientStream(PipeDirection.Out, input.ClientSafePipeHandle);
+            var editor = new Editor(input, output, pipe, new AnonymousPipeClientStream(PipeDirection.In, output.ClientSafePipeHandle));
+            if (racing) editor._toServer = editor._racing = new Racing(pipe);
             editor._exited = CommandLine.ServeAsync(null, editor._log, input, output);
             _ = Task.Run(editor.Listen);
             return editor;
         }
+
+        /// <summary>How many times two writers were inside the pipe to the server at once, where <see cref="Racing"/> stands in for it; 0 otherwise.</summary>
+        public int Met => _racing?.Met ?? 0;
 
         public Task<int> Exited => _exited!;
 
@@ -173,8 +177,29 @@ public sealed class WireTests
             if (id is { } number) message["id"] = number;
             if (parameters != null) message["params"] = parameters;
             var body = JsonSerializer.SerializeToUtf8Bytes(message);
-            _toServer.Write(Encoding.UTF8.GetBytes("Content-Length: " + body.Length + "\r\n\r\n"));
-            _toServer.Write(body);
+            Write(body);
+        }
+
+        // A message whole, and one writer at a time. The editor writes from two sides — the test, and the listener
+        // answering what the server asks — and two messages written half and half at the same moment reach the
+        // server interleaved, which is nothing it can frame. It was two writes, a header and then a body, without
+        // a lock: on a runner slower than the one the tests were written on, the server's asking for its file
+        // watchers right after it answered "initialize" met the test's "initialized", and the server went down.
+        public void Write(byte[] body)
+        {
+            var head = Encoding.ASCII.GetBytes("Content-Length: " + body.Length + "\r\n\r\n");
+            var whole = new byte[head.Length + body.Length];
+            head.CopyTo(whole, 0);
+            body.CopyTo(whole, head.Length);
+            _racing?.Begun();
+            try
+            {
+                lock (_toServer) _toServer.Write(whole, 0, whole.Length);
+            }
+            finally
+            {
+                _racing?.Done();
+            }
         }
 
         /// <summary>All that comes from the server within a time. For saying that nothing did.</summary>
@@ -247,8 +272,60 @@ public sealed class WireTests
         {
             var result = Answers.TryGetValue(method, out var set) ? set : method == "workspace/configuration" ? "[null]" : "null";
             var body = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, result = JsonSerializer.Deserialize<JsonElement>(result) });
-            _toServer.Write(Encoding.UTF8.GetBytes("Content-Length: " + body.Length + "\r\n\r\n"));
-            _toServer.Write(body);
+            Write(body);
+        }
+
+        /// <summary>
+        /// The editor's end of the pipe to the server, made to bring two writers together: the first one inside is
+        /// held while no other writer is waiting, for a moment. What one side writes in several goes comes out then
+        /// with a part of the other's message between its parts — the way it once did on a runner slower than the
+        /// one the tests were written on — unless a writer is kept waiting outside the pipe, one at a time.
+        /// <see cref="Met"/> says how many times two writers were inside at once.
+        /// </summary>
+        private sealed class Racing(Stream inner) : Stream
+        {
+            private int _inside;
+            private int _waiting; // the writers that have begun a message and not finished it
+
+            public int Met { get; private set; }
+
+            /// <summary>A writer has begun a message.</summary>
+            public void Begun() => Interlocked.Increment(ref _waiting);
+
+            /// <summary>A writer has written its message.</summary>
+            public void Done() => Interlocked.Decrement(ref _waiting);
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (Interlocked.Increment(ref _inside) > 1) Met++;
+                else
+                {
+                    for (var waited = 0; waited < 200 && Volatile.Read(ref _waiting) < 2; waited++) Thread.Sleep(1);
+                }
+                try
+                {
+                    inner.Write(buffer, offset, count);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _inside);
+                }
+            }
+
+            public override bool CanRead => inner.CanRead;
+            public override bool CanSeek => inner.CanSeek;
+            public override bool CanWrite => inner.CanWrite;
+            public override long Length => inner.Length;
+            public override long Position { get => inner.Position; set => inner.Position = value; }
+            public override void Flush() => inner.Flush();
+            public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+            public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+            public override void SetLength(long value) => inner.SetLength(value);
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) inner.Dispose();
+                base.Dispose(disposing);
+            }
         }
 
         /// <summary>Closing the editor's ends of the pipes: for the server, that is the editor going away.</summary>
@@ -718,6 +795,27 @@ public sealed class WireTests
         editor.Notify("initialized", new { });
 
         var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 0 } });
+        Assert.Equal(JsonValueKind.Null, hover.ValueKind);
+    }
+
+    [Fact]
+    public async Task What_two_sides_of_the_editor_write_at_once_goes_to_the_server_one_message_at_a_time()
+    {
+        // The editor writes from two sides: the test, and the listener answering what the server asks. Here two tasks
+        // of the test's own, so that they certainly meet on a pipe made to bring writers together. A writer kept
+        // waiting outside the pipe, one at a time, is what a message needs to go whole.
+        using var editor = Editor.Start(racing: true);
+        var said = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", method = "$/nothingAtAll" });
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < 10; i++) editor.Write(said);
+        })));
+        Assert.Equal(0, editor.Met);
+
+        // And the server is whole: nothing came to it that it could not frame.
+        await editor.RequestAsync("initialize", new { processId = Environment.ProcessId, rootUri = (string?)null, capabilities = new { } });
+        editor.Notify("initialized", new { });
+        var hover = await editor.RequestAsync("textDocument/hover", new { textDocument = Document(LooseFile), position = new { line = 0, character = 3 } });
         Assert.Equal(JsonValueKind.Null, hover.ValueKind);
     }
 

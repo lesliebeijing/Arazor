@@ -253,10 +253,11 @@ jobs:
 
   # The unit tests drive compiled .arazor components on the headless platform with real Skia rendering, in a window
   # that is never shown. They run on Linux as on macOS, and are a gate of every publish job below: a version tag
-  # publishes nothing unless they pass. (The occasional failures that once kept this job from being one were most
-  # likely a race in the reactive core — another thread's flush ran an effect queued half a batch in — now fixed and
-  # held by a test of its own.) The extension's check, on the published language server, is the vscode-extension job
-  # below.
+  # publishes nothing unless they pass. (The occasional failures that once kept this job from being one were two
+  # races, each now fixed and held by a test of its own: one in the reactive core, where another thread's flush ran
+  # an effect queued half a batch in; one in the wire tests' own stand-in for an editor, where two threads wrote to
+  # the server's pipe at once and the server could not frame what came.) The extension's check, on the published
+  # language server, is the vscode-extension job below.
   tests:
     name: Unit tests (Linux)
     runs-on: ubuntu-24.04
