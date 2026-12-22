@@ -55,6 +55,16 @@ internal static class CSharpDocuments
         return Arazor.LanguageServer.Definition.At(markup, ArzFile.None, named, provided);
     }
 
+    /// <summary>The signatures of the call the offset is in the arguments of, or null where it is in none.</summary>
+    public static SignatureHelpResult? Signatures(MarkupSnapshot markup, DocumentText document, string path, int offset)
+    {
+        var compilation = markup.Compiled ?? markup.UserCompilation;
+        var tree = compilation.SyntaxTrees.FirstOrDefault(candidate => Paths.Comparison.Equals(candidate.FilePath, path));
+        if (tree == null || tree.GetText().ToString() != document.Text) return null;
+        var full = tree.GetRoot().FullSpan;
+        return global::Arazor.LanguageServer.Signatures.At(compilation, tree, offset, full.Start, full.End);
+    }
+
     private static bool IsNameCharacter(char c) => char.IsLetterOrDigit(c) || c == '_';
 }
 

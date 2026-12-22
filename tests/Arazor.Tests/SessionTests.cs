@@ -136,6 +136,9 @@ public sealed class SessionTests : IDisposable
             lock (PublishedAll) return PublishedAll.Last(diagnostics => Paths.Comparison.Equals(diagnostics.Path, PathOf(path)));
         }
 
+        public Task<SignatureHelpResult?> SignatureHelpAsync(string path, TextPosition position)
+            => Session.SignatureHelpAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
         public Task<HoverResult?> HoverAsync(string path, int line, int character)
             => Session.HoverAsync(PathOf(path), new TextPosition(line, character), TestContext.Current.CancellationToken);
 

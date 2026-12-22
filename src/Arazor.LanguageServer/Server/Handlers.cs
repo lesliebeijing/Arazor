@@ -89,6 +89,44 @@ public sealed class HoverHandler(ArazorSession session) : HoverHandlerBase
 }
 
 /// <summary>
+/// The signatures of the call the cursor is in the arguments of, for the editor to show under the line. Asked for
+/// when "(" or "," is typed. Nothing is worked out here.
+/// </summary>
+public sealed class SignatureHelpHandler(ArazorSession session) : SignatureHelpHandlerBase
+{
+    public override async Task<Document.SignatureHelp?> Handle(SignatureHelpParams request, CancellationToken cancellationToken)
+    {
+        var help = await session.SignatureHelpAsync(request.TextDocument.Uri.GetFileSystemPath(), ArazorDocuments.Position(request.Position), cancellationToken).ConfigureAwait(false);
+        if (help == null) return null;
+        return new Document.SignatureHelp
+        {
+            Signatures = new Container<Document.SignatureInformation>(help.Signatures.Select(Said)),
+            ActiveSignature = help.ActiveSignature,
+            ActiveParameter = help.ActiveParameter,
+        };
+    }
+
+    private static Document.SignatureInformation Said(SignatureItem signature)
+        => new()
+        {
+            Label = signature.Label,
+            Documentation = Markdown(signature.Documentation),
+            Parameters = new Container<Document.ParameterInformation>(signature.Parameters.Select((parameter, index) => new Document.ParameterInformation
+            {
+                // Said as text, which every editor shows: offsets into the signature are the older way of saying it.
+                Label = signature.Label.Substring(parameter.Start, parameter.End - parameter.Start),
+                Documentation = Markdown(index < signature.ParameterDocumentation.Count ? signature.ParameterDocumentation[index] : null),
+            })),
+        };
+
+    private static StringOrMarkupContent? Markdown(string? text)
+        => text == null ? null : new StringOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = text });
+
+    protected override SignatureHelpRegistrationOptions CreateRegistrationOptions(SignatureHelpCapability capability, ClientCapabilities clientCapabilities)
+        => new() { DocumentSelector = ArazorDocuments.AllSelector, TriggerCharacters = new[] { "(", "," } };
+}
+
+/// <summary>
 /// Where what the cursor is on is declared. Nothing is worked out here either: what the session gives is said where
 /// the protocol says it is.
 /// </summary>

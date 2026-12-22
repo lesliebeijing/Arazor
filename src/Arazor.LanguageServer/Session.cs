@@ -412,6 +412,48 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
+    /// The signatures of the call the cursor is in the arguments of — in an expression, in the <c>@code</c> block of a
+    /// view, or in a C# file — and the parameter the cursor is in. Null where the cursor is in no argument list.
+    /// </summary>
+    public async Task<SignatureHelpResult?> SignatureHelpAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (IsCSharpDocument(path))
+        {
+            if (await SettledCSharpAsync(path, SettleTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+            await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                return CSharpDocuments.Signatures(document.Markup, document.Document, path, document.Document.OffsetAt(position));
+            }
+            finally
+            {
+                _answers.Release();
+            }
+        }
+        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        if (looked.Markup.Compiled is not { } compiled || looked.Markup.TreeOf(path) is not { } tree || looked.Markup.Output(path) is not { } output) return null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            var offset = looked.Document.OffsetAt(position);
+            // In a piece of the user's C#: the same characters in the tree the class of the file was made into. The end of a
+            // piece is still in it: that is where a "(" just typed is. Only what begins in the piece is the user's: around it
+            // the generated code calls things too.
+            foreach (var fragment in output.Fragments)
+            {
+                if (offset < fragment.Source || offset > fragment.Source + fragment.Length) continue;
+                return Signatures.At(compiled, tree, fragment.Start + offset - fragment.Source, fragment.Start, fragment.Start + fragment.Length);
+            }
+            return null;
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>
     /// The text of a document the service provides (<see cref="DefinitionPlace.Provided"/>), by its address. Reading a
     /// type out of an assembly takes a moment the first time; it is kept from then on. Null where the address is not one
     /// of this service's.

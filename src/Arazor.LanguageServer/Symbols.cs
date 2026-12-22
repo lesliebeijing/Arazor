@@ -91,14 +91,21 @@ internal static class SymbolText
             // Of what is in an assembly the compiler gives what is in the member; of what is in a file, the member around it.
             var documentation = XElement.Parse("<doc>" + xml + "</doc>");
             var summary = documentation.Element("summary") ?? documentation.Element("member")?.Element("summary");
-            var text = Whitespace.Replace(string.Concat(summary?.Nodes().Select(Plain) ?? []), " ").Trim();
-            return text.Length == 0 ? string.Empty : Escape(text);
+            var text = OnOneLine(summary);
+            return text == null ? string.Empty : Escape(text);
         }
         catch (XmlException)
         {
             // Documentation that is not XML is not shown.
             return string.Empty;
         }
+    }
+
+    /// <summary>What an element of a documentation says, on one line, or null where it is not there or says nothing.</summary>
+    internal static string? OnOneLine(XElement? element)
+    {
+        var text = Whitespace.Replace(string.Concat(element?.Nodes().Select(Plain) ?? []).Trim(), " ");
+        return text.Length == 0 ? null : text;
     }
 
     private static string Plain(XNode node) => node switch
@@ -123,7 +130,7 @@ internal static class SymbolText
     }
 
     /// <summary>Angle brackets would be taken for HTML by the editor's markdown.</summary>
-    private static string Escape(string text) => text.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal);
+    internal static string Escape(string text) => text.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal);
 }
 
 /// <summary>The directives the parser does not keep as attributes of their own, in the words of the README.</summary>
