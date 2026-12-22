@@ -1,13 +1,14 @@
 #!/bin/sh
 # The NuGet packages of Arazor, then a check of them the way projects get them. Needs the .NET 10 SDK.
 # Usage: pack/nuget.sh [version] [release notes URL]
-#     -> dist/nuget/Arazor.<version>.nupkg, dist/nuget/Arazor.Testing.<version>.nupkg and
-#        dist/nuget/Arazor.Templates.<version>.nupkg
+#     -> dist/nuget/Arazor.<version>.nupkg, dist/nuget/Arazor.Testing.<version>.nupkg,
+#        dist/nuget/Arazor.LanguageClient.<version>.nupkg and dist/nuget/Arazor.Templates.<version>.nupkg
 #
 # The workflow runs this with the version of a tag before the packages are published; what it builds otherwise is
 # never published. The same script packs a small library that is written with Arazor, so that the check also covers
 # a project that gets Arazor only through another package; it packs the test helpers (Arazor.Testing), which take the
-# Arazor of this run; and it starts a project from each template the way anyone else would, the application and its
+# Arazor of this run; it packs the client of the language service for an editor of one's own (Arazor.LanguageClient),
+# which takes nothing; and it starts a project from each template the way anyone else would, the application and its
 # tests, and runs the test the second one comes with.
 set -eu
 cd "$(dirname "$0")/.."
@@ -83,6 +84,34 @@ fi
 if ! unzip -p "$testing" Arazor.Testing.nuspec | grep -q "<dependency id=\"Arazor\" version=\"$version\""; then
     echo "the package of the test helpers does not depend on Arazor $version:"
     unzip -p "$testing" Arazor.Testing.nuspec | grep '<dependency'; bad=1
+fi
+[ "$bad" = 0 ]
+
+# The client of the language service for an editor of one's own, in the version of this run. It is the assembly and its
+# doc comments and nothing else: it relies on the class library alone, so it brings no package with it, and the server
+# it starts is not in it (that is published from src/Arazor.LanguageServer, and the client is told where it is).
+quietly dotnet pack src/Arazor.LanguageClient/Arazor.LanguageClient.csproj -c Release -p:Version="$version" \
+    ${notes:+-p:PackageReleaseNotes="$notes"} -o "$out"
+
+client="$out/Arazor.LanguageClient.$version.nupkg"
+echo "=== what is in the package of the language client ==="
+unzip -Z1 "$client"
+bad=0
+for entry in lib/net8.0/Arazor.LanguageClient.dll lib/net8.0/Arazor.LanguageClient.xml logo.png; do
+    if ! unzip -Z1 "$client" | grep -qx "$entry"; then
+        echo "not in the package: $entry"
+        bad=1
+    fi
+done
+# Only its own assembly in lib/: nothing it uses, and not the server.
+if unzip -Z1 "$client" | grep '^lib/' | grep -qv '^lib/net8.0/Arazor\.LanguageClient\.\(dll\|xml\)$'; then
+    echo "nothing but its own assembly belongs in lib/ of this package: $(unzip -Z1 "$client" | grep '^lib/' | tr '\n' ' ')"
+    bad=1
+fi
+# It depends on no package: the server is found by where it is said to be, never taken as a dependency.
+if unzip -p "$client" Arazor.LanguageClient.nuspec | grep -q '<dependency '; then
+    echo "the package of the language client must not depend on anything:"
+    unzip -p "$client" Arazor.LanguageClient.nuspec | grep '<dependency '; bad=1
 fi
 [ "$bad" = 0 ]
 

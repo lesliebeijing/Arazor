@@ -228,7 +228,7 @@ runner 的桌面是虚拟机或没人看的会话，有三样它证明不了：�
 pack/osx-arm64-aot.sh       # 在 macOS 上运行 → dist/Arazor.Demo-osx-arm64-aot.zip（原生，Apple Silicon）
 pack/win-x64-jit.sh         # 在 macOS 上运行 → dist/Arazor.Demo-win-x64-jit.zip（Windows 自包含，JIT，不是原生）
 pack\win-x64-aot.cmd        # Windows 上运行      → dist\Arazor.Demo-win-x64-aot.zip（原生，x64）
-pack/nuget.sh               # 任何系统           → dist/nuget/ 下的 Arazor、Arazor.Testing 和 Arazor.Templates 三个 .nupkg，先按使用者的方式各验证一遍
+pack/nuget.sh               # 任何系统           → dist/nuget/ 下的 Arazor、Arazor.Testing、Arazor.LanguageClient 和 Arazor.Templates 四个 .nupkg，先按使用者的方式各验证一遍
 ```
 
 **最省事的出包方式是 GitHub Actions**：推送到 `main`（只改了 `*.md` 或 `LICENSE` 的推送不算），或者在 Actions 页面手动运行
@@ -252,9 +252,9 @@ NativeAOT 不能跨操作系统编译（在 macOS 上发布 `win-x64` 时 SDK �
 会把输出写到启动它的那个控制台窗口里。
 
 **NuGet 包用受信任发布（Trusted Publishing），哪里都不用保存 API key。** `nuget` job 在每次运行时都打包：`Arazor` 本身，测试辅助包
-`Arazor.Testing`，以及项目模板 `Arazor.Templates`。它把 `Arazor` 交给两个只引用了包的工程去用（`tests/Package/`：一个用 Arazor 写的小类库，
+`Arazor.Testing`，项目模板 `Arazor.Templates`，以及语言服务的客户端 `Arazor.LanguageClient`（只含客户端程序集，不依赖任何包）。它把 `Arazor` 交给两个只引用了包的工程去用（`tests/Package/`：一个用 Arazor 写的小类库，
 一个只通过这个类库拿到 Arazor 的测试工程），再从模板包启动一个应用和它的测试工程、在仓库之外编译一遍并把测试跑一遍（`templates/`），
-所以每次推送到 `main` 都会知道三个包是不是还好的。NuGet.org 上这个仓库的受信任发布策略要认得这三个包 id。
+所以每次推送到 `main` 都会知道这四个包是不是还好的。NuGet.org 上这个仓库的受信任发布策略要认得这四个包 id。
 只有版本 tag 才发布：`publish-nuget` job 声明 `id-token: write`，GitHub 给它一个签名令牌，`NuGet/login` 拿它向 NuGet.org 换一个
 有效期一小时的临时 API key，然后 `dotnet nuget push`。NuGet.org 登记的受信任发布者认的是工作流文件的名字（`native-aot.yml`），
 所以推送的 job 只能放在这个文件里。推到 NuGet.org 的版本收不回来，同版本也不能重传，因此先验证、后发布，GitHub Release 也排在它后面：
@@ -1521,7 +1521,9 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 它答悬停、补全、定义、引用、签名帮助、大纲、重命名和诊断，不走 LSP、不起进程，`--check` 和测试用的就是它；外面那层 LSP
 （`Server/` 里的那些处理器）只是把请求转给它。不想把它编进自己程序的，用 [`src/Arazor.LanguageClient`](src/Arazor.LanguageClient)：一个只靠
 BCL 的客户端（.NET 8 起），把服务端当子进程起、经管道说 LSP，答的是普通的对象（`LspHover`、`LspCompletionItem`…），服务端没了时等着的问题
-以 `LspRequestException` 结束。这两个工程都还没打包，先用项目引用：
+以 `LspRequestException` 结束。客户端是 NuGet 包 `Arazor.LanguageClient`（`dotnet add package Arazor.LanguageClient`，和 Arazor 同一次打包、
+同一个版本，不依赖任何包）；服务端不在包里，也不单独发布：用 `dotnet publish src/Arazor.LanguageServer -c Release` 自己发布，把它的路径交给
+客户端。`ArazorSession` 在语言服务那个工程里，用项目引用：
 
 ```csharp
 await using var client = await LanguageServerClient.StartAsync(new LanguageServerStart(workspacePath, "dotnet", serverPath), cancellation);

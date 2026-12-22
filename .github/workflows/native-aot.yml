@@ -9,7 +9,8 @@
 # so a green job means the package works on its target OS. The zips are attached to the run as artifacts,
 # and a version tag (`0.1.0`, `v0.1.0`) also publishes them as a GitHub Release.
 #
-# The NuGet packages (pack/nuget.sh) are Arazor itself and Arazor.Templates, the templates for `dotnet new`. They
+# The NuGet packages (pack/nuget.sh) are Arazor itself, Arazor.Templates, the templates for `dotnet new`, the test
+# helpers (Arazor.Testing) and the client of the language service (Arazor.LanguageClient). They
 # are packed and checked on every run, as a project gets them. Only a version tag publishes them, and by trusted
 # publishing: the job asks GitHub for a signed token, NuGet.org exchanges it for an API key that lasts an hour, and
 # no secret is kept anywhere. NuGet.org trusts this by the name of this workflow file, so the job that pushes has
@@ -248,6 +249,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/nuget/Arazor.Testing.${{ steps.version.outputs.version }}.nupkg
+          archive: false
+          if-no-files-found: error
+
+      - name: Keep the language client for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/nuget/Arazor.LanguageClient.${{ steps.version.outputs.version }}.nupkg
           archive: false
           if-no-files-found: error
 
@@ -537,6 +545,14 @@ jobs:
           path: downloaded/Arazor.Testing
           skip-decompress: true
 
+      - name: Take the language client that was checked
+        if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: Arazor.LanguageClient.${{ needs.nuget.outputs.version }}.nupkg
+          path: downloaded/Arazor.LanguageClient
+          skip-decompress: true
+
       # Pinned to the commit behind the v1 tag: this is the step that holds the token.
       - name: NuGet login (the token for an API key that lasts an hour)
         id: login
@@ -554,7 +570,8 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           # Arazor goes first: the test helpers depend on it, and the projects the templates start reference both.
-          packages=(Arazor Arazor.Testing Arazor.Templates)
+          # The language client depends on nothing and comes last.
+          packages=(Arazor Arazor.Testing Arazor.Templates Arazor.LanguageClient)
           # All have to be there before any is pushed. Checked one at a time, the first would be on NuGet.org
           # for good when a later one is found missing.
           for id in "${packages[@]}"; do
@@ -752,6 +769,8 @@ jobs:
             echo "NuGet 包 \`Arazor\` ${GITHUB_REF_NAME#v} 由同一次运行通过受信任发布推到了 NuGet.org：<https://www.nuget.org/packages/Arazor/${GITHUB_REF_NAME#v}>。"
             echo
             echo "项目模板包 \`Arazor.Templates\` ${GITHUB_REF_NAME#v} 也在那里：<https://www.nuget.org/packages/Arazor.Templates/${GITHUB_REF_NAME#v}>。\`dotnet new install Arazor.Templates\` 之后，\`dotnet new arazor -n Hello\` 得到一个能运行的 Arazor 工程。"
+            echo
+            echo "语言服务的客户端包 \`Arazor.LanguageClient\` ${GITHUB_REF_NAME#v} 也在那里：<https://www.nuget.org/packages/Arazor.LanguageClient/${GITHUB_REF_NAME#v}>。给要自己接语言服务的编辑器用：它启动语言服务、和它说 LSP，答的是普通的对象；服务端本身不在包里。"
             echo
             echo "两个 IDE 扩展也是这次运行编译并用受信任发布推到各自市场的："
             echo

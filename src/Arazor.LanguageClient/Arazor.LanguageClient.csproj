@@ -5,11 +5,27 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Arazor.LanguageClient</RootNamespace>
     <Description>The Arazor language service from another process: starts the language server, speaks the protocol to it, and answers in plain objects — for an editor of one's own (an Avalonia text box, a tool, anything that has documents).</Description>
-    <!-- Not packed by pack/nuget.sh: take it by referencing the project, until its package is published. -->
-    <IsPackable>false</IsPackable>
+    <!-- The package: the client alone. It depends on nothing, and the server it starts is not in it — the server is
+         published from src/Arazor.LanguageServer, and the client is told where (LanguageServerStart, or the variable
+         ARAZOR_LANGUAGE_SERVER through LanguageServerLocator). pack/nuget.sh packs it and looks into the package. -->
+    <IsPackable>true</IsPackable>
+    <PackageId>Arazor.LanguageClient</PackageId>
+    <!-- What a pack without a version gets; pack/nuget.sh passes the version of the tag. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>fanglin</Authors>
+    <PackageTags>arazor;language-server;lsp;editor;desktop;ui</PackageTags>
+    <PackageProjectUrl>https://github.com/lesliebeijing/Arazor</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lesliebeijing/Arazor</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
     <!-- The doc comments of the public API go with the assembly, for the tooltips of whoever uses it. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="\" Link="logo.png" />
+  </ItemGroup>
 
 </Project>
