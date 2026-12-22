@@ -731,6 +731,32 @@ public sealed class ArazorSession : IDisposable
     public async Task<IReadOnlyList<CompletionItem>?> CompleteAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
+        // A C# file of the project: what can be written there is offered as it is in the @code of a component, from the
+        // compilation that has the file as the editor has it.
+        if (IsCSharpDocument(path))
+        {
+            if (await SettledCSharpAsync(path, SettleTimeout, cancellation).ConfigureAwait(false) is not { } file) return null;
+            await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                var items = CSharpCompletion.InDocument(file.Markup.Compiled ?? file.Markup.UserCompilation, path, file.Document,
+                    file.Document.OffsetAt(position), out var fileDescribed, out var fileImported);
+                if (!_looked.TryGetValue(path, out var looked)) _looked[path] = looked = new Looked();
+                looked.Described = fileDescribed;
+                looked.Imported = fileImported;
+                return items;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // As below: what cannot be said is not said.
+                Log("Completion in " + path + " failed:" + Environment.NewLine + ex);
+                return null;
+            }
+            finally
+            {
+                _answers.Release();
+            }
+        }
         DocumentText? document;
         ProjectState? project;
         lock (_gate)

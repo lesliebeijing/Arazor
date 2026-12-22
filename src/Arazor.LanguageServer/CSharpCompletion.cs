@@ -17,6 +17,13 @@ namespace Arazor.LanguageServer;
 public sealed record CompletionKey(string Path, int Number);
 
 /// <summary>
+/// Where the namespace of a type that is not in scope is written once the type is chosen: at <see cref="Offset"/> goes
+/// <see cref="Head"/>, the namespace, and <see cref="Tail"/>, which ends the line; <see cref="Terminator"/> is how the
+/// line ends as the editor is told of it.
+/// </summary>
+internal readonly record struct ImportSpot(int Offset, string Head, string Tail, string Terminator);
+
+/// <summary>
 /// What the C# the user writes can be where the cursor is. After a "." it is what stands before it: the members of a
 /// value, the static members of a type, what a namespace holds. Elsewhere it is every name that means something
 /// there — the variables around, the members of the component, the types in scope — and the words of the language
@@ -130,11 +137,81 @@ internal static class CSharpCompletion
         var token = root.FindToken(position);
 
         // The word typed so far: only the items it is the beginning of are made at all, not two thousand to keep a few.
-        var making = new Making(path, document, compiled, document.RangeOf(start, end - start), text.Substring(start, offset - start));
+        var lineEnd = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var making = new Making(path, document, compiled, document.RangeOf(start, end - start), text.Substring(start, offset - start), Imported);
         IEnumerable<CompletionItem?> items = start > 0 && text[start - 1] == '.'
             ? making.Members(model, token, position)
             : making.In(model, token, position, place, offset > 0 && text[offset - 1] == '@', tree, new TextSpan(fragment.Start, fragment.Length));
-        // What is written the same way is one item; two types of a name that are not in scope are told apart by where each is.
+        return Listed(making, items, out described, out imported);
+
+        // Among the @using lines at the top of the file, read when a list has a type that is not in scope.
+        ImportSpot Imported()
+        {
+            var (offset, head, tail) = Usings.WhereATypeIsImported(text, lineEnd);
+            return new ImportSpot(offset, head, tail, Usings.Terminator(text));
+        }
+    }
+
+    /// <summary>
+    /// What can be written at a position in a C# file of the project: what the <c>@code</c> of a component offers
+    /// (<see cref="At"/>), read from the compilation the project's C# was checked in, which has the file as the editor
+    /// has it — <paramref name="compilation"/> holds a tree for <paramref name="path"/> whose text is the document's.
+    /// A type that is not in scope is offered too, and chosen is written with the <c>using</c> line that brings it in
+    /// scope, after the last of the file's own.
+    /// </summary>
+    public static IReadOnlyList<CompletionItem>? InDocument(Compilation compilation, string path, DocumentText document, int offset,
+        out IReadOnlyList<IReadOnlyList<ISymbol>>? described, out IReadOnlyList<string?>? imported)
+    {
+        described = null;
+        imported = null;
+        if (compilation.SyntaxTrees.FirstOrDefault(candidate => Paths.Comparison.Equals(candidate.FilePath, path)) is not { } had) return null;
+        var text = document.Text;
+        // The word being written, whole: what the cursor is in the middle of included.
+        var start = offset;
+        while (start > 0 && ArzLex.IsIdentPart(text[start - 1])) start--;
+        var end = offset;
+        while (end < text.Length && ArzLex.IsIdentPart(text[end])) end++;
+        // A number is not a name.
+        if (start > 0 && char.IsDigit(text[start - 1])) return null;
+
+        // A name is put where the cursor is, as in a markup file (<see cref="Probe"/>): after a "." or after the modifiers of a
+        // member nothing is typed yet, and the compiler must see the place as it will be. What comes after the cursor is the
+        // file's own, which closes what is open there.
+        var tree = CSharpSyntaxTree.ParseText(text.Insert(offset, "x"), (CSharpParseOptions)had.Options, path);
+        var root = (CompilationUnitSyntax)tree.GetRoot();
+        var position = Math.Clamp(offset, 0, Math.Max(0, root.FullSpan.End - 1));
+        var model = compilation.RemoveSyntaxTrees(had).AddSyntaxTrees(tree).GetSemanticModel(tree);
+        var token = root.FindToken(position);
+        var lineEnd = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        // The whole file is the user's own: every statement in it is one of theirs.
+        var making = new Making(path, document, compilation, document.RangeOf(start, end - start), text.Substring(start, offset - start),
+            () => new ImportSpot(UsingGoesAt((CompilationUnitSyntax)had.GetRoot(), text), "using ", ";" + lineEnd, ";"));
+        IEnumerable<CompletionItem?> items = start > 0 && text[start - 1] == '.'
+            ? making.Members(model, token, position)
+            : making.In(model, token, position, new CodePlace(CodeKind.Code, string.Empty), false, tree, new TextSpan(0, text.Length));
+        return Listed(making, items, out described, out imported);
+    }
+
+    /// <summary>
+    /// Where a <c>using</c> line goes in a C# file: after the last of those the file begins with, past the end of its
+    /// line; where there is none, before the first thing the file declares, its documentation with it.
+    /// </summary>
+    private static int UsingGoesAt(CompilationUnitSyntax root, string text)
+    {
+        if (root.Usings.LastOrDefault() is not { } last) return root.Members.FirstOrDefault()?.FullSpan.Start ?? 0;
+        // Past the end of its line, and no further: an empty line after it stays where it is.
+        var at = last.Span.End;
+        if (at < text.Length && text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n') return at + 2;
+        return at < text.Length && (text[at] == '\r' || text[at] == '\n') ? at + 1 : at;
+    }
+
+    /// <summary>
+    /// What was made, as the editor gets it: in the order the items were sorted in, what is written the same way being
+    /// one item — two types of a name that are not in scope are told apart by where each is.
+    /// </summary>
+    private static IReadOnlyList<CompletionItem>? Listed(Making making, IEnumerable<CompletionItem?> items,
+        out IReadOnlyList<IReadOnlyList<ISymbol>>? described, out IReadOnlyList<string?>? imported)
+    {
         var made = items.Where(item => item != null).Select(item => item!)
             .OrderBy(item => item.SortText, StringComparer.Ordinal).DistinctBy(item => item.Label + " " + item.Detail).ToList();
         described = made.Count == 0 ? null : making.Described;
@@ -413,9 +490,10 @@ internal static class CSharpCompletion
     /// <summary>
     /// Makes the items of one place, each with what it names kept for when the editor asks about it. Only what is
     /// typed of the name so far (<paramref name="prefix"/>) is made: what is not the beginning of it is nothing to
-    /// the editor, and its details would be made for nothing.
+    /// the editor, and its details would be made for nothing. <paramref name="import"/> says where a type that is not in
+    /// scope is imported by, when the list comes to have one.
     /// </summary>
-    private sealed class Making(string path, DocumentText document, Compilation compilation, TextRange range, string prefix)
+    private sealed class Making(string path, DocumentText document, Compilation compilation, TextRange range, string prefix, Func<ImportSpot> import)
     {
         private bool Matches(string label) => label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
@@ -602,15 +680,15 @@ internal static class CSharpCompletion
                 found.Add(type);
             }
             if (found.Count == 0) yield break;
-            var (offset, head, tail) = Usings.WhereATypeIsImported(document.Text, document.Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+            var spot = import();
             var rank = 0;
             foreach (var type in found.OrderBy(type => (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, own) ? 0 : 1,
                          type.Name.StartsWith(prefix, StringComparison.Ordinal) ? 0 : 1, type.Name.Length, type.Name)).Take(40))
             {
                 var ns = type.ContainingNamespace.ToDisplayString();
                 yield return Item(type.Name, KindOf(type), WhereOf(type), "8" + (rank++).ToString("D2", CultureInfo.InvariantCulture), [type],
-                    additional: [new TextChange(document.RangeOf(offset, 0), head + ns + tail)],
-                    import: head + ns + Usings.Terminator(document.Text));
+                    additional: [new TextChange(document.RangeOf(spot.Offset, 0), spot.Head + ns + spot.Tail)],
+                    import: spot.Head + ns + spot.Terminator);
             }
         }
 
