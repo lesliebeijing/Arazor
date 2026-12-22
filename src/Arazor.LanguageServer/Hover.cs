@@ -6,6 +6,8 @@ using System.Text;
 using Arazor.Generator;
 using Arazor.LanguageServer.Projects;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Arazor.LanguageServer;
 
@@ -33,8 +35,9 @@ internal static class Hover
         {
             // "@key" and "@bind:event" are not attributes of the document; they are still worth a word.
             var word = WordAt(source, offset);
-            if (word.Offset < 0 || !Directive.Help.TryGetValue(word.Text, out var help)) return null;
-            return new HoverResult("**`" + word.Text + "`**：" + help, document.RangeOf(word.Offset, word.Text.Length));
+            if (word.Offset >= 0 && Directive.Help.TryGetValue(word.Text, out var help))
+                return new HoverResult("**`" + word.Text + "**：" + help, document.RangeOf(word.Offset, word.Text.Length));
+            return InCode(markup, file, source, offset, document);
         }
 
         var tag = binder?.ResolveTag(file, site.Element.Tag);
@@ -53,6 +56,57 @@ internal static class Hover
         var text = Attribute(markup, file, site.Element, site.Attribute, tag, IsRule(file, site.Element));
         if (text == null) return null;
         return new HoverResult(text, document.RangeOf(site.Offset, site.Length));
+    }
+
+    /// <summary>
+    /// What a name in the C# the user wrote is — in an expression, in the <c>@code</c> block: what the compiler bound it
+    /// to, said as it is for a C# file (<see cref="CSharpCompletion.Describe"/>). The name is found the way a definition
+    /// finds it (<see cref="Naming.At"/>): among the pieces of C# the file gave, or among what Arazor declares for the user
+    /// in the user's words (the item of a loop). A state or a parameter of a component keeps the name the user gave it,
+    /// and is said with what it is: a line saying it is one.
+    /// </summary>
+    private static HoverResult? InCode(MarkupSnapshot markup, ArzFile file, string source, int offset, DocumentText document)
+    {
+        if (Naming.At(markup, file, source, offset) is not { Markup: null, Symbol: { } bound } named) return null;
+        // A keyword is not a name ("void", "class"); what follows it is.
+        if (named.Tokens.Count == 1 && named.Tokens[0].IsKeyword()) return null;
+        var symbol = bound is IAliasSymbol alias ? alias.Target : bound;
+        var markdown = CSharpCompletion.Describe([symbol]);
+        if (markdown.Length == 0) return null;
+        var own = ArazorsOwn(symbol);
+        return new HoverResult(own == null ? markdown : own + "\n\n" + markdown, document.RangeOf(named.Written.Offset, named.Written.Length));
+    }
+
+    /// <summary>
+    /// What a member of a component is in the user's words, where it is one Arazor makes something of: a value the user
+    /// keeps in a signal (a <c>[State]</c>, a <c>[Param]</c>), one worked out from others (a <c>[Derived]</c>). Null for
+    /// what is the user's own C# as they wrote it.
+    /// </summary>
+    private static string? ArazorsOwn(ISymbol symbol)
+    {
+        if (symbol is not IPropertySymbol property) return null;
+        ExpressionSyntax? read = null;
+        foreach (var reference in property.GetMethod?.DeclaringSyntaxReferences ?? [])
+        {
+            switch (reference.GetSyntax())
+            {
+                case AccessorDeclarationSyntax { ExpressionBody: { Expression: var body } }:
+                    read = body;
+                    break;
+                case ArrowExpressionClauseSyntax { Expression: var body }:
+                    read = body;
+                    break;
+            }
+        }
+        // A state: the getter reads a signal alone.
+        if (read is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: var signal }, Name.Identifier.ValueText: "Value" } &&
+            signal.StartsWith("__sig", StringComparison.Ordinal))
+            return "Arazor 的状态：写在 @code 里，值存在信号里，读到它的 effect 跟随它。";
+        // A derived value: the getter makes a computed of the component's scope the first time it is read.
+        if (read != null && read.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>()
+            .Any(assignment => assignment.Left is IdentifierNameSyntax { Identifier.ValueText: var computed } && computed.StartsWith("__d_", StringComparison.Ordinal)))
+            return "Arazor 的派生值：写在 @code 里，由别的值算出来，跟着它们变。";
+        return null;
     }
 
     /// <summary>What the name in a <c>@using</c> line is: a namespace, with the assemblies that have types in it, or a type.</summary>

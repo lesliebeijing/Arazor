@@ -365,15 +365,56 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
-    public async Task There_is_no_hover_on_text_or_on_c_sharp()
+    public async Task There_is_no_hover_on_text_and_the_C_sharp_is_said_by_what_it_is_bound_to()
     {
         using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/Page.arazor"));
         editor.Open("Views/Page.arazor", Page);
         await editor.SettleAsync();
+        Task<HoverResult?> On(string needle, int into = 0) => editor.HoverAsync("Views/Page.arazor", At(Page, needle).Line, At(Page, needle).Character + into);
 
-        Assert.Null(await editor.HoverAsync("Views/Page.arazor", At(Page, "剩余").Line, At(Page, "剩余").Character));
-        // Inside an expression is C#, which is not answered yet (it takes a map from the generated code back).
-        Assert.Null(await editor.HoverAsync("Views/Page.arazor", At(Page, "@Rows.Count").Line, At(Page, "@Rows.Count").Character + 2));
+        Assert.Null(await On("剩余"));
+        // In an expression: what the compiler bound the name to, over the name and nothing else.
+        var rows = (await On("@Rows.Count", 2))!;
+        Assert.Contains("List<int>", rows.Markdown, StringComparison.Ordinal);
+        Assert.Equal(At(Page, "@Rows.Count") with { Character = At(Page, "@Rows.Count").Character + 1 }, rows.Range.Start);
+        Assert.Equal(At(Page, "@Rows.Count") with { Character = At(Page, "@Rows.Count").Character + 5 }, rows.Range.End);
+        Assert.Null(await On("@Rows.Count", 0));   // the "@" is not a name
+        // The item of a loop: Arazor's own, said in the user's words.
+        var item = (await On("@item.Title", 2))!;
+        Assert.Contains("int item", item.Markdown, StringComparison.Ordinal);
+        Assert.Equal(At(Page, "@item.Title") with { Character = At(Page, "@item.Title").Character + 1 }, item.Range.Start);
+        // In the code block: a method, the type of a member, a keyword's name in its declaration.
+        Assert.Contains("private void App.Views.Page.OnTick()", (await On("private void OnTick()", 13))!.Markdown, StringComparison.Ordinal);
+        Assert.Null(await On("void OnTick()"));   // a keyword is no name
+        Assert.Contains("class System.Collections.Generic.List", (await On("List<int> Rows"))!.Markdown, StringComparison.Ordinal);
+        Assert.Contains("List<int> App.Views.Page.Rows { get; }", (await On("Rows { get; }"))!.Markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Hovering_a_state_or_a_derived_value_in_the_code_says_it_is_one()
+    {
+        using var editor = new Editor(Root, null, Project(Full("App.csproj"), "Views/Page.arazor"));
+        const string page = """
+            <StackPanel>
+                <TextBlock Text="@_count" />
+                <TextBlock Text="@Twice" />
+            </StackPanel>
+
+            @code {
+                [State] private int _count;
+                [Derived] public int Twice => _count * 2;
+            }
+            """;
+        editor.Open("Views/Page.arazor", page);
+        await editor.SettleAsync();
+        Task<HoverResult?> On(string needle, int into = 0) => editor.HoverAsync("Views/Page.arazor", At(page, needle).Line, At(page, needle).Character + into);
+
+        var state = (await On("@_count", 1))!;
+        Assert.StartsWith("Arazor 的状态", state.Markdown, StringComparison.Ordinal);
+        Assert.Contains("private int App.Views.Page._count { get; set; }", state.Markdown, StringComparison.Ordinal);
+        // Where it is declared too.
+        Assert.StartsWith("Arazor 的状态", (await On("_count;", 0))!.Markdown, StringComparison.Ordinal);
+        Assert.StartsWith("Arazor 的派生值", (await On("@Twice", 1))!.Markdown, StringComparison.Ordinal);
     }
 
     [Fact]
