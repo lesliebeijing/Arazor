@@ -1,0 +1,21 @@
+src/Arazor.LanguageServer/Hover.cs
+  s_d3d792f6c49638::t_e266436914f87c 9-10,38-40,61-111
+tests/Arazor.Tests/SessionTests.cs
+  s_d3d792f6c49638::t_8aaf983039af33 368,373-391,393-417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "612be8b50e73fd44b84cba248b641ab61b4c4814",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
