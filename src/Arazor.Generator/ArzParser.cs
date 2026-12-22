@@ -39,6 +39,11 @@ internal sealed class ArzParser
     /// <summary>True while the rules of a <c>@style</c> block are being read: <c>@child</c> and <c>@template</c> are flags there.</summary>
     private bool _inStyle;
     private readonly List<ArzDiagnostic> _diagnostics = new List<ArzDiagnostic>();
+    private readonly ArzDocument _document = new ArzDocument();
+    private readonly List<ArzNode> _nodes = new List<ArzNode>();
+    private int _codeStart = -1;
+    private int _codeEnd = -1;
+    private bool _endSaid;
 
     private ArzParser(string source)
     {
@@ -46,20 +51,46 @@ internal sealed class ArzParser
         _n = source.Length;
     }
 
+    /// <summary>
+    /// Reads a file. What does not read is said with ARZ0001 and the build fails on it; what was read all the same is
+    /// kept — an editor asks about a file at every keystroke, also while a bracket, a block or a tag in it is not closed
+    /// yet, and the rest of the file is not the less readable for it.
+    /// </summary>
     public static (ArzDocument Document, List<ArzDiagnostic> Diagnostics) Parse(string source, string path)
     {
         var parser = new ArzParser(source);
-        ArzDocument document;
         try
         {
-            document = parser.ParseDocument();
+            return (parser.ParseDocument(), parser._diagnostics);
         }
         catch (ArzParseException ex)
         {
-            parser._diagnostics.Add(new ArzDiagnostic("ARZ0001", ex.Message, ex.Offset));
-            document = new ArzDocument();
+            // Of a file that ends in something not closed the end is said already; what is found behind it (a block that
+            // does not begin where the file ends) is only a consequence of that.
+            if (!parser._endSaid) parser._diagnostics.Add(new ArzDiagnostic("ARZ0001", ex.Message, ex.Offset));
+            return (parser.Finish(readSoFar: true), parser._diagnostics);
         }
-        return (document, parser._diagnostics);
+    }
+
+    private void Say(string message, int offset) => _diagnostics.Add(new ArzDiagnostic("ARZ0001", message, offset));
+
+    /// <summary>
+    /// That the file ends in something that is not closed. Said once, of the innermost thing it ends in: every block
+    /// and element around that one is open only because the file ends where it does.
+    /// </summary>
+    private void SayEnd(string message, int offset)
+    {
+        if (_endSaid) return;
+        _endSaid = true;
+        Say(message, offset);
+    }
+
+    /// <summary>Where the line the cursor is on ends.</summary>
+    private int LineEnd()
+    {
+        var end = _i;
+        while (end < _n && _s[end] != '\n') end++;
+        return end;
     }
 
     // --- low-level helpers ---
@@ -110,10 +141,7 @@ internal sealed class ArzParser
 
     private ArzDocument ParseDocument()
     {
-        var document = new ArzDocument();
-        var nodes = new List<ArzNode>();
-        var codeStart = -1;
-        var codeEnd = -1;
+        var document = _document;
 
         while (_i < _n)
         {
@@ -140,15 +168,15 @@ internal sealed class ArzParser
 
             if (AtKeyword("code"))
             {
-                if (codeStart >= 0)
+                if (_codeStart >= 0)
                 {
                     _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @code 块", _i));
                     SkipCodeBlock();
                     continue;
                 }
                 var span = ReadCodeBlock();
-                codeStart = span.start;
-                codeEnd = span.end;
+                _codeStart = span.start;
+                _codeEnd = span.end;
                 continue;
             }
 
@@ -190,39 +218,49 @@ internal sealed class ArzParser
             }
 
             var node = ParseNode(false, null);
-            if (node != null) nodes.Add(node);
+            if (node != null) _nodes.Add(node);
             else if (_i < _n && Cur == '@' && MatchKeywordAt("else", _i + 1))
                 throw Fail("@else 没有匹配的 @if", _i);
             else if (_i < _n && Cur == '<' && At("</"))
                 throw Fail("出现多余的闭合标签", _i);
         }
 
-        if (codeStart >= 0)
+        return Finish(readSoFar: false);
+    }
+
+    /// <summary>
+    /// The document made of what was read. Of a file the reading of which stopped at an error (<paramref name="readSoFar"/>),
+    /// the top of it is not judged: that it is not one element yet is then what the error is about.
+    /// </summary>
+    private ArzDocument Finish(bool readSoFar)
+    {
+        var document = _document;
+        if (_codeStart >= 0)
         {
-            document.Code = _s.Substring(codeStart, codeEnd - codeStart);
-            document.CodeOffset = codeStart;
+            document.Code = _s.Substring(_codeStart, _codeEnd - _codeStart);
+            document.CodeOffset = _codeStart;
         }
 
-        var normalized = Normalize(nodes);
+        var normalized = Normalize(_nodes);
         var elements = normalized.OfType<ArzElement>().ToList();
         if ((document.StyleOffset >= 0 || document.Theme != null) && normalized.Count == 0)
         {
             // No markup, and rules or design variables: a style sheet, not a component that lacks its root.
             document.IsStyleSheet = true;
-            if (codeStart >= 0)
-                _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style / @theme、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", codeStart));
+            if (_codeStart >= 0)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0012", "样式表文件（只有 @style / @theme、没有标记的 .arazor）不能有 @code：要算的值写在使用它的组件里，或用 @(...) 引用别处的静态成员", _codeStart));
         }
-        else if (normalized.Count == 0 && codeStart >= 0)
+        else if (normalized.Count == 0 && _codeStart >= 0)
         {
             // No markup, and code: a store, not a component that lacks its root.
             document.IsStore = true;
         }
-        else if (normalized.Count != 1 || elements.Count != 1)
+        else if (!readSoFar && (normalized.Count != 1 || elements.Count != 1))
         {
             var offset = normalized.Count > 0 ? normalized[0].Offset : 0;
             // What is at the top is put in one element, as the message says: from the first of it to the last, indented one level.
             ArzFix[] wrap = Array.Empty<ArzFix>();
-            if (normalized.Count > 1 && WrapEnd(normalized, _n, codeStart, document) is { } end)
+            if (normalized.Count > 1 && WrapEnd(normalized, _n, _codeStart, document) is { } end)
             {
                 var newline = _s.Contains("\r\n") ? "\r\n" : "\n";
                 var inside = string.Join(newline, _s.Substring(offset, end - offset).Split('\n').Select(line => line.TrimEnd('\r').Length == 0 ? string.Empty : "    " + line.TrimEnd('\r')));
@@ -287,9 +325,15 @@ internal sealed class ArzParser
         _i += 5;
         SkipWs();
         if (Cur != '{') throw Fail("@code 后面必须是 '{'", start);
-        var end = CsLex.SkipBalanced(_s, _i, '{', '}');
-        if (end < 0) throw Fail("@code 块没有闭合的 '}'", start);
         var contentStart = _i + 1;
+        var end = CsLex.SkipBalanced(_s, _i, '{', '}');
+        if (end < 0)
+        {
+            // Not closed yet, as while it is typed: what is in it to the end of the file is its code all the same.
+            SayEnd("@code 块没有闭合的 '}'", start);
+            _i = _n;
+            return (contentStart, _n);
+        }
         _i = end;
         return (contentStart, end - 1);
     }
@@ -349,7 +393,13 @@ internal sealed class ArzParser
         {
             _inStyle = outer;
         }
-        if (Cur != '}') throw Fail("@style 块没有闭合的 '}'", start);
+        if (Cur != '}')
+        {
+            // The file ends in the block, as while it is typed: the rules read so far are kept.
+            if (_i < _n) throw Fail("@style 块没有闭合的 '}'", start);
+            SayEnd("@style 块没有闭合的 '}'", start);
+            return rules;
+        }
         _i++;
         return rules;
     }
@@ -389,13 +439,23 @@ internal sealed class ArzParser
                         block.Variables.Add(dark);
                     }
                 }
-                if (Cur != '}') throw Fail("@dark 块没有闭合的 '}'", darkAt);
+                if (Cur != '}')
+                {
+                    if (_i < _n) throw Fail("@dark 块没有闭合的 '}'", darkAt);
+                    SayEnd("@dark 块没有闭合的 '}'", darkAt);
+                    break;
+                }
                 _i++;
                 continue;
             }
             if (ReadThemeLine() is { } light) block.Variables.Add(light);
         }
-        if (Cur != '}') throw Fail("@theme 块没有闭合的 '}'", start);
+        if (Cur != '}')
+        {
+            if (_i < _n) throw Fail("@theme 块没有闭合的 '}'", start);
+            SayEnd("@theme 块没有闭合的 '}'", start);
+            return block;
+        }
         _i++;
         return block;
     }
@@ -510,7 +570,18 @@ internal sealed class ArzParser
                 if (IdentifierAt(_i + 1) is { } word && StatementsInMarkup.TryGetValue(word, out var statement)) return StepOver(word, statement);
                 var start = _i;
                 var end = ArzLex.ScanAtExpression(_s, _i);
-                if (end < 0) throw Fail("表达式没有闭合", start);
+                if (end < 0)
+                {
+                    // Not closed yet, as while it is typed: the rest of the line is taken for it, and the file reads on.
+                    end = LineEnd();
+                    Say("表达式没有闭合", start);
+                    var (open, openOffset) = next == '('
+                        ? Trimmed(_s.Substring(start + 2, end - start - 2), start + 2)
+                        : (_s.Substring(start + 1, end - start - 1), start + 1);
+                    if (open.Length == 0) throw Fail("@() 中是空表达式", start);
+                    _i = end;
+                    return new ArzExpression { Code = open, Offset = start, CodeOffset = openOffset };
+                }
                 // @( … ) is trimmed; @expression is taken as far as it reads, nothing is cut off it.
                 var (code, codeOffset) = next == '('
                     ? Trimmed(_s.Substring(start + 2, end - start - 3), start + 2)
@@ -682,7 +753,14 @@ internal sealed class ArzParser
         SkipWs();
         if (Cur != '(') throw Fail("此处需要 '(条件)'");
         var end = CsLex.SkipBalanced(_s, _i, '(', ')');
-        if (end < 0) throw Fail("括号没有闭合", _i);
+        // Not closed yet, as while it is typed: what is in it to the end of the file is the condition all the same.
+        if (end < 0)
+        {
+            SayEnd("括号没有闭合", _i);
+            var (rest, restOffset) = Trimmed(_s.Substring(_i + 1), _i + 1);
+            _i = _n;
+            return (rest, restOffset);
+        }
         var (text, offset) = Trimmed(_s.Substring(_i + 1, end - _i - 2), _i + 1);
         if (text.Length == 0) throw Fail("() 中是空表达式", _i);
         _i = end;
@@ -692,10 +770,19 @@ internal sealed class ArzParser
     private List<ArzNode> ReadBlock()
     {
         SkipWs();
+        // The file ends behind a condition that is not closed: said there, and there is no block to begin.
+        if (_i >= _n && _endSaid) return new List<ArzNode>();
         if (Cur != '{') throw Fail("此处需要 '{' 开始模板块");
+        var start = _i;
         _i++;
         var children = ParseChildren(() => Cur == '}');
-        if (Cur != '}') throw Fail("模板块没有闭合的 '}'");
+        if (Cur != '}')
+        {
+            // The file ends in the block, as while it is typed: what is in it so far is kept.
+            if (_i < _n) throw Fail("模板块没有闭合的 '}'");
+            SayEnd("模板块没有闭合的 '}'", start);
+            return children;
+        }
         _i++;
         return children;
     }
@@ -807,7 +894,10 @@ internal sealed class ArzParser
         _i += 7;
         var (subject, subjectOffset) = ReadParenthesized();
         SkipWs();
+        // The file ends behind a condition that is not closed: said there, and there is no block to begin.
+        if (_i >= _n && _endSaid) return new ArzIf { Branches = new List<ArzBranch>(), Offset = start, Subject = subject, SubjectOffset = subjectOffset };
         if (Cur != '{') throw Fail("@switch (...) 后面需要 '{'", start);
+        var brace = _i;
         _i++;
 
         var branches = new List<ArzBranch>();
@@ -819,7 +909,12 @@ internal sealed class ArzParser
         while (true)
         {
             SkipWsAndComments();
-            if (_i >= _n) throw Fail("@switch 块没有闭合的 '}'", start);
+            // The file ends in the block, as while it is typed: what is in it so far is kept.
+            if (_i >= _n)
+            {
+                SayEnd("@switch 块没有闭合的 '}'", brace);
+                break;
+            }
             if (Cur == '}')
             {
                 _i++;
@@ -904,8 +999,16 @@ internal sealed class ArzParser
 
         if (!selfClosing)
         {
+            // The file ends in the attributes, as while the tag is typed: what was said of them there is enough.
+            var inAttributes = _i >= _n;
             children = ParseChildren(() => At("</"));
-            if (!At("</")) throw Fail($"标签 <{tag}> 没有闭合", start);
+            if (!At("</"))
+            {
+                // The file ends in the element, as while it is typed: the element and what is in it so far are kept.
+                if (_i < _n) throw Fail($"标签 <{tag}> 没有闭合", start);
+                if (!inAttributes) SayEnd($"标签 <{tag}> 没有闭合", start);
+                return new ArzElement { Tag = tag, Attributes = attributes, Children = children, Offset = start, CloseOffset = closeStart };
+            }
             _i += 2;
             closeStart = _i;
             while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++;
@@ -934,7 +1037,12 @@ internal sealed class ArzParser
         {
             var blanks = _i; // where the whitespace before the next attribute starts, with it
             SkipWs();
-            if (_i >= _n) throw Fail($"<{tag}> 的属性区域没有结束（缺少 '>'）", elementStart);
+            if (_i >= _n)
+            {
+                // The file ends here, as while the tag is typed: the element is kept, with what was said of it.
+                SayEnd($"<{tag}> 的属性区域没有结束（缺少 '>'）", elementStart);
+                break;
+            }
             if (At("/>"))
             {
                 _i += 2;
@@ -1043,7 +1151,17 @@ internal sealed class ArzParser
                 if (ArzLex.IsTransitionAt(_s, _i))
                 {
                     var end = ArzLex.ScanAtExpression(_s, _i);
-                    if (end < 0) throw Fail("属性值里的表达式没有闭合", attrStart);
+                    if (end < 0)
+                    {
+                        // Not closed yet, as while it is typed: the expression is taken to the closing quote, and the rest of the
+                        // file reads on (what the editor can say of the call being typed is said from there).
+                        // Only where the value is closed after it: nothing behind a quote that never comes is readable.
+                        var closing = _s.IndexOf(quote.ToString(), _i, StringComparison.Ordinal);
+                        if (closing < 0) throw Fail("属性值里的表达式没有闭合", attrStart);
+                        Say("属性值里的表达式没有闭合", attrStart);
+                        _i = closing;
+                        continue;
+                    }
                     _i = end;
                     continue;
                 }
@@ -1186,6 +1304,8 @@ internal sealed class ArzParser
                 if (ArzLex.IsTransitionAt(raw, i))
                 {
                     var end = ArzLex.ScanAtExpression(raw, i);
+                    // Not closed in the value, as while it is typed (said of the attribute): the rest of the value is the expression.
+                    if (end < 0) end = raw.Length;
                     if (end > i)
                     {
                         Flush(i);

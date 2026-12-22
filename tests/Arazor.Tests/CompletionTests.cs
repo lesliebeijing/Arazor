@@ -343,10 +343,11 @@ public sealed class SpotterTests
     public void Inside_a_string_that_is_not_closed_yet_nothing_can_be_made_of_what_comes_before_the_cursor()
     {
         // The brackets in the string are not open ones, but the string itself is not whole: the file as it stands
-        // does not read, and nothing is offered there — which is right, nothing is written in it but text.
+        // does not read (said of its "("), and nothing is offered there — which is right, nothing is written in it
+        // but text.
         var (text, code) = ReadCode("<StackPanel>\n    @if (names.Contains(\"(x|\") {\n    }");
         var whole = text[..Cursor("<StackPanel>\n    @if (names.Contains(\"(x|\") {\n    }")] + "x" + code!.Closers;
-        Assert.Null(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), whole, "App").Document?.Root);
+        Assert.Contains(ArzFile.Parse(Path.Combine(Path.GetTempPath(), "Page.arazor"), whole, "App").Diagnostics, diagnostic => diagnostic.Id == "ARZ0001");
     }
 
     [Theory]

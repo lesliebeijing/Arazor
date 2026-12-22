@@ -787,18 +787,20 @@ public sealed class GeneratorTests
     [Fact]
     public void Reports_parse_errors_at_the_arazor_location()
     {
-        var run = Run(true, ("/src/Bad.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
+        // A value whose quote never comes: nothing of the file is readable behind it.
+        const string bad = "<StackPanel>\n    <TextBlock Text=\"oops\n</StackPanel>\n";
+        var run = Run(true, ("/src/Bad.arazor", bad));
 
         Assert.Contains("could not be parsed", run.Generated);
         // And the class says so of itself, for the runtime to tell it from a component that keeps nothing (HotReload).
         Assert.Contains("private const bool __arzUnparsed = true;", run.Generated);
         var parseError = Assert.Single(Errors(run), diagnostic => diagnostic.Id == "ARZ0001");
         Assert.Equal("/src/Bad.arazor", parseError.Location.GetLineSpan().Path);
-        Assert.Equal(0, parseError.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the <StackPanel> line
+        Assert.Equal(1, parseError.Location.GetLineSpan().StartLinePosition.Line); // 0-based: the attribute's line
 
         // What is made of it is ordinary C#, and compiles: under dotnet watch it is what the running app is given
         // while the file is still being written, and what would not compile is not applied at all.
-        var (compilation, result) = RunDriver(References(), ("/src/Bad.arazor", "<StackPanel>\n    <Button>oops\n</StackPanel>"));
+        var (compilation, result) = RunDriver(References(), ("/src/Bad.arazor", bad));
         var trees = result.Results[0].GeneratedSources.Select(generated => generated.SyntaxTree);
         var errors = compilation.WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
             .AddSyntaxTrees(trees).GetDiagnostics(TestContext.Current.CancellationToken)
