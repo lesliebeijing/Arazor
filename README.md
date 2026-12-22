@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 892 个测试：40 个响应式核心 + 3 个架构边界 + 92 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个 @foreach 行协调 + 14 个插槽 + 21 个端到端 + 23 个语法、编译入口和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 8 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 103 个文档里的代码 + 50 个随机与泄漏 + 447 个语言服务
+dotnet test  tests/Arazor.Tests                  # 912 个测试：40 个响应式核心 + 3 个架构边界 + 96 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 27 个端到端 + 23 个语法、编译入口和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 107 个文档里的代码 + 50 个随机与泄漏 + 460 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -509,11 +509,11 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 | `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
 | `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
 | `@onClick="Add"`<br>`@onClick="(sender, e) => …"`<br>`@onClick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@on` 后面照类型上声明的写（`@onClick`、`@onKeyDown`；首字母小写的 `@onclick` 是同一个事件）。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
-| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。 |
+| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。写在**组件**上时（`<NameBox @bind-Value="_name" />`）：值交给参数 `Value`，并通过组件的回调 `ValueChanged`（或 `OnValueChanged`，最后一个参数是新值）写回来；`@bind="x"` 绑定组件里唯一带这种回调的参数。`@bind:after="Recount()"` 说的是值写回目标之后运行什么（方法名，或几条语句），控件和组件上都行。见[组件上的双向绑定](#组件上的双向绑定)。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式规则写在 `@style` 块里（见[样式](#样式)），也照旧可以用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
-| `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。见[虚拟列表](#虚拟列表)。 |
+| `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件（见[虚拟列表](#虚拟列表)）。也写在组件的子元素上，是组件**模板参数**的内容：`@slot` 指明参数，值是行数据的名字（见[模板参数](#模板参数带上下文的插槽)）。 |
 | `@autofocus` | 控件**第一次进入窗口时**获得焦点，不带值。Avalonia 只给有尺寸的控件焦点，而控件要布局后才有尺寸，所以聚焦发生在下一轮 UI 线程。`@if` 显示的控件每次都是新建的，弹窗因此每次打开都能拿到焦点；只用 `IsVisible` 切换显示的不会。 |
 
 字面量按属性类型转换：
@@ -810,6 +810,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 - **模板行的根可以是一个组件**：把 `<ThumbnailTile Entry="@entry" … />` 写成行根，组件会随可视行的创建/销毁拿到 `OnMount`/`OnUnmount`。
   Avalonia 的 `ListBox.SelectedItem` 是 `object`，直接 `@bind-SelectedItem` 到 `ImageEntry?` 这样的类型会报 `CS0266`；
   可以写 `SelectedItem="@_selectedEntry"` 的单向绑定 + `@onSelectionChanged`，或者用 `object` 状态接住选中项。
+- **行模板可以是外面给的**：`@template` 的值是本视图一个 `Template<T>` 参数的名字时（`<ListBox ItemsSource="@Rows" @template="Row" />`），
+  行用那个模板建，模板是 `null` 时一行什么都不显示；参数换了，行跟着重建。参数声明成 `[Param] public Template<TodoItem>? Row { get; set; }`，
+  写自己的那种组件（把行的样子交给外面）见[模板参数](#模板参数带上下文的插槽)。
 
 同一个 CheckBox 行的两种写法，`Arazor.Demo --bench-lists` 在这台机器上量的（NativeAOT，每项 15 次取中位数；
 数据对象在计时之前建好，不计入）：
@@ -989,6 +992,103 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 插槽内容编译成「控件工厂」：由父组件的子作用域拥有，父组件的状态变化时在子组件内部原地更新。
 回调的处理程序同样可以是方法组、Lambda 或语句（语句形式要求委托无参数）。
+
+#### 模板参数：带上下文的插槽
+
+插槽拿不到「这一行是谁」。要写一个自己不决定行长什么样、只负责列出和选中的组件（`Picker<T>`、`DataGrid<T>`、树形容器），
+把参数声明成 `Template<T>`：外面写一行的样子，组件对每一个条目调用它。
+
+```razor
+@* TemplateList.arazor *@
+<StackPanel Spacing="2">
+    @foreach (var item in Items)
+    {
+        @Row(item)                          @* 这一行：条目变了原地更新，控件还是那些 *@
+    }
+    <Border Child="@Row(Selected)" />       @* 选中的一项：换了一项就重新显示，之前那份连同它的作用域一起释放 *@
+</StackPanel>
+
+@code {
+    [Param] public System.Collections.Generic.IList<TodoItem>? Items { get; set; }
+    [Param] public Template<TodoItem>? Row { get; set; }
+    [Param] public TodoItem? Selected { get; set; }
+}
+```
+
+使用它的视图把模板写在组件的子元素上：`@slot` 说明是哪个参数，`@template` 给行数据起名，这段内容里用它写绑定。
+
+```razor
+<StackPanel>
+    <TemplateList Items="@Rows" Selected="@Picked">
+        <Border @slot="Row" @template="item" Padding="8,2">
+            <TextBlock Text="@item.Title" />
+        </Border>
+    </TemplateList>
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+    [Param] public TodoItem? Picked { get; set; }
+}
+```
+
+- `@Row(item)` 是一次调用，单独写：作为子内容，或作为 `Child` 这类要一个控件的属性的值；写在更大的表达式里
+  （`@(Row(item) as Border)`、`"文字 @Row(item)"`）报 `ARZ0002`。模板没有给（`Row` 是 `null`），或者条目是 `null`，什么都不显示。
+- **循环里的那一行原地更新**：条目报告变化（发 `INotifyPropertyChanged`）时，模板里读它的 effect 重跑，控件还是那些，
+  行里输入框的焦点、展开状态都留着。`@Row(Selected)` 这样一次显示一项的，也是读它里面的变化原地更新；换了项、或者换了模板才重新显示，
+  之前那份连同它的作用域一起释放。
+- **模板建在组件交给它的作用域里**（`Template<TItem>` 的第一个参数），里面的 effect 属于这一行，行释放时一起走。
+  模板里照常放控件、组件、`@if`、嵌套的 `@foreach`。模板抛异常时和别的构建一样：显示占位文本，异常交给 `Rx.OnError`。
+- **模板换了，显示跟着换**：`Row` 是 `[Param]`，把另一个模板交给组件（热重载时父视图重建也是这样），显示着的行按新模板重建。
+  手写的 C# 里调用它是 `Row?.Invoke(scope, version, item)`，`version` 是这一行的版本信号，读它的 effect 在条目变化时重跑。
+- 默认插槽也可以是模板参数：参数叫 `ChildContent`、类型是 `Template<T>` 时，子内容不写 `@slot` 就是给它的。
+  `@template` 写在不是模板参数的插槽上、`@slot` 指的参数不存在、同一个插槽里的 `@template` 起了不同的名字，都报错。
+
+#### 组件上的双向绑定
+
+组件有 `Xxx` 参数和 `XxxChanged`（或 `OnXxxChanged`）回调、回调的最后一个参数是新值时，父组件可以对它 `@bind`，和对控件一样：
+
+```razor
+@* NameBox.arazor：一个输入组件 *@
+<Border BorderBrush="Gray" BorderThickness="1" Padding="6,2">
+    <TextBox Text="@Value" @onTextChanged="Changed" />
+</Border>
+
+@code {
+    [Param] public string? Value { get; set; }
+    [Param] public Action<string?>? ValueChanged { get; set; }      // 最后一个参数是新值
+
+    private void Changed(object? sender, RoutedEventArgs args)
+    {
+        var text = ((TextBox)sender!).Text;
+        if (text != Value) ValueChanged?.Invoke(text);               // 外面给的不再交回去
+    }
+}
+```
+
+```razor
+<StackPanel Spacing="6">
+    <NameBox @bind-Value="_name" @bind:after="Recount()" />
+    <NameBox @bind="_other" @bind:after="_count++" />
+    <TextBlock Text="@_count" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+    [State] private string _other = "";
+    [State] private int _count;
+
+    private void Recount() { _count++; }
+}
+```
+
+- 生成的代码和控件的一样是两段：一个 effect 把目标交给参数（`v.Value = _name`），回调里把新值写回目标
+  （`v.ValueChanged = (string? value) => { _name = value; Recount(); }`）。回调的参数照它的声明写，最后一个一定是新值；
+  回调返回 `Task` / `ValueTask` 时写成 `async`。`@bind:event` 在组件上没有意义，报 `ARZ0002`。
+- `@bind` 不写参数名时，绑组件里唯一带这种回调的参数；一个都没有（`ARZ0008`，附怎么声明回调）或者有好几个（让你写明）都报错。
+- 回调交回来的类型写不进目标、目标给不了参数，报 `ARZ0007`；回调的最后一个参数不是参数的类型、或者返回的不是 `void` / `Task`，报 `ARZ0008`。
+- 输入类的组件只在用户改了的时候回调（上面的 `text != Value`）：外面给的值又交回去，`@bind:after` 会多跑一次。
+  `@bind:after` 在控件上同样可用：值写回目标之后运行，写一个方法名或者几条语句。
 
 组件的生命周期钩子（在 `@code` 里重写）：
 
@@ -1552,13 +1652,16 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 这些是当前 MVP 的真实边界，不是没写进文档的功能：
 
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、路由、依赖注入（级联值的对应是[上下文](#上下文)）。`.arazor` 生成的是 Avalonia 控件类。
-- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 不支持组件、格式化字符串和转换器。
+- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 没有格式化字符串和转换器
+  （要转换的值在组件里转，组件用[回调](#组件上的双向绑定)交回转好的）；泛型组件（`@typeparam`）和 `@inherits` / `@implements` 还写不了，
+  所以 `Picker<T>` 现在是 `Template<TodoItem>` 写死一种行类型。
 - **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。
 - **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
   一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
 - **`@template` 只有这一种形式**：没有行复用（滚回来的行是新建的），没有行号变量，也不能写 `@key`；`ItemsSource` 的集合要在 UI 线程上改；
-  `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。
+  `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。模板参数（`Template<T>`）在热重载下换了模板的那一步没有单独测过，
+  走的是运行时换参数的同一条路。
 - **没有标记扩展**：`.arazor` 里不能写 `{Binding}`、`{StaticResource}`、`{DynamicResource}`、`{OnPlatform}`。
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、
   `Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
@@ -1589,7 +1692,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 ## 路线图
 
-1. 绑定表达式的更多类型推断（`string` 表达式已经按属性的字面量形式读；剩下非 `string` 属性上的隐式数值 / 枚举转换），`@bind:after` / 转换器 / 格式化。
+1. 绑定表达式的更多类型推断（`string` 表达式已经按属性的字面量形式读；剩下非 `string` 属性上的隐式数值 / 枚举转换）；
+   泛型组件（`@typeparam`）和 `@inherits` / `@implements`，让带模板参数的组件不必把行的类型写死。
 2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、

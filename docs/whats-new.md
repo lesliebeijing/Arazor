@@ -575,7 +575,10 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
   CI 里三个发布 job 都等单元测试通过：版本 tag 推上去而测试失败时，什么都不发布。
 - **三个样例按这一版的写法重写。** FlowDeck、LogLens、SnippetVault 不再有自己的确认框、输入框和窗口级按键转发：弹窗用服务，快捷键是 `[Shortcut]`，样式在样式表里，右键菜单写在标记里。LogLens 的状态和逻辑搬进了 store（不开窗口就能测）；SnippetVault 的列表换成了 `RowList`，工程也从发布版包改为引用仓库源码，和其它样例一样。上面各节“原来卡在哪”的代码，就是它们迁移之前的样子。
 
-这一版还没有的：选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
+- **带上下文的模板参数。** `@template` 以前只有 `ItemsControl` 上的一种形式，自定义组件拿不到带行数据的行模板：`Picker<T>`、`DataGrid<T>`、树形容器写不出来，Forge 的主视图因此写到了三千多行。现在组件把参数声明成 `Template<TodoItem>`（`[Param] public Template<TodoItem>? Row { get; set; }`），用 `@Row(item)` 显示一行；父组件把一行的样子写在子元素上：`@slot="Row"` 指明参数，`@template="item"` 给行数据起名。循环里的那一行在条目变化时原地更新（控件还是那些，焦点和展开状态留着），一次显示一项的 `@Row(Selected)` 换了一项才重新显示，之前那份连同作用域一起释放；模板换了显示跟着换，列表也能用（`@template="Row"` 的值是视图的 `Template<T>` 参数）。IDE 里 `@template` 的悬停按写在哪里说它的意思，行数据的名字能跳转、查找引用、重命名。
+- **组件上的双向绑定和 `@bind:after`。** 输入类的组件以前要同时写 `Value="@_name"` 和 `@onValueChanged`。现在组件有 `Value` 参数和 `ValueChanged` 回调（最后一个参数是新值）就能 `@bind-Value="_name"`，`@bind` 不写参数名时绑唯一带回调的那个；`@bind:after="Recount()"` 说值写回之后运行什么，控件上也能写。回调交回来的类型写不进目标、目标给不了参数，编译期报 `ARZ0007`。转换器和格式化字符串仍然没有：要转的值在组件里转好再交回去。
+
+这一版还没有的：选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；泛型组件（带模板参数的组件现在把行的类型写死成一种）；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
 
 ## 进一步阅读
 

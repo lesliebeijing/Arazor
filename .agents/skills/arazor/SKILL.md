@@ -100,8 +100,9 @@ Signal-backed properties are for a model class. For state that views share and t
 ## Events and bindings
 
 - Subscribe with `@onEventName`: `Click` -> `@onClick`, `KeyDown` -> `@onKeyDown`. Handlers may be method groups, lambdas, or single statements. Only events that exist on that control type are accepted; `Border` has no `Click`, so use pointer events.
-- Two-way binding uses `@bind-PropertyName`, for example `@bind-Text="_draft"` or `@bind-IsChecked="item.Done"`. `@bind` without a property name uses the control's default property (for example `SelectedIndex` on `ListBox` / `TabControl`).
-- The binding target must be a readable and writable member. `@bind` is for Avalonia controls, not custom component parameters, and currently has no format strings or converters.
+- Two-way binding uses `@bind-PropertyName`, for example `@bind-Text="_draft"` or `@bind-IsChecked="item.Done"`. `@bind` without a property name uses the control's default property (for example `SelectedIndex` on `ListBox` / `TabControl`). `@bind:after="Recount()"` (a method name or statements) runs once the value was written back.
+- The binding target must be a readable and writable member. `@bind` has no format strings or converters: convert inside a component and hand the value back.
+- `@bind-Xxx` works on a component that has an `Xxx` parameter and an `XxxChanged` (or `OnXxxChanged`) callback whose last parameter is the new value; `@bind` alone binds the one parameter that has such a callback. The generated code is the value going in through an effect and the callback writing it back. An input component should hand a value back only when the user changed it (`if (text != Value) ValueChanged?.Invoke(text);`), or a value given from outside comes back and `@bind:after` runs once more.
 - A shortcut of the window is a method of a component marked `[Shortcut("Ctrl+S")]` (no parameters; returns `void`, `Task` or `ValueTask`). Modifiers `Ctrl` `Shift` `Alt` `Meta`, then a `Key` name (`S`, `F5`, `Delete`), checked at compile time (`ARZ0007`). A method may carry several, one key per platform (`[Shortcut("Ctrl+Z"), Shortcut("Meta+Z")]`). It runs while the component is shown in a window; of two that want the same gesture the one the focus lies in runs. While the focus is in a `TextBox`, a key without modifiers and a key the platform binds to editing text (undo, redo, cut, copy, paste, select all, start/end) are left to the text box; `Ctrl+S`, `Ctrl+F` still run. There is no need for a hand-written `MainWindow.KeyDown`, nor for a "is the focus in a text box" check of your own.
 - A `<ContextMenu>` written as a child of an element is that element's right-click menu, not its content: the generator builds it and assigns it to the parent's `ContextMenu` property, and it takes no place among `Content` / `Child` children. In a `@foreach` / `@template` row each row gets its own and its items close over the row item; a second `<ContextMenu>` in the same element is `ARZ0002`. `Flyout` still has no markup form: construct it in C# and pass it with an expression such as `Flyout="@Menu(...)"`.
 - Literal vs expression: `Text="Count"` displays the word `Count`; use `Text="@Count"` for the state value. Wrap a complex expression as `IsEnabled="@(Items.Count > 0)"`.
@@ -134,6 +135,7 @@ Signal-backed properties are for a model class. For state that views share and t
   ```
 
   `@template="item"` requires `ItemsSource="@expression"`, exactly one template root element, and a height bounded by its layout (an explicit `Height` or a star-sized `Grid` row both work; the height does not have to be an explicit `Height`). Modify the source collection on the UI thread. Do not put `@key` on the template's row root.
+- The value of `@template` may instead name a `Template<T>` member of the view (`<ListBox ItemsSource="@Rows" @template="Row" />`, with `[Param] public Template<TodoItem>? Row { get; set; }`): the rows are built with it, show nothing while it is `null`, and are built again when it is replaced.
 - For a list whose rows are picked with a click (open, rename, delete) and need no selection that stays, use `RowList` (`@using Arazor.Controls`): a left click on a row raises `RowSelected` (`Item`, `Index`) once and the native selection is cleared at once; with the focus in the list (as a click leaves it), `Up`, `Down`, `Home` and `End` raise it too, from `CursorIndex` (the row picked last, `-1` before any) and bringing the row into view. A page that declines a pick (unsaved changes) sets `CursorIndex` back to the row it still shows. The right button picks nothing. It is a `ListBox`, so `@template`, virtualization and a right-click menu in the row work as on any list:
 
   ```razor
@@ -173,6 +175,17 @@ Signal-backed properties are for a model class. For state that views share and t
 - Parent supplies content through slots. Slot properties are `Func<Control>?`; the default slot property is `ChildContent`, and a named slot is filled by `@slot="PropertyName"` on a direct child. The child invokes `Header()` / `ChildContent()` where it should render. Multiple elements in one named slot need a wrapper with `@slot` on the wrapper.
 - Child-to-parent notifications use a delegate-typed `[Param]` (for example `Action<string>? OnSend`) and the parent writes `@onSend="Receive"`. Callbacks are not CLR events and do not use `EventCallback<T>`; the child should null-check before invoking.
 - Optional slot properties are often marked `[Param]` so the parent can assign or null them; the default slot uses the conventional `ChildContent` name.
+- A slot cannot see which row it is for. A component that lists or picks items without deciding what a row looks like (a picker, a table, a tree) takes a template parameter: `[Param] public Template<TodoItem>? Row { get; set; }`, and shows it with `@Row(item)`. Write the call on its own, as content or as the value of a property that takes a control (`<Border Child="@Row(Selected)" />`); inside a larger expression it is `ARZ0002`. The parent writes the template on a child element: `@slot="Row"` names the parameter and `@template="item"` names the item of a row:
+
+  ```razor
+  <TemplateList Items="@Rows" Selected="@Picked">
+      <Border @slot="Row" @template="item" Padding="8,2">
+          <TextBlock Text="@item.Title" />
+      </Border>
+  </TemplateList>
+  ```
+
+  Inside a loop the row updates in place when its item reports a change (the controls stay, so focus and expanded state in the row stay too); `@Row(Selected)`, shown for one item at a time, is shown again when the item or the template is replaced, and what was shown before is released with its scope. Nothing is shown while the template or the item is `null`. `@template` on a child of a slot that is not a `Template<T>` is `ARZ0002`; a parameter named `ChildContent` of type `Template<T>` takes the content written without `@slot`.
 - Lifecycle hooks are `OnInit`, `OnMount`, and `OnUnmount` overrides in `@code`. Use `OnUnmount` to release subscriptions and other resources. `OnUnmount` also runs when the window the component is in closes: the root and every descendant, deepest first, and `Scope.CancellationToken` is cancelled. A closing that is cancelled (`Window.Closing`) releases nothing. Components that are not in a window's visual tree (inside a `Flyout` or `ContextMenu`) are not released that way. Application-level work that outlives windows is still the application's to stop.
 
 ## Layout and styles
@@ -240,7 +253,7 @@ Signal-backed properties are for a model class. For state that views share and t
 ## Avoid
 
 - No `@page`, `@inject`, `@layout`, RenderTree, dependency injection, routing, or Blazor `ComponentBase` patterns.
-- No `RenderFragment`, `EventCallback<T>`, `@bind` on custom components, or `@for`.
+- No `RenderFragment`, `EventCallback<T>`, or `@for`. No `@bind` on a component that has no `XxxChanged` callback to hand the value back, and no template call (`@Row(item)`) inside a larger expression.
 - No assuming deep property observation from `[State]`, `ReactiveObject`, or `INotifyPropertyChanged` alone.
 - No multiple roots in a component or template row; no editing generated files under `bin/` or `obj/`.
 

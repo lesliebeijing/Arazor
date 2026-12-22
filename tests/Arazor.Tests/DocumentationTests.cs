@@ -29,6 +29,8 @@ public sealed class DocumentationTests
         ("Hello/Components/GreetingCard.arazor", "@namespace Hello.Components\n\n<StackPanel />\n\n@code {\n    [Param] public string Title { get; set; } = \"\";\n    [Param] public int Count { get; set; }\n}\n"),
         ("Hello/Components/Card.arazor", "@namespace Hello.Components\n\n<StackPanel>\n    <ContentControl Content=\"@Header\" />\n</StackPanel>\n\n@code {\n    [Param] public Func<Control>? Header { get; set; }\n    [Param] public Func<Control>? ChildContent { get; set; }\n}\n"),
         ("Hello/Components/Echo.arazor", "@namespace Hello.Components\n\n<StackPanel />\n\n@code {\n    [Param] public Action<string>? OnSend { get; set; }\n}\n"),
+        ("Hello/Components/TemplateList.arazor", "@namespace Hello.Components\n\n<StackPanel />\n\n@code {\n    [Param] public ReactiveList<TodoItem> Items { get; set; } = new();\n    [Param] public Template<TodoItem>? Row { get; set; }\n}\n"),
+        ("Hello/Components/NameBox.arazor", "@namespace Hello.Components\n\n<StackPanel />\n\n@code {\n    [Param] public string? Value { get; set; }\n    [Param] public Action<string?>? ValueChanged { get; set; }\n}\n"),
     // A XAML control of the reader's application, for the block that shows a XAML type used from .arazor.
         ("Hello/XamlControls/XamlBanner.cs", "namespace YourApp.XamlControls { public class XamlBanner : Avalonia.Controls.UserControl { } }"),
     ];
@@ -43,6 +45,9 @@ public sealed class DocumentationTests
         ("ConfirmDialog.arazor", "<StackPanel />\n\n@code {\n    [Param] public string Title { get; set; } = \"\";\n    [Param] public string Message { get; set; } = \"\";\n    [Param] public string ConfirmText { get; set; } = \"\";\n    [Param] public Action? OnConfirm { get; set; }\n    [Param] public Action? OnCancel { get; set; }\n}\n"),
         ("Card.arazor", "<StackPanel>\n    <ContentControl Content=\"@Header\" />\n    <ContentControl Content=\"@ChildContent\" />\n</StackPanel>\n\n@code {\n    [Param] public Func<Control>? Header { get; set; }\n    [Param] public Func<Control>? ChildContent { get; set; }\n}\n"),
         ("Echo.arazor", "<StackPanel />\n\n@code {\n    [Param] public Action<string>? OnSend { get; set; }\n}\n"),
+        // The components the blocks on template parameters and binding on a component are about: what the blocks say of them.
+        ("TemplateList.arazor", "<StackPanel />\n\n@code {\n    [Param] public System.Collections.Generic.IList<TodoItem>? Items { get; set; }\n    [Param] public Template<TodoItem>? Row { get; set; }\n    [Param] public TodoItem? Selected { get; set; }\n}\n"),
+        ("NameBox.arazor", "<StackPanel />\n\n@code {\n    [Param] public string? Value { get; set; }\n    [Param] public Action<string?>? ValueChanged { get; set; }\n}\n"),
         // Types a block hands down or takes in, of the reader's application.
         ("AppStore.cs", "public class AppStore { }\npublic class Theme { }\n"),
     ];

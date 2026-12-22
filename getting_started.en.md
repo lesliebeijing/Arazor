@@ -316,7 +316,7 @@ Use `@bind-PropertyName` to write an input control's value back to state:
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | The control type's default property, such as `ListBox` or `TabControl`'s `SelectedIndex` |
 
-The binding target must be a readable and writable member, such as a `[State]` member or a model property. `@bind-...` is for Avalonia controls; it cannot be written on a custom component tag to bind its parameters. `@bind` also does not currently support format strings or converters. To pass values between components, use `[Param]` in the next section and callbacks after that.
+The binding target must be a readable and writable member, such as a `[State]` member or a model property. `@bind-...` can be written on a custom component too, when the component has an `Xxx` parameter and an `XxxChanged` callback (see Section 9.2); `@bind` does not support format strings or converters yet. To pass values between components, use `[Param]` in the next section and callbacks after that.
 
 The difference between `@bind` and `@onXxx` is that `@bind` handles both directions, control → state and state → control, whereas `@onXxx` handles only calls when a control event fires.
 
@@ -530,6 +530,49 @@ Notes:
 - Bindings inside a slot still belong to the parent's state scope. When the parent's state changes, bindings in the slot, such as text, keep updating.
 - In the example above, `Header` is marked `[Param]`, so as an optional slot it can be assigned and can also be set to `null` by the parent to hide it; `ChildContent` uses the conventional name for the default slot.
 
+### 8.1 Template parameters: handing a component what a row looks like
+
+A slot does not know which row it is. A component that lists or picks items without deciding what a row looks like (a picker, a table, a tree) declares the parameter as a `Template<T>`, and the parent writes the row. Create `Components/TemplateList.arazor`:
+
+```razor
+<StackPanel Spacing="2">
+    @foreach (var item in Items)
+    {
+        @Row(item)
+    }
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Items { get; set; } = new();
+
+    // What a row looks like: called once for each item, item is that row
+    [Param] public Template<TodoItem>? Row { get; set; }
+}
+```
+
+The parent writes the template on a child element: `@slot` names the parameter, `@template` names the row's item:
+
+```razor
+@using Hello.Components
+
+<StackPanel>
+    <TemplateList Items="@Items">
+        <Border @slot="Row" @template="item" Padding="8,2">
+            <TextBlock Text="@item.Title" />
+        </Border>
+    </TemplateList>
+</StackPanel>
+
+@code {
+    public ReactiveList<TodoItem> Items { get; } = new();
+}
+```
+
+- Write `@Row(item)` on its own: as content, or as the value of a property that takes a control. It builds the controls of that row, so it cannot be used inside an expression.
+- When the item reports a change, the bindings inside that row update in place: the controls stay, and so do focus and expanded state inside the row.
+- While `Row` is `null` (the parent gave none), nothing is shown; when the template is replaced, what is shown follows.
+- As with slots, `@slot` goes only on a direct child of the component; content without `@slot` goes to the parameter named `ChildContent`.
+
 ## 9. Component callbacks
 
 When a child needs to hand a message, input, or result back to its parent, use a callback. The child declares a delegate-typed `[Param]` property, and the parent subscribes with `@onPropertyName`.
@@ -592,6 +635,8 @@ At this point, the three ways components communicate can be summarized as:
 | Parent passes data to child | A `[Param]` property |
 | Parent hands UI content to the child to place | A default or named slot |
 | Child reports a message or result to parent | A delegate-typed `[Param]` plus `@onXxx` |
+| Parent hands the child what a row looks like, and the row needs its item | A `Template<T>` parameter plus `@slot` / `@template` (Section 8.1) |
+| Parent and child keep one value in step, both ways | An `Xxx` parameter plus an `XxxChanged` callback; the parent writes `@bind-Xxx` (Section 9.2) |
 
 ### 9.1 Dialogs: confirm, prompt, message
 
@@ -636,6 +681,51 @@ The points:
 - `Dialog.Confirm` returns a `bool`: `true` for confirm; the cancel button, `Escape`, and a click on the dimming area are all `false`. `Dialog.Prompt` returns the text that was typed, `null` when cancelled. `Dialog.Message(this, "Title", "Text")` has one button.
 - `validate` receives the typed text: a string it returns is written in the dialog, which stays open; `null` closes it. Enter is the confirm button.
 - `Dialog.Show(this, new MyDialog())` shows a component of your own; inside it, `CloseDialog(result)` closes the dialog and `Result` hands over the result. Stacking, restyling and dialogs written by hand are in [Dialogs](README.md#弹窗dialog) in the README.
+
+### 9.2 Input components: `@bind-Xxx`
+
+When the callback is named `XxxChanged` (or `OnXxxChanged`) and its last parameter is the new value, the parent can `@bind` to the component as to a control. Wrap the text box of Section 5.2 in a component; create `Components/NameBox.arazor`:
+
+```razor
+<Border BorderBrush="Gray" BorderThickness="1" Padding="6,2">
+    <TextBox Text="@Value" @onTextChanged="Changed" />
+</Border>
+
+@code {
+    [Param] public string? Value { get; set; }
+
+    // The last parameter is the new value
+    [Param] public Action<string?>? ValueChanged { get; set; }
+
+    private void Changed(object? sender, RoutedEventArgs args)
+    {
+        var text = ((TextBox)sender!).Text;
+        if (text != Value) ValueChanged?.Invoke(text);    // a value given from outside is not handed back
+    }
+}
+```
+
+The parent writes `@bind-Value`; `@bind:after` says what runs once the value was written back (a method's name, or statements):
+
+```razor
+@using Hello.Components
+
+<StackPanel>
+    <NameBox @bind-Value="_name" @bind:after="Recount()" />
+    <TextBlock Text="@_count" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+    [State] private int _count;
+
+    private void Recount() { _count++; }
+}
+```
+
+- `@bind` without a parameter name binds the one parameter that has such a callback.
+- The callback may return `Task` / `ValueTask`; the handler written for it is `async` then.
+- `@bind` still has no format strings or converters: convert the value inside the component before handing it back.
 
 ## 10. Layout and styles
 

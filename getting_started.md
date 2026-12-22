@@ -316,7 +316,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | 控件类型的默认属性，例如 `ListBox`、`TabControl` 的 `SelectedIndex` |
 
-绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。`@bind-...` 是给 Avalonia 控件用的，不能写在自定义组件标签上绑定它的参数；`@bind` 目前也不支持格式化字符串和转换器。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
+绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。`@bind-...` 也能写在自定义组件上，条件是组件有 `Xxx` 参数和 `XxxChanged` 回调（见第 9.2 节）；`@bind` 目前不支持格式化字符串和转换器。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
 
 `@bind` 和 `@onXxx` 的区别是：`@bind` 同时处理「控件 → 状态」和「状态 → 控件」两个方向；`@onXxx` 只处理控件事件发生时的调用。
 
@@ -531,6 +531,49 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 - 插槽里的绑定仍然属于父组件的状态作用域。父组件的状态变化时，插槽内的文本等绑定会继续更新。
 - 上例的 `Header` 标了 `[Param]`，这样它作为一个可选插槽既可以被赋值，也可以在父组件里被设为 `null` 来隐藏；`ChildContent` 则沿用默认插槽的约定名。
 
+### 8.1 模板参数：把一行的样子交给组件
+
+插槽拿不到「这一行是谁」。自己不决定行长什么样、只负责列出的组件（选择器、表格、树），把参数声明成 `Template<T>`，由父组件写一行的样子。新建 `Components/TemplateList.arazor`：
+
+```razor
+<StackPanel Spacing="2">
+    @foreach (var item in Items)
+    {
+        @Row(item)
+    }
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Items { get; set; } = new();
+
+    // 一行的样子：对每个条目调用一次，item 是这一行
+    [Param] public Template<TodoItem>? Row { get; set; }
+}
+```
+
+父组件把模板写在子元素上，`@slot` 指明参数，`@template` 给行数据起名：
+
+```razor
+@using Hello.Components
+
+<StackPanel>
+    <TemplateList Items="@Items">
+        <Border @slot="Row" @template="item" Padding="8,2">
+            <TextBlock Text="@item.Title" />
+        </Border>
+    </TemplateList>
+</StackPanel>
+
+@code {
+    public ReactiveList<TodoItem> Items { get; } = new();
+}
+```
+
+- `@Row(item)` 单独写：作为子内容，或者作为要一个控件的属性的值。它给这一行建控件，不能再用在表达式里。
+- 条目报告变化时，这一行里的绑定原地更新，控件还是那些，行里的焦点和展开状态都留着。
+- `Row` 是 `null`（父组件没给）时什么都不显示；模板换了，显示跟着换。
+- 和插槽一样，`@slot` 只写在子组件的直接子元素上；不带 `@slot` 的内容交给叫 `ChildContent` 的那个参数。
+
 ## 9. 组件回调
 
 子组件需要把消息、输入或操作结果交给父组件时，用回调。子组件声明一个委托类型的 `[Param]` 属性，父组件用 `@on属性名` 订阅它。
@@ -593,6 +636,8 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 | 父组件把数据传给子组件 | `[Param]` 属性 |
 | 父组件把界面内容交给子组件摆放 | 默认插槽或具名插槽 |
 | 子组件把消息或结果通知父组件 | 委托类型的 `[Param]` + `@onXxx` |
+| 父组件把一行的样子交给子组件，行里要用到条目 | `Template<T>` 参数 + `@slot` / `@template`（第 8.1 节） |
+| 父组件和子组件之间双向同步一个值 | `Xxx` 参数 + `XxxChanged` 回调，父组件写 `@bind-Xxx`（第 9.2 节） |
 
 ### 9.1 弹窗：确认、输入、提示
 
@@ -637,6 +682,51 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 - `Dialog.Confirm` 返回 `bool`：确定是 `true`，取消按钮、`Escape`、点遮罩都是 `false`。`Dialog.Prompt` 返回输入的文字，取消是 `null`。`Dialog.Message(this, "标题", "内容")` 只有一个按钮。
 - `validate` 收到输入的文字：返回一句错误，弹窗就带着这句错误留着；返回 `null` 才关。回车等于点确定。
 - `Dialog.Show(this, new MyDialog())` 放的是自己的组件；组件里用 `CloseDialog(result)` 关掉自己，结果从 `Result` 拿。叠放、换肤和自己写的弹窗见 [README 的「弹窗（Dialog）」](README.md#弹窗dialog)。
+
+### 9.2 输入类的组件：`@bind-Xxx`
+
+回调叫 `XxxChanged`（或 `OnXxxChanged`）、最后一个参数是新值时，父组件可以直接对组件 `@bind`，和对控件一样。把第 5.2 节的文本框包成一个组件，新建 `Components/NameBox.arazor`：
+
+```razor
+<Border BorderBrush="Gray" BorderThickness="1" Padding="6,2">
+    <TextBox Text="@Value" @onTextChanged="Changed" />
+</Border>
+
+@code {
+    [Param] public string? Value { get; set; }
+
+    // 最后一个参数是新值
+    [Param] public Action<string?>? ValueChanged { get; set; }
+
+    private void Changed(object? sender, RoutedEventArgs args)
+    {
+        var text = ((TextBox)sender!).Text;
+        if (text != Value) ValueChanged?.Invoke(text);    // 外面给的值不再交回去
+    }
+}
+```
+
+父组件写 `@bind-Value`；`@bind:after` 说值写回之后运行什么（方法名，或几条语句）：
+
+```razor
+@using Hello.Components
+
+<StackPanel>
+    <NameBox @bind-Value="_name" @bind:after="Recount()" />
+    <TextBlock Text="@_count" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+    [State] private int _count;
+
+    private void Recount() { _count++; }
+}
+```
+
+- `@bind` 不写参数名时，绑组件里唯一带这种回调的参数。
+- 回调返回 `Task` / `ValueTask` 也可以，生成的处理器是 `async` 的。
+- `@bind` 仍然没有格式化字符串和转换器：要转换的值在组件里转好，再交回去。
 
 ## 10. 布局与样式
 
