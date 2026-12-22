@@ -1,0 +1,47 @@
+tests/Arazor.Tests/CrossProjectTests.cs
+  s_d3d792f6c49638::t_e181e4098d6677 1-186,188
+  s_d3d792f6c49638::t_f3e79b30aff1d0 187,189-191
+src/Arazor.LanguageServer/CSharpDocuments.cs
+  s_d3d792f6c49638::t_eda76bfe59e9ee 46-47,50-55
+src/Arazor.LanguageServer/Definition.cs
+  s_d3d792f6c49638::t_42215749a0db8e 35,39-43,49-61
+src/Arazor.LanguageServer/Naming.cs
+  s_d3d792f6c49638::t_cdf134a006ea3d 440-442
+src/Arazor.LanguageServer/Projects/MsBuildProjectLoader.cs
+  s_d3d792f6c49638::t_e8ce4e86a0859f 30-31,119,136-138
+src/Arazor.LanguageServer/Projects/ProjectSnapshot.cs
+  s_d3d792f6c49638::t_7e0d8c0080f01d 41-42,52-53,79-84,94
+src/Arazor.LanguageServer/References.cs
+  s_d3d792f6c49638::t_62d3ab45a5ec5d 34-36,38-39,53-68
+src/Arazor.LanguageServer/Rename.cs
+  s_d3d792f6c49638::t_c3afc8c90d5a97 59-60,67,125
+src/Arazor.LanguageServer/Server/Handlers.cs
+  s_d3d792f6c49638::t_76af3ebdff36b8 208,306
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_36cd6850ee649b 133-138,388,392,401,404-451,553-555,560,567-568,573,575-576,580-581,583,585-591,595-596,606-619,624-626,732-733,735-736,741,750-789,1275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "b395c81caf2c991cd1b584deb400b50b189ab03b",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":189}},
+        "stats_total_additions": 189
+      }
+    }
+  }
+}
