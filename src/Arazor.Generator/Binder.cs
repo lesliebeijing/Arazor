@@ -1089,6 +1089,223 @@ internal sealed class ArzBinder
         return IsText(member) ? "global::Arazor.Runtime.ArazorRuntime.ToText(" + read + ")" : read;
     }
 
+    // --- classes and the rules that select them, over every file of the compilation ---
+
+    /// <summary>A rule of a <c>@style</c> block: the file it is written in, where its Classes is, the type it selects (where that resolved), and the classes it asks for, pseudo-classes left out.</summary>
+    internal sealed class Rule
+    {
+        public Rule(ArzFile file, int offset, INamedTypeSymbol? type, HashSet<string> classes)
+        {
+            File = file;
+            Offset = offset;
+            Type = type;
+            Classes = classes;
+        }
+
+        public ArzFile File { get; }
+        public int Offset { get; }
+        public INamedTypeSymbol? Type { get; }
+        public HashSet<string> Classes { get; }
+    }
+
+    private List<Rule>? _rules;
+    private int _withMarkup;
+
+    /// <summary>
+    /// Every rule of every <c>@style</c> block of the compilation with every class an element of the markup writes: gathered
+    /// once, in one walk over every file — a class an element writes is asked of the rules of every file, and a rule's
+    /// classes are asked of what every file writes.
+    /// </summary>
+    private List<Rule> Rules
+    {
+        get
+        {
+            if (_rules is { } gathered) return gathered;
+            var rules = _rules = new List<Rule>();
+            foreach (var file in _declarations.Keys)
+            {
+                var document = file.Document;
+                if (document == null) continue;
+                foreach (var node in document.Styles) Walk(node, file, rules, rule: true);
+                if (document.Root is not { } root) continue;
+                _withMarkup++;
+                Walk(root, file, rules, rule: false);
+            }
+            return rules;
+        }
+    }
+
+    private readonly HashSet<string> _written = new(StringComparer.Ordinal);
+
+    /// <summary>What the elements of a file write as classes, and what its rules ask for: an element inside a rule is a rule.</summary>
+    private void Walk(ArzNode node, ArzFile file, List<Rule> rules, bool rule)
+    {
+        switch (node)
+        {
+            case ArzElement element:
+                foreach (var attribute in element.Attributes)
+                {
+                    if (attribute is not ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute } byClass || NamesOfRule(byClass.Value) is not { } names) continue;
+                    if (rule) rules.Add(new Rule(file, byClass.Offset, ResolveTag(file, element.Tag).Type, names));
+                    else foreach (var name in names) _written.Add(name);
+                }
+                foreach (var child in element.Children) Walk(child, file, rules, rule);
+                break;
+            case ArzIf branchy:
+                foreach (var branch in branchy.Branches) foreach (var child in branch.Children) Walk(child, file, rules, rule);
+                break;
+            case ArzForeach loop:
+                foreach (var child in loop.Children) Walk(child, file, rules, rule);
+                break;
+        }
+    }
+
+    /// <summary>The class names a Classes asks for, without its pseudo-classes; null where none is a name.</summary>
+    internal static HashSet<string>? NamesOfRule(string raw)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+        foreach (var token in raw.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var name = token.Split(':')[0];
+            if (name.Length > 0) names.Add(name);
+        }
+        return names.Count == 0 ? null : names;
+    }
+
+    /// <summary>A class an element writes that no rule selects: what the rules say of it.</summary>
+    internal sealed class UnselectedClass
+    {
+        /// <summary>The class as written.</summary>
+        public string Name = "";
+        /// <summary>What the rules ask for that is near enough to be it mistyped.</summary>
+        public string[] Near = [];
+        /// <summary>The types the rules asking for the class select, where none selects this element.</summary>
+        public string[] Types = [];
+    }
+
+    /// <summary>
+    /// The classes written on an element of <paramref name="type"/> that no rule of any <c>@style</c> block selects — said
+    /// of only where the rules themselves say something is wrong. Rules ask for the class, and select other types
+    /// (<see cref="UnselectedClass.Types"/>): the type of a rule is wrong, or the element is. Or a rule asks for one near
+    /// enough to be the class mistyped (<see cref="UnselectedClass.Near"/>: what the rules that would select this element
+    /// ask for first). A class no rule asks for, nor one near it, is not said of: it is a mark the code finds the control
+    /// by, or its rules are XAML's or another project's. Nothing where no rule asks for any class, nor of a type that did
+    /// not resolve.
+    /// </summary>
+    public IReadOnlyList<UnselectedClass> Unselected(INamedTypeSymbol? type, string raw)
+    {
+        var result = new List<UnselectedClass>();
+        if (type == null) return result;
+        var asked = Rules.Where(rule => rule.Classes.Count > 0).ToArray();
+        if (asked.Length == 0) return result;
+        var mine = asked.Where(rule => rule.Type == null || DerivesFrom(type, rule.Type)).ToArray();
+        foreach (var name in NamesOfRule(raw) ?? [])
+        {
+            var ofName = asked.Where(rule => rule.Classes.Contains(name)).ToArray();
+            // A rule whose type did not resolve is taken to select anything: what it is, is not known.
+            if (ofName.Any(rule => rule.Type == null || DerivesFrom(type, rule.Type))) continue;
+            if (ofName.Length > 0)
+            {
+                result.Add(new UnselectedClass { Name = name, Types = ofName.Select(rule => rule.Type!.Name).Distinct().ToArray() });
+                continue;
+            }
+            var near = NearTo(name, mine.Length > 0 ? mine : asked);
+            if (near.Length > 0) result.Add(new UnselectedClass { Name = name, Near = near });
+        }
+        return result;
+
+        static string[] NearTo(string name, Rule[] rules)
+        {
+            var near = new List<string>();
+            foreach (var candidate in rules.SelectMany(rule => rule.Classes))
+                if (!near.Contains(candidate) && Close(name, candidate)) near.Add(candidate);
+            return near.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// The classes a rule asks for that nothing in the project writes while an element writes one near enough to be it
+    /// that no rule selects: the rule and the element disagree, and one of them is mistyped — each with what the elements
+    /// write that was meant. A rule whose class is simply written nowhere is not said of: the class may be added by XAML,
+    /// or by another project the style sheet is for. Nothing is said of a project with no markup.
+    /// </summary>
+    public IEnumerable<(string Name, string[] Like)> Mistyped(IEnumerable<string> classes)
+    {
+        var rules = Rules;
+        var selected = new HashSet<string>(rules.SelectMany(rule => rule.Classes), StringComparer.Ordinal);
+        foreach (var name in Unwritten(classes))
+        {
+            var like = _written.Where(other => !selected.Contains(other) && Close(name, other)).ToArray();
+            if (like.Length > 0) yield return (name, like);
+        }
+    }
+
+    /// <summary>
+    /// The classes nothing in the project writes: no element of any file's markup, and no string in any file of the
+    /// compilation (a class the code adds is a string somewhere). Nothing of a project with no markup.
+    /// </summary>
+    private IReadOnlyList<string> Unwritten(IEnumerable<string> classes)
+    {
+        _ = Rules;
+        if (_withMarkup == 0) return [];
+        var left = classes.Where(name => !_written.Contains(name)).Distinct().ToList();
+        foreach (var tree in _compilation.SyntaxTrees)
+        {
+            if (left.Count == 0) break;
+            WrittenIn(tree.GetText().ToString(), left);
+        }
+        foreach (var declaration in _declarations.Values)
+        {
+            if (left.Count == 0) break;
+            // The file's own text, its rules left out (a rule asks for a class, it does not write it): a class the code
+            // of a view adds.
+            var document = declaration.File.Document;
+            var source = declaration.File.Source;
+            if (document != null && document.StyleOffset >= 0)
+            {
+                WrittenIn(source.Substring(0, document.StyleOffset), left);
+                if (document.StyleEnd > document.StyleOffset && document.StyleEnd <= source.Length) WrittenIn(source.Substring(document.StyleEnd), left);
+            }
+            else WrittenIn(source, left);
+        }
+        return left;
+
+        static void WrittenIn(string text, List<string> left)
+            => left.RemoveAll(name => text.IndexOf("\"" + name + "\"", StringComparison.Ordinal) >= 0);
+    }
+
+    /// <summary>
+    /// Whether two names are near enough that one may be the other mistyped: a letter apart, or two swapped, or two
+    /// apart when long; never tiny.
+    /// </summary>
+    private static bool Close(string one, string other)
+    {
+        if (string.Equals(one, other, StringComparison.OrdinalIgnoreCase)) return !string.Equals(one, other, StringComparison.Ordinal);
+        if (one.Length < 3 || other.Length < 3) return false;
+        var limit = Math.Min(one.Length, other.Length) <= 4 ? 1 : 2;
+        if (Math.Abs(one.Length - other.Length) > limit) return false;
+        var earlier = new int[0];
+        var previous = new int[other.Length + 1];
+        for (var j = 0; j <= other.Length; j++) previous[j] = j;
+        for (var i = 1; i <= one.Length; i++)
+        {
+            var current = new int[other.Length + 1];
+            current[0] = i;
+            var best = i;
+            for (var j = 1; j <= other.Length; j++)
+            {
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (one[i - 1] == other[j - 1] ? 0 : 1));
+                // Two letters swapped are one slip.
+                if (i > 1 && j > 1 && one[i - 1] == other[j - 2] && one[i - 2] == other[j - 1]) current[j] = Math.Min(current[j], earlier[j - 2] + 1);
+                best = Math.Min(best, current[j]);
+            }
+            if (best > limit) return false;
+            earlier = previous;
+            previous = current;
+        }
+        return previous[other.Length] <= limit;
+    }
+
     // --- string expressions ---
 
     private const string Literals = "global::Arazor.Runtime.Literals";

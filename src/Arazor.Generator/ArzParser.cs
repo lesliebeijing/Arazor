@@ -205,6 +205,7 @@ internal sealed class ArzParser
                 }
                 document.StyleOffset = _i;
                 document.Styles = ReadStyleBlock();
+                document.StyleEnd = _i;
                 continue;
             }
 

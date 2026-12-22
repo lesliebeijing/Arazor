@@ -1168,6 +1168,7 @@ internal sealed class Emitter
         if (tag.Semantic?.Type == null || tag.NotControl != null) return; // ARZ0005 / ARZ0013 were said by ResolveTag
 
         var classes = new List<string>();
+        int classesAt = -1;
         string? name = null;
         var setters = new List<string>();
         var child = false;
@@ -1179,7 +1180,11 @@ internal sealed class Emitter
             {
                 case ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute } byClass:
                 {
-                    if (RuleClasses(byClass.Value, byClass.Offset) is { } names) classes.AddRange(names);
+                    if (RuleClasses(byClass.Value, byClass.Offset) is { } names)
+                    {
+                        classes.AddRange(names);
+                        classesAt = byClass.Offset;
+                    }
                     else refused = true;
                     break;
                 }
@@ -1266,6 +1271,11 @@ internal sealed class Emitter
         foreach (var byClass in classes) selector = SelectorsType + ".Class(" + selector + ", " + ArzCode.Str(byClass) + ")";
         if (name != null) selector = SelectorsType + ".Name(" + selector + ", " + ArzCode.Str(name) + ")";
 
+        // A class no element writes while an element writes one near it that no rule selects: said where the rule asks
+        // for it, as the element is said of at where it writes the other.
+        if (classesAt >= 0 && !refused)
+            foreach (var (asked, like) in _binder!.Mistyped(classes.Where(byClass => byClass[0] != ':')))
+                _diagnostics.Add(new ArzDiagnostic("ARZ0017", "规则选的类 '" + asked + "' 没有哪个元素写它，元素写的是 '" + string.Join("'、'", like) + "'（没有规则选中它）：是这里写错了？", classesAt, isWarning: true));
         if (setters.Count > 0)
         {
             var made = Id("__arzRule");
@@ -1692,7 +1702,7 @@ internal sealed class Emitter
                 WarnUnknownName(error ?? ("没有可设置的属性 '" + literal.Name + "'"), tag, literal);
                 return null;
             }
-            if (member.IsClasses) return ClassStatements(v, literal.Value, literal.Offset);
+            if (member.IsClasses) return ClassStatements(tag, v, literal.Value, literal.Offset);
             var value = _binder.ConvertLiteral(_file, member, literal.Value, out var conversionError);
             if (value == null)
             {
@@ -1715,6 +1725,21 @@ internal sealed class Emitter
             return null;
         }
         return string.Join(" ", names.Select(name => v + ".Classes.Add(" + ArzCode.Str(name) + ");"));
+    }
+
+    /// <summary>
+    /// The same, of an element whose type is known: a class no rule of the project selects does nothing, said of where
+    /// the rules say what is wrong with it — it is mistyped, or its rules select other types.
+    /// </summary>
+    private string? ClassStatements(TagInfo tag, string v, string raw, int offset)
+    {
+        if (ClassStatements(v, raw, offset) is not { } statements) return null;
+        foreach (var unselected in _binder!.Unselected(tag.Semantic!.Type, raw))
+            _diagnostics.Add(new ArzDiagnostic("ARZ0016", unselected.Near.Length > 0
+                ? "类名 '" + unselected.Name + "' 没有哪条 @style 规则选中它（是不是 '" + string.Join("'、'", unselected.Near) + "'？）：类名写错了"
+                : "类名 '" + unselected.Name + "' 的规则选的都是 " + string.Join("、", unselected.Types) + "，没有一条选 " + tag.Semantic.Type!.Name + "：规则的类型写错了，或者这个元素不该写它",
+                offset, isWarning: true));
+        return statements;
     }
 
     private string? BoundStatement(TagInfo tag, string v, ArzBoundAttribute bound, Ctx ctx)

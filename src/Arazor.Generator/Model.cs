@@ -201,6 +201,9 @@ internal sealed class ArzDocument
     /// <summary>Where the "<c>@</c>" of the <c>@style</c> block is, or -1 where the file has none.</summary>
     public int StyleOffset = -1;
 
+    /// <summary>Where the "<c>}</c>" of the <c>@style</c> block ends, or -1 where the file has none.</summary>
+    public int StyleEnd = -1;
+
     /// <summary>The <c>@theme</c> block of the file, where it has one: its design variables.</summary>
     public ArzThemeBlock? Theme;
 

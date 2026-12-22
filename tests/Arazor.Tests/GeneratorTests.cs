@@ -1555,6 +1555,80 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_class_no_rule_selects_is_said_with_what_the_rules_select_that_is_like_it()
+    {
+        const string sheet = "@style {\n    <Button Classes=\"primary\" Background=\"#2563EB\" />\n    <Border Classes=\"card\" Padding=\"16\" />\n}";
+        // A class mistyped on an element the rule would select: a warning, with what the rules select that was meant; and
+        // the rule in return, where it asks for the class no element writes.
+        var typo = Run(true, ("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", "<StackPanel>\n    <Button Classes=\"primry\" />\n    <Border Classes=\"card\" />\n</StackPanel>"));
+        var both = Warnings(typo);
+        Assert.Equal(["ARZ0016", "ARZ0017"], both.Select(warning => warning.Id).OrderBy(id => id, StringComparer.Ordinal));
+        var warning = both.Single(item => item.Id == "ARZ0016");
+        Assert.Contains("'primry'", warning.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Contains("'primary'", warning.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Equal(("/src/App/MainView.arazor", 1), (warning.Location.GetLineSpan().Path, warning.Location.GetLineSpan().StartLinePosition.Line));
+        var rule = both.Single(item => item.Id == "ARZ0017");
+        Assert.Contains("'primary'", rule.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Contains("'primry'", rule.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Equal(("/src/App/AppStyles.arazor", 1), (rule.Location.GetLineSpan().Path, rule.Location.GetLineSpan().StartLinePosition.Line));
+
+        // A rule for a base type selects what is derived from it.
+        Assert.Empty(Warnings(Run(true, ("/src/App/AppStyles.arazor", "@style {\n    <Decorator Classes=\"card\" Padding=\"4\" />\n}"), ("/src/App/MainView.arazor", "<Border Classes=\"card\" />"))).Concat(Errors(Run(true, ("/src/App/AppStyles.arazor", "@style {\n    <Decorator Classes=\"card\" Padding=\"4\" />\n}"), ("/src/App/MainView.arazor", "<Border Classes=\"card\" />")))));
+
+        // A class rules ask for, none of them for this element's type: said so, with the types they select. The rules
+        // that would select the element are asked first for what was meant: a near class of another type is said after.
+        var otherType = Run(true, ("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", "<StackPanel>\n    <Button Classes=\"primary\" />\n    <TextBlock Classes=\"card\" />\n    <TextBlock Classes=\"crad\" />\n</StackPanel>"));
+        Assert.Equal(
+            ["类名 'card' 的规则选的都是 Border，没有一条选 TextBlock：规则的类型写错了，或者这个元素不该写它", "类名 'crad' 没有哪条 @style 规则选中它（是不是 'card'？）：类名写错了"],
+            Warnings(otherType).Select(item => item.GetMessage().ToString()).OrderBy(message => message, StringComparer.Ordinal));
+        Assert.All(Warnings(otherType), item => Assert.Equal(2 + (item.GetMessage().ToString().Contains("crad") ? 1 : 0), item.Location.GetLineSpan().StartLinePosition.Line));
+        // A rule whose type is not known is taken to select anything.
+        Assert.Empty(Warnings(Run(true, ("/src/App/AppStyles.arazor", "@style {\n    <NoSuch Classes=\"card\" Padding=\"4\" />\n}"), ("/src/App/MainView.arazor", "<TextBlock Classes=\"card\" />"))));
+
+        // A class no rule asks for, nor one near it: a mark the code finds the control by, or rules in XAML or another
+        // project — nothing is said. Nor where no rule asks for any class, nor without types.
+        Assert.Empty(Warnings(Run(true, ("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", "<StackPanel Classes=\"card-stack\" />"))));
+        Assert.Empty(Run(true, ("/src/App/MainView.arazor", "<Button Classes=\"primary\" />")).Diagnostics);
+        Assert.Empty(Run(true, ("/src/App/AppStyles.arazor", "@style {\n    <Button Background=\"#2563EB\" />\n}"), ("/src/App/MainView.arazor", "<Button Classes=\"primary\" />")).Diagnostics);
+        Assert.Empty(Run(false, ("/src/App/MainView.arazor", "<Button Classes=\"primry\" />")).Diagnostics);
+    }
+
+    [Fact]
+    public void A_rule_whose_class_no_element_writes_is_said_only_where_an_element_writes_one_near_it()
+    {
+        const string sheet = "@style {\n    <Button Classes=\"primary\" Background=\"#2563EB\" />\n    <Border Classes=\"card\" Padding=\"16\" @template>\n        <TextBlock Classes=\"muted\" Foreground=\"Gray\" />\n    </Border>\n    <TextBlock Classes=\"gone\" FontWeight=\"Light\" />\n}";
+        // The rule asks for "primary", an element writes "primry": said where the rule asks for it. "card" is written as a
+        // string in the code of the view: not said. "gone" is written nowhere, and nothing near it is either: a rule for
+        // XAML or for another project, not said.
+        const string view = "<StackPanel>\n    <Button Classes=\"primry\" />\n    <TextBlock Classes=\"muted\" />\n</StackPanel>\n\n@code {\n    private const string Card = \"card\";\n}\n";
+        var run = Run(true, ("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", view));
+        var warning = Assert.Single(Warnings(run), item => item.Id == "ARZ0017");
+        Assert.Contains("'primary'", warning.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Contains("'primry'", warning.GetMessage().ToString(), StringComparison.Ordinal);
+        Assert.Equal("/src/App/AppStyles.arazor", warning.Location.GetLineSpan().Path);
+        Assert.Equal(1, warning.Location.GetLineSpan().StartLinePosition.Line);
+
+        // "primary" written as a string in a C# file of the project — a class the code adds: the rule is left alone; the
+        // element is said of as before.
+        var generator = new ArazorGenerator();
+        var compilation = CSharpCompilation.Create("ArazorGeneratorTest",
+            new[]
+            {
+                CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", ParseOptions, cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText("namespace App; public static class Theme { public const string Primary = \"primary\"; }", ParseOptions, cancellationToken: TestContext.Current.CancellationToken),
+            },
+            References());
+        var driver = CSharpGeneratorDriver.Create(new[] { generator.AsSourceGenerator() },
+            additionalTexts: new InMemoryAdditionalText[] { new("/src/App/AppStyles.arazor", sheet), new("/src/App/MainView.arazor", view) }, parseOptions: ParseOptions);
+        var said = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult().Diagnostics;
+        Assert.DoesNotContain(said, diagnostic => diagnostic.Id == "ARZ0017");
+        Assert.Contains(said, diagnostic => diagnostic.Id == "ARZ0016" && diagnostic.GetMessage().ToString().Contains("primry", StringComparison.Ordinal));
+
+        // A style sheet alone is there for other projects to use: nothing is said.
+        Assert.Empty(Run(true, ("/src/App/AppStyles.arazor", sheet)).Diagnostics);
+    }
+
+    [Fact]
     public void What_a_theme_block_cannot_say_is_said_of_it()
     {
         // A theme belongs to a style sheet: a view reads its variables, it does not define them.

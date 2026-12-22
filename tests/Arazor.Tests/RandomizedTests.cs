@@ -134,7 +134,8 @@ internal sealed class MarkupMaker
     private static readonly string[] Leaves = ["TextBlock", "Button", "CheckBox", "TextBox", "Slider"];
     private static readonly string[] Margins = ["4", "8,4", "1,2,3,4"];
     private static readonly string[] Colors = ["#112233", "#FF000080", "Red", "Transparent"];
-    private static readonly string[] Classes = ["title", "a b", "accent"];
+    // What the style block's rules select, by the type they select it on: a class is written on an element the rules select.
+    private static readonly Dictionary<string, string> Classes = new(StringComparer.Ordinal) { ["TextBlock"] = "title", ["Border"] = "a b", ["Button"] = "accent" };
 
     private readonly Random _random;
     private readonly StringBuilder _text = new();
@@ -220,7 +221,7 @@ internal sealed class MarkupMaker
     {
         var all = new List<string>();
         if (Maybe(60)) all.Add("Margin=\"" + Of(Margins) + "\"");
-        if (Maybe(40)) all.Add("Classes=\"" + Of(Classes) + "\"");
+        if (Classes.TryGetValue(tag, out var classes) && Maybe(40)) all.Add("Classes=\"" + classes + "\"");
         switch (tag)
         {
             case "StackPanel":
