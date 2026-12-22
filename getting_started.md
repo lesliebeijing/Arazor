@@ -905,6 +905,8 @@ dotnet run
 | `ARZ0013`，标签不是控件 | 那是一个 store 或普通类：store 在 `@code` 里 `new`，标记里读它的值（见第 4.4 节） |
 | `ARZ0014`（警告）：注释显示成了文字 | 标记里不认 `//` 和 `/* */`，它们会原样显示出来。注释写 `@* … *@`；真要显示以 `//` 开头的文字，把斜杠写成 `&#47;` |
 | `ARZ0015`，`@theme` 的问题 | `@theme` 只能写在样式表文件里（没有根元素的 `.arazor`），视图用 `var(名字)` 读；只在 `@dark` 里有值的变量，外面也要有亮色主题下的值 |
+| `ARZ0016` / `ARZ0017`（警告）：类名没有规则选中它，或规则选的类名没有元素写 | 两边必有一边写错了，警告里带着相近的那个名字（`primry` → 是不是 `primary`），或者这个类名的规则选的都是别的类型。照着改类名或规则；只是给代码找控件用的标记类名不会报，不用管 |
+| effect 跑得比想的多，想知道为什么 | 设 `Rx.EffectLog = Console.Out;`：每次运行写一行，因为哪个状态变了、从什么变成什么，或者哪个对象报告了变化。最常见的一种是列表换成了新的一个——条目都一样，但它是另一个对象（见 README 的「响应式状态」） |
 | `ARZ0001`，说 `@while` / `@try` / `@await` / `@{ … }` 不能写在标记里 | 标记里只有标记和表达式：语句写进 `@code` 的方法，循环用 `@foreach`，按条件显示用 `@if`，异步加载写成 `[Effect] async Task` 方法再把结果写进状态 |
 | 想写右键菜单，或要一个确认框 | `<ContextMenu>` 写成元素的子元素就是它的右键菜单（见第 6.2 节）；确认、输入、提示用 `Dialog.Confirm` / `Prompt` / `Message`（见第 9.1 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |
@@ -936,4 +938,5 @@ dotnet run
 - 参考 [示例主界面](demo/Arazor.Demo/Components/MainView.arazor) 和 [示例组件](demo/Arazor.Demo/Components) 理解多个组件的组合方式。
 - 用 `dotnet watch` 开热重载，改 `.arazor` 看效果。
 - 安装 IDE 扩展：VS Code 扩展市场搜索 **Arazor**（[lesliebeijing.arazor](https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor)）；Visual Studio 2026 的扩展说明在 [ide/vs/README.md](ide/vs/README.md)。
+  边写边出诊断、补全、悬停（`@code` 里的名字也有）、签名帮助、大纲、跳转定义、查找引用、重命名；文件写到一半也能用。
 - 修改第 11 节的待办应用：加删除、筛选、组件拆分，继续练习 `[State]`、`[Param]`、插槽和回调。

@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 912 个测试：40 个响应式核心 + 3 个架构边界 + 96 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 27 个端到端 + 23 个语法、编译入口和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 107 个文档里的代码 + 50 个随机与泄漏 + 460 个语言服务
+dotnet test  tests/Arazor.Tests                  # 983 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 38 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 117 个文档里的代码 + 50 个随机与泄漏 + 494 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -460,6 +460,26 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 - 在 `[Effect]` 里不 `await` 地调用一个 `async` 方法（`_ = LoadAsync();`）时，它在第一个 `await` 之前读的状态仍然算依赖，之后写的状态会让这个 effect 重跑。
   能写成 `async Task` 的 `[Effect]` 就直接写；要延后启动用 `Dispatcher.UIThread.Post`，不应登记依赖的读取用 `Rx.Untracked` 包住。
 
+**这个 effect 为什么又跑了？** 把 `Rx.EffectLog` 设成一个 `TextWriter`，每次运行写一行：哪个 effect、第几次运行、因为什么——哪个状态变了、
+从什么变成什么；哪个对象报告了变化；还是第一次运行，或者被人手动 `Run()` 的——末尾是它这次读了什么，新读的、不再读的各是哪个。
+生成器给它做出来的东西都起了名：状态和派生值是 `类名.成员`，`[Effect]` 方法是 `类名.方法`，绑定的 effect 是 `类名.属性@行`。
+
+```csharp
+Rx.EffectLog = Console.Out;   // 设一次；要自己挑着看的，用 Rx.OnEffectRun 拿到 EffectRun，再用 Rx.Explain(run) 说成一行
+```
+
+```
+Counter.Watch#12 run 1: first run; reads count
+Counter.Watch#12 run 2: because count 0 → 1; reads count, show (newly: show)
+MainView.Text@17#13 run 2: because what Selected holds reported a change: Snippet#3f1a9c; reads Selected
+MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; reads Items (no longer: Query)
+```
+
+最后一行是最常见的那种“明明没变却重跑了”：条目都一样，但列表是新做的一个——末尾的号码不同。`#` 后面是 effect 自己的编号，同名的 effect
+（比如每一行里同一个绑定）靠它区分；自己组件的状态只写成员名，别的对象的（store 的）带类名。值是这样说的：字符串带引号，数字、枚举照写，
+别的对象写类型、数量和一个号码。一个批次里改了两次以上的状态只说“改了几次、现在是多少”。没设置时不写、也不为它多存什么；
+`Rx.Describe(value)` 是说一个值的那条规则。
+
 ### store：没有视图的响应式类
 
 状态和逻辑可以搬出视图。只有 `@code`、没有标记的 `.arazor` 不是组件，是 **store**：`[State]` / `[Derived]` / `[Effect]` 的写法和组件里完全一样，只是没有视图。
@@ -674,7 +694,8 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   `@theme` 里的值改了，读过变量的 effect 重跑（见[热重载](#热重载)）。窗口关掉时，它的样式表的 effect 和组件的一起停掉。
 - **写错的报错**：规则里出现文本、`@if`、`@on…`、`@bind`、`@ref`，或者一条规则既不设属性也没有嵌套的规则，是 `ARZ0010`；
   设置一个没有样式属性的普通属性（`[State]` `[Param]`、自己写的 CLR 属性）是 `ARZ0011`；样式表里写 `@code` 是 `ARZ0012`。
-  `Classes` 里把类名写错了、没有任何规则选它，编译期查不出来。
+  `Classes` 里把类名写错了、和规则要的只差一两个字母（或者类名的规则选的都是别的类型），编译期警告 ARZ0016，规则那边是 ARZ0017；
+  一点不相近的查不出来（见[已知限制](#已知限制)）。
 - 规则里没有的：`Or` / `Not` / 按属性值选择。
 
 #### 设计变量与亮 / 暗主题：`@theme`
@@ -1318,12 +1339,14 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
 | ARZ0013 | 标签不是控件：它是一个 store，或者一个既不是界面控件也不是组件的类 |
 | ARZ0014 | **警告**：标记里写了 C# 的注释（`//` 或 `/*`，独占一行，或跟在标签、表达式后面的行尾）。它会原样显示成文字；注释写 `@* … *@` |
 | ARZ0015 | `@theme` 写在了带标记的文件里（变量只在样式表里定义，视图用 `var(…)` 读）；`@theme` 里一个变量只在 `@dark` 里有值。**警告**：`var(…)` 的名字没有哪个 `@theme` 定义（工程里有 `@theme` 时才报） |
+| ARZ0016 | **警告**：元素上 `Classes` 里的类名没有哪条 `@style` 规则选中它，而规则里有名字相近的（`primry` → 是不是 `primary`），或者选这个类名的规则选的都是别的类型（规则的类型写错了，或者这个元素不该写它）。工程里没有规则问任何类名时不说；类名没有规则问、也没有相近的，也不说——那多半是给代码找控件用的标记，或者规则在 XAML、别的工程里 |
+| ARZ0017 | **警告**：`@style` 规则选的类名没有任何元素写它，而某个元素写了一个相近的、也没有规则选中的类名：规则和元素必有一边写错了，报在规则上。只是没有元素写的规则不说（类名可能是代码里加的，规则也可能是给别的工程用的） |
 | ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
 
-ARZ 里只有两条是警告：ARZ0014，和 ARZ0015 里“变量没有定义”的那一条；其余都是错误。ARZ0014 不拦构建，因为那也可能是要显示的文字——
-但它会原样显示出来。
-真要显示以 `//` 开头的文字，把斜杠写成 `&#47;`。构建输出里它是 `warning ARZ0014: …`，`--check` 把它算进警告、退出码仍是 0；
-工程开了 `TreatWarningsAsErrors` 时它和别的警告一样变成错误。
+ARZ 里有四条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那一条、ARZ0016、ARZ0017；其余都是错误。ARZ0014 不拦构建，因为那也可能是要显示的文字——
+但它会原样显示出来。真要显示以 `//` 开头的文字，把斜杠写成 `&#47;`。ARZ0016、ARZ0017 只在规则自己说明了有错时才出声：写错的和规则要的只差一两个
+字母（或者只差大小写、两个字母换了位置），或者类名的规则选的都是别的类型；单纯“没有规则选这个类名”不出声。
+构建输出里它们是 `warning ARZ001x: …`，`--check` 把它们算进警告、退出码仍是 0；工程开了 `TreatWarningsAsErrors` 时和别的警告一样变成错误。
 
 文件里写的 C#（`@code`、表达式）出错时，报的是 C# 编译器自己的诊断（`CS0103`、`CS1061` …），位置指向 `.arazor` 文件。
 
@@ -1333,35 +1356,47 @@ ARZ 里只有两条是警告：ARZ0014，和 ARZ0015 里“变量没有定义”
 
 - **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色，`@style` 块里的规则按标记着色；其中的 C#（`@code` 块、
   `@(...)`、`@表达式`、`@if` 的条件）交给编辑器自带的 C# 着色。
-- **诊断**：边写边出。标记这一层的（ARZ0001–0015）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
+- **诊断**：边写边出。标记这一层的（ARZ0001–0017）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
   整个名字上（属性名、标签名、`@if` 这类关键字）。写在文件里的 C# 也看——`@code`、`@(...)`、`@表达式`、`@if` / `@foreach` / `@switch`
   的条件、`case` 后面的、`@onClick` 的处理器、`@bind` 的目标：名字不存在、类型不对、成员少个分号、该警告的（用了标了 `[Obsolete]`
   的成员、声明了没用的变量…）。
   波浪线正好落在写它的那几个字符上，警告是黄色；和构建报的是同一批。
+  **没写完的文件也读**：一个调用、一个块、一个标签还没闭合时，除了那一条 ARZ0001，文件的其余部分照常分析——补全、大纲、悬停、跳转都有，
+  不用先把文件写完整。
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明；
   `@style` 块里的标签和属性名同上，`Classes` / `Name` → 它选中的是什么，规则上的 `@child` / `@template`、`@style` 这个词本身 → 一句说明；
   `@using` / `@namespace` 里的命名空间 → 是哪个命名空间、来自哪些程序集。
+  文件里的 C#：`@code` 里的名字、表达式里的名字（`@count`、`@item.Title`、`@Math.Max(…)`）→ 编译器把它绑定到的东西（签名和 XML 文档），
+  `[State]` `[Param]` `[Derived]` 说明是 Arazor 的哪一种；`.cs` 文件里同 C# 扩展。
+- **签名帮助**（光标在调用的括号里，打 `(` `,` 时也弹）：方法每一种重载的签名和现在所在的那个参数；`new Foo(…)` 的构造函数、`list[…]`
+  的索引器也有。表达式里、`@code` 里、`.cs` 文件里都有。
+- **大纲和面包屑**（资源管理器的“大纲”视图、编辑器上方的那条路径）：视图按它的块列——`@if` 的每个分支、`@foreach`、`@switch` 的每个 `case`，
+  `@style` 的规则（名字是选择器，说明里是它设的属性），`@theme` 的变量（深色的标出来），`@code` 的成员（说明里是特性和签名，`enum` 的成员
+  在里面）；样式表、store 同理；`.cs` 文件按它声明的。只看文本，写到一半就有。
 - **跳转定义**（F12、Ctrl+点击、Peek Definition）：跳到名字声明的地方，位置精确到那几个字符。组件标签（闭合标签也算）→ 它的
   `.arazor`；工程里自己写的控件 → 它的类；组件上的属性名、回调名 → 组件文件 `@code` 里的声明；`@count`、`@item.Title`、
   `@onClick="Enter"`、`@bind-Text="name"`、`@ref`、`@code` 里的任何名字、`@switch` 的条件和 `case` 后面的 → 本文件的 `@code`，
   或者工程自己的 `.cs` 文件里的那一行那一列；`@foreach` 的循环变量、`@template` 的行变量 → 写着它的那一处。
   引用的程序集里的（Avalonia、.NET、别的工程编译出来的）→ 一个只读文档，里面是**反编译**出来的 C#，标题像 `Button [Avalonia.Controls].cs`，
-  光标落在声明的那一行——是反编译出来的，不是原始源码。`@using` / `@namespace` 里的命名空间 → 工程里声明的，去 `.cs` 里的声明；
-  程序集里的，去一个列出它里面有哪些类型的文档，标题像 `System [namespace].cs`。
+  光标落在声明的那一行——是反编译出来的，不是原始源码；但引用的**工程**（`.csproj` 里 `ProjectReference` 的那些）里的名字 → 那个工程里
+  声明它的源文件，第一次问到时那个工程被加载。`@using` / `@namespace` 里的命名空间 → 工程里声明的，去 `.cs` 里的声明；
+  程序集里的，去一个列出它里面有哪些类型的文档，标题像 `System [namespace].cs`。`.cs` 文件里的名字同样跳。
 - **查找所有引用**（Shift+F12、Peek References）：光标在哪个名字上，就列出工程里用到它的全部地方。组件标签 → 其它文件里的
   `<Counter` `</Counter>`，C# 里的 `new Counter()`；组件上的属性、回调 → 声明、所有父文件里的这个属性、C# 里的 `new Counter { Title = … }`；
   `@code` 里的成员、方法、局部变量、参数 → 声明（可开关）、表达式、`@bind-X` 的目标、`@onClick="…"` 的处理器名、`@if` 的条件里；
   `@foreach` 的循环变量、`@template` 的行变量 → 写着它的那一处和块里用到的地方；Avalonia 控件的标签、属性 → 工程里用到它的地方；
   `@using` 里的命名空间 → `.cs` 里的声明和 `using`、`.arazor` 里的 `@using` / `@namespace` 行。生成代码里写了两遍的同一处
-  （`@bind` 读一次写一次）只列一次。
+  （`@bind` 读一次写一次）只列一次。名字是引用的工程里声明的（或者它那边也写到）→ 那个工程的全部 `.arazor` 和 `.cs` 一起查，
+  没打开的文件也在内；在 `.cs` 文件里问同样答。
 - **调试**：`@code` 里的语句能和 `.cs` 一样打断点，用 C# 调试器按 F5 跑 Debug 构建就停；生成器用 `#line` 把生成代码的行
   指回 `.arazor`，PDB 里也是那个文件，见[扩展的说明](ide/vscode/README.md#断点调试)。热重载的命令不带调试器。
 - **重命名**（F2）：改的就是上面列出的那些地方，没打开的文件也一起改；改到多个文件时编辑器随即存盘，只改当前文件时
   和普通编辑一样等你保存。组件的名字就是文件名：在标签上 F2，标签和文件一起改；在资源管理器里改文件名，用到它的标签
   和 C# 跟着改，改到的文件也跟着存盘（之前就有未保存内容的留给用户）。回调属性改名，`@onX` 跟着推出来：`OnTick` → `OnTap`，
-  父文件里 `@onTick` → `@onTap`。
-- **文档高亮**：光标停在一个名字上，同一个文件里它的其它出现处都标出来。
+  父文件里 `@onTick` → `@onTap`。跨工程：从声明它的工程里发起，引用它的工程里写到它的地方一起改；从引用它的工程里发起不给改
+  （名字是引用来的程序集的），说去写它的工程里改。
+- **文档高亮**：光标停在一个名字上，同一个文件里它的其它出现处都标出来；`.cs` 文件里也有。
 - **代码操作**（灯泡、Ctrl+.）：写错了、而改法是确定的那几种，旁边给出改法。标记里的 `//` / `/*` 注释改成 `@* … *@`（ARZ0014）；
   根不止一个 → 用一个 `StackPanel` 包起来，`@style` / `@theme` / `@code` 留在外面（ARZ0003）；闭合标签写错 → 改成对应的那个（ARZ0003）；
   同一个属性或 `@key` 写了两次 → 删掉后写的（ARZ0002）；属性名拼错、大小写不对 → 改成类型上最接近的那个，最多三个
@@ -1447,7 +1482,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 
 **限制**
 
-- 只加载 `.arazor` 所在的那一个工程；它引用的其它工程用的是已生成的程序集，所以要先 build 过。
+- 诊断、补全只看 `.arazor` 所在的那一个工程；它引用的其它工程用的是已生成的程序集，所以要先 build 过。查找引用、跳转定义、重命名
+  会顺着 `ProjectReference` 把引用的工程也加载了，跨到那里去；没有引用关系的工程不加载。
 - 文件有致命的解析错误（引号没闭合之类）时，只剩那一条诊断。
 - C# 诊断只问打开的文件（`--check` 问全部）；不跑分析器，所以没有 IDE 的那一类诊断（IDExxxx）。
 - C# 诊断只说落在你写的那几个字符上的：关于包装代码的不说（比如标签对应的组件找不到时，编译器对那个标签的抱怨——Arazor 自己的
@@ -1461,11 +1497,11 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 - 跳进引用的程序集里打开的是**反编译**出来的 C#（ILSpy 的引擎），不是原始源码：只读，里面不能再跳转、不能查找引用。
   别的源生成器产出的类型不去。这些文档的语言是编辑器按名字给的（“名字 + 空格 + 一对方括号 + `.cs`”），名字恰好也是这个形状的普通
   文件会被同样着色；要改回去，在 `files.associations` 里写一条。
-- 重命名、查找引用只在 `.arazor` 文件里发起（从 `.cs` 文件里发起是 C# 扩展的事），跨工程的引用找不到。不给改的：引用的程序集里的
-  名字（Avalonia、.NET 的控件、属性、事件）、命名空间、`@key` `@ref` `@slot` 这类指令的名字。新名字只查：是不是合法的 C# 名字、同一个
+- 重命名只在 `.arazor` 文件里发起（从 `.cs` 文件里发起是 C# 扩展的事）；跨工程只到互相引用、都加载着的工程之间。不给改的：引用的
+  程序集里的名字（Avalonia、.NET 的控件、属性、事件）、命名空间、`@key` `@ref` `@slot` 这类指令的名字。新名字只查：是不是合法的 C# 名字、同一个
   类型里有没有同名成员、同一层有没有同名的类型或命名空间、局部变量和周围的撞名；不做 Roslyn 那种全量检查（新名字遮住了别的
   名字这类不查），改完诊断立刻会显示。文件的 C# 读不通时（引号没闭合、`@code` 里有语法错）不给改，说先修好。
-- 写在文件里的 C#（`@code`、表达式里的名字）上没有悬停、签名帮助和代码操作。
+- 写在文件里的 C#（`@code`、表达式里的名字）上没有代码操作。
 - C# 补全给的是名字：`.` 之后的成员、写类型的地方的类型、周围能写的变量和成员。没有的：`override` 之后可覆盖的方法列表、
   参数名提示；`@code` 里还没写出来的成员自然也没有。
 - C# 补全把文件读到光标为止，光标后面没闭合的不要紧；光标前面有没闭合的引号时，它之后的会被当成那个属性的值，这时补全给的是
@@ -1480,6 +1516,22 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 （着色、诊断、悬停、补全、跳转定义——包括反编译文档、查找所有引用、重命名），Visual Studio 里还有接受带值属性后
 弹出的属性值列表、`工具` 菜单里的热重载和重启语言服务命令、`工具 → 选项 → Arazor` 的设置（dotnet 路径、诊断、日志），
 在解决方案资源管理器里改 `.arazor` 文件名时同步标签和其他引用。还没有在 VS 2022 上实际装过；细节和限制见那份说明。
+
+**嵌进自己的编辑器**：语言服务是 [`src/Arazor.LanguageServer`](src/Arazor.LanguageServer) 里的 `ArazorSession`——给它工程的快照和文件的内容，
+它答悬停、补全、定义、引用、签名帮助、大纲、重命名和诊断，不走 LSP、不起进程，`--check` 和测试用的就是它；外面那层 LSP
+（`Server/` 里的那些处理器）只是把请求转给它。不想把它编进自己程序的，用 [`src/Arazor.LanguageClient`](src/Arazor.LanguageClient)：一个只靠
+BCL 的客户端（.NET 8 起），把服务端当子进程起、经管道说 LSP，答的是普通的对象（`LspHover`、`LspCompletionItem`…），服务端没了时等着的问题
+以 `LspRequestException` 结束。这两个工程都还没打包，先用项目引用：
+
+```csharp
+await using var client = await LanguageServerClient.StartAsync(new LanguageServerStart(workspacePath, "dotnet", serverPath), cancellation);
+await client.DidOpenAsync(file, text, 1, cancellation);
+var hover = await client.HoverAsync(file, new LspPosition(line, character), cancellation);
+```
+
+`serverPath` 是 `Arazor.LanguageServer.dll`（`dotnet publish src/Arazor.LanguageServer -c Release` 的产物），`dotnet` 是启动它的
+`dotnet`。不想自己找的，`LanguageServerLocator.FindServer()` / `FindDotnet()` 替你找：先看环境变量 `ARAZOR_LANGUAGE_SERVER`、
+`ARAZOR_DOTNET`，再看程序旁边的 `server/`、`lsp/` 文件夹、`DOTNET_ROOT` 和 PATH。
 
 ---
 
@@ -1576,7 +1628,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 `Target.cs`（`ArzTarget`）一处，绑定和发射都去那里取。`ArchitectureTests` 把这四个文件单独拿去只用 BCL 编译，并检查其它文件里
 不再出现 `Avalonia`。这样分不是为了预留别的后端，是为了让「哪些是语法、哪些是 Avalonia」一眼能看出来。
 
-### 运行时（约 4400 行，其中 575 行是热重载、450 行是内置套件；热重载那一条路用反射，其余不用）
+### 运行时（约 5200 行，其中 575 行是热重载、520 行是内置套件；热重载那一条路用反射，其余不用）
 
 | 概念 | 作用 |
 |---|---|
@@ -1668,7 +1720,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择。
   设计变量（`@theme`）读的是字面量，所以只有字符串能写的类型读得了它，数值、枚举属性读不了（见[设计变量与主题](#设计变量与亮--暗主题theme)）。
   规则按**精确类型**选：`<Button Classes="x" … />` 选不到 `Button` 的子类（第三方的按钮、`RowList`），
-  要写子类自己的标签。`Classes` 里写错的类名编译期查不出来；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
+  要写子类自己的标签。`Classes` 里写错的类名编译期查得出一部分（ARZ0016、ARZ0017：和规则要的只差一两个字母，或者类名的规则选的都是别的
+  类型）；给代码找控件用的标记类名、规则在 XAML 或别的工程里的，查不出；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
 - **动态图片字符串绑定是同步实现**：`Source="@path"` 现在可以直接写，但走 `ArazorRuntime.ToImageSource` 的同步解码与进程内长期缓存；
   大图、频繁变化的图片或需要取消/释放的场景，请改用 `Bitmap` 状态和异步加载，不要把它当图片管线。
 - **只回收，不重挂**：组件从树上移除即被释放（作用域、effect、槽位一起），不支持把同一个实例重新插回。
@@ -1683,8 +1736,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
 - **热重载只到 `dotnet watch` 下的 Debug 构建**：NativeAOT 没有；视图换新的那一部分里焦点、滚动位置会重置；手写的 C# 里
   再 `new` 出来的还是当初编译时的版本，要重启才全换过来（见[热重载](#热重载)）。
-- **IDE 里的 C# 有诊断、跳转定义、查找引用、重命名，补全只到名字**：表达式和 `@code` 里能补全的是名字——`.` 之后的成员、写类型的地方
-  的类型、周围能写的变量和成员；`@code` 里的名字上没有悬停、签名帮助和代码操作，`override` 之后也还没有可覆盖方法的列表
+- **IDE 里的 C# 有诊断、跳转定义、查找引用、重命名、悬停和签名帮助，补全只到名字**：表达式和 `@code` 里能补全的是名字——`.` 之后的成员、
+  写类型的地方的类型、周围能写的变量和成员；`@code` 里的名字上没有代码操作，`override` 之后也还没有可覆盖方法的列表
   （见[IDE 支持](#ide-支持)）。
 - **平台**：GitHub Actions 在 macOS arm64、Windows x64、Linux x64 三个 runner 上各开一次真窗口（`--check-window`，Linux 用虚拟显示器），
   NativeAOT 包在 macOS 和 Windows 上构建并验证。人工在真桌面上验证过的只有 macOS arm64（JIT + NativeAOT）和一次 Windows x64 的
@@ -1700,9 +1753,10 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
    重命名和补全（标记这一层的、`@using`，和文件里的 C#）、代码操作和格式化（见[IDE 支持](#ide-支持)），扩展在扩展市场里；[热重载](#热重载)有了
    （`dotnet watch`，扩展里有一条命令）。Visual Studio 2022/2026 的扩展也接了同一个语言服务（着色、诊断、悬停、补全、
    跳转定义、查找引用、重命名），另外有热重载、设置、重启语言服务命令、资源管理器里改 `.arazor` 文件名时同步，以及属性值
-   列表（见 [`ide/vs/README.md`](ide/vs/README.md)）。接下来是 Rider，以及 Visual Studio 里还没单独验证的 C# 补全说明、
-   文档高亮、语言配置和断点；再往后是 `@code` 里的悬停和签名帮助、`override` 列表、参数名提示，反编译文档里的跳转。
+   列表（见 [`ide/vs/README.md`](ide/vs/README.md)）。`@code` 和表达式里的悬停、签名帮助、大纲、跨工程的引用与定义有了，
+   文件写到一半也读；`Arazor.LanguageClient` 让别的编辑器接得上。接下来是 Rider，以及 Visual Studio 里还没单独验证的 C# 补全说明、
+   文档高亮、语言配置和断点；再往后是 `@code` 里的代码操作、`override` 列表、参数名提示，反编译文档里的跳转。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
    键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
-7. 样式：选择器的 `Or` / `Not` / 按属性值选择，类型选择器选得到子类（现在 `<Button Classes="x">` 选不到 `Button` 的子类），跨文件的“类名没有对应的规则”诊断。
+7. 样式：选择器的 `Or` / `Not` / 按属性值选择，类型选择器选得到子类（现在 `<Button Classes="x">` 选不到 `Button` 的子类）。
