@@ -27,8 +27,8 @@ public sealed class MsBuildProjectLoader : IProjectLoader
     private static readonly string[] CompilerInputs =
     {
         "-target:Compile", "-p:DesignTimeBuild=true", "-p:SkipCompilerExecution=true", "-p:SkipAnalyzers=true",
-        "-getItem:Compile;ReferencePath;AdditionalFiles;Analyzer;EditorConfigFiles",
-        "-getProperty:LangVersion;DefineConstants;Nullable;RootNamespace;TargetFramework;" +
+        "-getItem:Compile;ReferencePath;AdditionalFiles;Analyzer;EditorConfigFiles;ProjectReference",
+        "-getProperty:LangVersion;DefineConstants;Nullable;RootNamespace;TargetFramework;TargetPath;" +
         "NoWarn;WarningsAsErrors;WarningsNotAsErrors;TreatWarningsAsErrors;WarningLevel;GenerateDocumentationFile",
     };
 
@@ -116,6 +116,7 @@ public sealed class MsBuildProjectLoader : IProjectLoader
         var markup = additional.Where(path => path.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase)).ToList();
         var analyzers = output.Items("Analyzer").Select(Full).Distinct(Paths.Comparison).ToList();
         var editorConfigs = output.Items("EditorConfigFiles").Select(Full).Distinct(Paths.Comparison).ToList();
+        var projectReferences = output.Items("ProjectReference").Select(Full).Distinct(Paths.Comparison).ToList();
 
         var properties = output.Properties;
         IReadOnlyList<string> List(string name)
@@ -132,8 +133,9 @@ public sealed class MsBuildProjectLoader : IProjectLoader
             WarningLevel = int.TryParse(properties.GetValueOrDefault("WarningLevel", string.Empty), out var level) ? level : 4,
             DocumentationFile = Flag("GenerateDocumentationFile"),
         };
-        return new ProjectLoadResult(new ProjectSnapshot(projectPath, references, sources, markup, options, analyzers, additional, editorConfigs), null,
-            warning.Length == 0 ? null : warning);
+        var outputAssembly = properties.GetValueOrDefault("TargetPath", string.Empty).Trim();
+        return new ProjectLoadResult(new ProjectSnapshot(projectPath, references, sources, markup, options, analyzers, additional, editorConfigs,
+            outputAssembly.Length == 0 ? null : Full(outputAssembly), projectReferences), null, warning.Length == 0 ? null : warning);
     }
 
     private static bool NeedsRestore(string projectPath)

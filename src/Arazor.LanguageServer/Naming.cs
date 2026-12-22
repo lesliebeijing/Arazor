@@ -437,8 +437,9 @@ internal static class Naming
     {
         if (compilation == null || symbol == null) return symbol;
         var key = Key(symbol);
-        if (key == null) return symbol;
-        foreach (var found in DocumentationCommentId.GetSymbolsForDeclarationId(key, compilation))
+        // Asked by the id alone — what a method returns is said by the key, not by the id — and told apart by the key.
+        if (symbol.GetDocumentationCommentId() is not { } id) return symbol;
+        foreach (var found in DocumentationCommentId.GetSymbolsForDeclarationId(id, compilation))
         {
             if (Key(found) == key) return found;
         }

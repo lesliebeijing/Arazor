@@ -43,17 +43,21 @@ internal static class CSharpDocuments
 
     /// <param name="provided">Whether what is declared in a referenced assembly is said to be in a document the service provides.</param>
     public static System.Collections.Generic.IReadOnlyList<DefinitionPlace>? Definition(
-        MarkupSnapshot markup, DocumentText document, string path, int offset, bool provided = true)
+        MarkupSnapshot markup, DocumentText document, string path, int offset, bool provided = true,
+        System.Collections.Generic.IReadOnlyList<MarkupSnapshot>? others = null)
     {
         if (At(markup, document, path, offset) is not { } point) return null;
-        var named = new Named(new Written(point.Token.SpanStart, point.Token.Span.Length))
+        return Arazor.LanguageServer.Definition.At(markup, ArzFile.None, NamedAt(point), provided, others);
+    }
+
+    /// <summary>A name in a C# document as <see cref="Naming.At"/> says of one in a view: what it names, the token it is written as.</summary>
+    public static Named NamedAt(CSharpDocumentPoint point)
+        => new(new Written(point.Token.SpanStart, point.Token.Span.Length))
         {
             Symbol = point.Symbol,
             Tree = point.Tree,
             Tokens = new[] { point.Token },
         };
-        return Arazor.LanguageServer.Definition.At(markup, ArzFile.None, named, provided);
-    }
 
     /// <summary>The signatures of the call the offset is in the arguments of, or null where it is in none.</summary>
     public static SignatureHelpResult? Signatures(MarkupSnapshot markup, DocumentText document, string path, int offset)

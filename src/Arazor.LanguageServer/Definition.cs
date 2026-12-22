@@ -32,16 +32,33 @@ internal static class Definition
     /// <summary>The first line of a file: where a file that is a component is.</summary>
     private static readonly TextRange Start = new(new TextPosition(0, 0), new TextPosition(0, 0));
 
-    /// <param name="provided">
+    /// <param name="documents">
     /// Whether what is declared in a referenced assembly is said to be in a document the service provides
     /// (<see cref="Metadata"/>). False: nowhere, and nothing is read out of any assembly.
     /// </param>
-    public static IReadOnlyList<DefinitionPlace>? At(MarkupSnapshot markup, ArzFile file, Named named, bool documents = true)
+    /// <param name="others">
+    /// Other projects the editor has loaded: what is declared in an assembly is in the source of one of them that makes it.
+    /// </param>
+    public static IReadOnlyList<DefinitionPlace>? At(MarkupSnapshot markup, ArzFile file, Named named, bool documents = true,
+        IReadOnlyList<MarkupSnapshot>? others = null)
     {
         // A component is a file: there it is, from its first line.
         if (named.Component is { } component) return [new DefinitionPlace(component.File.Path, Start)];
         var symbol = named.Imported ?? Naming.In(markup.Compiled, named.Symbol);
         var places = Places(markup, file, named, symbol);
+        // Declared in an assembly another loaded project makes: in its source, before any document made of the assembly.
+        if (places.Count == 0 && symbol != null && Naming.InAssembly(symbol))
+        {
+            foreach (var other in others ?? [])
+            {
+                if (other.Compiled is not { } theirs) continue;
+                if (Naming.In(theirs, symbol) is not { } there || ReferenceEquals(there, symbol) || !there.Locations.Any(location => location.IsInSource)) continue;
+                foreach (var location in there.Locations)
+                {
+                    if (Place(other, there, location) is { } place && !places.Contains(place)) places.Add(place);
+                }
+            }
+        }
         // What is declared in a referenced assembly is in no file: the server provides a document for it.
         if (documents && places.Count == 0 && symbol != null && markup.Compiled is { } compiled)
         {

@@ -130,6 +130,12 @@ public sealed class ArazorSession : IDisposable
 
         /// <summary>True once the project was looked at to the end, be it what it found or none: no answer waits for it after that.</summary>
         public bool Looked { get; set; }
+
+        /// <summary>
+        /// True once a name was asked of it across projects: from then on every .arazor file of it is compiled, open or not,
+        /// so that a name is found in all of them.
+        /// </summary>
+        public bool Whole { get; set; }
         public string? Failure { get; set; }
         public bool SaidNoArazor { get; set; }
 
@@ -379,10 +385,11 @@ public sealed class ArazorSession : IDisposable
         if (IsCSharpDocument(path))
         {
             if (await SettledCSharpAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+            var others = await RelatedAsync(document.Markup, cancellation).ConfigureAwait(false);
             await _answers.WaitAsync(cancellation).ConfigureAwait(false);
             try
             {
-                return CSharpDocuments.Definition(document.Markup, document.Document, path, document.Document.OffsetAt(position), _metadataDocuments);
+                return CSharpDocuments.Definition(document.Markup, document.Document, path, document.Document.OffsetAt(position), _metadataDocuments, others);
             }
             finally
             {
@@ -391,8 +398,56 @@ public sealed class ArazorSession : IDisposable
         }
         if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
         if (await NameAtAsync(looked, position, cancellation).ConfigureAwait(false) is not { } named) return null;
-        return Definition.At(looked.Markup, looked.File, named, _metadataDocuments);
+        return Definition.At(looked.Markup, looked.File, named, _metadataDocuments, await RelatedAsync(looked.Markup, cancellation).ConfigureAwait(false));
     }
+
+    /// <summary>
+    /// The other projects the editor has loaded that this one is bound to — it references them, or they reference it —
+    /// so that a name is asked of all of them. A project is looked at whole for it (every .arazor file compiled, open or
+    /// not), and stays so: what is asked of one project is asked of all it is bound to, from then on.
+    /// </summary>
+    private async Task<IReadOnlyList<MarkupSnapshot>> RelatedAsync(MarkupSnapshot current, CancellationToken cancellation)
+    {
+        var asked = false;
+        lock (_gate)
+        {
+            foreach (var state in _projects.Values)
+            {
+                if (state.Markup == null || ReferenceEquals(state.Markup, current) || !Bound(current.Project, state.Markup.Project)) continue;
+                if (state.Whole && state.Markup.Compiled != null) continue;
+                state.Whole = true;
+                _dirty.Add(state);
+                asked = true;
+            }
+            // What this one references by its project file, and the editor has not opened anything of yet: loaded for this.
+            foreach (var referenced in current.Project.ProjectReferences)
+            {
+                if (!_projects.TryGetValue(referenced, out var state)) _projects[referenced] = state = new ProjectState(referenced);
+                if (ReferenceEquals(state.Markup, current) || (state.Whole && state.Markup?.Compiled != null)) continue;
+                state.Whole = true;
+                _dirty.Add(state);
+                asked = true;
+            }
+            if (asked) Touch();
+        }
+        if (asked) await WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + AskedTimeout).ConfigureAwait(false);
+        lock (_gate)
+        {
+            return [.. _projects.Values.Where(state => state.Whole && state.Markup?.Compiled is { } markup && !ReferenceEquals(markup, current)).Select(state => state.Markup!)];
+        }
+    }
+
+    /// <summary>
+    /// Whether two projects are bound to each other: what the build makes of one is among what the other references. Where
+    /// the build did not say where it makes a project's assembly, an assembly in the project's folder is taken for it.
+    /// </summary>
+    private static bool Bound(ProjectSnapshot one, ProjectSnapshot other)
+        => Points(one.References, other) || Points(other.References, one) ||
+           one.ProjectReferences.Contains(other.Path, Paths.Comparison) || other.ProjectReferences.Contains(one.Path, Paths.Comparison);
+
+    private static bool Points(IReadOnlyList<string> references, ProjectSnapshot project)
+        => references.Any(reference => project.OutputAssembly is { } output && Paths.Comparison.Equals(reference, output)) ||
+           references.Any(reference => reference.StartsWith(project.Directory, Paths.Start));
 
     /// <summary>
     /// The name at a position (<see cref="Naming.At"/>). What the file was bound to is read under <see cref="_answers"/>:
@@ -495,45 +550,50 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
-    /// Every place in the project the name at a position is written (<see cref="References"/>), its declaration among
-    /// them or not. Null where nothing is said: no project, or the name names nothing the compiler knows.
+    /// Every place the name at a position is written: in its project, and in the other projects the editor has loaded
+    /// that it is bound to (<see cref="References"/>), its declaration among them or not. Null where nothing is said: no
+    /// project, or the name names nothing the compiler knows.
     /// </summary>
     public async Task<IReadOnlyList<ReferencePlace>?> ReferencesAsync(string path, TextPosition position, bool includeDeclaration, CancellationToken cancellation = default)
     {
         path = Normalize(path);
-        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
-        var uses = await UsesAsync(looked, position, cancellation).ConfigureAwait(false);
+        var uses = await UsesAtAsync(path, position, cancellation, acrossProjects: true).ConfigureAwait(false);
         if (uses == null) return null;
         var textOf = Texts();
         return [.. uses.Where(use => includeDeclaration || !use.Declaration).Select(use => Placed(use, textOf)).OfType<ReferencePlace>()];
     }
 
     /// <summary>
-    /// Every place the name at a position is written in the file it is asked of, for the editor to mark while the
-    /// cursor is on it. The first line of a component's file is not a name, and is not among them.
+    /// Every place the name at a position is written in the file it is asked of — a view or a C# file — for the editor to
+    /// mark while the cursor is on it. The first line of a component's file is not a name, and is not among them.
     /// </summary>
     public async Task<IReadOnlyList<TextRange>?> HighlightsAsync(string path, TextPosition position, CancellationToken cancellation = default)
     {
         path = Normalize(path);
-        if (await SettledAsync(path, cancellation).ConfigureAwait(false) is not { } looked) return null;
-        var uses = await UsesAsync(looked, position, cancellation).ConfigureAwait(false);
+        var uses = await UsesAtAsync(path, position, cancellation, acrossProjects: false).ConfigureAwait(false);
         if (uses == null) return null;
-        return [.. uses.Where(use => use.Length > 0 && Paths.Comparison.Equals(use.Path, path)).Select(use => looked.Document.RangeOf(use.Offset, use.Length)).Distinct()];
+        var textOf = Texts();
+        return [.. uses.Where(use => use.Length > 0 && Paths.Comparison.Equals(use.Path, path)).Select(use => Placed(use, textOf)).OfType<ReferencePlace>().Select(place => place.Range).Distinct()];
     }
 
     /// <summary>
-    /// What renaming the name at a position would type over (<see cref="Rename.Spot"/>): null where there is no name
-    /// there. <see cref="RenameRefused"/> where there is one that is not to be renamed, and why.
+    /// Where the name at a position is written — in a view or in a C# file — in its project and, asked so, in the other
+    /// projects the editor has loaded that it is bound to. Null where nothing is said of it.
     /// </summary>
-    public async Task<RenameSpot?> PrepareRenameAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    private async Task<IReadOnlyList<Use>?> UsesAtAsync(string path, TextPosition position, CancellationToken cancellation, bool acrossProjects)
     {
-        path = Normalize(path);
-        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        if (!IsCSharpDocument(path))
+        {
+            if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+            return await UsesAsync(looked, position, cancellation, acrossProjects).ConfigureAwait(false);
+        }
+        if (await SettledCSharpAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+        var others = await RelatedAsync(document.Markup, cancellation).ConfigureAwait(false);
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { } named
-                ? Rename.Spot(looked.Markup, named, looked.Document.Text)
+            return CSharpDocuments.At(document.Markup, document.Document, path, document.Document.OffsetAt(position)) is { } point
+                ? await References.Of(document.Markup, ArzFile.None, CSharpDocuments.NamedAt(point), cancellation, others).ConfigureAwait(false)
                 : null;
         }
         finally
@@ -543,25 +603,27 @@ public sealed class ArazorSession : IDisposable
     }
 
     /// <summary>
-    /// What renaming the name at a position comes to in the project (<see cref="Rename.To"/>). Null where there is no
-    /// name there. <see cref="RenameRefused"/> where it is not to be renamed, and why: nothing is changed then.
+    /// What renaming the name at a position would type over (<see cref="Rename.Spot"/>): null where there is no name
+    /// there. <see cref="RenameRefused"/> where there is one that is not to be renamed, and why.
+    /// </summary>
+    public async Task<RenameSpot?> PrepareRenameAsync(string path, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (await NameAtAsync(path, position, cancellation).ConfigureAwait(false) is not { } named) return null;
+        return Rename.Spot(named.Markup, named.Named, named.Text);
+    }
+
+    /// <summary>
+    /// What renaming the name at a position comes to: in the project, and in the other projects the editor has loaded that
+    /// it is bound to (<see cref="Rename.To"/>). Null where there is no name there. <see cref="RenameRefused"/> where it is
+    /// not to be renamed, and why: nothing is changed then.
     /// </summary>
     public async Task<RenameEdits?> RenameAsync(string path, TextPosition position, string newName, CancellationToken cancellation = default)
     {
         path = Normalize(path);
-        if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
-        Named? named;
-        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
-        try
-        {
-            named = Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position));
-        }
-        finally
-        {
-            _answers.Release();
-        }
-        if (named == null) return null;
-        var edits = await Rename.To(looked.Markup, looked.File, named, newName, Texts(), cancellation).ConfigureAwait(false);
+        var others = await RelatedAsync(path, cancellation).ConfigureAwait(false);
+        if (await NameAtAsync(path, position, cancellation).ConfigureAwait(false) is not { } named) return null;
+        var edits = await Rename.To(named.Markup, named.File, named.Named, newName, Texts(), cancellation, others).ConfigureAwait(false);
         // The editor is told to rename the files: from here on the document is the file it goes to.
         foreach (var renamed in edits.Renamed) Renamed(renamed.From, renamed.To);
         return edits;
@@ -667,19 +729,62 @@ public sealed class ArazorSession : IDisposable
     /// binder is asked for the markup of every file of the project, so it is under <see cref="_answers"/> like every
     /// other question put to it.
     /// </summary>
-    private async Task<IReadOnlyList<Use>?> UsesAsync((MarkupSnapshot Markup, ArzFile File, DocumentText Document) looked, TextPosition position, CancellationToken cancellation)
+    private async Task<IReadOnlyList<Use>?> UsesAsync((MarkupSnapshot Markup, ArzFile File, DocumentText Document) looked, TextPosition position, CancellationToken cancellation,
+        bool acrossProjects = false)
     {
+        // Asked of the other projects too, before the binder is held: making a project whole takes a moment, and nothing waits on that.
+        var others = acrossProjects ? await RelatedAsync(looked.Markup, cancellation).ConfigureAwait(false) : null;
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
             return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { } named
-                ? await References.Of(looked.Markup, looked.File, named, cancellation).ConfigureAwait(false)
+                ? await References.Of(looked.Markup, looked.File, named, cancellation, others).ConfigureAwait(false)
                 : null;
         }
         finally
         {
             _answers.Release();
         }
+    }
+
+    /// <summary>The name at a position of a document, a view or a C# file, with what answers for it; null where there is none.</summary>
+    private async Task<(MarkupSnapshot Markup, ArzFile File, string Text, Named Named)?> NameAtAsync(string path, TextPosition position, CancellationToken cancellation)
+    {
+        if (!IsCSharpDocument(path))
+        {
+            if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+            await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                return Naming.At(looked.Markup, looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { } named
+                    ? (looked.Markup, looked.File, looked.Document.Text, named)
+                    : null;
+            }
+            finally
+            {
+                _answers.Release();
+            }
+        }
+        if (await SettledCSharpAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } document) return null;
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            return CSharpDocuments.At(document.Markup, document.Document, path, document.Document.OffsetAt(position)) is { } point
+                ? (document.Markup, ArzFile.None, document.Document.Text, CSharpDocuments.NamedAt(point))
+                : null;
+        }
+        finally
+        {
+            _answers.Release();
+        }
+    }
+
+    /// <summary>The other projects bound to the one a document is of (<see cref="RelatedAsync(MarkupSnapshot, CancellationToken)"/>), or none where it is not loaded in time.</summary>
+    private async Task<IReadOnlyList<MarkupSnapshot>> RelatedAsync(string path, CancellationToken cancellation)
+    {
+        MarkupSnapshot? current = null;
+        lock (_gate) current = _projects.Values.FirstOrDefault(state => state.Markup != null && state.Snapshot?.Contains(path) == true)?.Markup;
+        return current == null ? [] : await RelatedAsync(current, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1167,7 +1272,7 @@ public sealed class ArazorSession : IDisposable
         MarkupSnapshot markup;
         try
         {
-            markup = _builder.Build(snapshot, OpenDocumentsOf(snapshot), cancellation);
+            markup = _builder.Build(snapshot, OpenDocumentsOf(snapshot), cancellation, state.Whole);
         }
         catch (OperationCanceledException)
         {

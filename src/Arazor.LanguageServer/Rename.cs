@@ -56,14 +56,15 @@ internal static class Rename
 
     /// <param name="written">What the editor's box had when it was closed with a name in it.</param>
     /// <param name="textOf">The text of a file of the project as it is to be changed: null where it cannot be read.</param>
-    public static async Task<RenameEdits> To(MarkupSnapshot markup, ArzFile file, Named named, string written, Func<string, string?> textOf, CancellationToken cancellation)
+    public static async Task<RenameEdits> To(MarkupSnapshot markup, ArzFile file, Named named, string written, Func<string, string?> textOf, CancellationToken cancellation,
+        IReadOnlyList<MarkupSnapshot>? others = null)
     {
         var symbol = Check(markup, named);
         // What the editor offers for an attribute is the word it has there, without the "@": "onTick".
         var name = written.StartsWith('@') ? written[1..] : written;
         if (!SyntaxFacts.IsValidIdentifier(name)) throw Refused("“" + written + "” 不是合法的 C# 名字：只能是字母、数字和下划线，数字不开头。");
         if (SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None) throw Refused("“" + name + "” 是 C# 的关键字，不能做名字。");
-        var uses = await References.Of(markup, file, named, cancellation).ConfigureAwait(false) ?? [];
+        var uses = await References.Of(markup, file, named, cancellation, others).ConfigureAwait(false) ?? [];
         // A callback is one wherever the cursor is on its name: on its declaration in @code it is a property like any
         // other. Any place of it written as markup says so.
         var isEvent = named.Markup is MarkupName.Callback or MarkupName.Event || uses.Any(use => use.Markup is MarkupName.Callback or MarkupName.Event);
@@ -121,7 +122,7 @@ internal static class Rename
     {
         var symbol = named.Imported ?? named.Symbol;
         if (symbol is INamespaceSymbol) throw Refused("命名空间不给改名：改它要动 .cs 里的声明和各处的 using，请从 C# 那边改。");
-        if (Naming.InAssembly(named.Imported) || Naming.InAssembly(named.Symbol)) throw Refused("“" + symbol!.Name + "” 是引用的程序集里的名字（Avalonia 或 .NET 的），不是这个工程写的，改不了。");
+        if (Naming.InAssembly(named.Imported) || Naming.InAssembly(named.Symbol)) throw Refused("“" + symbol!.Name + "” 是引用的程序集里的名字（Avalonia、.NET 或别的工程的），不是这个工程写的，改不了：在写它的工程里改。");
         if (named.Property is { IsAttached: true }) throw Refused("附加属性的名字（" + symbol!.Name + "）是它的 Set… 方法来的，改不了。");
         if (symbol == null && !named.Loop) throw Refused("这里没有可以改名的名字。");
         // The places to change are found by what the compiler binds: without it, or in code it cannot read, places would be missed.

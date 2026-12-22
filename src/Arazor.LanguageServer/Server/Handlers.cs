@@ -205,7 +205,7 @@ public sealed class ReferencesHandler(ArazorSession session) : ReferencesHandler
     }
 
     protected override ReferenceRegistrationOptions CreateRegistrationOptions(ReferenceCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = ArazorDocuments.Selector };
+        => new() { DocumentSelector = ArazorDocuments.AllSelector };
 }
 
 /// <summary>
@@ -303,7 +303,7 @@ public sealed class DocumentHighlightHandler(ArazorSession session) : DocumentHi
     }
 
     protected override DocumentHighlightRegistrationOptions CreateRegistrationOptions(DocumentHighlightCapability capability, ClientCapabilities clientCapabilities)
-        => new() { DocumentSelector = ArazorDocuments.Selector };
+        => new() { DocumentSelector = ArazorDocuments.AllSelector };
 }
 
 /// <summary>Where the session says a place is, in the words of the protocol.</summary>

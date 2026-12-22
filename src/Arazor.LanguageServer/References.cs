@@ -31,10 +31,12 @@ public sealed record ReferencePlace(string Path, TextRange Range, bool Declarati
 internal static class References
 {
     /// <summary>
-    /// Where the name is written in the project, declarations among them, each place once. Null where the name names
-    /// nothing the compiler knows.
+    /// Where the name is written in the project, declarations among them, each place once — and in <paramref name="others"/>,
+    /// other projects the editor has loaded that know the symbol: one that references this one knows it from the assembly,
+    /// one this one references declares it. Null where the name names nothing the compiler knows.
     /// </summary>
-    public static async Task<IReadOnlyList<Use>?> Of(MarkupSnapshot markup, ArzFile file, Named named, CancellationToken cancellation)
+    public static async Task<IReadOnlyList<Use>?> Of(MarkupSnapshot markup, ArzFile file, Named named, CancellationToken cancellation,
+        IReadOnlyList<MarkupSnapshot>? others = null)
     {
         var searched = await Searched.Find(markup, cancellation).ConfigureAwait(false);
         var symbols = searched.Of(named);
@@ -48,6 +50,22 @@ internal static class References
             uses.AddRange(foundNow);
         }
         if (keys.Count > 0) uses.AddRange(InMarkup(markup, keys));
+        // The same symbol as each of them knows it, by the id the compiler gives its declaration; what has none (a local, a
+        // parameter) is of this file only.
+        foreach (var other in others ?? [])
+        {
+            if (other.Compiled is not { } compiled) continue;
+            var keysThere = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var symbol in symbols)
+            {
+                if (Naming.Key(symbol) is not { } key) continue;
+                // Not found there — it does not reference this one, or it declares nothing of it — is the same symbol given back.
+                if (Naming.In(compiled, symbol) is not { } there || ReferenceEquals(there, symbol)) continue;
+                keysThere.Add(key);
+                uses.AddRange(await (await Searched.Find(other, cancellation).ConfigureAwait(false)).UsesOf(there, cancellation).ConfigureAwait(false));
+            }
+            if (keysThere.Count > 0) uses.AddRange(InMarkup(other, keysThere));
+        }
         // What Arazor declares for the user is declared where the user wrote its name; a component is declared by its file.
         if (named.Loop && named.Declared is { } written) uses.Add(new Use(file.Path, written.Offset, written.Length, true));
         if (named.Component is { } component) uses.Add(new Use(component.File.Path, 0, 0, true));

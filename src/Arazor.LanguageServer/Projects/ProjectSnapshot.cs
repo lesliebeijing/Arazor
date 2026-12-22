@@ -38,7 +38,8 @@ public sealed class ProjectSnapshot
 {
     public ProjectSnapshot(string path, IReadOnlyList<string> references, IReadOnlyList<string> sources,
         IReadOnlyList<string> markupFiles, ProjectOptions options, IReadOnlyList<string>? analyzers = null,
-        IReadOnlyList<string>? additionalFiles = null, IReadOnlyList<string>? editorConfigs = null)
+        IReadOnlyList<string>? additionalFiles = null, IReadOnlyList<string>? editorConfigs = null,
+        string? outputAssembly = null, IReadOnlyList<string>? projectReferences = null)
     {
         Path = path;
         References = references;
@@ -48,6 +49,8 @@ public sealed class ProjectSnapshot
         Analyzers = analyzers ?? Array.Empty<string>();
         AdditionalFiles = additionalFiles ?? Array.Empty<string>();
         EditorConfigFiles = editorConfigs ?? Array.Empty<string>();
+        OutputAssembly = outputAssembly;
+        ProjectReferences = projectReferences ?? Array.Empty<string>();
     }
 
     /// <summary>Full path of the project file.</summary>
@@ -73,6 +76,12 @@ public sealed class ProjectSnapshot
     /// <summary>Full paths of the .editorconfig files the build hands the compiler: the project's own, and the one the SDK makes in obj with what MSBuild says (build_property.*).</summary>
     public IReadOnlyList<string> EditorConfigFiles { get; }
 
+    /// <summary>Full path of the assembly the build makes of the project, where the build says so: it is what other projects reference.</summary>
+    public string? OutputAssembly { get; }
+
+    /// <summary>Full paths of the project files this one references by a ProjectReference, as its build says.</summary>
+    public IReadOnlyList<string> ProjectReferences { get; }
+
     public ProjectOptions Options { get; }
 
     /// <summary>
@@ -82,7 +91,7 @@ public sealed class ProjectSnapshot
     public ProjectSnapshot Renamed(string oldPath, string newPath)
     {
         string[] Replaced(IReadOnlyList<string> files) => [.. files.Select(file => Paths.Comparison.Equals(file, oldPath) ? newPath : file)];
-        return new ProjectSnapshot(Path, References, Replaced(Sources), Replaced(MarkupFiles), Options, Replaced(Analyzers), Replaced(AdditionalFiles), Replaced(EditorConfigFiles));
+        return new ProjectSnapshot(Path, References, Replaced(Sources), Replaced(MarkupFiles), Options, Replaced(Analyzers), Replaced(AdditionalFiles), Replaced(EditorConfigFiles), OutputAssembly, ProjectReferences);
     }
 
     /// <summary>True for a file in the project's folder, or in a folder below it.</summary>
