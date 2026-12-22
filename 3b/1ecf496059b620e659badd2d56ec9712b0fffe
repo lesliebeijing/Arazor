@@ -1,0 +1,50 @@
+docs/whats-new.md
+  s_d3d792f6c49638::t_8669e7a0460118 580-583
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_2d023f4b6bbd33 78,249
+README.md
+  s_d3d792f6c49638::t_a11224e479f444 98,463-482,697-698,1342-1343,1346-1349,1359,1364-1365,1370-1376,1382-1384,1390-1391,1397-1399,1485-1486,1500-1501,1504,1520-1535,1631,1723-1724,1739-1740,1756-1758,1762
+getting_started.en.md
+  s_d3d792f6c49638::t_13159b73d1333b 903-904,938
+getting_started.md
+  s_d3d792f6c49638::t_2187c4f94ee924 908-909,941
+ide/vscode/README.md
+  s_d3d792f6c49638::t_c8738f8be9a3c0 3-5,15,44
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_18ff0afe3a3ef8 78,249
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_0eb369e236d1c0 78,249
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_3ac6626135f333 78,249
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_6141df594f3594 78,249
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_a3badaa56df8c2 78,249
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_feb1438469425d 78,249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "3b1ecf496059b620e659badd2d56ec9712b0fffe",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":4}},
+        "stats_total_additions": 4
+      }
+    }
+  }
+}
