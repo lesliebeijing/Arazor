@@ -172,8 +172,10 @@ internal static class Naming
             var (name, at) = node switch
             {
                 ArzForeach each when ItemNameAt(text, each) is { } item => (each.ItemName, item),
+                // The @template of the element, wherever it comes among its directives (@slot may be written before it).
                 ArzElement element => element.Attributes.OfType<ArzDirectiveAttribute>()
-                    .Select(attribute => attribute.Kind == "template" && attribute.ValueOffset >= 0 ? (attribute.Value, attribute.ValueOffset) : (string.Empty, -1))
+                    .Where(attribute => attribute.Kind == "template" && attribute.ValueOffset >= 0)
+                    .Select(attribute => (attribute.Value, attribute.ValueOffset))
                     .DefaultIfEmpty((string.Empty, -1)).First(),
                 _ => (string.Empty, -1),
             };
@@ -192,12 +194,17 @@ internal static class Naming
         return null;
     }
 
-    /// <summary>A loop and the parts of the file that say what it loops over: where its variable's tokens are found after.</summary>
-    internal readonly record struct Loop(int From, int To, int KeyFrom, int KeyTo);
+    /// <summary>
+    /// A loop and the parts of the file that say what it loops over: where its variable's tokens are found after. The
+    /// content of a template parameter of a component (<see cref="BodyFrom"/> to <see cref="BodyTo"/>) is where they are
+    /// found when nothing of the user's C# comes right before its lambda.
+    /// </summary>
+    internal readonly record struct Loop(int From, int To, int KeyFrom, int KeyTo, int BodyFrom = -1, int BodyTo = -1);
 
     /// <summary>
     /// The loop that declares its variable at an offset: a @foreach, or the element a @template is written on (it loops over
-    /// what its ItemsSource gives). Its ranges are where what it loops over is written, and where its key is.
+    /// what its ItemsSource gives, or is the content of a template parameter of the component it lies in). Its ranges are
+    /// where what it loops over is written, where its key is, and the element whole.
     /// </summary>
     private static Loop? LoopAt(string text, ArzNode root, int at)
     {
@@ -211,7 +218,8 @@ internal static class Naming
                 case ArzElement element when element.Attributes.OfType<ArzDirectiveAttribute>()
                     .FirstOrDefault(attribute => attribute.Kind == "template" && attribute.ValueOffset >= 0)?.ValueOffset == at:
                     // What it loops over is written anywhere in the start tag: the ItemsSource comes before or after the @template.
-                    return new Loop(element.Offset, EndOfStartTag(text, element.Offset), -1, -1);
+                    var end = element.CloseOffset >= 0 ? text.IndexOf('>', element.CloseOffset) + 1 : EndOfStartTag(text, element.Offset);
+                    return new Loop(element.Offset, EndOfStartTag(text, element.Offset), -1, -1, element.Offset, end < 0 ? text.Length : end);
             }
         }
         return null;
@@ -235,7 +243,13 @@ internal static class Naming
             if (parameter.Identifier.ValueText != name) continue;
             // What comes right before it in the generated text is what the loop goes through.
             var before = output.Fragments.LastOrDefault(fragment => fragment.Start + fragment.Length <= parameter.SpanStart);
-            if (before.Start + before.Length == 0 || before.Source < where.From || before.Source >= where.To) continue;
+            if (before.Start + before.Length == 0 || before.Source < where.From || before.Source >= where.To)
+            {
+                // The content of a template parameter: nothing of the user's comes right before the lambda, and the first
+                // of it inside is looked for in the element then.
+                var first = output.Fragments.FirstOrDefault(fragment => fragment.Start >= lambda.Body.SpanStart);
+                if (where.BodyFrom < 0 || first.Start + first.Length == 0 || first.Source < where.BodyFrom || first.Source >= where.BodyTo) continue;
+            }
             tokens.Add(parameter.Identifier);
             break;
         }

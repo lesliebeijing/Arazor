@@ -140,7 +140,11 @@ internal static class Completion
             var slots = parent is { Type: not null, Kind: ArzKind.Component }
                 ? cache.Made("slots:" + spot.Parent, () => Slots(binder!, file, parent))
                 : [];
-            candidates = Directives(tag, slotGoes, slots.Length > 0, spot);
+            // The template parameters of the component this element lies directly in: its content is one of theirs.
+            var templates = parent is { Type: not null, Kind: ArzKind.Component }
+                ? cache.Made("templates:" + spot.Parent, () => binder!.SettableProperties(file, parent).Where(member => binder.ContextOf(member.Type) != null).Select(member => Property(member, member.Name, member.Name)))
+                : [];
+            candidates = Directives(tag, slotGoes, slots.Length > 0, templates.Length > 0, spot);
             // Of a rule, only what a rule can say: no event, nothing to bind.
             if (tag != null) candidates = candidates.Concat(cache.Made((spot.InStyle ? "rule:" : "attributes:") + spot.Tag,
                 () => spot.InStyle ? OfRule(binder!, file, tag) : OfTag(binder!, file, tag, cache)));
@@ -170,9 +174,10 @@ internal static class Completion
     /// <summary>
     /// The directives the element takes. Each is offered where the build accepts it, and only there: <c>@key</c>
     /// on the root element of a <c>@foreach</c>, <c>@slot</c> directly in a component (<paramref name="slotGoes"/>;
-    /// <paramref name="hasSlots"/> when the component is known and has one), <c>@template</c> on an items control.
+    /// <paramref name="hasSlots"/> when the component is known and has one), <c>@template</c> on an items control and on a
+    /// child of a component that has a template parameter (<paramref name="hasTemplates"/>).
     /// </summary>
-    private static IEnumerable<Candidate> Directives(ArzTag? tag, bool slotGoes, bool hasSlots, Spot spot)
+    private static IEnumerable<Candidate> Directives(ArzTag? tag, bool slotGoes, bool hasSlots, bool hasTemplates, Spot spot)
     {
         if (spot.InStyle)
         {
@@ -194,6 +199,7 @@ internal static class Completion
         // A slot goes into a component; in a control of another kind there is nothing to put it into.
         if (slotGoes) yield return new Candidate("@slot", KeywordKind, null, Help("@slot"), "2@slot") { Chosen = hasSlots };
         if (tag?.Kind == ArzKind.Items) yield return new Candidate("@template", KeywordKind, null, Help("@template"), "2@template");
+        else if (hasTemplates) yield return new Candidate("@template", KeywordKind, null, "**`@template`**：" + Directive.TemplateInSlot, "2@template") { Chosen = true };
     }
 
     /// <param name="inRule">The flag of a rule in a <c>@style</c> block, which means something else than the directive of a view.</param>

@@ -133,13 +133,16 @@ internal static class Directive
     {
         ["@key"] = "行的键，写在 `@foreach` 循环体的根元素上（`@key=\"item.Id\"`）。集合变化时按它复用已有的行：没变的行不重建。",
         ["@bind:event"] = "双向绑定监听的事件，和 `@bind-属性` 写在同一个元素上。不写的话优先用 `属性名Changed` 事件，没有就监听属性的变更。",
-        ["@slot"] = "给子内容起名字，放进组件的具名插槽。组件里要有同名属性：`public Func<Control>? 名字 { get; set; }`。",
+        ["@slot"] = "给子内容指明放进组件的哪个参数。组件里要有同名的插槽属性（`public Func<Control>? 名字 { get; set; }`）或模板参数（`Template<T>`）。",
         ["@content"] = "子内容放进哪，不用 Avalonia 的 `[Content]` 推断时写它：`Children` / `Items` / `Child` / `Content` / `Text`。",
-        ["@template"] = "行模板：写在带 `ItemsSource=\"@…\"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件。",
+        ["@template"] = "行模板：写在带 `ItemsSource=\"@…\"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件；值也可以是本视图一个 `Template<T>` 参数的名字，行用它来建。写在组件的子元素上，它是给组件的模板参数的内容。",
         ["@autofocus"] = "控件第一次进入窗口时获得焦点。不带值。",
         ["@ref"] = "把控件实例交给 `@code` 里的字段（`@ref=\"List\"`），相当于 XAML 的 `x:Name`。",
         ["@style"] = "样式规则，写在文件顶层：`@style { <Button Classes=\"primary\" Background=\"#2563EB\" /> }`。标签是选中的类型，`Classes` 是它要带的类名（`:pointerover` 这样的伪类写在里面），其它属性是要设置的值；嵌套的规则选的是外层规则里面的控件。没有标记、只有 `@style` 的文件是样式表，`Styles.Add(new 文件名())` 加到应用或窗口上。",
     };
+
+    /// <summary><c>@template</c> on a child of a component: the content is what a template parameter of the component shows each thing with.</summary>
+    public const string TemplateInSlot = "给组件的模板参数的内容：组件的参数是 `Template<T>`（`[Param] public Template<行数据的类型>? Row { get; set; }`），组件里用 `@Row(item)` 显示每一行。值是行数据的名字，在这段内容里用它；和 `@slot=\"参数名\"` 一起写，默认插槽（`ChildContent`）可以不写。";
 
     /// <summary>The same words where they are written on a rule of a <c>@style</c> block, and mean what a rule's can.</summary>
     public static readonly Dictionary<string, string> HelpInRule = new(StringComparer.Ordinal)

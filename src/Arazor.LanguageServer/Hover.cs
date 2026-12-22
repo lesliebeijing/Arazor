@@ -85,8 +85,13 @@ internal static class Hover
         {
             case ArzDirectiveAttribute directive when rule && directive.Value.Length == 0 && Directive.HelpInRule.TryGetValue(directive.Name, out var ofRule):
                 return "**`" + directive.Name + "`**：" + ofRule;
+            case ArzDirectiveAttribute { Name: "@template" } when tag is null || tag.Kind == ArzKind.Items:
+                return "**`@template`**：" + Directive.Help["@template"];
+            case ArzDirectiveAttribute { Name: "@template" }:
+                // Not an items control: the element is the content of a template parameter of the component it lies in.
+                return "**`@template`**：" + Directive.TemplateInSlot;
             case ArzDirectiveAttribute directive:
-                return Directive.Help.TryGetValue(directive.Name, out var help) ? "**`" + directive.Name + "`**：" + help : null;
+                return Directive.Help.TryGetValue(directive.Name, out var help) ? "**`" + directive.Name + "**：" + help : null;
 
             // Of a rule, Classes and Name say what it selects, not what it sets.
             case ArzLiteralAttribute { Name: ArzTarget.ClassesAttribute } when rule:
