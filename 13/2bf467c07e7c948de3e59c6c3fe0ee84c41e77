@@ -1,22 +1,58 @@
 src/Arazor.LanguageServer/CSharpDocuments.cs
   s_d3d792f6c49638::t_819abe9045404f 24-26,44,46,55
+  s_8537fcdd746ce0::t_e19932c850a73d 24-26
+  s_8537fcdd746ce0::t_9730dee7c0a2ad 44,46,55
 src/Arazor.LanguageServer/Definition.cs
   s_d3d792f6c49638::t_7a760f768c0627 35-39,46
+  s_8537fcdd746ce0::t_92531825542caa 35-39,46
 src/Arazor.LanguageServer/Server/Settings.cs
   s_d3d792f6c49638::t_3c453438d21e05 50,52-58
+  s_8537fcdd746ce0::t_f3844eea91ee13 50,52-58
 src/Arazor.LanguageServer/Session.cs
   s_d3d792f6c49638::t_ba146f00ce8c79 60-66,120,151-155,168,385,394
+  s_8537fcdd746ce0::t_47d446e3088a72 168
+  s_8537fcdd746ce0::t_7c210f24f596e7 60-66
+  s_8537fcdd746ce0::t_fac3e931bbeeb5 385,394
+  s_8537fcdd746ce0::t_2a67f7ed9eec28 120
+  s_8537fcdd746ce0::t_ce53eb6f03d2af 151-155
 tests/Arazor.Tests/DefinitionTests.cs
   s_d3d792f6c49638::t_cf01511234178b 69-89,354-390
+  s_8537fcdd746ce0::t_bfdfcc939c1e3d 364-365,368
+  s_8537fcdd746ce0::t_c47f72724a5b7b 354,358-363,366,369-374,377-382,389-390
+  s_8537fcdd746ce0::t_e4ae30234b242f 87,375-376,383-388
+  s_8537fcdd746ce0::t_22d06649d5a8c1 69-86
+  s_8537fcdd746ce0::t_c6c989652224c5 355-357,367
+  h_b7c29c380c3993 88-89
 tests/Arazor.Tests/MetadataTests.cs
   s_d3d792f6c49638::t_26b0330ee01599 77,80,98-114
+  s_8537fcdd746ce0::t_8e2ed3a9123cef 77,80,98-110
+  s_8537fcdd746ce0::t_f21dae6d4c10ce 111-112
+  h_b7c29c380c3993 113-114
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "5.30.15",
   "base_commit_sha": "132bf467c07e7c948de3e59c6c3fe0ee84c41e77",
   "prompts": {},
+  "humans": {
+    "h_b7c29c380c3993": {
+      "author": "fanglin <fanglin12@h-partners.com>"
+    }
+  },
   "sessions": {
+    "s_8537fcdd746ce0": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_63a34be3-89b1-4895-8e4b-b1593d921d75",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fanglin12@h-partners.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":1181,"deletions":193}},
+        "stats_total_additions": 1181,
+        "stats_total_deletions": 193
+      }
+    },
     "s_d3d792f6c49638": {
       "agent_id": {
         "tool": "zcode",
