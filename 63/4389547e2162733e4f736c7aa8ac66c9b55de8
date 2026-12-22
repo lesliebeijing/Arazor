@@ -1,0 +1,41 @@
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_d8da68e8f2a2ba 103-105,138,178-188,256
+README.md
+  s_d3d792f6c49638::t_0f8f67aa9913c4 98,512,516,813-815,996-1092,1655-1657,1663-1664,1695-1696
+docs/whats-new.md
+  s_d3d792f6c49638::t_ed567378bcc30a 578-581
+getting_started.en.md
+  s_d3d792f6c49638::t_cf09fc683d5dec 319,533-575,638-639,685-729
+getting_started.md
+  s_d3d792f6c49638::t_5c5fbfc64b4cb3 319,534-576,639-640,686-730
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_8bb9313c80ba3b 103-105,138,178-188,256
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_6e5e4eee35ae18 103-105,138,178-188,256
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_476cb54d15be07 103-105,138,178-188,256
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_674cb817ac7ab9 103-105,138,178-188,256
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_0a3ba52f164aba 103-105,138,178-188,256
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_6206558cb42b57 103-105,138,178-188,256
+tests/Arazor.Tests/DocumentationTests.cs
+  s_d3d792f6c49638::t_d880810b6afed0 32-33,48-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "634389547e2162733e4f736c7aa8ac66c9b55de8",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
