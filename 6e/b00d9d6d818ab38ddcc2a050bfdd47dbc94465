@@ -1,0 +1,25 @@
+ide/vscode/package.json
+  s_d3d792f6c49638::t_9b71d63d7ce15d 45-48
+ide/vscode/scripts/check-extension.mjs
+  s_d3d792f6c49638::t_5f4612e68f91ee 676-677,1206-1257
+ide/vscode/scripts/vscode-stub.js
+  s_d3d792f6c49638::t_1f1c01d2b6d4d9 197-225,295-296,325-326,372-376,426-433
+ide/vscode/src/extension.js
+  s_d3d792f6c49638::t_79e053efff4cb4 4-6,36-43,104-105,475-509
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6eb00d9d6d818ab38ddcc2a050bfdd47dbc94465",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
