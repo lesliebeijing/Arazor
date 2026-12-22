@@ -74,6 +74,38 @@ function createEditor() {
     constructor(range, newText) {
       Object.assign(this, { range, newText });
     }
+    // The editor's own ways of making one.
+    static replace(range, newText) {
+      return new TextEdit(range, newText);
+    }
+    static insert(position, newText) {
+      return new TextEdit(new Range(position.line, position.character, position.line, position.character), newText);
+    }
+    static delete(range) {
+      return new TextEdit(range, '');
+    }
+  }
+  // What a code action is for, by its name: a quick fix is one the editor shows under the diagnostic it takes
+  // away. Made from a name, as a server says it, or taken from the editor's.
+  class CodeActionKind {
+    constructor(value) {
+      this.value = value;
+    }
+    static QuickFix = new CodeActionKind('quickfix');
+    static Refactor = new CodeActionKind('refactor.refactor');
+    static RefactorExtract = new CodeActionKind('refactor.extract');
+    static RefactorInline = new CodeActionKind('refactor.inline');
+    static RefactorRewrite = new CodeActionKind('refactor.rewrite');
+    static Source = new CodeActionKind('source');
+    static SourceOrganizeImports = new CodeActionKind('source.organizeImports');
+    static SourceFixAll = new CodeActionKind('source.fixAll');
+  }
+  // What a provider offers in the bulb: what it is called, what it is for, the diagnostics it takes away, and
+  // what choosing it changes. What is left undefined is not used.
+  class CodeAction {
+    constructor(title, kind) {
+      Object.assign(this, { title, kind, diagnostics: undefined, edit: undefined, command: undefined, isPreferred: undefined, disabled: undefined });
+    }
   }
   // Whether what is given is an address and not a document: the editor's edit takes the address of a document, and a
   // document given in its place is kept under no address at all — nothing of the edit comes to any file, and nothing
@@ -227,6 +259,9 @@ function createEditor() {
     reference: ['provideReferences'],
     'document highlight': ['provideDocumentHighlights'],
     rename: ['provideRenameEdits', 'prepareRename'],
+    'code action': ['provideCodeActions'],
+    'document formatting': ['provideDocumentFormattingEdits'],
+    'document range formatting': ['provideDocumentRangeFormattingEdits'],
     completion: ['provideCompletionItems', 'resolveCompletionItem'],
   };
   function taken(kind, selector, provider) {
@@ -252,6 +287,9 @@ function createEditor() {
     referenceProvider: null,
     highlightProvider: null,
     renameProvider: null,
+    codeActionProvider: null, // { selector, provider, metadata }
+    formattingProvider: null,
+    rangeFormattingProvider: null,
     completionProvider: null, // { selector, provider, triggerCharacters }
     fileSystemProviders: new Map(), // scheme → { provider, options }
     languagesSet: [], // the documents whose language the extension set, as { document, languageId }
@@ -286,6 +324,8 @@ function createEditor() {
     DocumentHighlight,
     DocumentHighlightKind,
     TextEdit,
+    CodeActionKind,
+    CodeAction,
     WorkspaceEdit,
     FileType,
     FileSystemError,
@@ -330,6 +370,19 @@ function createEditor() {
         // Whether the editor asks the provider what is to be renamed: it does through "prepareRename", and without
         // that its box holds the word under the cursor instead, whatever the file says of the name.
         state.renameProvider = { ...taken_, supportsResolving: typeof provider.prepareRename === 'function' };
+        return { dispose() {} };
+      },
+      // As the editor asks: for the range the cursor or the selection is in, with the diagnostics shown in it.
+      registerCodeActionsProvider: (selector, provider, metadata) => {
+        state.codeActionProvider = { ...taken('code action', selector, provider), metadata };
+        return { dispose() {} };
+      },
+      registerDocumentFormattingEditProvider: (selector, provider) => {
+        state.formattingProvider = taken('document formatting', selector, provider);
+        return { dispose() {} };
+      },
+      registerDocumentRangeFormattingEditProvider: (selector, provider) => {
+        state.rangeFormattingProvider = taken('document range formatting', selector, provider);
         return { dispose() {} };
       },
       setTextDocumentLanguage: async (document, languageId) => {

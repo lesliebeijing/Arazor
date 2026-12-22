@@ -210,6 +210,23 @@ const positionIn = (source, offset) => {
   const before = source.slice(0, offset);
   return { line: before.split('\n').length - 1, character: offset - (before.lastIndexOf('\n') + 1) };
 };
+// Where a position of some text is, as an offset in it.
+const offsetIn = (source, spot) => {
+  const starts = [0];
+  for (let at = 0; at < source.length; at++) if (source[at] === '\n') starts.push(at + 1);
+  return starts[spot.line] + spot.character;
+};
+// A whole line of some text, as a range is told: from its start to its end.
+const wholeLine = (source, number) => ({ start: { line: number, character: 0 }, end: { line: number, character: source.split('\n')[number].length } });
+// What the editor makes of a document with text edits: each where it was before the edit, so from the end.
+const withEdits = (source, edits) => {
+  let made = source;
+  for (const edit of [...edits].sort((one, other) => offsetIn(source, other.range.start) - offsetIn(source, one.range.start))) {
+    const from = offsetIn(source, edit.range.start);
+    made = made.slice(0, from) + edit.newText + made.slice(offsetIn(source, edit.range.end));
+  }
+  return made;
+};
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -1070,6 +1087,99 @@ step('renaming: what is to be renamed is asked first, and what it comes to is gi
   // Back to what the steps after are written against.
   change(text, theDocument().version + 1, [{ text }]);
   await until('the document as it was to be looked at', () => looked(theDocument().version));
+});
+
+step('code actions: what takes a squiggle away is asked of the server, and given to the editor as actions under their diagnostics', async () => {
+  const { selector, metadata, provider } = state.codeActionProvider;
+  check(selector.language === 'arazor' && metadata?.providedCodeActionKinds?.length === 1 && metadata.providedCodeActionKinds[0] === editor.api.CodeActionKind.QuickFix, 'for Arazor documents, offering quick fixes');
+  // A property the type does not have — the nearest one is offered — and an attribute written twice — taking the second away is.
+  const next = text.replace('    <TextBlock Text="十万行', '    <TextBlock Foregroud="Red" Text="十万行').replace(' Height="300"', ' Height="300" Width="1" Width="2"');
+  const version = theDocument().version + 1;
+  change(next, version, [{ text: next }]);
+  await until('ARZ0006 and ARZ0002 to be shown for the document', () => publishes().at(-1)?.version === version && shown().some((diagnostic) => diagnostic.code === 'ARZ0006') && shown().some((diagnostic) => diagnostic.code === 'ARZ0002'));
+  const document = theDocument();
+  // The editor asks for the line the cursor is on, with what it shows there.
+  const lineOf = (source, piece) => positionIn(source, source.indexOf(piece)).line;
+  const line = (source, number) => new editor.api.Range(number, 0, number, source.split('\n')[number].length);
+  const over = (source, piece) => ({ start: positionIn(source, source.indexOf(piece)), end: positionIn(source, source.indexOf(piece) + piece.length) });
+  const asked = () => sent('textDocument/codeAction').at(-1).params;
+
+  const actions = await provider.provideCodeActions(document, line(next, lineOf(next, 'Foregroud')), { diagnostics: shown() }, asking().token);
+  check(Array.isArray(actions) && actions.length === 1 && actions[0] instanceof editor.api.CodeAction, "the server's fixes as actions of the editor's");
+  const [action] = actions ?? [];
+  check(action?.title === '改成 Foreground' && action.kind?.value === 'quickfix', `called as the server called it, a quick fix (${action?.title})`);
+  check(asked().textDocument.uri === uri && same(asked().range, wholeLine(next, lineOf(next, 'Foregroud'))), 'asked of the server for the document and the range the editor asked for');
+  check(Array.isArray(asked().context?.diagnostics), 'as the protocol has it asked');
+  // The diagnostic the action takes away: the one the editor shows, in every part the editor tells one by.
+  const said = shown().find((diagnostic) => diagnostic.code === 'ARZ0006');
+  const [carried] = action.diagnostics ?? [];
+  check(action.diagnostics?.length === 1 && carried instanceof editor.api.Diagnostic, 'one diagnostic, of the editor\'s own');
+  check(carried !== undefined && same(carried.range, said.range) && carried.message === said.message && carried.severity === editor.api.DiagnosticSeverity.Error && carried.source === said.source && carried.code === said.code, 'the one shown in the editor: where, what, how bad, who says it, its code');
+  // What choosing it comes to: the name in this document, and nothing else.
+  const edits = action.edit instanceof editor.api.WorkspaceEdit ? action.edit.entries() : [];
+  check(edits.length === 1 && edits[0][0].toString() === uri && edits[0][1].length === 1 && edits[0][1][0] instanceof editor.api.TextEdit && edits[0][1][0].newText === 'Foreground' && same(edits[0][1][0].range, over(next, 'Foregroud')), 'an edit of the editor\'s for this document: the nearest name over the misspelt one');
+  check(withEdits(next, edits[0]?.[1] ?? []) === next.replace('Foregroud', 'Foreground'), 'and nothing else changed');
+
+  // The attribute written twice: the second gone, with the blank before it.
+  const again = await provider.provideCodeActions(document, line(next, lineOf(next, 'Width="2"')), { diagnostics: shown() }, asking().token);
+  const [second] = again ?? [];
+  const gone = second?.edit instanceof editor.api.WorkspaceEdit ? second.edit.entries() : [];
+  check(again?.length === 1 && second.title === '删掉第二次写的 Width' && second.diagnostics?.length === 1 && second.diagnostics[0].code === 'ARZ0002', 'under the diagnostic of the attribute, as the server named it');
+  check(gone.length === 1 && gone[0][1].length === 1 && gone[0][1][0].newText === '' && withEdits(next, gone[0]?.[1] ?? []) === next.replace(' Width="2"', ''), 'taking the second away, and the blank before it');
+
+  // Where nothing is underlined, nothing is offered; nor for a document that is not Arazor's.
+  check((await provider.provideCodeActions(document, line(next, 1), { diagnostics: [] }, asking().token)) === undefined, 'nothing offered where nothing is wrong');
+  check((await provider.provideCodeActions(stub.document(sample, next, 'plaintext', version), line(next, lineOf(next, 'Foregroud')), { diagnostics: [] }, asking().token)) === undefined, 'nothing for a document of another language');
+
+  // Back to what the steps after are written against.
+  const back = version + 1;
+  change(text, back, [{ text }]);
+  await until('the document as it was to be looked at', () => shown().length === 0 && publishes().at(-1)?.version === back);
+});
+
+step('formatting: how the document should be laid out is asked of the server, and given to the editor as text edits, by the editor\'s settings', async () => {
+  check(state.formattingProvider?.selector.language === 'arazor' && state.rangeFormattingProvider?.selector.language === 'arazor', 'for Arazor documents');
+  // Two lines not at the depth they lie at; the rest as it should be.
+  const next = text.replace('    <TextBlock Text="十万行', '  <TextBlock Text="十万行').replace('        <CheckBox', '    <CheckBox');
+  const version = theDocument().version + 1;
+  change(next, version, [{ text: next }]);
+  await until('the document to be looked at', () => publishes().at(-1)?.version === version && shown().length === 0);
+  const document = theDocument();
+  const options = { tabSize: 4, insertSpaces: true };
+  const asked = (method) => sent(method).at(-1).params;
+
+  const edits = await state.formattingProvider.provider.provideDocumentFormattingEdits(document, options, asking().token);
+  const from = (edit) => offsetIn(next, edit.range.start);
+  check(Array.isArray(edits) && edits.length === 2 && edits.every((edit) => edit instanceof editor.api.TextEdit && edit.range instanceof editor.api.Range), 'a text edit for each line that is not as it should be, of the editor\'s own');
+  check([...edits].sort((one, other) => from(one) - from(other)).every((edit) => positionIn(next, from(edit)).character === 0), 'each from the start of its line');
+  check(withEdits(next, edits) === text, 'which lay the document out as it is written in the check');
+  check(asked('textDocument/formatting').textDocument.uri === uri && asked('textDocument/formatting').options.tabSize === 4 && asked('textDocument/formatting').options.insertSpaces === true && asked('textDocument/formatting').range === undefined, 'asked of the server with the settings of the editor, for the whole document');
+
+  // The editor's settings are what the server indents by.
+  const narrow = await state.formattingProvider.provider.provideDocumentFormattingEdits(document, { tabSize: 2, insertSpaces: true }, asking().token);
+  check(withEdits(next, narrow) === text.split('\n').map((line) => line.replace(/^ +/, (spaces) => ' '.repeat(spaces.length / 2))).join('\n'), 'indented by two where the editor says two');
+  check(asked('textDocument/formatting').options.tabSize === 2, 'asked with two');
+
+  // A selection: the lines it touches, each as it would be in the whole; the rest is not touched.
+  const of = (piece) => positionIn(next, next.indexOf(piece)).line;
+  const selection = new editor.api.Range(of('<CheckBox'), 0, of('<CheckBox'), next.split('\n')[of('<CheckBox')].length);
+  const part = await state.rangeFormattingProvider.provider.provideDocumentRangeFormattingEdits(document, selection, options, asking().token);
+  check(Array.isArray(part) && part.length === 1 && same(part[0].range, wholeLine(next, of('<CheckBox'))) && withEdits(next, part) === next.replace('    <CheckBox', '        <CheckBox'), 'only the line of the selection, as the whole would have it');
+  const askedOfRange = asked('textDocument/rangeFormatting');
+  check(askedOfRange.textDocument.uri === uri && askedOfRange.options.tabSize === 4 && same(askedOfRange.range, { start: selection.start, end: selection.end }), 'asked of the server for the document, the selection and the settings');
+  const whole = await state.rangeFormattingProvider.provider.provideDocumentRangeFormattingEdits(document, new editor.api.Range(0, 0, next.split('\n').length - 1, 0), options, asking().token);
+  check(withEdits(next, whole) === text, 'a selection over all of it comes to what formatting the document does');
+
+  // A document of another language is not touched, whatever its selection.
+  check((await state.formattingProvider.provider.provideDocumentFormattingEdits(stub.document(sample, next, 'plaintext', version), options, asking().token)) === undefined, 'nothing for a document of another language');
+  check((await state.rangeFormattingProvider.provider.provideDocumentRangeFormattingEdits(stub.document(sample, next, 'plaintext', version), selection, options, asking().token)) === undefined, 'the same of a selection');
+
+  // Back to what the steps after are written against; which is as it should be, and so has nothing to change.
+  const back = version + 1;
+  change(text, back, [{ text }]);
+  await until('the document as it was to be looked at', () => shown().length === 0 && publishes().at(-1)?.version === back);
+  check((await state.formattingProvider.provider.provideDocumentFormattingEdits(theDocument(), options, asking().token)) === undefined, 'what is as it should be is left alone: nothing to do');
+  check((await state.rangeFormattingProvider.provider.provideDocumentRangeFormattingEdits(theDocument(), new editor.api.Range(0, 0, text.split('\n').length - 1, 0), options, asking().token)) === undefined, 'the same of a selection');
 });
 
 step('completion: nothing is offered where nothing is written, and giving up is told to the server', async () => {

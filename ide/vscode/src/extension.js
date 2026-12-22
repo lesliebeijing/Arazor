@@ -554,11 +554,9 @@ async function provideCodeActions(document, range, context, token) {
   const actions = offered.map((from) => {
     const action = new vscode.CodeAction(from.title, from.kind ? new vscode.CodeActionKind(from.kind) : vscode.CodeActionKind.QuickFix);
     action.edit = workspaceEdit(from.edit, (uri) => uri !== mine);
-    action.diagnostics = (from.diagnostics ?? []).map((said) => new vscode.Diagnostic(
-      editorRange(said.range) ?? new vscode.Range(0, 0, 0, 0),
-      said.message,
-      said.severity === 2 ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error,
-    ));
+    // The diagnostic it takes away as the editor shows that one — where, how bad, who says it, its code — so that the
+    // editor knows the two are the same.
+    action.diagnostics = (from.diagnostics ?? []).map(asDiagnostic);
     return action;
   });
   return actions.filter((action) => action.edit);
@@ -759,19 +757,19 @@ function publish(params) {
   const open = vscode.workspace.textDocuments.find((document) => uriOf(document) === params.uri);
   // Diagnostics of a version that is not in the editor any more are not shown: the next ones are on their way.
   if (open && typeof params.version === 'number' && open.version !== params.version) return;
-  diagnostics.set(
-    vscode.Uri.parse(params.uri),
-    (params.diagnostics ?? []).map((from) => {
-      const diagnostic = new vscode.Diagnostic(
-        editorRange(from.range) ?? new vscode.Range(0, 0, 0, 0),
-        from.message,
-        from.severity === 2 ? vscode.DiagnosticSeverity.Warning : from.severity === 3 ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Error,
-      );
-      diagnostic.source = from.source;
-      diagnostic.code = from.code && typeof from.code === 'object' ? from.code.value : from.code;
-      return diagnostic;
-    }),
+  diagnostics.set(vscode.Uri.parse(params.uri), (params.diagnostics ?? []).map(asDiagnostic));
+}
+
+// What the server says of what is wrong, as a diagnostic of the editor's: where, how bad, who says it, and its code.
+function asDiagnostic(from) {
+  const diagnostic = new vscode.Diagnostic(
+    editorRange(from.range) ?? new vscode.Range(0, 0, 0, 0),
+    from.message,
+    from.severity === 2 ? vscode.DiagnosticSeverity.Warning : from.severity === 3 ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Error,
   );
+  diagnostic.source = from.source;
+  diagnostic.code = from.code && typeof from.code === 'object' ? from.code.value : from.code;
+  return diagnostic;
 }
 
 // --- files on disk ---
