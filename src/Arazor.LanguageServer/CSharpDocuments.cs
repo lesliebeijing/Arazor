@@ -21,7 +21,9 @@ internal static class CSharpDocuments
         var root = tree.GetRoot();
         if (offset < 0 || offset >= root.FullSpan.End) return null;
         var token = root.FindToken(offset);
-        if (token.Span.End <= offset) return null;
+        // What comes after a space, a comment or the last character of a line is the next token, which is elsewhere:
+        // nothing is there. The end of a name is on the name still (the line above).
+        if (token.Span.End <= offset || token.SpanStart > offset) return null;
         var model = compilation.GetSemanticModel(tree);
         ISymbol? symbol = token.Parent == null ? null : model.GetDeclaredSymbol(token.Parent);
         symbol ??= token.Parent == null ? null : model.GetSymbolInfo(token.Parent).Symbol;
@@ -39,8 +41,9 @@ internal static class CSharpDocuments
             : new HoverResult(markdown, document.RangeOf(point.Token.SpanStart, point.Token.Span.Length));
     }
 
+    /// <param name="provided">Whether what is declared in a referenced assembly is said to be in a document the service provides.</param>
     public static System.Collections.Generic.IReadOnlyList<DefinitionPlace>? Definition(
-        MarkupSnapshot markup, DocumentText document, string path, int offset)
+        MarkupSnapshot markup, DocumentText document, string path, int offset, bool provided = true)
     {
         if (At(markup, document, path, offset) is not { } point) return null;
         var named = new Named(new Written(point.Token.SpanStart, point.Token.Span.Length))
@@ -49,7 +52,7 @@ internal static class CSharpDocuments
             Tree = point.Tree,
             Tokens = new[] { point.Token },
         };
-        return Arazor.LanguageServer.Definition.At(markup, ArzFile.None, named);
+        return Arazor.LanguageServer.Definition.At(markup, ArzFile.None, named, provided);
     }
 
     private static bool IsNameCharacter(char c) => char.IsLetterOrDigit(c) || c == '_';

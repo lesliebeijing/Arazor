@@ -47,6 +47,13 @@ internal static class Settings
     }
 
     // "null" comes as a token too (settings: null, or [null] for a section nothing is set in): it has no children.
+    // What the section does not say stays as the session has it.
     private static ArazorSessionOptions? Of(JToken? section)
-        => section is { Type: JTokenType.Object } && section["diagnostics"] is { Type: JTokenType.Boolean } value ? new ArazorSessionOptions { Diagnostics = (bool)value } : null;
+    {
+        if (section is not { Type: JTokenType.Object }) return null;
+        var diagnostics = section["diagnostics"] is { Type: JTokenType.Boolean } errors ? (bool?)errors : null;
+        var documents = section["metadataDocuments"] is { Type: JTokenType.Boolean } provided ? (bool?)provided : null;
+        if (diagnostics == null && documents == null) return null;
+        return new ArazorSessionOptions { Diagnostics = diagnostics ?? true, MetadataDocuments = documents ?? true };
+    }
 }

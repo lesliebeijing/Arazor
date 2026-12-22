@@ -66,6 +66,27 @@ public sealed class DefinitionTests : IDisposable
         }
         """;
 
+    // A field of a class of the project, read and written from its property: a name in the project's own C# that is
+    // neither a local nor a parameter.
+    private const string Item = """
+        namespace App;
+
+        public class TodoItem
+        {
+            private string _title;
+
+            // What it is called.
+            public string Title
+            {
+                get => _title;
+                set => _title = value;
+            }
+            public int Id { get; }
+
+            public override string ToString() => "#" + Id + " " + Title;
+        }
+        """;
+
     private const string Page = """
         @using App
 
@@ -328,6 +349,43 @@ public sealed class DefinitionTests : IDisposable
         Assert.Contains("changed", hover!.Markdown, StringComparison.Ordinal);
         var place = await OnePlace(editor, "Services/Worker.cs", usage);
         Assert.Equal(Written(edited, "changed", 1), place.Range);
+    }
+
+    [Theory]
+    [InlineData("get => _title;", 9, 2)]
+    [InlineData("_title = value", 1, 3)]
+    public async Task A_field_in_a_C_sharp_document_hovers_and_goes_to_its_declaration(string at, int into, int occurrence)
+    {
+        Write("Services/TodoItem.cs", Item);
+        using var editor = Editor(sources: ["Services/TodoItem.cs"]);
+        editor.Open("Services/TodoItem.cs", Item);
+        await editor.SettleAsync();
+
+        var usage = On(Item, at, into);
+        var hover = await editor.HoverAsync("Services/TodoItem.cs", usage.Line, usage.Character);
+        Assert.Contains("_title", hover!.Markdown, StringComparison.Ordinal);
+        Assert.Equal(Written(Item, "_title", occurrence), hover.Range);
+        var place = await OnePlace(editor, "Services/TodoItem.cs", usage);
+        Assert.Equal(Full("Services/TodoItem.cs"), place.Path);
+        Assert.Equal(Written(Item, "_title", 1), place.Range);
+    }
+
+    // Where nothing is written — a comment, the indentation before a declaration, an empty line — nothing is hovered
+    // either: not the declaration that happens to be the next thing the compiler reads.
+    [Fact]
+    public async Task Nothing_is_hovered_in_a_C_sharp_document_where_nothing_is_written()
+    {
+        Write("Services/TodoItem.cs", Item);
+        using var editor = Editor(sources: ["Services/TodoItem.cs"]);
+        editor.Open("Services/TodoItem.cs", Item);
+        await editor.SettleAsync();
+
+        var id = SessionTests.At(Item, "public int Id");
+        foreach (var position in new[] { On(Item, "// What it is called.", 5), On(Item, "public override string", -10), new TextPosition(id.Line + 1, 0) })
+        {
+            Assert.Null(await editor.HoverAsync("Services/TodoItem.cs", position.Line, position.Character));
+            Assert.Null(await editor.DefinitionAsync("Services/TodoItem.cs", position));
+        }
     }
 
     [Fact]

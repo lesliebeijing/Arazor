@@ -57,6 +57,13 @@ public sealed class ArazorSessionOptions
 {
     /// <summary>False leaves the reporting of errors to whoever else reports them (the C# extension, for instance).</summary>
     public bool Diagnostics { get; set; } = true;
+
+    /// <summary>
+    /// False has what is declared in a referenced assembly said to be nowhere (<see cref="Metadata"/>): for an editor that
+    /// cannot show the documents the service provides. Reading a type out of its assembly takes a moment, and is not
+    /// spent then.
+    /// </summary>
+    public bool MetadataDocuments { get; set; } = true;
 }
 
 /// <summary>
@@ -110,6 +117,7 @@ public sealed class ArazorSession : IDisposable
     private CancellationTokenSource? _building;
     private long _changes;
     private bool _diagnostics = true;
+    private volatile bool _metadataDocuments = true;
 
     private sealed class ProjectState(string path)
     {
@@ -140,7 +148,11 @@ public sealed class ArazorSession : IDisposable
     {
         _loader = loader;
         _log = log;
-        if (options != null) _diagnostics = options.Diagnostics;
+        if (options != null)
+        {
+            _diagnostics = options.Diagnostics;
+            _metadataDocuments = options.MetadataDocuments;
+        }
         _loop = Task.Run(LoopAsync);
     }
 
@@ -153,6 +165,7 @@ public sealed class ArazorSession : IDisposable
         (string Path, int Version)[] open;
         lock (_gate)
         {
+            _metadataDocuments = options.MetadataDocuments;
             if (_diagnostics == options.Diagnostics) return;
             _diagnostics = options.Diagnostics;
             open = _documents.Select(pair => (pair.Key, pair.Value.Version)).ToArray();
@@ -369,7 +382,7 @@ public sealed class ArazorSession : IDisposable
             await _answers.WaitAsync(cancellation).ConfigureAwait(false);
             try
             {
-                return CSharpDocuments.Definition(document.Markup, document.Document, path, document.Document.OffsetAt(position));
+                return CSharpDocuments.Definition(document.Markup, document.Document, path, document.Document.OffsetAt(position), _metadataDocuments);
             }
             finally
             {
@@ -378,7 +391,7 @@ public sealed class ArazorSession : IDisposable
         }
         if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
         if (await NameAtAsync(looked, position, cancellation).ConfigureAwait(false) is not { } named) return null;
-        return Definition.At(looked.Markup, looked.File, named);
+        return Definition.At(looked.Markup, looked.File, named, _metadataDocuments);
     }
 
     /// <summary>

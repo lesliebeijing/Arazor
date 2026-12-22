@@ -74,10 +74,10 @@ public sealed class MetadataTests : IDisposable
         return new TextPosition(at.Line, at.Character + into);
     }
 
-    private async Task<SessionTests.Editor> Opened()
+    private async Task<SessionTests.Editor> Opened(ArazorSessionOptions? options = null)
     {
         Metadata.Trace = line => Console.WriteLine(line);
-        var editor = new SessionTests.Editor(_root, null, new ProjectSnapshot(Full("App.csproj"), GeneratorTests.ReferencePaths(), [Full("Controls/MyButton.cs")],
+        var editor = new SessionTests.Editor(_root, options, new ProjectSnapshot(Full("App.csproj"), GeneratorTests.ReferencePaths(), [Full("Controls/MyButton.cs")],
             [Full("Views/Page.arazor")], new ProjectOptions("App", "latest", "enable", ["DEBUG", "TRACE"])));
         editor.Open("Views/Page.arazor", Page);
         await editor.SettleAsync();
@@ -93,6 +93,23 @@ public sealed class MetadataTests : IDisposable
         var text = await editor.Session.MetadataTextAsync(place.Path, TestContext.Current.CancellationToken);
         Assert.NotNull(text);
         return (place, text!);
+    }
+
+    [Fact]
+    public async Task What_a_referenced_assembly_declares_is_nowhere_for_an_editor_that_shows_no_document_of_the_service()
+    {
+        // Not read out of any assembly then: for an editor that cannot open the documents, the moment it takes is wasted.
+        using var editor = await Opened(new ArazorSessionOptions { MetadataDocuments = false });
+        editor.Open("Controls/MyButton.cs", Control);
+        await editor.SettleAsync();
+
+        Assert.Null(await editor.DefinitionAsync("Views/Page.arazor", On(Page, "<StackPanel", 1)));
+        Assert.Null(await editor.DefinitionAsync("Controls/MyButton.cs", On(Control, "Avalonia.Controls.Button", 21)));
+        // What the project declares itself is in its files, as ever; and what it says of it is hovered as before.
+        var own = Assert.Single((await editor.DefinitionAsync("Views/Page.arazor", On(Page, "<MyButton", 1)))!);
+        Assert.Equal(Full("Controls/MyButton.cs"), own.Path);
+        var panel = On(Page, "<StackPanel", 1);
+        Assert.Contains("StackPanel", (await editor.HoverAsync("Views/Page.arazor", panel.Line, panel.Character))!.Markdown, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -32,14 +32,18 @@ internal static class Definition
     /// <summary>The first line of a file: where a file that is a component is.</summary>
     private static readonly TextRange Start = new(new TextPosition(0, 0), new TextPosition(0, 0));
 
-    public static IReadOnlyList<DefinitionPlace>? At(MarkupSnapshot markup, ArzFile file, Named named)
+    /// <param name="provided">
+    /// Whether what is declared in a referenced assembly is said to be in a document the service provides
+    /// (<see cref="Metadata"/>). False: nowhere, and nothing is read out of any assembly.
+    /// </param>
+    public static IReadOnlyList<DefinitionPlace>? At(MarkupSnapshot markup, ArzFile file, Named named, bool documents = true)
     {
         // A component is a file: there it is, from its first line.
         if (named.Component is { } component) return [new DefinitionPlace(component.File.Path, Start)];
         var symbol = named.Imported ?? Naming.In(markup.Compiled, named.Symbol);
         var places = Places(markup, file, named, symbol);
         // What is declared in a referenced assembly is in no file: the server provides a document for it.
-        if (places.Count == 0 && symbol != null && markup.Compiled is { } compiled)
+        if (documents && places.Count == 0 && symbol != null && markup.Compiled is { } compiled)
         {
             var provided = named.Imported is INamespaceSymbol ns ? Metadata.Listing(ns.ToDisplayString(), markup.Project.Path)
                 : Naming.InAssembly(named.Symbol) || Naming.InAssembly(named.Imported) ? Metadata.Place(compiled, markup.Project.Path, symbol) : null;
