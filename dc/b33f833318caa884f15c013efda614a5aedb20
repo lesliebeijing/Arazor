@@ -1,0 +1,29 @@
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_45b80cbaa8c171 208
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_08dfca84f6a918 1092-1308
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_9aa1a1ca31b1bb 1171,1183-1187,1274-1278,1705,1730-1744
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_dad447fa65c533 204-206
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_f7465374216716 1557-1630
+tests/Arazor.Tests/RandomizedTests.cs
+  s_d3d792f6c49638::t_0eaae5184a47de 137-138,224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "dcb33f833318caa884f15c013efda614a5aedb20",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
