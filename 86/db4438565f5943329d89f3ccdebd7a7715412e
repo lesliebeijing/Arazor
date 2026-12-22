@@ -1,0 +1,27 @@
+src/Arazor.LanguageServer/Completion.cs
+  s_d3d792f6c49638::t_6d97d673f615d4 143-147,177-178,180,202
+src/Arazor.LanguageServer/Hover.cs
+  s_d3d792f6c49638::t_590eacec46c257 88-92,94
+src/Arazor.LanguageServer/Naming.cs
+  s_d3d792f6c49638::t_e0818ab6671424 175,177-178,197-202,206-207,221-222,246-252
+src/Arazor.LanguageServer/Symbols.cs
+  s_d3d792f6c49638::t_5aa38164c817d0 136,138,144-146
+tests/Arazor.Tests/TemplateLanguageTests.cs
+  s_d3d792f6c49638::t_3c1fea8d05b917 1-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "86db4438565f5943329d89f3ccdebd7a7715412e",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
