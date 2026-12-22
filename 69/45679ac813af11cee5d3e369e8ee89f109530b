@@ -1,0 +1,46 @@
+src/Arazor.LanguageServer/Server/Handlers.cs
+  s_d3d792f6c49638::t_38e440273fa05e 116-117
+  h_b6170ff743a2db 91-115,118-128
+tests/Arazor.Tests/SignatureHelpTests.cs
+  h_b6170ff743a2db 7,45,47-48,114-115,133,155-156,164,170-171,174-178,252
+  s_d3d792f6c49638::t_91341e5879cfbb 165
+  s_d3d792f6c49638::t_9d2fbb71ab166a 1-6,8-44,46,49-113,116-132,134-154,157-163,166-169,172-173,179-251,253-254
+  s_d3d792f6c49638::t_12aa5c2e057ab8 255-289
+src/Arazor.LanguageServer/Signatures.cs
+  s_d3d792f6c49638::t_f4c1175a1c73cc 80
+  s_d3d792f6c49638::t_058f4faa6b07cf 1-79,81-163
+src/Arazor.LanguageServer/CSharpDocuments.cs
+  s_d3d792f6c49638::t_93ba62943845d4 58-67
+src/Arazor.LanguageServer/Program.cs
+  s_d3d792f6c49638::t_4788784e318330 184
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_f0ca2224f6d5e3 414-455
+src/Arazor.LanguageServer/Symbols.cs
+  s_d3d792f6c49638::t_8780a96e7f4502 94-95,104-110,133
+tests/Arazor.Tests/SessionTests.cs
+  s_d3d792f6c49638::t_0a00c6eb921c55 139-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6945679ac813af11cee5d3e369e8ee89f109530b",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 18
+      }
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
