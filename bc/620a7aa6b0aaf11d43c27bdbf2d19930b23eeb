@@ -1,0 +1,39 @@
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_548cfca58476ce 929-930,992-998,1003,1006,1008-1019
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_dc8e992c1436b6 780-781,789-791,991-1020
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_9e6ccfddfaca27 1855,1900,1907,1911,1915-2004
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_edc5225a3f89d7 83-88
+src/Arazor.LanguageServer/Completion.cs
+  s_d3d792f6c49638::t_1ee70f4f42bb43 147,178-179,181,194-200,202,233,236-239
+src/Arazor.LanguageServer/Symbols.cs
+  s_d3d792f6c49638::t_8534053b2b2199 136
+tests/Arazor.Tests/CompletionTests.cs
+  s_d3d792f6c49638::t_e1368ff0c2cbf1 687,696,698-749
+tests/Arazor.Tests/ComponentBindTests.cs
+  s_d3d792f6c49638::t_9c1c6cd8614aad 1-65
+tests/Arazor.Tests/Fixtures/Bound/NameBox.arazor
+  s_d3d792f6c49638::t_6e8d05247d7bf3 1-19
+tests/Arazor.Tests/Fixtures/Bound/NameBoxHost.arazor
+  s_d3d792f6c49638::t_35beb522315b90 1-24
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_d1fd7244e22d02 1116-1225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "bc620a7aa6b0aaf11d43c27bdbf2d19930b23eeb",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
