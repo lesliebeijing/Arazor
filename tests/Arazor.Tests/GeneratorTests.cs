@@ -1114,6 +1114,116 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_component_is_bound_through_its_callback_and_after_runs_once_the_target_is_written()
+    {
+        const string box = """
+            <TextBox Text="@Value" />
+
+            @code {
+                [Param] public string? Value { get; set; }
+                [Param] public Action<string?>? ValueChanged { get; set; }
+                [Param] public bool Flag { get; set; }
+                [Param] public System.Func<bool, System.Threading.Tasks.Task>? FlagChanged { get; set; }
+                [Param] public System.Func<bool, System.Threading.Tasks.Task>? OnFlagChanged { get; set; }
+            }
+            """;
+        const string page = """
+            <StackPanel>
+                <Box @bind-Value="_name" @bind:after="Recount()" />
+                <Solo @bind="Other" />
+                <Box @bind-Flag="_flag" @bind:after="_count++" />
+                <TextBox @bind-Text="_draft" @bind:after="Recount" />
+            </StackPanel>
+
+            @code {
+                [State] private string _name = "";
+                [State] private string _draft = "";
+                [State] private int _count;
+                [State] private bool _flag;
+                public string Other { get; set; } = "";
+                private void Recount() { _count++; }
+            }
+            """;
+        const string solo = """
+            <TextBox Text="@Value" />
+
+            @code {
+                [Param] public string? Value { get; set; }
+                [Param] public Action<string?>? ValueChanged { get; set; }
+            }
+            """;
+        var run = Run(true, ("/src/Box.arazor", box), ("/src/Solo.arazor", solo), ("/src/Page.arazor", page));
+        Assert.Empty(Errors(run));
+        var code = Regex.Replace(run.Generated.Substring(run.Generated.IndexOf("/// <summary>Generated from Page.arazor", StringComparison.Ordinal)),
+            @"^#line[^\n]*\n", "", RegexOptions.Multiline);
+
+        // The value goes in as any bound attribute does...
+        AssertCode(@"__s0\.Effect\(\(\) => \{ __c\d+\.Value = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(_name\); \}\);", code);
+        // ...and comes back through the callback, whose parameters are as declared, the last one the new value. What
+        // @bind:after says runs once the target was written: a method's name is called, statements end where they should.
+        AssertCode(@"__c\d+\.ValueChanged = \(string\? __arzArg0\) => \{ _name = __arzArg0; Recount\(\); \};", code);
+        // @bind alone: the one parameter that has a callback handing its value back.
+        AssertCode(@"__c\d+\.ValueChanged = \(string\? __arzArg0\) => \{ Other = __arzArg0; \};", code);
+        // A callback that returns a task: async, so that it can be waited for.
+        AssertCode(@"__c\d+\.FlagChanged = async \(bool __arzArg0\) => \{ _flag = __arzArg0; _count\+\+; \};", code);
+        // On a control too: after the value was read from it.
+        AssertCode(@"__c\d+\.PropertyChanged \+= \(__arzSender, __arzArgs\) => \{ if \(__arzArgs\.Property == global::Avalonia\.Controls\.TextBox\.TextProperty\) \{ _draft = __c\d+\.Text; Recount\(\); \} \};", code);
+    }
+
+    [Fact]
+    public void What_is_wrong_with_a_binding_on_a_component_is_said()
+    {
+        const string box = """
+            <TextBox Text="@Value" />
+
+            @code {
+                [Param] public string? Value { get; set; }
+                [Param] public int Other { get; set; }
+                [Param] public Action<int>? OtherChanged { get; set; }
+                [Param] public bool Picked { get; set; }
+                [Param] public Action<bool>? OnPickedChanged { get; set; }
+                [Param] public string? Title { get; set; }
+                [Param] public Action<int>? TitleChanged { get; set; }
+                [Param] public string? Note { get; set; }
+                [Param] public System.Func<string?, bool>? NoteChanged { get; set; }
+                [Param] public object? Tag { get; set; }
+                [Param] public Action<object?>? TagChanged { get; set; }
+            }
+            """;
+        const string code = "\n\n@code {\n    [State] private string _name = \"\";\n    [State] private int _count;\n}";
+
+        Diagnostic One(string markup, string id, params string[] words)
+        {
+            var said = Assert.Single(Run(true, ("/src/Box.arazor", box), ("/src/Page.arazor", markup + code)).Diagnostics,
+                diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Id == id);
+            foreach (var word in words) Assert.Contains(word, said.GetMessage().ToString());
+            return said;
+        }
+
+        // No callback handing the value back: said, with how to declare one.
+        One("<Box @bind-Value=\"_name\" />", "ARZ0008", "ValueChanged", "OnValueChanged", "XxxChanged");
+        // @bind alone, with more than one parameter to bind: which one has to be written.
+        One("<Box @bind=\"_name\" />", "ARZ0008", "有几个可绑定的参数", "Other", "Picked");
+        // A callback whose last parameter is not the parameter's type: it cannot hand the value back.
+        One("<Box @bind-Title=\"_name\" />", "ARZ0008", "TitleChanged", "最后一个参数", "string?");
+        // A callback that gives back something the target cannot take.
+        One("<Box @bind-Tag=\"_name\" />", "ARZ0007", "object", "写不进目标", "string");
+        // A value the parameter cannot take.
+        One("<Box @bind-Picked=\"_name\" />", "ARZ0007", "string", "bool");
+        // A callback that returns something: it is not one to hand a value back with.
+        One("<Box @bind-Note=\"_name\" />", "ARZ0008", "NoteChanged", "void", "Task");
+        // The event bound to is the component's own callback: there is nothing to choose.
+        One("<Box @bind-Value=\"_name\" @bind:event=\"TextChanged\" />", "ARZ0002", "@bind:event");
+        // @bind:after is of a binding.
+        var loose = Assert.Single(Errors(Run(true, ("/src/Box.arazor", box), ("/src/Page.arazor", "<Box @bind:after=\"Recount()\" />" + code))));
+        Assert.Contains("@bind:after", loose.GetMessage().ToString());
+
+        // A component with nothing to bind: said too.
+        var none = Assert.Single(Errors(Run(true, ("/src/Plain.arazor", "<TextBlock Text=\"a\" />"), ("/src/Page.arazor", "<Plain @bind=\"_name\" />" + code))));
+        Assert.Contains("没有可绑定的参数", none.GetMessage().ToString());
+    }
+
+    [Fact]
     public void Inline_text_children_become_native_inline_objects_not_child_controls()
     {
         const string source = """

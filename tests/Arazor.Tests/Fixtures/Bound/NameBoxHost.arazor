@@ -1,0 +1,24 @@
+@*
+  Bound by the name of the parameter, and by @bind alone (the one parameter that has a callback); @bind:after says what
+  runs once the value was written back.
+*@
+<StackPanel Spacing="6">
+    <NameBox @bind-Value="_name" @bind:after="Recount()" Name="bound" />
+    <NameBox @bind="_other" @bind:after="_count++" Name="solo" />
+    <TextBlock Text="@_name" Name="shown" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+    [State] private string _other = "";
+    [State] private int _count;
+
+    public string Typed => _name;
+    public string Other => _other;
+    public int After => _count;
+
+    public void Give(string text) => _name = text;
+    public void GiveOther(string text) => _other = text;
+
+    private void Recount() { _count++; }
+}

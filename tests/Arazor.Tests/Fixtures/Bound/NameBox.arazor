@@ -1,0 +1,19 @@
+@*
+  An input component: the value comes in through Value and goes out through ValueChanged, whose last parameter is the
+  new value — what a control does through its XxxChanged event. Whoever uses it writes @bind-Value="…".
+*@
+<Border BorderBrush="Gray" BorderThickness="1" Padding="6,2">
+    <TextBox Text="@Value" @onTextChanged="Changed" Name="box" />
+</Border>
+
+@code {
+    [Param] public string? Value { get; set; }
+    [Param] public Action<string?>? ValueChanged { get; set; }
+
+    /// <summary>What is typed is handed back; what was given from outside is not handed back again.</summary>
+    private void Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        var text = ((Avalonia.Controls.TextBox)sender!).Text;
+        if (text != Value) ValueChanged?.Invoke(text);
+    }
+}

@@ -80,6 +80,12 @@ internal sealed class ArzBindAttribute : ArzAttribute
     public string Target = "";
     public string? EventOverride;
 
+    /// <summary>What <c>@bind:after</c> says runs once the target was written: a method's name, or statements.</summary>
+    public string? After;
+
+    /// <summary>Where <see cref="After"/> starts in the file, or -1 when it is not the file's own text.</summary>
+    public int AfterOffset = -1;
+
     /// <summary>Where <see cref="Target"/> starts in the file, or -1 when the target is not the file's own text.</summary>
     public int TargetOffset = -1;
 }

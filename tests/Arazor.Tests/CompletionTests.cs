@@ -684,7 +684,7 @@ public sealed class CompletionTests : IDisposable
     }
 
     [Fact]
-    public async Task On_a_component_the_callbacks_are_its_properties_and_binding_is_not_written()
+    public async Task On_a_component_the_callbacks_are_its_properties_and_nothing_is_bound_where_no_parameter_has_a_callback()
     {
         var items = await Offered("<Counter @|");
         var tick = One(items, "@onTick");
@@ -693,9 +693,60 @@ public sealed class CompletionTests : IDisposable
         Assert.Equal("Func<Control>?", One(items, "@onHeader").Detail);
         Assert.Contains("Step", Labels(await Offered("<Counter |")));
 
-        // Not the events of the Control it is, and no binding.
+        // Not the events of the Control it is, and no binding: no parameter has a callback handing its value back.
         Assert.DoesNotContain(items, item => item.Label.StartsWith("@on", StringComparison.Ordinal) && item.Label is not ("@onTick" or "@onHeader"));
-        Assert.DoesNotContain(items, item => item.Label.StartsWith("@bind", StringComparison.Ordinal));
+        Assert.DoesNotContain(items, item => item.Label is "@bind" || item.Label.StartsWith("@bind-", StringComparison.Ordinal));
+    }
+
+    private const string Input = """
+        <TextBox Text="@Value" />
+
+        @code {
+            [Param] public string? Value { get; set; }
+            [Param] public Action<string?>? ValueChanged { get; set; }
+            [Param] public string? Hint { get; set; }
+        }
+        """;
+
+    [Fact]
+    public async Task On_a_component_binding_is_written_for_a_parameter_that_has_a_callback_handing_its_value_back()
+    {
+        // Its own editor: the project has an input component next to the page.
+        using var editor = Editor(true, Project("Views/Counter.arazor", "Views/Input.arazor"));
+        editor.Open("Views/Counter.arazor", Counter);
+        editor.Open("Views/Input.arazor", Input);
+        editor.Open("Views/Page.arazor", string.Empty);
+        var version = 1;
+        async Task<IReadOnlyList<CompletionItem>> Offered(string marked)
+        {
+            var (text, at) = Cursor(marked);
+            editor.Replace("Views/Page.arazor", text, ++version);
+            await editor.SettleAsync();
+            return (await editor.CompleteAsync("Views/Page.arazor", at)) ?? [];
+        }
+
+        var items = await Offered("<Input @|");
+        var bound = One(items, "@bind-Value");
+        Assert.Contains("string? Value { get; set; }", bound.Documentation, StringComparison.Ordinal);
+        Assert.Contains("ValueChanged", bound.Documentation, StringComparison.Ordinal);
+        // Not for a parameter nothing hands back.
+        Assert.DoesNotContain("@bind-Hint", Labels(items));
+        // @bind alone where it is the one parameter to bind.
+        Assert.Equal("默认参数 Value", One(items, "@bind").Detail);
+        // @bind:after goes with a binding, on a component and on a control; @bind:event is a control's.
+        Assert.Contains("@bind:after", Labels(await Offered("<Input @bind-Value=\"Draft\" @|")));
+        Assert.Contains("@bind:after", Labels(await Offered("<TextBox @bind-Text=\"Draft\" @|")));
+        Assert.DoesNotContain("@bind:after", Labels(await Offered("<Input @|")));
+        Assert.DoesNotContain("@bind:event", Labels(await Offered("<Input @bind-Value=\"Draft\" @|")));
+        Assert.Contains("@bind:event", Labels(await Offered("<TextBox @bind-Text=\"Draft\" @|")));
+
+        // What it says of itself.
+        editor.Replace("Views/Page.arazor", "<Input @bind-Value=\"Draft\" @bind:after=\"Recount()\" />", ++version);
+        await editor.SettleAsync();
+        const string page = "<Input @bind-Value=\"Draft\" @bind:after=\"Recount()\" />";
+        var on = SessionTests.At(page, "@bind:after");
+        var hover = await editor.HoverAsync("Views/Page.arazor", on.Line, on.Character + 2);
+        Assert.Contains("写回目标之后", hover!.Markdown, StringComparison.Ordinal);
     }
 
     [Fact]

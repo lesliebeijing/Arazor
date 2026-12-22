@@ -1852,7 +1852,7 @@ internal sealed class Emitter
         var semantic = tag.Semantic;
         if (tag.Kind == ArzKind.Component)
         {
-            Warn("ARZ0008", "组件上的 @bind 暂不支持：用 @属性=\"值\" 传值，用 @on回调 接收变更", bind.Offset);
+            EmitComponentBind(tag, v, bind, ctx);
             return;
         }
         property ??= ArzTarget.DefaultBindPropertyOf(tag.Name);
@@ -1897,18 +1897,109 @@ internal sealed class Emitter
 
         var nullableBoolean = member != null ? ArzBinder.IsNullableBoolean(member) : property == "IsChecked";
         var target = U(bind.Target, bind.TargetOffset);
+        var after = After(bind);
         Map(bind.Offset);
         L(Effect(ctx, bind.Target, v + "." + property + " = " + target));
         Map(bind.Offset);
         var read = v + "." + property + (nullableBoolean ? " == true" : string.Empty);
         if (eventName != null)
         {
-            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + target + " = " + read + "; };");
+            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + target + " = " + read + ";" + after + " };");
         }
         else
         {
-            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + target + " = " + read + "; } };");
+            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + target + " = " + read + ";" + after + " } };");
         }
+    }
+
+    /// <summary>
+    /// <c>@bind-Xxx="target"</c> on a component: the value goes into the parameter <c>Xxx</c> as any bound attribute does, and
+    /// comes back through the component's callback — <c>XxxChanged</c>, or <c>OnXxxChanged</c>, whose last parameter is the
+    /// new value — which writes the target. <c>@bind</c> alone binds the one parameter that has such a callback. With
+    /// <c>@bind:after</c>, what it says runs once the target was written.
+    /// </summary>
+    private void EmitComponentBind(TagInfo tag, string v, ArzBindAttribute bind, Ctx ctx)
+    {
+        const string how = "（在 @code 里声明：[Param] public Action<值的类型>? XxxChanged { get; set; }，回调的最后一个参数是新值）";
+        if (!tag.Resolved)
+        {
+            // Without the type there are no parameters and no callbacks to bind through.
+            Warn("ARZ0008", "没有 '" + tag.Name + "' 的类型信息，不能在它上面 @bind（要绑定，得知道它的参数和回调）", bind.Offset);
+            return;
+        }
+        if (bind.EventOverride != null) Warn("ARZ0002", "组件上的 @bind 不用 @bind:event：值是通过组件的回调回来的", bind.Offset);
+        if (bind.Target.Length == 0)
+        {
+            Warn("ARZ0008", "@bind 需要一个可赋值的目标表达式", bind.Offset);
+            return;
+        }
+        var property = bind.Property;
+        if (property == null)
+        {
+            var bindable = _binder!.BindableProperties(_file, tag.Semantic!);
+            if (bindable.Count != 1)
+            {
+                Warn("ARZ0008", bindable.Count == 0
+                        ? "组件 '" + tag.Name + "' 没有可绑定的参数：要有成对的 Xxx 参数和 XxxChanged（或 OnXxxChanged）回调" + how
+                        : "组件 '" + tag.Name + "' 有几个可绑定的参数（" + string.Join("、", bindable.Select(member => member.Name)) + "），写明是哪一个：@bind-" + bindable[0].Name + "=\"…\"",
+                    bind.Offset);
+                return;
+            }
+            property = bindable[0].Name;
+        }
+        var member = _binder!.ResolveProperty(_file, tag.Semantic!, property, out var error);
+        if (member == null)
+        {
+            Warn("ARZ0006", error!, bind.Offset);
+            return;
+        }
+        var callback = _binder.ChangeCallbackOf(_file, tag.Semantic!, property, member, out var near);
+        var delegateType = (INamedTypeSymbol)member.Type;
+        if (callback == null)
+        {
+            Warn("ARZ0008", near != null
+                    ? "回调 '" + near.Name + "' 的最后一个参数要是 " + delegateType.ToDisplayString() + "（参数 " + property + " 的类型），它才能把新值交回来"
+                    : "组件 '" + tag.Name + "' 没有回调属性 '" + property + "Changed' 或 'On" + property + "Changed" + "'" + how,
+                bind.Offset);
+            return;
+        }
+        var callbackType = (INamedTypeSymbol)callback.Type;
+        if (!ArzBinder.ReturnsNothingOrTask(callbackType))
+        {
+            Warn("ARZ0008", "回调 '" + callback.Name + "' 要返回 void 或 Task，才能把新值交回来", bind.Offset);
+            return;
+        }
+        var (value, back) = ArzBinder.TypesOfBind(member, callback);
+        // What the target is, where the compiler can say: both ways have to be a conversion C# makes by itself.
+        if (_binder.TypeOf(_file, bind.Target) is { } targetType)
+        {
+            if (!SymbolEqualityComparer.Default.Equals(targetType, value) && !_binder.Fits(targetType, value))
+                Warn("ARZ0007", "目标 (" + bind.Target + ") 是 " + targetType.ToDisplayString() + "，给不了参数 '" + property + "'（" + value.ToDisplayString() + "）", bind.TargetOffset >= 0 ? bind.TargetOffset : bind.Offset);
+            else if (back != null && !SymbolEqualityComparer.Default.Equals(back, targetType) && !_binder.Fits(back, targetType))
+                Warn("ARZ0007", "回调 '" + callback.Name + "' 交回来的是 " + back.ToDisplayString() + "，写不进目标 (" + bind.Target + "：" + targetType.ToDisplayString() + ")", bind.TargetOffset >= 0 ? bind.TargetOffset : bind.Offset);
+        }
+
+        var target = U(bind.Target, bind.TargetOffset);
+        var given = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + target + ")" : target;
+        Map(bind.Offset);
+        L(Effect(ctx, bind.Target, Assign(v, member, given)));
+
+        // The callback: its parameters as they are declared, the last one the new value; async where it returns a task.
+        var invoke = callbackType.DelegateInvokeMethod!;
+        var last = "__arzArg" + (invoke.Parameters.Length - 1);
+        var parameters = string.Join(", ", invoke.Parameters.Select((parameter, i) => parameter.Type.ToDisplayString() + " __arzArg" + i));
+        Map(bind.Offset);
+        L(v + "." + callback.Name + " = " + (ArzBinder.ReturnsTask(callbackType) ? "async " : string.Empty) + "(" + parameters + ") => { " + target + " = " + last + ";" + After(bind) + " };");
+    }
+
+    /// <summary>What <c>@bind:after</c> says, to go after the target was written: a method's name is called, statements end with a ";".</summary>
+    private string After(ArzBindAttribute bind)
+    {
+        if (bind.After == null) return string.Empty;
+        var code = U(bind.After, bind.AfterOffset).TrimEnd();
+        if (code.Length == 0) return string.Empty;
+        if (ClassifyHandler(bind.After) == HandlerForm.MethodGroup) return " " + code + "();";
+        return " " + code + (code.EndsWith(";") || code.EndsWith("}") ? string.Empty : ";");
     }
 
     private void EmitElementContent(ArzElement element, string v, TagInfo tag, Ctx ctx)

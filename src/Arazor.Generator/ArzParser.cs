@@ -926,6 +926,8 @@ internal sealed class ArzParser
         attributes = new List<ArzAttribute>();
         var written = new HashSet<string>(StringComparer.Ordinal);
         string? bindEvent = null;
+        string? bindAfter = null;
+        var bindAfterOffset = -1;
         var selfClosing = false;
 
         while (true)
@@ -987,16 +989,34 @@ internal sealed class ArzParser
                 continue;
             }
 
+            if (name == "@bind:after")
+            {
+                bindAfter = value;
+                bindAfterOffset = valueOffset;
+                continue;
+            }
+
             var attribute = Classify(name, value, attrStart, valueOffset);
             if (attribute != null) attributes.Add(attribute);
         }
 
+        var bound = attributes.OfType<ArzBindAttribute>().FirstOrDefault();
         if (bindEvent != null)
         {
-            var bind = attributes.OfType<ArzBindAttribute>().FirstOrDefault();
-            if (bind == null)
+            if (bound == null)
                 _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:event 必须和 @bind-属性 写在同一个元素上", elementStart));
-            else bind.EventOverride = bindEvent;
+            else bound.EventOverride = bindEvent;
+        }
+        if (bindAfter != null)
+        {
+            if (bound == null)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:after 必须和 @bind-属性 写在同一个元素上：它是绑定写回目标之后要运行的", elementStart));
+            else
+            {
+                var (after, afterOffset) = CodeOf(bindAfter, bindAfterOffset);
+                bound.After = after;
+                bound.AfterOffset = afterOffset;
+            }
         }
 
         return selfClosing;

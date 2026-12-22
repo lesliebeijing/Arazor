@@ -777,7 +777,8 @@ internal sealed class ArzBinder
     }
 
     /// <summary>
-    /// The properties <c>@bind-…</c> is written for: those with an <c>XxxChanged</c> event to listen to, and the one
+    /// The properties <c>@bind-…</c> is written for. On a component: its parameters that have a callback handing the new
+    /// value back (<see cref="ChangeCallbackOf"/>). On a control: those with an <c>XxxChanged</c> event to listen to, and the one
     /// <c>@bind</c> alone binds by default. Any settable property with change notification can be bound; these are
     /// the ones made for input, so only those whose value is something typed in or chosen (a number, a boolean,
     /// a text, a point), not what a control is made of (<c>DataContext</c> has a Changed event too).
@@ -785,6 +786,9 @@ internal sealed class ArzBinder
     public IReadOnlyList<ArzMember> BindableProperties(ArzFile file, ArzTag tag)
     {
         var settable = SettableProperties(file, tag);
+        // A component: a parameter with a callback that hands the new value back (XxxChanged, or OnXxxChanged).
+        if (tag.Kind == ArzKind.Component)
+            return settable.Where(member => ChangeCallbackOf(file, tag, member.Name, member, out _) is { } callback && ReturnsNothingOrTask((INamedTypeSymbol)callback.Type)).ToList();
         var result = settable.Where(member => ResolveEvent(tag, member.Name + "Changed") != null && IsAValue(member)).ToList();
         if (ArzTarget.DefaultBindPropertyOf(tag.Name) is { } byDefault && result.All(member => member.Name != byDefault))
         {
@@ -983,6 +987,36 @@ internal sealed class ArzBinder
     /// <summary>The parameters a value bound on a component is given to and taken from: of <c>Xxx</c>, what it is set with; of the callback, what it hands back (its last parameter).</summary>
     public static (ITypeSymbol Value, ITypeSymbol? Back) TypesOfBind(ArzMember member, ArzMember? callback)
         => (WithoutNull(member.Type), callback?.Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: > 0 } invoke } ? WithoutNull(invoke.Parameters[invoke.Parameters.Length - 1].Type) : null);
+
+    /// <summary>The type an expression written in the markup has, where the compiler can say: null for an error type, or where it cannot.</summary>
+    public ITypeSymbol? TypeOf(ArzFile file, string text)
+    {
+        if (!_scopes.TryGetValue(file, out var scope)) return null;
+        var expression = ParseExpression(text);
+        if (expression == null) return null;
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        return info.Type == null || info.Type.TypeKind == TypeKind.Error ? null : info.Type;
+    }
+
+    /// <summary>Whether a value of one type can be given where the other is asked for, the way C# converts by itself.</summary>
+    public bool Fits(ITypeSymbol from, ITypeSymbol to) => IsImplicit(from, to);
+
+    /// <summary>
+    /// Whether a delegate, when called, is done when it returns void or a task that can be waited for: what a handler of
+    /// it can be written as (plain, or <c>async</c> where it returns a task).
+    /// </summary>
+    public static bool ReturnsNothingOrTask(INamedTypeSymbol delegateType)
+    {
+        var type = delegateType.DelegateInvokeMethod?.ReturnType;
+        if (type == null) return false;
+        return type.SpecialType == SpecialType.System_Void ||
+               type is INamedTypeSymbol named && named.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" && (named.Name == "Task" || named.Name == "ValueTask");
+    }
+
+    /// <summary>Whether a delegate hands back a task a handler can wait for (it returns Task or ValueTask).</summary>
+    public static bool ReturnsTask(INamedTypeSymbol delegateType)
+        => delegateType.DelegateInvokeMethod?.ReturnType is INamedTypeSymbol named &&
+           named.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" && (named.Name == "Task" || named.Name == "ValueTask");
 
     /// <summary>Whether an already-written binding expression has the C# type string (a dynamic image path).</summary>
     public bool IsStringExpression(ArzFile file, string text)

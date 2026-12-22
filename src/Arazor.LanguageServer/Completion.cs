@@ -144,7 +144,7 @@ internal static class Completion
             var templates = parent is { Type: not null, Kind: ArzKind.Component }
                 ? cache.Made("templates:" + spot.Parent, () => binder!.SettableProperties(file, parent).Where(member => binder.ContextOf(member.Type) != null).Select(member => Property(member, member.Name, member.Name)))
                 : [];
-            candidates = Directives(tag, slotGoes, slots.Length > 0, templates.Length > 0, spot);
+            candidates = Directives(binder, file, tag, slotGoes, slots.Length > 0, templates.Length > 0, spot);
             // Of a rule, only what a rule can say: no event, nothing to bind.
             if (tag != null) candidates = candidates.Concat(cache.Made((spot.InStyle ? "rule:" : "attributes:") + spot.Tag,
                 () => spot.InStyle ? OfRule(binder!, file, tag) : OfTag(binder!, file, tag, cache)));
@@ -175,9 +175,10 @@ internal static class Completion
     /// The directives the element takes. Each is offered where the build accepts it, and only there: <c>@key</c>
     /// on the root element of a <c>@foreach</c>, <c>@slot</c> directly in a component (<paramref name="slotGoes"/>;
     /// <paramref name="hasSlots"/> when the component is known and has one), <c>@template</c> on an items control and on a
-    /// child of a component that has a template parameter (<paramref name="hasTemplates"/>).
+    /// child of a component that has a template parameter (<paramref name="hasTemplates"/>), <c>@bind</c> on a component
+    /// that has the one parameter to bind, and <c>@bind:after</c> where a binding is written.
     /// </summary>
-    private static IEnumerable<Candidate> Directives(ArzTag? tag, bool slotGoes, bool hasSlots, bool hasTemplates, Spot spot)
+    private static IEnumerable<Candidate> Directives(ArzBinder? binder, ArzFile file, ArzTag? tag, bool slotGoes, bool hasSlots, bool hasTemplates, Spot spot)
     {
         if (spot.InStyle)
         {
@@ -190,9 +191,15 @@ internal static class Completion
         // What a control binds by default is known by its name, types or no types.
         if (tag?.Kind != ArzKind.Component && ArzTarget.DefaultBindPropertyOf(spot.Tag) is { } byDefault)
             yield return new Candidate("@bind", KeywordKind, "默认属性 " + byDefault, "**双向绑定**，默认绑定的是 `" + byDefault + "`（写 `@bind-\"" + byDefault + "\"` 一样）：控件上的值写回目标，目标变了控件跟着变。", "2@bind");
-        // The event bound to is one of the control's events.
+        // A component binds the one parameter that has a callback handing its value back.
+        if (tag is { Kind: ArzKind.Component, Type: not null } && binder != null && binder.BindableProperties(file, tag) is [var only])
+            yield return new Candidate("@bind", KeywordKind, "默认参数 " + only.Name, "**双向绑定**，默认绑定的是 `" + only.Name + "`（写 `@bind-\"" + only.Name + "\"` 一样）：值交给组件的参数，组件用它的 `" + only.Name + "Changed" + "` 回调把新值交回来。", "2@bind");
+        // What a binding listens to is one of the control's events; a component's callback is its own.
+        if (tag?.Type != null && tag?.Kind != ArzKind.Component && spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))
+            yield return new Candidate("@bind:event", KeywordKind, null, Help("@bind:event"), "2@bind:event") { Chosen = true };
+        // What runs once the binding wrote the target back.
         if (spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))
-            yield return new Candidate("@bind:event", KeywordKind, null, Help("@bind:event"), "2@bind:event") { Chosen = tag?.Type != null };
+            yield return new Candidate("@bind:after", KeywordKind, null, Help("@bind:after"), "2@bind:after");
         yield return new Candidate("@content", KeywordKind, null, Help("@content"), "2@content") { Chosen = true };
         if (spot.RowRoot) yield return new Candidate("@key", KeywordKind, null, Help("@key"), "2@key");
         yield return new Candidate("@ref", KeywordKind, null, Help("@ref"), "2@ref");
@@ -223,9 +230,13 @@ internal static class Completion
         if (tag.Type == null) yield break;
         if (tag.Kind == ArzKind.Component)
         {
-            // "@onTick" on a component is its property "Tick" or "OnTick". "@bind" is not written on a component.
+            // "@onTick" on a component is its property "Tick" or "OnTick".
             foreach (var (name, member) in binder.Callbacks(file, tag))
                 yield return new Candidate("@on" + name, EventKind, member.Type.ToDisplayString(Minimal), SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol), "3" + name);
+            // "@bind-Value" where the component has "ValueChanged" to hand the value back.
+            foreach (var member in binder.BindableProperties(file, tag))
+                yield return new Candidate("@bind-" + member.Name, KeywordKind, member.Type.ToDisplayString(Minimal),
+                    SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol) + "\n\n" + Binding + "\n\n组件用它的 `" + binder.ChangeCallbackOf(file, tag, member.Name, member, out _)?.Name + "` 回调交回新值。", "2@bind-" + member.Name);
             yield break;
         }
         foreach (var handler in binder.Events(tag))
