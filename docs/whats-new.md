@@ -566,7 +566,7 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 - **新样例。** GitClient（桌面 Git 客户端）、Zipster（压缩包管理器）、WebViewDemo（内嵌浏览器）、VideoDemo（视频播放器）。
 - **字符串表达式按属性的类型读。** `Foreground="@(_saveFailed ? "#F87171" : "#94A3B8")"` 这样的写法以前报 `CS0029`：条件表达式是 `string`，属性要的是 `IBrush`，只能再写一个 `[Derived] IBrush`。现在表达式是 `string`、属性是有字面量形式的类型（画刷、`Thickness`、`GridLength`、`FontFamily`、`Parse` 类）时，运行时按字面量的写法读它；表达式里写死的颜色编译期就查；画刷按颜色缓存。绑定时能定型的表达式也多了：`"#@(Tone)"`、`Pad + ",0"` 这类带运算符的，以前在绑定器里定不了型（它把表达式放在类的成员之间读，隐式 `this` 在那里不成立），现在放在一个方法的代码里读。
 - **设计变量与亮 / 暗主题：`@theme`。** 以前亮色、暗色两套颜色要么在每个工程里各写一份 `_dark` 字段和一堆 `[Derived]`，要么干脆只有深色。现在样式表里一个 `@theme` 块写下每个变量在两个主题下的值（`@dark { … }` 里是暗色的），标记和规则里写 `var(Surface)` 读它。
-  变量是字符串，按属性类型的字面量形式读（和字符串表达式同一套），所以 `Radius: 8` 既能给 `CornerRadius` 也能给 `Width`，值在编译期就按属性查过。
+  变量是字符串，按属性类型的字面量形式读（和字符串表达式同一套），所以 `Radius: 8` 既能给 `CornerRadius` 也能给 `Padding`，值在编译期就按属性查过。
   换主题（`RequestedThemeVariant` 改了，或跟着系统变了）时读过变量的 effect 重跑，只重新赋那几个属性，控件实例不变；代码里读 `ThemeVariables.Current` 也是响应式的。
   模板工程的样式表已经用变量写了：弹窗的各部分跟着主题走。IDE 在能读变量的属性值里补全每个 `var(名字)`。
 - **测试工程模板和共享的测试辅助。** 8 个样例的测试脚手架（无头入口、找控件、点击、输入、等待、临时目录）以前是同一份代码抄了 8 遍。现在它们在包 `Arazor.Testing` 里（`TestUi`、`TestApp`、`TestFiles`、`TempDirectory`），每个样例的测试工程里只剩下自己的那一部分（打开哪个窗口、找自己的卡片和标签）；`dotnet new arazor-tests -n Hello -o tests` 直接起一个带冒烟测试的测试工程，`pack/nuget.sh` 每次都从两个模板各起一个工程并跑一遍。

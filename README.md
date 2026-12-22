@@ -716,7 +716,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 ```
 
 - **变量的类型跟着属性走。** 变量是字符串，按属性类型的字面量形式读（和[字符串表达式](#属性)同一套）：给画刷读成画刷，给
-  `CornerRadius` 读成圆角，给 `Text` 就是文本。所以 `Radius: 8` 既能给 `CornerRadius`，也能给 `Width`。值在编译期就按属性查过，亮色、
+  `CornerRadius` 读成圆角，给 `Text` 就是文本。所以 `Radius: 8` 既能给 `CornerRadius`，也能给 `Padding`。值在编译期就按属性查过，亮色、
   暗色两个值都查：`CornerRadius="var(Ink)"` 报 `ARZ0007`，消息里说是哪个变量、哪个主题的值读不了。属性类型没有字面量形式的（数值、
   枚举）读不了变量，`Classes` 也不行。
 - **换主题不重建界面。** `var(…)` 在组件的 effect 里读：`Application.RequestedThemeVariant` 改了、或者跟着系统变了，读过变量的 effect
