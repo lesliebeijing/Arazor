@@ -1,0 +1,24 @@
+@using Arazor.Demo.Models
+@using Arazor.Runtime
+
+@*
+  The template is written where the component is used: @slot says which parameter it is given to, @template names the
+  item of a row inside it. The ListBox takes the same template by name: it is a parameter of this view.
+*@
+<StackPanel>
+    <RowPicker Name="picker" Items="@Rows" Selected="@Picked">
+        <Border @slot="Row" @template="item" Padding="8,2">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="@item.Title" />
+                <TextBlock Text="@item.Done" Foreground="Gray" />
+            </StackPanel>
+        </Border>
+    </RowPicker>
+    <ListBox ItemsSource="@Rows" @template="Row" Name="list" Height="120" />
+</StackPanel>
+
+@code {
+    [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+    [Param] public TodoItem? Picked { get; set; }
+    [Param] public Template<TodoItem>? Row { get; set; }
+}

@@ -203,6 +203,18 @@ public static class ArazorRuntime
         => RowTemplate<TItem>.Create(owner, control, source, build);
 
     /// <summary>
+    /// The same with a template the component was given (<see cref="Template{TItem}"/>, written by whoever uses it): the rows
+    /// follow it (<see cref="RowTemplate{TItem}.Follow"/>) — where it changes they are made anew, and where none is given a
+    /// row shows nothing. <paramref name="source"/> is for the type of an item, as above.
+    /// </summary>
+    public static void ItemTemplateOf<TItem>(
+        ReactiveScope owner,
+        ItemsControl control,
+        Func<IEnumerable<TItem>> source,
+        Func<Template<TItem>?> template)
+        => RowTemplate<TItem>.Follow(owner, control, source, template);
+
+    /// <summary>
     /// The panel that gives an <c>ItemsControl</c> rows for what is in view only (a <c>ListBox</c> has one by
     /// default): <c>ItemsPanel="@ArazorRuntime.VirtualizingPanel()"</c>.
     /// </summary>

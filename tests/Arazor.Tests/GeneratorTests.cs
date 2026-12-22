@@ -995,6 +995,125 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_component_takes_a_template_with_a_context_and_shows_it_for_an_item()
+    {
+        const string picker = """
+            <StackPanel>
+                @foreach (var item in Items)
+                {
+                    @Row(item)
+                }
+                <Border Child="@Row(Selected)" />
+            </StackPanel>
+
+            @code {
+                [Param] public System.Collections.Generic.IList<Arazor.Demo.Models.TodoItem>? Items { get; set; }
+                [Param] public global::Arazor.Runtime.Template<Arazor.Demo.Models.TodoItem>? Row { get; set; }
+                [Param] public Arazor.Demo.Models.TodoItem? Selected { get; set; }
+            }
+            """;
+        const string host = """
+            <StackPanel>
+                <Picker Items="@Rows" Selected="@Picked">
+                    <Border @slot="Row" @template="item" Padding="8">
+                        <TextBlock Text="@item.Title" />
+                    </Border>
+                </Picker>
+                <ListBox ItemsSource="@Rows" @template="Row" Height="120" />
+            </StackPanel>
+
+            @code {
+                [Param] public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Rows { get; } = new();
+                [Param] public Arazor.Demo.Models.TodoItem? Picked { get; set; }
+                [Param] public global::Arazor.Runtime.Template<Arazor.Demo.Models.TodoItem>? Row { get; set; }
+            }
+            """;
+        var run = Run(true, ("/src/Picker.arazor", picker), ("/src/Host.arazor", host));
+        Assert.Empty(Errors(run));
+        // Without the lines that point the compiler back at the file: statements are matched as they follow each other.
+        var generated = Regex.Replace(run.Generated, @"^#line[^\n]*\n", "", RegexOptions.Multiline);
+        var split = generated.IndexOf("/// <summary>Generated from Host.arazor", StringComparison.Ordinal);
+        var pickerCode = generated.Substring(0, split);
+        var hostCode = generated.Substring(split);
+
+        // The template is a function of the scope the component hands it, the signal that says the item changed, and the item.
+        AssertCode(@"__c\d+\.Row = \(__s\d+, __v\d+, item\) =>\s*\{\s*var __c\d+ = new global::Avalonia\.Controls\.Border\(\);", hostCode);
+        // What looks at the item reads that signal first, to run again in place; the scope is the template's own.
+        AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.Text = global::Arazor\.Runtime\.ArazorRuntime\.ToText\(item\.Title\); \}\);", hostCode);
+        AssertCode(@"__s\d+\.RunPending\(\);\s*return __c\d+;\s*\};", hostCode);
+        // The directives said where the element goes and what it is: the control has neither.
+        Assert.DoesNotContain("__slot(", hostCode);
+
+        // In the row whose item it is: a host in the row, shown on a scope of the row's with the row's version; the effect
+        // reads the template and nothing else, so that a change inside the item is not a reason to show it anew.
+        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__n\d+\.Bind\(__c\d+\);\s*__r\d+\.Add\(__c\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, __s\d+, __v\d+, item\); \}\);", pickerCode);
+        // Elsewhere: an effect of the scope, reading the template and what it is called with.
+        AssertCode(@"var __c\d+ = new global::Arazor\.Runtime\.TemplateHost\(__s\d+\);\s*__s\d+\.Effect\(\(\) => \{ __c\d+\.Show\(Row, \(\) => Selected\); \}\);\s*__c\d+\.Child = __c\d+;", pickerCode);
+
+        // An items control takes the template the view was given by name: its rows follow it.
+        AssertCode(@"global::Arazor\.Runtime\.ArazorRuntime\.ItemTemplateOf\(__s\d+, __c\d+,\s*\(\) => \(Rows\), \(\) => Row\);", hostCode);
+
+        // That it is ordinary C# is held by the fixtures these are the shape of (RowPicker, RowPickerHost): they are compiled
+        // with the tests.
+    }
+
+    [Fact]
+    public void What_is_wrong_with_a_template_given_to_a_component_is_said()
+    {
+        const string code = """
+
+            @code {
+                [Param] public System.Collections.Generic.List<Arazor.Demo.Models.TodoItem> Items { get; } = new();
+                [Param] public global::Arazor.Runtime.Template<Arazor.Demo.Models.TodoItem>? Row { get; set; }
+                [Param] public Arazor.Demo.Models.TodoItem? Selected { get; set; }
+                [Param] public string? Title { get; set; }
+                [Param] public System.Collections.Generic.List<string> Titles { get; } = new();
+            }
+            """;
+        const string card = """
+            <ContentControl Content="@ChildContent()" />
+
+            @code { public Func<Control>? ChildContent { get; set; } }
+            """;
+        const string picker = """
+            <ContentControl Content="@ChildContent()" />
+
+            @code { [Param] public global::Arazor.Runtime.Template<Arazor.Demo.Models.TodoItem>? Row { get; set; } }
+            """;
+
+        // Each component is the class named after its file: Card, Picker.
+        Diagnostic[] Said(string file, string component, string markup, string id) => Run(true, ("/src/" + file + ".arazor", component), ("/src/Page.arazor", markup + code)).Diagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Id == id).ToArray();
+        Diagnostic One(string file, string component, string markup, string id, params string[] words)
+        {
+            var said = Assert.Single(Said(file, component, markup, id));
+            foreach (var word in words) Assert.Contains(word, said.GetMessage().ToString());
+            return said;
+        }
+
+        // @template on a child of a slot that is no template parameter: the data it names would be nowhere.
+        One("Card", card, "<Card><TextBlock Text=\"a\" @template=\"item\" /></Card>", "ARZ0002", "不是模板参数", "Template<T>", "ChildContent");
+        // Where the component has a template parameter, the content goes to it by name.
+        One("Picker", picker, "<Picker><TextBlock Text=\"a\" @template=\"item\" /></Picker>", "ARZ0006", "@slot=\"Row\"", "ChildContent");
+        // The name of the item of a row is an identifier, and one per slot.
+        One("Picker", picker, "<Picker><TextBlock @slot=\"Row\" @template=\"row item\" Text=\"a\" /></Picker>", "ARZ0002", "标识符");
+        One("Picker", picker, "<Picker><TextBlock @slot=\"Row\" @template=\"a\" /><Border @slot=\"Row\" @template=\"b\" /></Picker>", "ARZ0002", "同一个名字");
+        // A template is shown, not read: it cannot be part of a larger expression, of a text, or given to what takes no control.
+        One("Picker", picker, "<Border Child=\"@(Row(Selected) ?? new Border())\" />", "ARZ0002", "要单独写");
+        One("Picker", picker, "<TextBlock Text=\"x @Row(Selected)\" />", "ARZ0002", "要单独写");
+        One("Picker", picker, "<TextBlock Text=\"@Row(Selected)\" />", "ARZ0002", "要的是", "控件");
+        One("Picker", picker, "<StackPanel>@(Row(Selected) as Border)</StackPanel>", "ARZ0002", "要单独写");
+        // Called with what it is for, once.
+        One("Picker", picker, "<StackPanel>@Row(Title)</StackPanel>", "ARZ0002", "是给", "TodoItem", "string");
+        One("Picker", picker, "<StackPanel>@Row()</StackPanel>", "ARZ0002", "用一个参数调用");
+        One("Picker", picker, "<StackPanel>@Row(Selected, Selected)</StackPanel>", "ARZ0002", "用一个参数调用");
+        // The list has to have what the template is for as its items.
+        One("Picker", picker, "<ListBox ItemsSource=\"@Titles\" @template=\"Row\" />", "ARZ0002", "是给", "TodoItem", "string");
+        One("Picker", picker, "<ListBox @template=\"Row\" />", "ARZ0002", "ItemsSource");
+        Assert.Empty(Errors(Run(true, ("/src/Picker.arazor", picker), ("/src/Fine.arazor", "<StackPanel><Picker><TextBlock @slot=\"Row\" Text=\"a\" /></Picker>@Row(Selected)</StackPanel>" + code))));
+    }
+
+    [Fact]
     public void Inline_text_children_become_native_inline_objects_not_child_controls()
     {
         const string source = """

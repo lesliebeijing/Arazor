@@ -86,6 +86,23 @@ public sealed class RowTemplate<TItem> : IDataTemplate, IDisposable
         return template;
     }
 
+    /// <summary>
+    /// The same, with a template the view was given (<see cref="Template{TItem}"/>, written by whoever uses the component) that
+    /// the rows follow: <paramref name="template"/> is read in an effect, and where it changes the rows are made anew from the
+    /// one given now, and those of the one before are let go of. Where none is given, a row shows nothing.
+    /// </summary>
+    public static void Follow(ReactiveScope owner, ItemsControl control, Func<IEnumerable<TItem>> source, Func<Template<TItem>?> template)
+    {
+        _ = source;
+        owner.EffectWithTeardown(() =>
+        {
+            var row = new RowTemplate<TItem>(control, owner, template() is { } given ? new BuildRow(given.Invoke) : (_, _, _) => new TextBlock());
+            control.ContainerClearing += row.Cleared;
+            control.ItemTemplate = row;
+            return row; // let go of, rows first, when this runs again or goes
+        });
+    }
+
     public bool Match(object? data) => data is TItem;
 
     public Control? Build(object? param)

@@ -1,0 +1,20 @@
+@using Arazor.Demo.Models
+@using Arazor.Runtime
+
+@*
+  A component that shows each item with a template it was given (a Template<TItem> parameter), and the selected
+  one below. In the loop the template is shown in place: an item that reports a change is read again, the row stays.
+*@
+<StackPanel Spacing="2" Name="picker">
+    @foreach (var item in Items)
+    {
+        @Row(item)
+    }
+    <Border Child="@Row(Selected)" Name="selected" />
+</StackPanel>
+
+@code {
+    [Param] public System.Collections.Generic.IList<TodoItem>? Items { get; set; }
+    [Param] public Template<TodoItem>? Row { get; set; }
+    [Param] public TodoItem? Selected { get; set; }
+}

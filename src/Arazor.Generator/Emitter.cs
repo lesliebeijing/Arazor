@@ -1730,6 +1730,33 @@ internal sealed class Emitter
             }
             // Classes="a @expr": the names are replaced on every change (a "a b" string or any sequence of names).
             if (member.IsClasses) return Effect(ctx, bound.Code, Rt + ".ArazorRuntime.SetClasses(" + v + ", " + tracked + ")");
+            // The value whole a call of a template (@Row(item) given to Child): shown in a host of its own, where the property takes a control.
+            if (bound.Parts.Count == 1 && bound.Parts[0].IsExpr)
+            {
+                var part = bound.Parts[0];
+                var (call, said) = TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: true);
+                if (said) return null;
+                if (call != null)
+                {
+                    if (!_binder!.TakesControl(member.Type))
+                    {
+                        Warn("ARZ0002", "属性 '" + member.Name + "' 要的是 " + member.Type.ToDisplayString() + "，模板 " + call.Template + " 给的是一个控件", part.Offset);
+                        return null;
+                    }
+                    var host = Id("__c");
+                    L("var " + host + " = new " + Rt + ".TemplateHost(" + ctx.Scope + ");");
+                    Show(call, ctx, host, bound.Code);
+                    return Assign(v, member, host) + ";";
+                }
+            }
+            else
+            {
+                // "text @Row(item)": a template is shown, not read as part of a text.
+                foreach (var part in bound.Parts)
+                {
+                    if (part.IsExpr) TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: false);
+                }
+            }
             // Image sources may be a dynamic string path as well as an IImage/Bitmap value. The overload is
             // selected by the C# compiler, so unrelated expression types still fail as before.
             var value = _binder!.IsImageType(member.Type) && _binder.IsStringExpression(_file, bound.Code)
@@ -2022,9 +2049,28 @@ internal sealed class Emitter
             Warn("ARZ0002", "写了 @template 就不要再写 ItemTemplate：子内容已经是条目的模板", template.Offset);
         }
 
-        // The template is the root control of one row, as the template of a component is the root of the component.
         var units = Group(element.Children);
         var root = units.Count == 1 && units[0] is ElUnit elementUnit ? elementUnit.El : null;
+
+        // No children, and the name is that of a template the component was given (a Template<TItem> member, written by
+        // whoever uses it): each row is that, built where the rows of an items control are.
+        if (units.Count == 0 && _binder != null && _binder.TemplateOf(_file, name) != null)
+        {
+            // Said above where there is no source: nothing more is written then.
+            if (source == null) return;
+            if (_binder.TemplateOfList(_file, name, source.Code) is { } mismatch)
+            {
+                Warn("ARZ0002", mismatch, template.ValueOffset >= 0 ? template.ValueOffset : template.Offset);
+                return;
+            }
+            Unmap();
+            L(Rt + ".ArazorRuntime.ItemTemplateOf(" + ctx.Scope + ", " + v + ",");
+            Map(source.Offset);
+            L(FollowsItem(ctx, source.Code, Tracked(source)) + ", () => " + U(name, template.ValueOffset) + ");");
+            return;
+        }
+
+        // The template is the root control of one row, as the template of a component is the root of the component.
         if (root == null)
         {
             Warn("ARZ0002", "行模板必须有且只有一个根元素（把内容放进一个 StackPanel / Grid / Border 里）",
@@ -2050,51 +2096,115 @@ internal sealed class Emitter
 
     private void EmitComponentContent(ArzElement element, string v, TagInfo tag, Ctx ctx)
     {
-        var named = new Dictionary<string, List<ArzNode>>(StringComparer.Ordinal);
-        var children = new List<ArzNode>();
+        // The children by the slot each goes to: the one its @slot names, else the default. Only read here, not taken
+        // out: what the document contains stays what the file says.
+        var slots = new List<(string Name, List<ArzNode> Nodes)>();
         foreach (var child in element.Children)
         {
-            string? slotName = null;
-            if (child is ArzElement childElement)
-            {
-                // Only read here, not taken out: what the document contains stays what the file says.
-                foreach (var attribute in childElement.Attributes)
-                {
-                    if (attribute is ArzDirectiveAttribute { Kind: "slot" } slot) slotName = slot.Value;
-                }
-            }
-            if (slotName == null)
-            {
-                children.Add(child);
-            }
-            else
-            {
-                if (!named.TryGetValue(slotName, out var list)) named[slotName] = list = new List<ArzNode>();
-                list.Add(child);
-            }
+            var name = child is ArzElement { } written ? DirectiveOf(written, "slot")?.Value ?? "ChildContent" : "ChildContent";
+            var found = slots.FindIndex(slot => slot.Name == name);
+            if (found < 0) slots.Add((name, new List<ArzNode> { child }));
+            else slots[found].Nodes.Add(child);
         }
 
-        if (children.Count > 0)
+        foreach (var (name, nodes) in slots)
         {
-            if (tag.Resolved && _binder!.ResolveProperty(_file, tag.Semantic!, "ChildContent", out _) == null)
+            ArzMember? member = null;
+            if (tag.Resolved)
             {
-                Warn("ARZ0006", "组件 '" + tag.Name + "' 没有可设置的属性 'ChildContent'：默认插槽需要 public Func<Control>? ChildContent { get; set; }",
-                    children[0].Offset);
+                member = _binder!.ResolveProperty(_file, tag.Semantic!, name, out var error);
+                if (member == null)
+                {
+                    if (name != "ChildContent")
+                        Warn("ARZ0006", "组件 '" + tag.Name + "' 的插槽 @slot=\"" + name + "\" 没有对应属性：" + error, nodes[0].Offset);
+                    else if (!nodes.Any(node => node is ArzElement { } written && DirectiveOf(written, "template") != null))
+                        Warn("ARZ0006", "组件 '" + tag.Name + "' 没有可设置的属性 'ChildContent'：默认插槽需要 public Func<Control>? ChildContent { get; set; }", nodes[0].Offset);
+                    else
+                    {
+                        // The children are a template: it goes to a template parameter, which @slot names.
+                        var given = _binder!.SettableProperties(_file, tag.Semantic!).Where(property => _binder.ContextOf(property.Type) != null).Select(property => property.Name).ToArray();
+                        Warn("ARZ0006", given.Length == 0
+                                ? "组件 '" + tag.Name + "' 没有可设置的属性 'ChildContent'，也没有模板参数：声明一个（[Param] public Template<行数据的类型>? Row { get; set; }），子内容用 @slot=\"Row\" 给它"
+                                : "组件 '" + tag.Name + "' 没有可设置的属性 'ChildContent'：写了 @template 的内容是给模板参数的，用 @slot=\"" + given[0] + "\" 指明是哪一个（它有：" + string.Join("、", given) + "）",
+                            nodes[0].Offset);
+                    }
+                    continue;
+                }
             }
-            else
+
+            // A slot whose parameter is a Template<TItem>: its children are a template, built for each item the component shows.
+            if (member != null && _binder!.ContextOf(member.Type) != null)
             {
-                EmitSlotFactory(v, "ChildContent", AsksAgain(tag, "ChildContent"), children, ctx);
-            }
-        }
-        foreach (var pair in named)
-        {
-            if (tag.Resolved && _binder!.ResolveProperty(_file, tag.Semantic!, pair.Key, out var error) == null)
-            {
-                Warn("ARZ0006", "组件 '" + tag.Name + "' 的插槽 @slot=\"" + pair.Key + "\" 没有对应属性：" + error, pair.Value[0].Offset);
+                EmitTemplateFactory(v, name, nodes, ctx);
                 continue;
             }
-            EmitSlotFactory(v, pair.Key, AsksAgain(tag, pair.Key), pair.Value, ctx);
+            // @template on a child of a slot that is no template parameter: the data it names would be nowhere. Said once here,
+            // and taken off the control, which is content like any other.
+            var plain = new List<ArzNode>(nodes.Count);
+            foreach (var node in nodes)
+            {
+                if (node is ArzElement { } written && DirectiveOf(written, "template") is { } directive)
+                {
+                    Warn("ARZ0002", "组件 '" + tag.Name + "' 的插槽 '" + name + "' 不是模板参数，拿不到 @template 的数据：把参数声明为 Template<T>（[Param] public Template<行数据的类型>? " +
+                                   name + " { get; set; }），组件里用 @" + name + "(item) 显示它", directive.Offset);
+                    plain.Add(WithoutDirectives(written));
+                    continue;
+                }
+                plain.Add(node);
+            }
+            EmitSlotFactory(v, name, AsksAgain(tag, name), plain, ctx);
         }
+    }
+
+    /// <summary>The directive of a kind (<c>slot</c>, <c>template</c>) an element is written with, where it is written with one.</summary>
+    private static ArzDirectiveAttribute? DirectiveOf(ArzElement element, string kind)
+        => element.Attributes.OfType<ArzDirectiveAttribute>().FirstOrDefault(attribute => attribute.Kind == kind);
+
+    /// <summary>
+    /// The element without the directives that said where it goes (<c>@slot</c>) and what it is (<c>@template</c>): the
+    /// control it is has neither. What it says of itself is kept.
+    /// </summary>
+    private static ArzElement WithoutDirectives(ArzElement element)
+    {
+        var copy = new ArzElement { Tag = element.Tag, Offset = element.Offset, CloseOffset = element.CloseOffset };
+        copy.Attributes.AddRange(element.Attributes.Where(attribute => attribute is not ArzDirectiveAttribute { Kind: "slot" or "template" }));
+        copy.Children.AddRange(element.Children);
+        return copy;
+    }
+
+    /// <summary>
+    /// The template a component is given for a slot (<c>@template="row"</c> on the element that is it, where the slot's
+    /// parameter is a <c>Template&lt;TItem&gt;</c>): a function that builds the root control of one item, in the scope the
+    /// component hands it and with the signal that says the item changed — what looks at the item runs again in place
+    /// then. Unlike a slot (<see cref="EmitSlotFactory"/>) it is not gone into again during a hot reload: the component
+    /// shows it where it will.
+    /// </summary>
+    private void EmitTemplateFactory(string v, string property, List<ArzNode> nodes, Ctx ctx)
+    {
+        var written = nodes.Select(node => node is ArzElement { } element
+            ? (Node: node, Element: element, Directive: DirectiveOf(element, "template"))
+            : (Node: node, Element: (ArzElement?)null, Directive: (ArzDirectiveAttribute?)null)).ToList();
+        var first = written.Where(pair => pair.Directive != null).Select(pair => pair.Directive).FirstOrDefault();
+        var name = first?.Value ?? "__row";
+        if (first != null && (name.Length == 0 || !ArzLex.IsIdentStart(name[0]) || !name.Skip(1).All(ArzLex.IsIdentPart)))
+        {
+            Warn("ARZ0002", "@template 的值是这一行的数据的名字，应是一个标识符，例如 @template=\"row\"", first.Offset);
+            name = "__row";
+        }
+        foreach (var (_, _, directive) in written)
+        {
+            if (directive == null || directive.Value == name || directive == first) continue;
+            Warn("ARZ0002", "同一个插槽里的 @template 要用同一个名字：这里是 \"" + directive.Value + "\"，第一个是 \"" + first!.Value + "\"", directive.Offset);
+        }
+
+        var scope = Id("__s");
+        var version = Id("__v");
+        Unmap();
+        L(v + "." + property + " = (" + scope + ", " + version + ", " + name + ") =>");
+        L("{");
+        EmitSlotBody(written.Select(pair => pair.Element != null ? (ArzNode)WithoutDirectives(pair.Element) : pair.Node).ToList(),
+            new Ctx { Scope = scope, Item = name, ItemVer = version });
+        L("};");
     }
 
     /// <summary>
@@ -2128,12 +2238,18 @@ internal sealed class Emitter
         L(v + "." + property + " = __slot(" + v + ", \"" + property + "\", " + (asksAgain ? "true" : "false") + ", () =>");
         L("{");
         L("var " + scope + " = " + ctx.Scope + ".CreateChild();");
+        EmitSlotBody(nodes, inner);
+        L("});");
+    }
 
+    /// <summary>What a slot factory, or a template, gives back: the one root control of the content, or a Panel that holds each.</summary>
+    private void EmitSlotBody(List<ArzNode> nodes, Ctx inner)
+    {
         if (nodes.Count == 1 && nodes[0] is ArzElement single)
         {
             var control = EmitElement(single, inner);
             Unmap();
-            L(scope + ".RunPending();");
+            L(inner.Scope + ".RunPending();");
             L("return " + control + ";");
         }
         else
@@ -2145,10 +2261,48 @@ internal sealed class Emitter
             inner.List = list;
             EmitUnits(nodes, inner, panel, Place.Children, "Children");
             Unmap();
-            L(scope + ".RunPending();");
+            L(inner.Scope + ".RunPending();");
             L("return " + panel + ";");
         }
-        L("});");
+    }
+
+    /// <summary>
+    /// The expression of a piece of the markup as a call of a template the component was given (<c>@Row(item)</c>): the
+    /// call, or null where it is none. <c>Said</c> is true where it was one and is not as it should be, which is said
+    /// here: called inside a larger expression (<paramref name="whole"/> false), or called with something the template is
+    /// not for.
+    /// </summary>
+    private (ArzTemplateCall? Call, bool Said) TemplateCall(string code, int codeOffset, int offset, bool whole)
+    {
+        if (_binder == null) return (null, false);
+        var call = _binder.TemplateCall(_file, code, codeOffset, out var inside, out var error);
+        if (call != null && !whole) inside = true;
+        if (inside) Warn("ARZ0002", "模板调用 @Row(item) 要单独写：作为子内容，或作为 Child 这类要一个控件的属性的值。它给的是一个控件，不能再用在表达式里", offset);
+        else if (error != null) Warn("ARZ0002", error, offset);
+        return inside || error != null ? (null, true) : (call, false);
+    }
+
+    /// <summary>
+    /// Shows a template the component was given for one item in <paramref name="host"/> (<c>@Row(item)</c>). In the row
+    /// whose item it is (<c>@Row(item)</c> inside the <c>@template="item"</c> that is it), it is shown once, in a scope of
+    /// the row's, and what looks at the item runs again in place when the item changed. Elsewhere it is an effect of the
+    /// scope around it (<paramref name="code"/> is the expression as it was written, for what it reads): shown on a scope
+    /// of its own each time what it is called with changes, and what was shown before is let go of then.
+    /// </summary>
+    private void Show(ArzTemplateCall call, Ctx ctx, string host, string code)
+    {
+        var template = U(call.Template, call.TemplateOffset);
+        var item = U(call.Item, call.ItemOffset);
+        // In place: the effect reads the template, and nothing else — not the version of the row's item, which the effects
+        // inside the template read, each for what it looks at.
+        if (ctx.Item != null && ctx.ItemVer != null && call.Item == ctx.Item)
+        {
+            if (call.TemplateOffset >= 0) Map(call.TemplateOffset);
+            L(ctx.Scope + ".Effect(() => { " + host + ".Show(" + template + ", " + ctx.Scope + ", " + ctx.ItemVer + ", " + item + "); });");
+            return;
+        }
+        if (call.TemplateOffset >= 0) Map(call.TemplateOffset);
+        L(Effect(ctx, code, host + ".Show(" + template + ", () => " + item + ")"));
     }
 
     private static List<Unit> Group(List<ArzNode> nodes)
@@ -2224,6 +2378,11 @@ internal sealed class Emitter
             L(target + "." + property + " = " + ArzCode.Str(text.StaticText) + ";");
             return;
         }
+        // A template is shown, not read as text: @Row(item) inside "text @Row(item)" is said here.
+        foreach (var part in text.Parts)
+        {
+            if (part.IsExpr) TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: false);
+        }
         Map(text.Parts[0].Offset);
         L(Effect(ctx, text.Expression, target + "." + property + " = " + Tracked(text)));
     }
@@ -2283,12 +2442,19 @@ internal sealed class Emitter
         else if (text != null && text.IsSingleExpr)
         {
             var node = NewNode(ref previous);
+            var part = text.Parts[0];
+            var (call, said) = TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: true);
             var host = Id("__c");
-            L("var " + host + " = new " + Rt + ".ArazorHost();");
+            // A template shown for one item (@Row(item)) has a host of its own; nothing is put where what was wrong with the call was said.
+            L("var " + host + " = new " + Rt + (call != null || said ? ".TemplateHost(" + ctx.Scope + ")" : ".ArazorHost()") + ";");
             L(node + ".Bind(" + host + ");");
             AddTo(parent, host, place, ctx);
-            Map(text.Parts[0].Offset);
-            L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+            if (call != null) Show(call, ctx, host, text.Expression);
+            else if (!said)
+            {
+                Map(part.Offset);
+                L(Effect(ctx, text.Expression, host + ".Child = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+            }
         }
         else if (text != null)
         {
@@ -2318,8 +2484,22 @@ internal sealed class Emitter
         }
         else if (text != null && text.IsSingleExpr)
         {
-            Map(text.Parts[0].Offset);
-            L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+            var part = text.Parts[0];
+            var (call, said) = TemplateCall(part.Text, part.CodeOffset, part.Offset, whole: true);
+            if (call != null || said)
+            {
+                // A template shown for one item (@Row(item)) has a host of its own; nothing is put where what was wrong with the call was said.
+                var host = Id("__c");
+                L("var " + host + " = new " + Rt + ".TemplateHost(" + ctx.Scope + ");");
+                Unmap();
+                L(parent + "." + property + " = " + host + ";");
+                if (call != null) Show(call, ctx, host, text.Expression);
+            }
+            else
+            {
+                Map(part.Offset);
+                L(Effect(ctx, text.Expression, parent + "." + property + " = " + Rt + ".ArazorRuntime.ToControl(" + Tracked(text) + ")"));
+            }
         }
         else if (text != null && stringsAllowed)
         {

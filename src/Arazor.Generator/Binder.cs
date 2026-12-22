@@ -121,6 +121,25 @@ internal sealed class ArzMember
 }
 
 /// <summary>
+/// An expression in markup that is whole a call of a template that is a member of the file (<c>Row(item)</c> in
+/// <c>@Row(item)</c>): the template as it is written, what it is called with as written and where each starts in the
+/// file (-1 where it is not the file's own text), what the template is for, and what the call gives it.
+/// </summary>
+internal sealed class ArzTemplateCall
+{
+    public string Template = "";
+    public int TemplateOffset = -1;
+    public string Item = "";
+    public int ItemOffset = -1;
+
+    /// <summary>The <c>TItem</c> of the <c>Template&lt;TItem&gt;</c>.</summary>
+    public ITypeSymbol Context = null!;
+
+    /// <summary>The type of what it is called with; null where that has none (the C# compiler says so itself).</summary>
+    public ITypeSymbol? ItemType;
+}
+
+/// <summary>
 /// Type information for one generator run, backed by the Roslyn semantic model.
 /// A source generator cannot add its output to the compilation it receives, so the class shells of all
 /// .arazor files are added to a *copy* of that compilation. The copy is used for lookups only.
@@ -171,6 +190,7 @@ internal sealed class ArzBinder
     private readonly INamedTypeSymbol? _inline;
     private readonly INamedTypeSymbol? _classes;
     private readonly INamedTypeSymbol? _host;
+    private readonly INamedTypeSymbol? _template;
     private INamedTypeSymbol? _keys;
     private INamedTypeSymbol? _contextMenu;
     private readonly string _transformOperations;
@@ -206,6 +226,7 @@ internal sealed class ArzBinder
         _inline = merged.GetTypeByMetadataName(ArzTarget.Inline);
         _classes = merged.GetTypeByMetadataName(ArzTarget.Classes);
         _host = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorHost");
+        _template = merged.GetTypeByMetadataName("Arazor.Runtime.Template`1");
         _transformOperations = merged.GetTypeByMetadataName(ArzTarget.TransformOperations)?.ToDisplayString(Fq)
                               ?? ArzTarget.Global(ArzTarget.TransformOperations);
 
@@ -835,6 +856,133 @@ internal sealed class ArzBinder
         if (info.Type == null || info.Type.TypeKind == TypeKind.Error) return null;
         return IsImplicit(info.Type, targetType) ? text : null;
     }
+
+    // --- templates ---
+
+    /// <summary>What a type is a template for: the <c>TItem</c> of a <c>Template&lt;TItem&gt;</c>, or null where the type is not a template.</summary>
+    public ITypeSymbol? ContextOf(ITypeSymbol? type)
+        => _template != null && type is INamedTypeSymbol { TypeKind: TypeKind.Delegate } named
+           && SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, _template) ? named.TypeArguments[0] : null;
+
+    /// <summary>
+    /// What the member a name in the markup of a file names is a template for (<c>Row</c> in <c>@Row(item)</c>, <c>Row</c> in
+    /// <c>@template="Row"</c>): null where it is no member of the file, or a member that is not a <c>Template&lt;TItem&gt;</c>.
+    /// </summary>
+    public ITypeSymbol? TemplateOf(ArzFile file, string name)
+    {
+        if (_template == null || !_scopes.TryGetValue(file, out var scope)) return null;
+        var expression = ParseExpression(name);
+        return expression == null ? null : ContextOf(TypeOfMember(scope, expression));
+    }
+
+    /// <summary>
+    /// The expression <paramref name="text"/> as a call of a template that is a member of the file (<c>Row(item)</c>), where
+    /// it is whole that: the template as written, what it is called with, and what each is. <paramref name="inside"/> is
+    /// true where a template is called in it but the expression is more than the call (<c>Row(item) as Border</c>): that
+    /// is not a place a template can be shown. <paramref name="error"/> says what is wrong with the call where the call
+    /// gives the template something it is not for. <paramref name="textOffset"/> is where the expression starts in the
+    /// file, or -1 where it is not the file's own text.
+    /// </summary>
+    public ArzTemplateCall? TemplateCall(ArzFile file, string text, int textOffset, out bool inside, out string? error)
+    {
+        inside = false;
+        error = null;
+        var expression = ParseExpression(text);
+        if (expression == null || _template == null || !_scopes.TryGetValue(file, out var scope)) return null;
+        var called = expression.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
+            .Where(candidate => ContextOf(TypeOfMember(scope, candidate.Expression)) != null).ToArray();
+        if (called.Length == 0) return null;
+        var invocation = called[0];
+        var context = ContextOf(TypeOfMember(scope, invocation.Expression))!;
+        var templateText = invocation.Expression.ToString();
+        if (!ReferenceEquals(invocation, expression))
+        {
+            inside = true;
+            return null;
+        }
+        var arguments = invocation.ArgumentList.Arguments;
+        if (arguments.Count != 1 || arguments[0].NameColon != null || arguments[0].RefKindKeyword.RawKind != 0)
+        {
+            error = "模板 " + templateText + " 用一个参数调用，是要显示的那一个：" + templateText + "(item)";
+            return null;
+        }
+        var call = new ArzTemplateCall { Template = templateText, Context = context };
+        var item = arguments[0].Expression;
+        call.Item = item.ToString();
+        if (textOffset >= 0)
+        {
+            // The parse keeps the text as it is, so where a piece is in the expression is where it is in the file.
+            if (text.StartsWith(templateText, StringComparison.Ordinal)) call.TemplateOffset = textOffset;
+            var at = text.IndexOf(call.Item, StringComparison.Ordinal);
+            if (at >= 0) call.ItemOffset = textOffset + at;
+        }
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, item, SpeculativeBindingOption.BindAsExpression);
+        call.ItemType = info.Type == null || info.Type.TypeKind == TypeKind.Error ? null : WithoutNull(info.Type);
+        var wanted = WithoutNull(context);
+        if (call.ItemType != null && !SymbolEqualityComparer.Default.Equals(call.ItemType, wanted) && !IsImplicit(call.ItemType, wanted))
+            error = templateText + " 是给 " + wanted.ToDisplayString() + " 的模板，这里给它的 (" + call.Item + ") 是 " + call.ItemType.ToDisplayString();
+        return call;
+    }
+
+    /// <summary>The type of what an expression in the markup names, where it names a member that holds one: a field, a property, a parameter, a local.</summary>
+    private ITypeSymbol? TypeOfMember((SemanticModel Model, int Position) scope, ExpressionSyntax expression)
+    {
+        var info = scope.Model.GetSpeculativeSymbolInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        return info.Symbol switch
+        {
+            IFieldSymbol field => field.Type,
+            IPropertySymbol property => property.Type,
+            IParameterSymbol parameter => parameter.Type,
+            ILocalSymbol local => local.Type,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// What is wrong with the template a member of the file is (<c>@template="Row"</c>) being the template of the rows of a
+    /// list whose items come from <paramref name="items"/>: null where nothing is. The list has to have what the template
+    /// is for as its items.
+    /// </summary>
+    public string? TemplateOfList(ArzFile file, string template, string items)
+    {
+        var context = TemplateOf(file, template);
+        if (context == null || !_scopes.TryGetValue(file, out var scope)) return null;
+        var expression = ParseExpression(items);
+        if (expression == null) return null;
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        if (info.Type == null || info.Type.TypeKind == TypeKind.Error || !IsList(info.Type, out var element) || element == null) return null;
+        element = WithoutNull(element);
+        var wanted = WithoutNull(context);
+        if (SymbolEqualityComparer.Default.Equals(element, wanted) || IsImplicit(element, wanted)) return null;
+        return template + " 是给 " + wanted.ToDisplayString() + " 的模板，条目 (" + items + ") 是 " + element.ToDisplayString();
+    }
+
+    /// <summary>Whether a control (what a template builds) can go where <paramref name="type"/> takes its value.</summary>
+    public bool TakesControl(ITypeSymbol? type) => type != null && IsImplicit(_control, WithoutNull(type));
+
+    /// <summary>
+    /// The parameter a <c>@bind-Xxx</c> on a component gives the new value to: <c>XxxChanged</c>, or <c>OnXxxChanged</c>, whose
+    /// delegate takes the type of <paramref name="member"/> as its last parameter. Null where there is none;
+    /// <paramref name="near"/> is the one named so that takes something else, for the message.
+    /// </summary>
+    public ArzMember? ChangeCallbackOf(ArzFile file, ArzTag tag, string property, ArzMember member, out ArzMember? near)
+    {
+        near = null;
+        var type = WithoutNull(member.Type);
+        foreach (var name in new[] { property + "Changed", "On" + property + "Changed" })
+        {
+            var callback = ResolveProperty(file, tag, name, out _);
+            if (callback?.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke }) continue;
+            var last = invoke.Parameters.Length == 0 ? null : WithoutNull(invoke.Parameters[invoke.Parameters.Length - 1].Type);
+            if (last != null && (SymbolEqualityComparer.Default.Equals(last, type) || IsImplicit(type, last))) return callback;
+            near ??= callback;
+        }
+        return null;
+    }
+
+    /// <summary>The parameters a value bound on a component is given to and taken from: of <c>Xxx</c>, what it is set with; of the callback, what it hands back (its last parameter).</summary>
+    public static (ITypeSymbol Value, ITypeSymbol? Back) TypesOfBind(ArzMember member, ArzMember? callback)
+        => (WithoutNull(member.Type), callback?.Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: > 0 } invoke } ? WithoutNull(invoke.Parameters[invoke.Parameters.Length - 1].Type) : null);
 
     /// <summary>Whether an already-written binding expression has the C# type string (a dynamic image path).</summary>
     public bool IsStringExpression(ArzFile file, string text)
