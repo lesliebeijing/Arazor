@@ -1,0 +1,45 @@
+ide/vscode/src/extension.js
+  s_d3d792f6c49638::t_15bd11d02fa6fe 557-559
+  s_d3d792f6c49638::t_e5b97821cf4d3e 760-768,770-772
+AGENTS.md
+  s_d3d792f6c49638::t_e6cfd8d50aa588 70
+ide/vscode/scripts/vscode-stub.js
+  s_d3d792f6c49638::t_19a86d158592ba 77-108
+  s_d3d792f6c49638::t_bea82fff034b9c 262-264
+  s_d3d792f6c49638::t_b1be44614eada9 290-292
+  s_d3d792f6c49638::t_231f7704b00d79 327-328
+  s_d3d792f6c49638::t_6930f6345e43c2 375-387
+ide/vscode/scripts/check-extension.mjs
+  s_d3d792f6c49638::t_b687eb4dc225e5 213-227
+  s_d3d792f6c49638::t_577307c1e61ab0 1092-1108,1110-1181
+  s_d3d792f6c49638::t_49f4d241c7235c 1109
+  s_d3d792f6c49638::t_6c180637d0347a 228-229,1182-1184
+ide/vscode/README.md
+  s_d3d792f6c49638::t_7deaffa006abc6 43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6d92870e4b55d6d985a2aa8f233d013d5d754879",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":277,"deletions":30}},
+        "stats_total_additions": 277,
+        "stats_total_deletions": 30
+      }
+    }
+  }
+}
