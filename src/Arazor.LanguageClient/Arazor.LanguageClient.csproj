@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net8.0, so that an application on any later runtime can take it; the server it starts is built for net10.0 by itself. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Arazor.LanguageClient</RootNamespace>
+    <Description>The Arazor language service from another process: starts the language server, speaks the protocol to it, and answers in plain objects — for an editor of one's own (an Avalonia text box, a tool, anything that has documents).</Description>
+    <!-- Not packed by pack/nuget.sh: take it by referencing the project, until its package is published. -->
+    <IsPackable>false</IsPackable>
+    <!-- The doc comments of the public API go with the assembly, for the tooltips of whoever uses it. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

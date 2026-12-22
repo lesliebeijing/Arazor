@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\demo\Arazor.Demo\Arazor.Demo.csproj" />
     <ProjectReference Include="..\..\src\Arazor.Generator\Arazor.Generator.csproj" />
     <ProjectReference Include="..\..\src\Arazor.LanguageServer\Arazor.LanguageServer.csproj" />
+    <!-- The client that speaks to the server from another process, tested with the real server. -->
+    <ProjectReference Include="..\..\src\Arazor.LanguageClient\Arazor.LanguageClient.csproj" />
   </ItemGroup>
 
   <!-- The helpers the tests of an application use (finding, clicking, waiting): the tests here are under them too. -->
