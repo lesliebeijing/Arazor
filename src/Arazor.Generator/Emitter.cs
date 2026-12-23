@@ -2170,7 +2170,7 @@ internal sealed class Emitter
         var format = plan.Format is { } pattern ? ArzCode.Str(pattern) : string.Empty;
         switch (plan.Form)
         {
-            case "number": parse = plan.FormType + ".TryParse(" + read + ", global::System.Globalization.NumberStyles.Any, " + culture + ", out var __arzParsed)"; break;
+            case "number": parse = "!global::Arazor.Runtime.Literals.IsPartialNumber(" + read + ") && " + plan.FormType + ".TryParse(" + read + ", global::System.Globalization.NumberStyles.Any, " + culture + ", out var __arzParsed)"; break;
             case "nint":
             case "bool":
             case "char": parse = plan.FormType + ".TryParse(" + read + ", out var __arzParsed)"; break;

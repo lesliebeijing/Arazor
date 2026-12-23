@@ -300,6 +300,19 @@ public static class ArazorHandlers
 /// <summary>XAML-style literal conversion for a small set of well-known property names (no reflection).</summary>
 public static class Literals
 {
+    /// <summary>
+    /// True of text that ends in its culture's decimal or group separator, as a number being typed does ("12."):
+    /// it is not read yet, and nothing is to be written for it. The number parsers accept such text (as 12).
+    /// </summary>
+    public static bool IsPartialNumber(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var lead = text.Trim();
+        var format = CultureInfo.CurrentCulture.NumberFormat;
+        return lead.EndsWith(format.NumberDecimalSeparator, StringComparison.Ordinal)
+            || lead.EndsWith(format.NumberGroupSeparator, StringComparison.Ordinal);
+    }
+
     private static readonly Dictionary<string, string> NamedColors = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Transparent"] = "#00FFFFFF",

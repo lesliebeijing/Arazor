@@ -1147,8 +1147,8 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 - **一边是文本**（`TextBox.Text` 这类，或者组件的参数是 `string`）：数字、`DateTime`、`DateTimeOffset`、`DateOnly`、`TimeOnly`、`TimeSpan`、`Guid`、`bool`、`char`
   和枚举都能直接绑。往控件写是 `ToString()`，`@bind:format="N0"`、`@bind:format="yyyy-MM-dd"` 交给 `ToString(格式)`；读回来用当前区域
-  （`CultureInfo.CurrentCulture`）：数字用 `NumberStyles.Any`，日期时间 / `Guid` / `TimeSpan` 有格式时 `TryParseExact`、没有时 `TryParse`，
-  `bool` / `char` / 枚举按名字。
+  （`CultureInfo.CurrentCulture`）：数字用 `NumberStyles.Any`，但末尾还是小数点或分组符的（`12.`）不算数字；日期时间 / `Guid` / `TimeSpan`
+  有格式时 `TryParseExact`、没有时 `TryParse`，`bool` / `char` / 枚举按名字。
 - **读不了就不写**：还没输完的 `12.`、写错的日期，目标保持原值，`@bind:after` 也不运行。可空的目标把空文本当作 `null`（写回空文本），
   没有值时显示为空。输入框有焦点时，目标变了不往框里写——否则输入 `1` 就被 `N0` 改成 `1.00`、光标跑掉——失去焦点时再按目标、按格式显示。
 - **数字之间**窄的（`Slider.Value` 是 `double`，目标是 `int`）直接强制转换；`ListBox.SelectedItem` 这样的 `object` 用 `is` 看它装的是不是

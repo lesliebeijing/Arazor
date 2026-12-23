@@ -45,23 +45,35 @@ public sealed class BindConversionTests
             Assert.Equal("1.234", count.Text);
             Assert.Equal("1,5", ratio.Text);
 
-            // Typed, the number is read as it goes; a number that is not one yet (123.) writes nothing.
+            // Typed, the number is read as it goes; a number that is not one yet ("123.") writes nothing.
             host.SetCount(12);
             TestUi.Settle(window);
             Assert.Equal("12", count.Text);
             count.Focus();
             count.CaretIndex = count.Text!.Length;
-            TestUi.Type(window, count, "3.");
+            TestUi.Type(window, count, "3");
+            Assert.Equal("123", count.Text);
+            Assert.Equal(123, host.Count);
+            TestUi.Type(window, count, ".");
             Assert.Equal("123.", count.Text);
             Assert.Equal(123, host.Count);
 
             // While the box has the focus what was typed stays as typed: the format is not written under the cursor.
             Assert.Equal("123.", count.Text);
 
+
             // Leaving it shows the target again, in its format.
             ratio.Focus();
             TestUi.Settle(window);
             Assert.Equal("123", count.Text);
+
+            // Half a number from a number that is not it: the target keeps what it had, not the 12 the parser would make.
+            host.SetCount(7);
+            TestUi.Settle(window);
+            count.Focus();
+            count.Text = "12.";
+            TestUi.Settle(window);
+            Assert.Equal(7, host.Count);
 
             // A number is read by the culture: a comma is the decimal mark here.
             ratio.Text = "2,25";
@@ -69,7 +81,9 @@ public sealed class BindConversionTests
             Assert.Equal(2.25, host.Ratio);
             Assert.Equal("2,25", ratio.Text);
 
-            // What is given from outside is shown with the format.
+            // What is given from outside is shown with the format (the box left its focus above).
+            ratio.Focus();
+            TestUi.Settle(window);
             host.SetCount(1234);
             TestUi.Settle(window);
             Assert.Equal("1.234", count.Text);
