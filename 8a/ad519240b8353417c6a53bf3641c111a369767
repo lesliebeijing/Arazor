@@ -1,0 +1,21 @@
+src/Arazor.Runtime/Diagnostics/DevTools.cs
+  s_cc15a1bd0a08aa::t_988aaaf9a24654 1-64
+tests/Arazor.Tests/DevToolsTests.cs
+  s_cc15a1bd0a08aa::t_988aaaf9a24654 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "8aad519240b8353417c6a53bf3641c111a369767",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
