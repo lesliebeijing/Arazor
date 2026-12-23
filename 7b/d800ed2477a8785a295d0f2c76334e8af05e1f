@@ -1,0 +1,25 @@
+tests/Arazor.Tests/GeneratorTests.cs
+  s_cc15a1bd0a08aa::t_9fc9269cd8d18e 1288
+  s_cc15a1bd0a08aa::t_51998164b8a00d 1292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7bd800ed2477a8785a295d0f2c76334e8af05e1f",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":65,"deletions":11}},
+        "stats_total_additions": 65,
+        "stats_total_deletions": 11
+      }
+    }
+  }
+}
