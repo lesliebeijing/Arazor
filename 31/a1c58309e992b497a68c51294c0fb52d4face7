@@ -1,0 +1,29 @@
+tests/Arazor.Tests/EffectTraceTests.cs
+  s_cc15a1bd0a08aa::t_52d26f44bc3c8c 26,64,69,75
+  s_cc15a1bd0a08aa::t_813e0ea00b7502 35-36,38,44
+  s_cc15a1bd0a08aa::t_c1d55289326c70 62-63,70
+  s_cc15a1bd0a08aa::t_12c842b45905db 1-21,24-25,28-31,37,39-43,45-61,65-68,71-74,76,78-85
+  s_cc15a1bd0a08aa::t_f5f968037d9422 22-23,27,32-34,77
+tests/Arazor.Tests/CodeActionTests.cs
+  s_cc15a1bd0a08aa::t_53087bd6df25b5 90-96
+src/Arazor.LanguageServer/Session.cs
+  s_cc15a1bd0a08aa::t_53087bd6df25b5 353
+src/Arazor.Runtime/Diagnostics/EffectTrace.cs
+  s_cc15a1bd0a08aa::t_12c842b45905db 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "31a1c58309e992b497a68c51294c0fb52d4face7",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
