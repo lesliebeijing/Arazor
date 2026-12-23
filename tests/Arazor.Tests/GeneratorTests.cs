@@ -1986,10 +1986,17 @@ public sealed class GeneratorTests
         AssertCode(@"protected override bool __provides\(global::System\.Type type, out object\? value\)\s*\{\s*" +
                    @"if \(type == typeof\(CounterStore\)\) \{ value = Session; return true; \}\s*if \(type == typeof\(string\)\) \{ value = Title; return true; \}\s*" +
                    @"value = null;\s*return false;\s*\}", generated);
-        // What is taken: at the start of the build, once; a nullable type is asked for, another one demanded.
-        AssertCode(@"var __s0 = this\.Scope;\s*__sig__session\.Value = \(CounterStore\)global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(CounterStore\), true\)!;\s*" +
+        // What is taken: at the start of the build, once; a nullable type is asked for, another one demanded. Then each is
+        // followed: an effect asks again, and writes what is offered where it is not what the member has (read without being
+        // followed itself) — named by its member.
+        const string asked = @"global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(CounterStore\), true\)";
+        AssertCode(@"var __s0 = this\.Scope;\s*__sig__session\.Value = \(CounterStore\)" + asked + @"!;\s*" +
+                   @"__s0\.Effect\(\(\) => \{ var __now = " + asked + @"; if \(!global::System\.Object\.Equals\(__sig__session\.Peek\(\), __now\)\) __sig__session\.Value = \(CounterStore\)__now!; \}, " +
+                   @"""[A-Za-z_]+\."" \+ nameof\(_session\)\);\s*" +
                    @"if \(global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(string\), false\) is \{ \} __ctx\) __sig__title\.Value = \(string\?\)__ctx;\s*" +
-                   @"__sig__fallback\.Value = \(int\)global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(int\), true\)!;", generated);
+                   @"__s0\.Effect\(\(\) => \{ var __now = global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(string\), false\); if \(!global::System\.Object\.Equals\(__sig__title\.Peek\(\), __now\)\) __sig__title\.Value = \(string\?\)__now; \}, ""[A-Za-z_]+\."" \+ nameof\(_title\)\);\s*" +
+                   @"__sig__fallback\.Value = \(int\)global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(int\), true\)!;\s*" +
+                   @"__s0\.Effect\(\(\) => \{ var __now = global::Arazor\.Runtime\.ArazorRuntime\.ContextOf\(this, typeof\(int\), true\); if \(!global::System\.Object\.Equals\(__sig__fallback\.Peek\(\), __now\)\) __sig__fallback\.Value = \(int\)__now!; \}, ""[A-Za-z_]+\."" \+ nameof\(_fallback\)\);", generated);
         // The gestures, read here: a key and its modifiers whatever the way they were written, nothing parsed at run time.
         AssertCode(@"this\.__shortcut\(new global::Avalonia\.Input\.KeyGesture\(global::Avalonia\.Input\.Key\.S, global::Avalonia\.Input\.KeyModifiers\.Control\), Save\);", generated);
         AssertCode(@"this\.__shortcut\(new global::Avalonia\.Input\.KeyGesture\(global::Avalonia\.Input\.Key\.K, global::Avalonia\.Input\.KeyModifiers\.Control \| global::Avalonia\.Input\.KeyModifiers\.Shift\), " +

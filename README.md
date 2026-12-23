@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1001 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 39 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 118 个文档里的代码 + 50 个随机与泄漏 + 505 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1004 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 39 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 118 个文档里的代码 + 50 个随机与泄漏 + 505 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -1169,7 +1169,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 @* MainView.arazor *@
 @code {
     [Provide] public TodoStore Todos { get; } = new();       // 交给里面的一切
-    [Provide] [State] public AppStore App { get; set; } = new();  // 和 [State] 同写：后代拿到的是同一个实例，它里面的变化后代看得见
+    [Provide] [State] public AppStore App { get; set; } = new();  // 和 [State] 同写：交出去的是状态，换成别的实例时后代跟着换
 }
 
 @* 任意深处的子组件 *@
@@ -1180,8 +1180,9 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 ```
 
 - `[Provide]` 写在实例字段或属性上，按**类型**交：后代要哪个类型，就拿到最近一个提供该类型的祖先的成员当前值。
-- `[Context]` 的写法同 `[State]`（字段或自动属性）：视图构建时从最近的提供者取一次初值，之后它就是普通状态，读写照常被跟踪。
-  提供者后来把交出来的成员换成别的实例，后代手里取到的那个不跟着换。
+- `[Context]` 的写法同 `[State]`（字段或自动属性）：视图构建时取最近的提供者交出来的那一个，之后跟着它——提供者把那一项写成别的实例，
+  后代手里的跟着换，读了它的标记、`[Derived]`、`[Effect]` 照常重跑。提供者那一项不是状态（普通属性）时，取到的就是那一个值。
+  组件自己给 `[Context]` 成员写了值：留着，直到提供者换了交出来的那一个。
 - 向上找的是逻辑树（没有逻辑父级时用视觉树）；从弹出层（`Popup`）里出来，落到它挂靠的控件上；到窗口为止。
 - 必需的（类型不可空）找不到提供者时，组件显示 `[Arazor] X could not be built: …`，和其它构建异常一样交给 `Rx.OnError`。
 - 这不是依赖注入容器：没有注册表，没有构造函数注入，只有“谁在里面谁就能拿到”。要显式传参、每个实例不同的场合仍然用 `[Param]`。

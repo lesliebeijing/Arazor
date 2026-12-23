@@ -485,7 +485,7 @@ To reach a component far down, a value need not be a `[Param]` on every level in
 }
 ```
 
-Offered by type, taken by type. A `[Context]` whose type is nullable (`Session?`) is optional and stays `null` where nobody offers it; one that is not has to be offered by an ancestor, or the component cannot build its view (`[Arazor] … could not be built`). This is not a dependency-injection container: to pass a value explicitly, or one that differs per instance, keep using `[Param]`.
+Offered by type, taken by type. A `[Context]` whose type is nullable (`Session?`) is optional and stays `null` where nobody offers it; one that is not has to be offered by an ancestor, or the component cannot build its view (`[Arazor] … could not be built`). Where the offered member is `[State]` too and is replaced later, what took it follows. This is not a dependency-injection container: to pass a value explicitly, or one that differs per instance, keep using `[Param]`.
 
 ## 8. Default and named slots
 

@@ -1,0 +1,14 @@
+@* Takes the store from above: what it shows of it follows when another one is offered, and what it took itself is
+   kept until then. *@
+<StackPanel>
+    <TextBlock Name="Holder" Text="@_seat.Holder" />
+    <TextBlock Name="Upper" Text="@Upper" />
+    <Button Name="Own" Content="own" @onClick="TakeOwn" />
+</StackPanel>
+
+@code {
+    [Context] private Seat _seat = null!;
+    public Seat Taken => _seat;
+    [Derived] public string Upper => _seat.Holder.ToUpperInvariant();
+    private void TakeOwn() => _seat = new Seat { Holder = "own" };
+}

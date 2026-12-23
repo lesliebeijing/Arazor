@@ -1,0 +1,4 @@
+@* A store with one string, to be offered by a component that may replace it. *@
+@code {
+    [State] public string Holder = "first";
+}

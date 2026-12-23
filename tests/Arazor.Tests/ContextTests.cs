@@ -21,8 +21,8 @@ public sealed class Theme
 
 /// <summary>
 /// What a component offers to everything inside it (<c>[Provide]</c>), and what a component takes from what lies
-/// around it (<c>[Context]</c>): nothing is passed from one to the next by hand. The fixtures are in
-/// <c>Fixtures/Context</c>.
+/// around it (<c>[Context]</c>): nothing is passed from one to the next by hand, and what was taken follows when
+/// another instance is offered. The fixtures are in <c>Fixtures/Context</c>.
 /// </summary>
 public sealed class ContextTests
 {
@@ -96,6 +96,56 @@ public sealed class ContextTests
         var maybe = new MaybeTheme();
         Show(maybe);
 
+        Assert.Equal("none", ((TextBlock)maybe.Content!).Text);
+    }
+
+    [AvaloniaFact]
+    public void What_a_component_took_follows_when_the_one_offering_it_hands_down_another()
+    {
+        var taker = new SeatTaker();
+        var host = new SeatHost { ChildContent = () => taker };
+        var window = Show(host);
+
+        // The one offered, at the start; and what is read of it.
+        Assert.Same(host.Seat, taker.Taken);
+        Assert.Equal("first", Find<TextBlock>(taker, text => text.Name == "Holder").Text);
+        Assert.Equal("FIRST", Find<TextBlock>(taker, text => text.Name == "Upper").Text);
+
+        // The one offering replaces it: the taker has the new one, and what it shows and reads of it follow.
+        Click(window, Find<Button>(host, button => button.Name == "Replace"));
+        Assert.Same(host.Seat, taker.Taken);
+        Assert.Equal("second", Find<TextBlock>(taker, text => text.Name == "Holder").Text);
+        Assert.Equal("SECOND", Find<TextBlock>(taker, text => text.Name == "Upper").Text);
+    }
+
+    [AvaloniaFact]
+    public void What_the_taker_took_itself_is_kept_until_the_one_offering_it_hands_down_another()
+    {
+        var taker = new SeatTaker();
+        var host = new SeatHost { ChildContent = () => taker };
+        var window = Show(host);
+
+        // Written by the taker: state as any other, kept while nothing is offered anew.
+        Click(window, Find<Button>(taker, button => button.Name == "Own"));
+        Assert.Equal("own", Find<TextBlock>(taker, text => text.Name == "Holder").Text);
+        Assert.NotSame(host.Seat, taker.Taken);
+
+        Click(window, Find<Button>(host, button => button.Name == "Replace"));
+        Assert.Same(host.Seat, taker.Taken);
+        Assert.Equal("second", Find<TextBlock>(taker, text => text.Name == "Holder").Text);
+    }
+
+    [AvaloniaFact]
+    public void An_optional_context_follows_too_between_none_and_one()
+    {
+        var maybe = new MaybeTheme();
+        var host = new ThemeHost { ChildContent = () => maybe };
+        var window = Show(host);
+
+        Assert.Equal("none", ((TextBlock)maybe.Content!).Text);
+        Click(window, Find<Button>(host, button => button.Name == "Toggle"));
+        Assert.Equal("light", ((TextBlock)maybe.Content!).Text);
+        Click(window, Find<Button>(host, button => button.Name == "Toggle"));
         Assert.Equal("none", ((TextBlock)maybe.Content!).Text);
     }
 

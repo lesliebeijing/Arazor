@@ -113,7 +113,7 @@ internal sealed class Emitter
     private readonly List<(string Name, string Type)> _provides = new();
 
     /// <summary>The [Context] members: their names and types as written, and whether one is optional (its type is nullable).</summary>
-    private readonly List<(string Name, string Type, bool Optional)> _contexts = new();
+    private readonly List<(string Name, string Type, bool Optional, int Offset)> _contexts = new();
 
     /// <summary>The [Shortcut] methods: how each is handed to the runtime, and the gesture as code.</summary>
     private readonly List<(string Method, string Gesture)> _shortcuts = new();
@@ -688,7 +688,8 @@ internal sealed class Emitter
         var type = TypeOf(member);
         var made = member is PropertyDeclarationSyntax ? EmitSignalProperty(member, "[Context]") : EmitState(member, "[Context]");
         if (!made) return;
-        _contexts.Add((NameOf(member), type, IsNullableReference(type)));
+        var identifier = member is PropertyDeclarationSyntax property ? property.Identifier : ((FieldDeclarationSyntax)member).Declaration.Variables[0].Identifier;
+        _contexts.Add((NameOf(member), type, IsNullableReference(type), At(identifier)));
     }
 
     /// <summary>[Provide]: the member as it is — a state, a parameter, a plain field or property — is what <see cref="EmitProvides"/> hands down.</summary>
@@ -790,15 +791,26 @@ internal sealed class Emitter
         L("}");
     }
 
-    /// <summary>The first values of the [Context] members: what the components around offer, asked for once per build.</summary>
+    /// <summary>
+    /// What the components around offer the <c>[Context]</c> members (<c>[Provide]</c>): asked once at the start of the
+    /// build for the first value of each, and followed from then on. An effect asks again: what it reads is the offering
+    /// component's member as it is then, and where that is state and is written — another instance is handed down — the
+    /// effect runs again and what was taken changes with it. The same value is not written again, and what the component
+    /// wrote into the member itself stays until another one is offered.
+    /// </summary>
     private void EmitContexts()
     {
-        foreach (var (name, type, optional) in _contexts)
+        foreach (var (name, type, optional, offset) in _contexts)
         {
             // typeof takes the type without its "?"; the cast back to it keeps it.
             var take = Rt + ".ArazorRuntime.ContextOf(this, typeof(" + (optional ? type.TrimEnd('?') : type) + "), " + (optional ? "false" : "true") + ")";
-            if (optional) L("if (" + take + " is { } __ctx) " + SignalPrefix + name + ".Value = (" + type + ")__ctx;");
-            else L(SignalPrefix + name + ".Value = (" + type + ")" + take + "!;");
+            var signal = SignalPrefix + name;
+            if (optional) L("if (" + take + " is { } __ctx) " + signal + ".Value = (" + type + ")__ctx;");
+            else L(signal + ".Value = (" + type + ")" + take + "!;");
+            // Peek: what the member has is not read as a dependency — the effect follows what is offered, and a value the
+            // component wrote itself is kept until another one is offered.
+            L("__s0.Effect(() => { var __now = " + take + "; if (!global::System.Object.Equals(" + signal + ".Peek(), __now)) " + signal + ".Value = (" + type + ")" + (optional ? "__now" : "__now!") + "; }, "
+                + SaidMember(name, offset) + ");");
         }
     }
 

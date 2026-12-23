@@ -1,0 +1,11 @@
+@* Offers a plain object as state that is nullable: nothing at first, one on a click, nothing again. *@
+<StackPanel>
+    <Border Child="@ChildContent()" />
+    <Button Name="Toggle" Content="toggle" @onClick="Toggle" />
+</StackPanel>
+
+@code {
+    [Provide] [State] public Theme? Palette { get; set; }
+    public Func<Control>? ChildContent { get; set; }
+    private void Toggle() => Palette = Palette == null ? new Theme { Name = "light" } : null;
+}

@@ -1,0 +1,11 @@
+@* Offers a store that is state, and replaces it on a click: what took it inside follows. *@
+<StackPanel>
+    <Border Child="@ChildContent()" />
+    <Button Name="Replace" Content="replace" @onClick="Replace" />
+</StackPanel>
+
+@code {
+    [Provide] [State] public Seat Seat { get; set; } = new();
+    public Func<Control>? ChildContent { get; set; }
+    private void Replace() => Seat = new Seat { Holder = "second" };
+}
