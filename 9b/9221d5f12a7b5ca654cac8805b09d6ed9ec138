@@ -1,0 +1,24 @@
+tests/Arazor.Tests/DevToolsTests.cs
+  s_cc15a1bd0a08aa::t_d660b15bc73844 31-48
+src/Arazor.Runtime/Signals.cs
+  s_cc15a1bd0a08aa::t_19617f79164270 332,358-361,505-506
+  s_cc15a1bd0a08aa::t_88e0ddbf04a993 507
+src/Arazor.Runtime/Diagnostics/DevTools.cs
+  s_cc15a1bd0a08aa::t_d660b15bc73844 3,12-13,26-27,31-32,35,41,43-57,59-60,62,65-66,70,80-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "9b9221d5f12a7b5ca654cac8805b09d6ed9ec138",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
