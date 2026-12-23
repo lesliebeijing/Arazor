@@ -1,0 +1,26 @@
+docs/whats-new-0.8.0.md
+  s_cc15a1bd0a08aa::t_f28e6a20e91691 1-573
+docs/whats-new.md
+  s_cc15a1bd0a08aa::t_f28e6a20e91691 1,3-4,6,8,10-12,14,16-22,24,26-31,33,35-39,41,43-46,48,50-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "5f726736c3c3617f69e2cee4bb61c30a2b4c5d0c",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":610,"deletions":585}},
+        "stats_total_additions": 610,
+        "stats_total_deletions": 585
+      }
+    }
+  }
+}
