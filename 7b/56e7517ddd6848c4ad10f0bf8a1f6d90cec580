@@ -1,0 +1,42 @@
+docs-site/guide/getting-started.md
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-70
+docs-site/package.json
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-13
+docs-site/index.md
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-53
+docs-site/README.md
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-18
+.github/workflows/docs.yml
+  s_cc15a1bd0a08aa::t_6a04b871630a1c 1-51
+docs-site/.vitepress/config.mjs
+  s_cc15a1bd0a08aa::t_f77a89862c1b10 13
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-12,14-53
+docs-site/reference/index.md
+  s_cc15a1bd0a08aa::t_10c4a35d6dd506 1-46
+.gitignore
+  s_cc15a1bd0a08aa::t_6a04b871630a1c 30-34
+README.md
+  s_cc15a1bd0a08aa::t_6a04b871630a1c 3-4
+docs-site/package-lock.json
+  s_cc15a1bd0a08aa::t_b963df49192b72 1-2555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7b56e7517ddd6848c4ad10f0bf8a1f6d90cec580",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":311}},
+        "stats_total_additions": 311
+      }
+    }
+  }
+}
