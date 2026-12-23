@@ -1,0 +1,44 @@
+tests/Arazor.Tests/SessionTests.cs
+  s_cc15a1bd0a08aa::t_7f09fd8caab7ea 528-535
+tests/Arazor.Tests/CompletionTests.cs
+  s_cc15a1bd0a08aa::t_d05322305efe21 463-464,522-524
+  s_cc15a1bd0a08aa::t_7f09fd8caab7ea 458-462,465-467
+  s_cc15a1bd0a08aa::t_ff7abdac24ad2d 457
+tests/Arazor.Tests/CSharpCompletionTests.cs
+  s_cc15a1bd0a08aa::t_d4bbbd856f2669 141,149
+  s_cc15a1bd0a08aa::t_e1f90d2ad23d48 138-140,142-148,150-153,157-170
+  s_cc15a1bd0a08aa::t_02b924114cb6b2 154-156
+src/Arazor.LanguageServer/Hover.cs
+  s_cc15a1bd0a08aa::t_3c8bdd67b94225 156-157
+src/Arazor.LanguageServer/CSharpCompletion.cs
+  s_cc15a1bd0a08aa::t_d4bbbd856f2669 667,680-681
+  s_cc15a1bd0a08aa::t_04ed53b94397f8 668-669,671-679,692-693,695-702,716-717
+  s_cc15a1bd0a08aa::t_533c51fd9d3fd4 593-596,658-666,670,682-691,694,703-715,718-756
+  s_cc15a1bd0a08aa::t_ffd5f3dd101f81 757
+src/Arazor.LanguageServer/Symbols.cs
+  s_cc15a1bd0a08aa::t_3c8bdd67b94225 163
+src/Arazor.LanguageServer/Completion.cs
+  s_cc15a1bd0a08aa::t_3c8bdd67b94225 71,272,275-277,316-342
+  s_cc15a1bd0a08aa::t_198b04eca5b529 343-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "80186790bb029504f86c968354395be570411108",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":299,"deletions":57}},
+        "stats_total_additions": 299,
+        "stats_total_deletions": 57
+      }
+    }
+  }
+}
