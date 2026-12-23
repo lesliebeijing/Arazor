@@ -3,11 +3,13 @@
 @* A list whose row has a key: the row of an item that goes out of view stays, and comes back when the item does. *@
 <StackPanel Spacing="6">
     <TextBlock Name="status" Text="@($"{Rows.Count} rows")" />
-    <ListBox Name="list" ItemsSource="@Rows" @template="row" Height="240" AutoScrollToSelectedItem="False">
+    <ListBox Name="list" ItemsSource="@Rows" @template="row" Height="240" AutoScrollToSelectedItem="False"
+              ArazorRuntime.MaxKeptRows="@Keep">
         <CheckBox @key="row.Id" Content="@row.Title" IsChecked="@row.Done" />
     </ListBox>
 </StackPanel>
 
 @code {
     [Param] public ReactiveList<TodoItem> Rows { get; set; } = new();
+    [Param] public int Keep { get; set; }
 }

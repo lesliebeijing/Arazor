@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1045 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 42 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1046 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -832,6 +832,9 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   条目从列表里删掉，它的行才释放；列表插入、移动或换了一个装着同样条目的 `ItemsSource`，带键的行也照这样复用。
   没有 `@key` 的行和以前一样，滚走连同 effect、订阅一起释放，滚回来按数据重建一行。key 要稳定、唯一；
   没有行号变量。选中项按序号记，滚走再滚回来还在。
+- **留住多少由你定。** 带键的行默认留到它的条目离开列表为止，滚过很多行控件就一直攒着。给列表写
+  `ArazorRuntime.MaxKeptRows="200"` 可以设上限：超过时最久没回到视图的那一行被释放，它的条目再回来时按数据重建一行
+  （原来那份展开状态、控件里的内容就没了）。`0` 或不写是不设上限，负数同 `0`。
 - **列表要有确定的高度**：`Height="300"`，或者放进 `Grid` 的星号行。被外层的 `ScrollViewer` / `StackPanel` 撑开的列表
   同样只建可视区里那几行的控件，只是它自己就不能滚了。
 - **集合要在 UI 线程上改**。这是 Avalonia 对 `ItemsSource` 的要求；`@foreach` 没有这个限制，别的线程改了集合，UI 线程会跟上。
@@ -1865,7 +1868,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
 - **`@template` 只有这一种形式**：没有行号变量；`ItemsSource` 的集合要在 UI 线程上改；
   `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。带 `@key` 的行留着有代价：行对应的条目还在列表里就一直有控件，
-  滚过很多行以后内存跟着长（不写 `@key` 就只有可视区里那几行）。模板参数（`Template<T>`）在热重载下换了模板的那一步没有单独测过，
+  滚过很多行以后内存跟着长（不写 `@key` 就只有可视区里那几行）；用 `ArazorRuntime.MaxKeptRows` 给列表设上限，超过时最久没回到
+  视图的那一行被释放、再回来按数据重建。模板参数（`Template<T>`）在热重载下换了模板的那一步没有单独测过，
   走的是运行时换参数的同一条路。
 - **没有标记扩展**：`.arazor` 里不能写 `{Binding}`、`{StaticResource}`、`{DynamicResource}`、`{OnPlatform}`。
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、

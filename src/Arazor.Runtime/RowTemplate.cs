@@ -36,6 +36,9 @@ public sealed class RowTemplate<TItem> : IDataTemplate, IDisposable
         /// <summary>What <c>@key</c> said for the item of the row; null when the row has no key (or the key was null).</summary>
         public object? Key;
 
+        /// <summary>When the row was last kept out of view: the lower it is, the sooner it is let go when there is a cap.</summary>
+        public long KeptOrder;
+
         public Row(RowTemplate<TItem> owner) => Owner = owner;
 
         /// <summary>
@@ -83,6 +86,8 @@ public sealed class RowTemplate<TItem> : IDataTemplate, IDisposable
 
     /// <summary>How many keyed rows are kept out of view: what can come back without being built anew.</summary>
     public int KeptRows => _kept.Count;
+
+    private long _keptClock;
 
     private RowTemplate(ItemsControl control, ReactiveScope owner, BuildRow build, Func<TItem, object?>? key)
     {
@@ -230,10 +235,34 @@ public sealed class RowTemplate<TItem> : IDataTemplate, IDisposable
         if (row.Key is { } key && _present.Contains(key))
         {
             if (_kept.TryGetValue(key, out var earlier) && !ReferenceEquals(earlier, row)) earlier.Dispose();
-            _kept[key] = row;
+            Keep(key, row);
             return;
         }
         row.Dispose();
+    }
+
+    /// <summary>
+    /// Keeps a keyed row that left the view. With <see cref="ArazorRuntime.MaxKeptRowsProperty"/> set on the
+    /// control, only that many of the most recently left rows stay; the oldest is let go, controls and all.
+    /// </summary>
+    private void Keep(object key, Row row)
+    {
+        _kept[key] = row;
+        row.KeptOrder = ++_keptClock;
+        var max = ArazorRuntime.GetMaxKeptRows(_control);
+        while (max > 0 && _kept.Count > max)
+        {
+            object? oldestKey = null;
+            var oldest = long.MaxValue;
+            foreach (var kept in _kept)
+            {
+                if (kept.Value.KeptOrder >= oldest) continue;
+                oldest = kept.Value.KeptOrder;
+                oldestKey = kept.Key;
+            }
+            if (oldestKey == null || !_kept.Remove(oldestKey, out var gone)) break;
+            gone.Dispose();
+        }
     }
 
     public void Dispose()

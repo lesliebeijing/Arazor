@@ -221,6 +221,21 @@ public static class ArazorRuntime
     /// default): <c>ItemsPanel="@ArazorRuntime.VirtualizingPanel()"</c>.
     /// </summary>
     public static ITemplate<Panel?> VirtualizingPanel() => new FuncTemplate<Panel?>(() => new VirtualizingStackPanel());
+
+    /// <summary>
+    /// How many keyed rows of an <c>ItemsControl</c> are kept out of view (a <c>@key</c> on the root of its
+    /// <c>@template</c> row): <c>ArazorRuntime.MaxKeptRows="200"</c>. Row zero or less (the default) keeps every
+    /// keyed row whose item is still in the list; a positive value keeps that many of the most recently left rows
+    /// and lets the oldest go. A row let go this way is rebuilt, fresh, when its item comes into view again.
+    /// </summary>
+    public static readonly AvaloniaProperty<int> MaxKeptRowsProperty =
+        AvaloniaProperty.RegisterAttached<ArazorComponent, Control, int>("ArazorMaxKeptRows");
+
+    /// <summary>See <see cref="MaxKeptRowsProperty"/>.</summary>
+    public static int GetMaxKeptRows(Control control) => (int)control.GetValue(MaxKeptRowsProperty)!;
+
+    /// <summary>See <see cref="MaxKeptRowsProperty"/>.</summary>
+    public static void SetMaxKeptRows(Control control, int value) => control.SetValue(MaxKeptRowsProperty, value);
 }
 
 public static class ArazorDisposal

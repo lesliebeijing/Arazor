@@ -60,9 +60,9 @@ public sealed class RowReuseTests
         public ListBoxItem ContainerAt(int index) => (ListBoxItem)List.ContainerFromIndex(index)!;
     }
 
-    private static View Open(ReactiveList<TodoItem> rows)
+    private static View Open(ReactiveList<TodoItem> rows, int keep = 0)
     {
-        var component = new KeyedList { Rows = rows };
+        var component = new KeyedList { Rows = rows, Keep = keep };
         var window = Show(component);
         var list = component.GetVisualDescendants().OfType<ListBox>().First();
         return new View(component, list, (RowTemplate<TodoItem>)list.ItemTemplate!, window);
@@ -163,6 +163,24 @@ public sealed class RowReuseTests
         view.Component.Dispose();
         Assert.Equal(0, view.Template.LiveRows);
         Assert.Equal(0, view.Template.KeptRows);
+        view.Window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_list_keeps_only_the_number_of_keyed_rows_it_was_given()
+    {
+        var view = Open(Rows(10_000), keep: 3);
+        var first = view.BoxAt(0);
+
+        view.List.ScrollIntoView(9_999);
+        Settle(view.Window);
+        Assert.Equal(3, view.Template.KeptRows);
+
+        // The oldest kept row was let go: its item coming back builds a row anew, not the controls it had.
+        view.List.ScrollIntoView(0);
+        Settle(view.Window);
+        Assert.NotSame(first, view.BoxAt(0));
+        Assert.InRange(view.Template.KeptRows, 0, 3);
         view.Window.Close();
     }
 
