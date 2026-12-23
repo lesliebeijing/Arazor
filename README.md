@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1054 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化
+dotnet test  tests/Arazor.Tests                  # 1063 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪
 ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
@@ -476,6 +476,10 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 Rx.EffectLog = Console.Out;   // 设一次；要自己挑着看的，用 Rx.OnEffectRun 拿到 EffectRun，再用 Rx.Explain(run) 说成一行
 ```
 
+要做一个诊断面板或让测试看最近的运行，用 `Arazor.Runtime.Diagnostics.EffectTrace`：`EffectTrace.Start(200)` 之后它接上
+`Rx.OnEffectRun`，把最近 200 次运行（`EffectRun`、`Rx.Explain` 的一行、时间）留着；`Snapshot()` 拿一份副本，`Recorded`
+每记下一次就回调，`Stop()` 把钩子还原，`Clear()` 清空。没有启动时它什么都不做、也不占开销。
+
 ```
 Counter.Watch#12 run 1: first run; reads count
 Counter.Watch#12 run 2: because count 0 → 1; reads count, show (newly: show)
@@ -604,7 +608,7 @@ MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; r
 - **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
 - **内置套件**在 `Arazor.Controls` 里，同样先 `@using Arazor.Controls`：`RowList` 是一个控件，直接写标签（见[虚拟列表](#rowlist点了就报一行不留选中)）；
-  `Dialog` 是静态类，在 `@code` 里调用（见[弹窗服务](#弹窗服务)）。
+  `Dialog` 是静态类，在 `@code` 里调用（见[弹窗服务](#弹窗服务)）；`AsyncCommand` 是一个 `ICommand`，给按钮做异步活儿并防止重复点击（见[异步命令](#异步命令asynccommand)）。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
   `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（见上面的“TextBlock 内联元素”）。
 - **带选中项的 `ListBox` 放进可滚动的页面时**，给它写上 `AutoScrollToSelectedItem="False"`：`ListBox` 默认会把选中项滚进可视区，
@@ -684,6 +688,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 | 嵌套的规则 | 外层规则选中的控件**里面**任意一层的。外层规则自己不设属性时只是个容器，不生成 `Style`。 |
 | 外层规则上的 `@child` | 嵌套的规则选的是**直接**放在它选中的控件里的。不带值。 |
 | 外层规则上的 `@template` | 嵌套的规则选的是它选中的控件的**模板里**的部件。不带值。 |
+| 规则上的 `@when="属性=值"` | 再按一个属性的值选，例如 `@when="IsEnabled=false"`（值按属性类型在编译期读，属性要带 `XxxProperty`）。一条规则只能写一个 `@when`。 |
 | 其它属性 | 要设置的值。字面量按属性类型转换（和控件属性同一张表）；`X="@表达式"` 按它的 C# 类型编译，是 `string` 时按属性的字面量形式读（和[控件属性](#属性)一样）；类型不对，编译期就报错。 |
 
 - **作用域**：组件文件里的 `@style` 只作用于这个组件的视图，按视觉树匹配，子组件里面的控件也算（和 Avalonia 的 `Styles`
@@ -704,7 +709,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   设置一个没有样式属性的普通属性（`[State]` `[Param]`、自己写的 CLR 属性）是 `ARZ0011`；样式表里写 `@code` 是 `ARZ0012`。
   `Classes` 里把类名写错了、和规则要的只差一两个字母（或者类名的规则选的都是别的类型），编译期警告 ARZ0016，规则那边是 ARZ0017；
   一点不相近的查不出来（见[已知限制](#已知限制)）。
-- 规则里没有的：`Or` / `Not` / 按属性值选择。
+- 规则里没有的：`Or` / `Not`。按属性值选已支持 `@when="属性=值"`（见上表）。
 
 #### 设计变量与亮 / 暗主题：`@theme`
 
@@ -1467,6 +1472,14 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
   命名空间里。导入/导出建议使用 `OpenReadAsync` / `OpenWriteAsync` 返回的流；[SnippetVault 示例](samples/SnippetVault/MainView.arazor)
   有完整写法。原生打开/保存对话框本身尚未做自动化测试。
 
+### 异步命令（AsyncCommand）
+
+`Arazor.Controls.AsyncCommand` 是给按钮用的 `ICommand`：`new AsyncCommand(() => SaveAsync())`，或者接一个
+`Func<CancellationToken, Task>`；`CanExecute` 可以另给一个条件。运行期间 `IsRunning` 是 true（它由 `Signal<bool>` 读出，
+可以写 `IsVisible="@_save.IsRunning"` 驱动转圈或文字），`CanExecute` 变成 false，按钮不能点第二次。`Cancel()` 取消当前这次；
+`Error` 留着最近一次异常（取消不算），通过 `Execute` 从按钮触发时异常还会交给 `Rx.OnError`，直接 `await ExecuteAsync()` 则原样抛出。
+它是普通类：不用控件，也不用窗口就能测。
+
 ### 诊断
 
 | 编号 | 含义 |
@@ -1564,7 +1577,7 @@ ARZ 里有五条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那�
   父文件里 `@onTick` → `@onTap`。跨工程：从声明它的工程里发起，引用它的工程里写到它的地方一起改；从引用它的工程里发起不给改
   （名字是引用来的程序集的），说去写它的工程里改。
 - **文档高亮**：光标停在一个名字上，同一个文件里它的其它出现处都标出来；`.cs` 文件里也有。
-- **代码操作**（灯泡、Ctrl+.）：写错了、而改法是确定的那几种，旁边给出改法。`@code` 或表达式里 C# 找不到的类型（CS0246），
+- **代码操作**（灯泡、Ctrl+.）：写错了、而改法是确定的那几种，旁边给出改法。`@code` 或表达式里 C# 找不到的类型（CS0246）或名字（CS0103），
   项目引用的程序集或工程里正好有同名类型时，给一条“添加 @using 命名空间”（同名类型在几个命名空间里各有动作）。
   标记里的 `//` / `/*` 注释改成 `@* … *@`（ARZ0014）；
   根不止一个 → 用一个 `StackPanel` 包起来，`@style` / `@theme` / `@code` 留在外面（ARZ0003）；闭合标签写错 → 改成对应的那个（ARZ0003）；
@@ -1673,7 +1686,7 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
   程序集里的名字（Avalonia、.NET 的控件、属性、事件）、命名空间、`@key` `@ref` `@slot` 这类指令的名字。新名字只查：是不是合法的 C# 名字、同一个
   类型里有没有同名成员、同一层有没有同名的类型或命名空间、局部变量和周围的撞名；不做 Roslyn 那种全量检查（新名字遮住了别的
   名字这类不查），改完诊断立刻会显示。文件的 C# 读不通时（引号没闭合、`@code` 里有语法错）不给改，说先修好。
-- 写在文件里的 C#（`@code`、表达式里的名字）里目前只有“找不到类型（CS0246）时添加 @using”这一条代码操作。
+- 写在文件里的 C#（`@code`、表达式里的名字）里目前只有“找不到类型（CS0246）或名字（CS0103）时添加 @using”这一条代码操作。
 - C# 补全给的是名字：`.` 之后的成员、写类型的地方的类型、周围能写的变量和成员。没有的：`override` 之后可覆盖的方法列表、
   参数名提示；`@code` 里还没写出来的成员自然也没有。
 - C# 补全把文件读到光标为止，光标后面没闭合的不要紧；光标前面有没闭合的引号时，它之后的会被当成那个属性的值，这时补全给的是
@@ -1894,7 +1907,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **没有标记扩展**：`.arazor` 里不能写 `{Binding}`、`{StaticResource}`、`{DynamicResource}`、`{OnPlatform}`。
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、
   `Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
-- **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择。
+- **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not`；按属性值选择用规则上的 `@when="属性=值"`。
   设计变量（`@theme`）按属性的字面量形式读，所以有字面量形式的类型（文本、画刷、数值、枚举…）才能用 `var(...)`；没有字面量形式的
   属性读不了，`Classes` 也不行（见[设计变量与主题](#设计变量与亮--暗主题theme)）。
   `Classes` 里写错的类名编译期查得出一部分（ARZ0016、ARZ0017：和规则要的只差一两个字母，或者类名的规则选的都是别的
@@ -1915,7 +1928,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **热重载只到 `dotnet watch` 下的 Debug 构建**：NativeAOT 没有；视图换新的那一部分里焦点、滚动位置会重置；手写的 C# 里
   再 `new` 出来的还是当初编译时的版本，要重启才全换过来（见[热重载](#热重载)）。
 - **IDE 里的 C# 有诊断、跳转定义、查找引用、重命名、悬停和签名帮助，补全只到名字**：表达式和 `@code` 里能补全的是名字——`.` 之后的成员、
-  写类型的地方的类型、周围能写的变量和成员；`@code` 里的名字上只有 CS0246 的添加 @using，`override` 之后也还没有可覆盖方法的列表
+  写类型的地方的类型、周围能写的变量和成员；`@code` 里的名字上只有 CS0246 / CS0103 的添加 @using，`override` 之后也还没有可覆盖方法的列表
   （见[IDE 支持](#ide-支持)）。
 - **平台**：GitHub Actions 在 macOS arm64、Windows x64、Linux x64 三个 runner 上各开一次真窗口（`--check-window`，Linux 用虚拟显示器），
   NativeAOT 包在 macOS 和 Windows 上构建并验证。人工在真桌面上验证过的只有 macOS arm64（JIT + NativeAOT）和一次 Windows x64 的
@@ -1936,4 +1949,4 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
    键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
-7. 样式：选择器的 `Or` / `Not` / 按属性值选择。
+7. 样式：选择器的 `Or` / `Not`。
