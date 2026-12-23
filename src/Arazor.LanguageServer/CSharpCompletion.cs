@@ -234,6 +234,23 @@ internal static class CSharpCompletion
 
     // --- the types that are not in scope ---
 
+    /// <summary>
+    /// The namespaces of the types of this name the project can bring into scope: what a missing type could be
+    /// imported from, for a quick fix ("添加 @using System.Text").
+    /// </summary>
+    public static IReadOnlyList<string> NamespacesWithType(Compilation compilation, string name)
+    {
+        var namespaces = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in NotInScope(compilation))
+        {
+            if (!string.Equals(candidate.Name, name, StringComparison.Ordinal) || candidate.Type.ContainingNamespace.IsGlobalNamespace) continue;
+            var ns = candidate.Type.ContainingNamespace.ToDisplayString();
+            if (seen.Add(ns)) namespaces.Add(ns);
+        }
+        return namespaces;
+    }
+
     private readonly record struct Importable(string Name, INamedTypeSymbol Type);
 
     private static readonly ConditionalWeakTable<Compilation, Importable[]> Outside = new();

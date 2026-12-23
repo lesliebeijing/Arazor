@@ -336,7 +336,36 @@ public sealed class ArazorSession : IDisposable
         await _answers.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            return CodeActions.In(said, document, range);
+            var actions = CodeActions.In(said, document, range).ToList();
+            // A type the C# compiler cannot find in a view: offer the @using line of a type of that name, when the
+            // project references one. The compiler already said where the name is; the names are the project's.
+            if (path.EndsWith(".arazor", StringComparison.OrdinalIgnoreCase) &&
+                project != null && await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is { } known &&
+                (known.Markup.Compiled ?? known.Markup.UserCompilation) is { } compiled)
+            {
+                var text = document.Text;
+                var lineEnd = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+                var from = document.OffsetAt(range.Start);
+                var to = document.OffsetAt(range.End);
+                var offered = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var diagnostic in known.Markup.CSharpOf(path))
+                {
+                    if (diagnostic.Id != "CS0246" || diagnostic.Offset < 0 || diagnostic.Offset + diagnostic.Length > text.Length) continue;
+                    if (diagnostic.Offset + diagnostic.Length < from || diagnostic.Offset > to) continue;
+                    var name = text.Substring(diagnostic.Offset, diagnostic.Length).Trim();
+                    if (name.Length == 0 || !name.All(ch => char.IsLetterOrDigit(ch) || ch == '_') || char.IsDigit(name[0])) continue;
+                    foreach (var ns in CSharpCompletion.NamespacesWithType(compiled, name))
+                    {
+                        if (!offered.Add(ns)) continue;
+                        var (at, head, tail) = Usings.WhereATypeIsImported(text, lineEnd);
+                        actions.Add(new CodeAction("添加 " + head + ns, CodeActions.QuickFix,
+                            new[] { (document.RangeOf(at, 0), head + ns + tail) },
+                            new DocumentDiagnostic(diagnostic.Id, diagnostic.Message, document.RangeOf(diagnostic.Offset, diagnostic.Length),
+                                diagnostic.Severity == DiagnosticSeverity.Warning ? MessageKind.Warning : MessageKind.Error)));
+                    }
+                }
+            }
+            return actions;
         }
         finally
         {

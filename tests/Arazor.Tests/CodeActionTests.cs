@@ -66,6 +66,29 @@ public sealed class CodeActionTests : IDisposable
         Assert.Null(await editor.Session.CodeActionsAsync(Full("Views/Other.arazor"), new TextRange(new(0, 0), new(3, 0)), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task A_type_the_CSharp_code_lacks_a_using_for_is_imported_by_a_code_action()
+    {
+        using var editor = new SessionTests.Editor(_root, null, SessionTests.Project(Full("App.csproj"), "Views/Page.arazor"));
+        const string page = "<StackPanel />\n\n@code {\n    public StringBuilder Build() => new StringBuilder(\"x\");\n}\n";
+        editor.Open("Views/Page.arazor", page);
+        await editor.SettleAsync();
+        var path = Full("Views/Page.arazor");
+
+        // The compiler says the name is not found at its exact place; the project has a type of that name.
+        var actions = await editor.Session.CodeActionsAsync(path, new TextRange(new(3, 0), new(4, 0)), TestContext.Current.CancellationToken);
+        var import = Assert.Single(actions!, action => action.Title == "添加 @using System.Text");
+        Assert.Equal("quickfix", import.Kind);
+        Assert.Equal("CS0246", import.Diagnostic.Id);
+        Assert.Equal(new TextRange(new(0, 0), new(0, 0)), Assert.Single(import.Edits).Range);
+        var applied = Apply(page, import);
+        Assert.StartsWith("@using System.Text" + Environment.NewLine, applied, StringComparison.Ordinal);
+
+        editor.Replace("Views/Page.arazor", applied);
+        await editor.SettleAsync();
+        Assert.DoesNotContain(editor.Last("Views/Page.arazor").Diagnostics, diagnostic => diagnostic.Id == "CS0246");
+    }
+
     private static string Apply(string text, CodeAction action)
     {
         var document = DocumentText.Create(text);
