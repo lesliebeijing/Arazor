@@ -1,0 +1,13 @@
+@using Arazor.Controls
+
+@* A type rule reaches the type it names and its subclasses: a ListBox rule reaches the library's RowList. *@
+<StackPanel>
+    <RowList Name="rows" Classes="rows" />
+</StackPanel>
+
+@style {
+    <ListBox Classes="rows" Background="#FF112233" />
+}
+
+@code {
+}

@@ -367,6 +367,16 @@ public sealed class StyleTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_rule_for_a_type_reaches_controls_of_a_type_derived_from_it()
+    {
+        var view = new SubclassStyled();
+        var window = Show(view);
+        var rows = Assert.Single(view.GetVisualDescendants().OfType<Arazor.Controls.RowList>());
+        Assert.Equal(Color.FromArgb(0xFF, 0x11, 0x22, 0x33), Assert.IsType<SolidColorBrush>(rows.Background).Color);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_new_version_of_a_component_shows_the_rules_of_its_new_code()
     {
         var old = new Ruled();

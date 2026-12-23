@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1048 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1049 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -677,7 +677,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 
 | 规则里写的 | 选中的是什么 |
 |---|---|
-| 标签名 | 这个类型的控件：组件、`@using` 进来的三方控件一样可以。 |
+| 标签名 | 这个类型及其子类的控件：组件、`@using` 进来的三方控件一样可以。 `<Button>` 也选得到第三方的按钮子类、`RowList`。 |
 | `Classes="a b"` | 带这些类名的。每一项是一个类；以 `:` 开头的项是伪类（`:pointerover` `:disabled` `:focus` …），也可以接在类名后面（`primary:pointerover`）。 |
 | `Name="PART_X"` | 名字是这个的控件（模板里的部件通常这样选）。它是选择器的一部分，不是赋值。 |
 | 嵌套的规则 | 外层规则选中的控件**里面**任意一层的。外层规则自己不设属性时只是个容器，不生成 `Style`。 |
@@ -1880,8 +1880,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 - **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择。
   设计变量（`@theme`）按属性的字面量形式读，所以有字面量形式的类型（文本、画刷、数值、枚举…）才能用 `var(...)`；没有字面量形式的
   属性读不了，`Classes` 也不行（见[设计变量与主题](#设计变量与亮--暗主题theme)）。
-  规则按**精确类型**选：`<Button Classes="x" … />` 选不到 `Button` 的子类（第三方的按钮、`RowList`），
-  要写子类自己的标签。`Classes` 里写错的类名编译期查得出一部分（ARZ0016、ARZ0017：和规则要的只差一两个字母，或者类名的规则选的都是别的
+  `Classes` 里写错的类名编译期查得出一部分（ARZ0016、ARZ0017：和规则要的只差一两个字母，或者类名的规则选的都是别的
   类型）；给代码找控件用的标记类名、规则在 XAML 或别的工程里的，查不出；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
 - **动态图片字符串绑定是同步实现**：`Source="@path"` 现在可以直接写，但走 `ArazorRuntime.ToImageSource` 的同步解码与进程内长期缓存；
   大图、频繁变化的图片或需要取消/释放的场景，请改用 `Bitmap` 状态和异步加载，不要把它当图片管线。
@@ -1919,4 +1918,4 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
    键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
-7. 样式：选择器的 `Or` / `Not` / 按属性值选择，类型选择器选得到子类（现在 `<Button Classes="x">` 选不到 `Button` 的子类）。
+7. 样式：选择器的 `Or` / `Not` / 按属性值选择。

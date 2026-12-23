@@ -1868,24 +1868,24 @@ public sealed class GeneratorTests
         // The tag is the type, Classes narrows it, and every other attribute is a setter typed by the property: the literal
         // converted as an attribute's is, the expression as it was written.
         const string background = Setter + @"global::Avalonia\.Media\.IBrush\?>\(global::Avalonia\.Controls\.Primitives\.TemplatedControl\.BackgroundProperty, ";
-        AssertCode(@"var __arzRule\d+ = new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\)\) \{ Setters = \{ "
+        AssertCode(@"var __arzRule\d+ = new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.Class\(" + Selector + @"\.Is<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\)\) \{ Setters = \{ "
                    + background + @"new global::Avalonia\.Media\.SolidColorBrush\(global::Avalonia\.Media\.Color\.FromArgb\(0xFF, 0x25, 0x63, 0xEB\)\)\), "
                    + Setter + @"global::Avalonia\.Thickness>\(global::Avalonia\.Controls\.Primitives\.TemplatedControl\.PaddingProperty, new global::Avalonia\.Thickness\(16, 6\)\) \} \};", generated);
         // "primary:pointerover": a pseudo-class behind a name, as the selector takes it.
-        AssertCode(Selector + @"\.Class\(" + Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\), "":pointerover""\)\) \{ Setters = \{ " + background + @"Accent\) \} \};", generated);
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.Class\(" + Selector + @"\.Is<global::Avalonia\.Controls\.Button>\(__arzS\), ""primary""\), "":pointerover""\)\) \{ Setters = \{ " + background + @"Accent\) \} \};", generated);
 
         // What is nested is selected below what it lies in; by @child on the rule around, right in it.
-        const string card = Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(__arzS\), ""card""\)";
-        AssertCode(Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Descendant\(" + card + @"\)\), ""title""\)\)", generated);
-        AssertCode(Selector + @"\.Class\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Child\("
-                   + Selector + @"\.OfType<global::Avalonia\.Controls\.StackPanel>\(" + Selector + @"\.Descendant\(" + card + @"\)\)\)\), ""hint""\)\)", generated);
+        const string card = Selector + @"\.Class\(" + Selector + @"\.Is<global::Avalonia\.Controls\.Border>\(__arzS\), ""card""\)";
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.Is<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Descendant\(" + card + @"\)\), ""title""\)\)", generated);
+        AssertCode(Selector + @"\.Class\(" + Selector + @"\.Is<global::Avalonia\.Controls\.TextBlock>\(" + Selector + @"\.Child\("
+                   + Selector + @"\.Is<global::Avalonia\.Controls\.StackPanel>\(" + Selector + @"\.Descendant\(" + card + @"\)\)\)\), ""hint""\)\)", generated);
 
         // By @template, in the template of what the rule around selects; Name is part of the selector there, not a setter.
-        AssertCode(Selector + @"\.Name\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(" + Selector + @"\.Template\(" + Selector + @"\.OfType<global::Avalonia\.Controls\.Button>\(__arzS\)\)\), ""PART_BorderElement""\)", generated);
+        AssertCode(Selector + @"\.Name\(" + Selector + @"\.Is<global::Avalonia\.Controls\.Border>\(" + Selector + @"\.Template\(" + Selector + @"\.Is<global::Avalonia\.Controls\.Button>\(__arzS\)\)\), ""PART_BorderElement""\)", generated);
 
         // An attached property goes by its key like any other; a rule without Classes selects every control of its type.
         AssertCode(Setter + @"int>\(global::Avalonia\.Controls\.Grid\.RowProperty, 1\)", generated);
-        AssertCode(@"new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.OfType<global::Avalonia\.Controls\.Border>\(__arzS\)\)", generated);
+        AssertCode(@"new global::Avalonia\.Styling\.Style\(__arzS => " + Selector + @"\.Is<global::Avalonia\.Controls\.Border>\(__arzS\)\)", generated);
         Assert.Empty(CompiledErrors(("/src/Widgets/Save.arazor", StyledSample)));
     }
 

@@ -1389,7 +1389,9 @@ internal sealed class Emitter
             selector = SelectorsType + "." + combinator + "(" + selector + ")";
         }
         var type = tag.NewExpression.Substring("new ".Length, tag.NewExpression.Length - "new ".Length - "()".Length);
-        selector = SelectorsType + ".OfType<" + type + ">(" + selector + ")";
+        // Is<T> matches the type and what derives from it (OfType<T> is the exact type): a rule written for ListBox
+        // reaches a control of a library that extends it, as it does in Avalonia's own XAML styling.
+        selector = SelectorsType + ".Is<" + type + ">(" + selector + ")";
         foreach (var byClass in classes) selector = SelectorsType + ".Class(" + selector + ", " + ArzCode.Str(byClass) + ")";
         if (name != null) selector = SelectorsType + ".Name(" + selector + ", " + ArzCode.Str(name) + ")";
 
