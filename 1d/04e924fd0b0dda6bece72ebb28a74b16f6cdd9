@@ -1,0 +1,41 @@
+tests/Arazor.Tests/StyleTests.cs
+  s_cc15a1bd0a08aa::t_76ab841a5862a8 369-375
+  s_cc15a1bd0a08aa::t_f5158f10ec8188 376-378
+.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_c8ca016c4e30df 197
+src/Arazor.Generator/Emitter.cs
+  s_cc15a1bd0a08aa::t_f9d4a8876d86e3 1392-1394
+tests/Arazor.Tests/Fixtures/SubclassStyled.arazor
+  s_cc15a1bd0a08aa::t_f9d4a8876d86e3 1-13
+README.md
+  s_cc15a1bd0a08aa::t_c8ca016c4e30df 680,1883,1921
+  s_cc15a1bd0a08aa::t_9834a37220191d 98
+tests/Arazor.Tests/GeneratorTests.cs
+  s_cc15a1bd0a08aa::t_f9d4a8876d86e3 1871,1875,1878-1881,1884,1888
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "1d04e924fd0b0dda6bece72ebb28a74b16f6cdd9",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":47,"deletions":15}},
+        "stats_total_additions": 47,
+        "stats_total_deletions": 15
+      }
+    }
+  }
+}
