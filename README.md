@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1069 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪 + 5 个表单与提示 + 1 个 DevTools
+dotnet test  tests/Arazor.Tests                  # 1072 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪 + 5 个表单与提示 + 1 个 DevTools
 ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
@@ -479,7 +479,7 @@ Rx.EffectLog = Console.Out;   // 设一次；要自己挑着看的，用 Rx.OnEf
 要做一个诊断面板或让测试看最近的运行，用 `Arazor.Runtime.Diagnostics.EffectTrace`：`EffectTrace.Start(200)` 之后它接上
 `Rx.OnEffectRun`，把最近 200 次运行（`EffectRun`、`Rx.Explain` 的一行、时间）留着；`Snapshot()` 拿一份副本，`Recorded`
 每记下一次就回调，`Stop()` 把钩子还原，`Clear()` 清空。没有启动时它什么都不做、也不占开销。`DevTools.Show(window)` 打开一个
-小诊断窗口：最近的运行新的在前，跟着新的运行更新，有次数和“清空”；没启动时它自己启动，关窗时还原。
+小诊断窗口：最近的运行新的在前，带每次运行的耗时（`EffectRun.ElapsedMilliseconds`）、按名字或原因的过滤、暂停列表、次数和“清空”；没启动时它自己启动，关窗时还原。
 
 ```
 Counter.Watch#12 run 1: first run; reads count
@@ -1600,6 +1600,9 @@ ARZ 里有五条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那�
   `@code` 块交给 Roslyn 的 C# 格式化器（和 C# 扩展用的是同一个，默认规则——例如方法上的 `[Effect]` 会被放到自己的一行，单行的属性不会）；
   `@style` `@theme` 块、`@if` / `@foreach` / `@switch` 的花括号和 `case` 都按标记算，写在多行上的属性对齐到标签的第一个属性。只动空白：元素里的文字、多行注释、跨行的表达式保持原样（只去掉行尾空白），不合并、不拆分任何一行，所以格式化一段
   和格式化整个文件的结果一样。Visual Studio 的扩展接的是同一个服务端，这两项在那里还没有单独验证过。
+- **C# 的 `override` 与参数名补全**：在类成员处开始写 `override` 时，补全列出基类可覆盖的方法（只列可重写的），选一个得到 `protected override void OnMount() { … }`
+  这样完整的声明（`$0` 是方法体的位置，且不会补已经重写过的方法）。在方法调用或构造的参数表里，补全给出还没用过的参数名（`who: $0`）；
+  已经用命名的参数不再给出，写了前缀就按前缀筛。
 - **补全**（写到一半就有）：
   - 标记这一层：
     - `<` 后面是工程里的组件和 Avalonia 的控件，组件排前面，右边标出来自哪个 `.arazor`。标签还没闭合时接受一个，出来的是成对的一对，
@@ -1699,8 +1702,8 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
   类型里有没有同名成员、同一层有没有同名的类型或命名空间、局部变量和周围的撞名；不做 Roslyn 那种全量检查（新名字遮住了别的
   名字这类不查），改完诊断立刻会显示。文件的 C# 读不通时（引号没闭合、`@code` 里有语法错）不给改，说先修好。
 - 写在文件里的 C#（`@code`、表达式里的名字）里目前只有“找不到类型（CS0246）或名字（CS0103）时添加 @using”这一条代码操作。
-- C# 补全给的是名字：`.` 之后的成员、写类型的地方的类型、周围能写的变量和成员。没有的：`override` 之后可覆盖的方法列表、
-  参数名提示；`@code` 里还没写出来的成员自然也没有。
+- C# 补全给的是名字：`.` 之后的成员、写类型的地方的类型、周围能写的变量和成员；在类里打 `override` 时补全基类可覆盖的方法（带完整签名和空方法体），
+  在调用的参数表里补全命名参数的名称（`who: $0`）；`@code` 里还没写出来的成员自然也没有。
 - C# 补全把文件读到光标为止，光标后面没闭合的不要紧；光标前面有没闭合的引号时，它之后的会被当成那个属性的值，这时补全给的是
   标记这一层的（和构建报的“引号没闭合”是同一回事），把引号闭合就好了。
 - 附加属性要写出 `Grid.` 才有。
@@ -1957,7 +1960,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
    跳转定义、查找引用、重命名），另外有热重载、设置、重启语言服务命令、资源管理器里改 `.arazor` 文件名时同步，以及属性值
    列表（见 [`ide/vs/README.md`](ide/vs/README.md)）。`@code` 和表达式里的悬停、签名帮助、大纲、跨工程的引用与定义有了，
    文件写到一半也读；`Arazor.LanguageClient` 让别的编辑器接得上。接下来是 Rider，以及 Visual Studio 里还没单独验证的 C# 补全说明、
-   文档高亮、语言配置和断点；再往后是 `@code` 里更多的代码操作、`override` 列表、参数名提示，反编译文档里的跳转。
+   文档高亮、语言配置和断点；再往后是 `@code` 里更多的代码操作，反编译文档里的跳转。
 5. 增量绑定（把语义绑定拆成逐文件可缓存的步骤），大项目性能基准。
 6. `--check-window` 已在 GitHub Actions 的三个系统上跑通（Windows 和 Linux 是第一次）。剩下的是用系统级的输入自动化（真实鼠标、
    键盘、输入法）补上它不覆盖的那一段，Linux 的 NativeAOT 包，以及 Skia 直绘后端的可行性评估。
