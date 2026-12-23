@@ -1,0 +1,28 @@
+tests/Arazor.Tests/AsyncCommandTests.cs
+  s_cc15a1bd0a08aa::t_00350253c69d20 51,71
+  s_cc15a1bd0a08aa::t_a2aace8c241662 1-50,52-70,72-115
+src/Arazor.Runtime/Controls/AsyncCommand.cs
+  s_cc15a1bd0a08aa::t_a2aace8c241662 1-27,29-103
+  s_cc15a1bd0a08aa::t_00350253c69d20 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7332dc65288a8006fd797846bb8fad7bde4c4bfb",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":553,"deletions":36}},
+        "stats_total_additions": 553,
+        "stats_total_deletions": 36
+      }
+    }
+  }
+}
