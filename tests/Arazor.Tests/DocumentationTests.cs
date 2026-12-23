@@ -21,7 +21,15 @@ namespace Arazor.Tests;
 /// </summary>
 public sealed class DocumentationTests
 {
-    private static readonly string[] Documents = ["README.md", "getting_started.md", "getting_started.en.md"];
+    private static readonly string[] Documents =
+    [
+        "README.md", "getting_started.md", "getting_started.en.md",
+        "docs-site/index.md", "docs-site/guide/getting-started.md", "docs-site/reference/index.md",
+        "docs-site/cookbook/index.md", "docs-site/cookbook/files.md", "docs-site/cookbook/settings.md",
+        "docs-site/cookbook/clipboard.md", "docs-site/cookbook/forms.md", "docs-site/cookbook/theme.md",
+        "docs-site/cookbook/lists.md", "docs-site/cookbook/dialogs.md", "docs-site/cookbook/shortcuts.md",
+        "docs-site/cookbook/testing.md",
+    ];
 
     // The components the getting-started guides have the reader write, with what the blocks of the guides use of them.
     private static readonly (string Path, string Source)[] GuideStubs =
@@ -99,7 +107,7 @@ public sealed class DocumentationTests
     public void Every_razor_block_is_taken_by_the_generator_and_the_compiler(string document, int number, int line, string block)
     {
         var files = new List<ArzFile>();
-        var guides = document != "README.md";
+        var guides = document is "getting_started.md" or "getting_started.en.md";
         var stubs = guides ? GuideStubs : ReadmeStubs;
         var extra = new List<SyntaxTree>();
         var said = new List<string>();
@@ -110,7 +118,7 @@ public sealed class DocumentationTests
             if (path.EndsWith(".cs")) extra.Add(CSharpSyntaxTree.ParseText(source, GeneratorTests.ParseOptions, path: path, cancellationToken: TestContext.Current.CancellationToken));
             else if (!shown.Any(file => file.Source == source)) files.Add(ArzFile.Parse("/docs/" + path, source, "Docs"));
         }
-        if (!guides)
+        if (document == "README.md")
         {
             // The store the README shows a view reading.
             // Found by how it starts, not by its number: a block written into the README above it must not make this the wrong one.

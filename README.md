@@ -97,7 +97,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1072 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪 + 5 个表单与提示 + 1 个 DevTools
+dotnet test  tests/Arazor.Tests                  # 1085 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 135 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪 + 5 个表单与提示 + 1 个 DevTools
 ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
@@ -108,7 +108,7 @@ $P --check-window # 打开一个真实的窗口，走真实的平台和合成器
 $P --bench-lists  # 同一个列表分别用 @foreach 和 @template 写，量首帧、控件数和常驻内存
 ```
 
-文档里的代码也有人读：`DocumentationTests` 把 README 和两份入门指南里的每个 `razor` 代码块交给生成器和 C# 编译器，
+文档里的代码也有人读：`DocumentationTests` 把 README、两份入门指南和 `docs-site/` 的 Cookbook 里的每个 `razor` 代码块交给生成器和 C# 编译器，
 `csharp` 块要能解析、`xml` 块要完整，两份入门指南的代码必须一致——文档里的示例写错了，测试就红。
 
 端到端测试用 `Avalonia.Headless` + **真实 Skia 渲染**：向 `TextBox` 打字、按回车、鼠标点击，再对控件树断言。

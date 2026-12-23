@@ -14,6 +14,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '指南', link: '/guide/getting-started' },
+      { text: 'Cookbook', link: '/cookbook/' },
       { text: '参考', link: '/reference/' },
       { text: '示例', link: 'https://github.com/lesliebeijing/Arazor/tree/main/samples' },
       { text: 'GitHub', link: 'https://github.com/lesliebeijing/Arazor' },
@@ -25,6 +26,23 @@ export default defineConfig({
           items: [
             { text: '快速开始', link: '/guide/getting-started' },
             { text: '完整入门（GitHub）', link: 'https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md' },
+          ],
+        },
+      ],
+      '/cookbook/': [
+        {
+          text: 'Cookbook',
+          items: [
+            { text: '总览', link: '/cookbook/' },
+            { text: '选择和保存文件', link: '/cookbook/files' },
+            { text: '保存设置', link: '/cookbook/settings' },
+            { text: '剪贴板', link: '/cookbook/clipboard' },
+            { text: '表单校验与异步提交', link: '/cookbook/forms' },
+            { text: '切换亮暗主题', link: '/cookbook/theme' },
+            { text: '虚拟列表：筛选与行留存', link: '/cookbook/lists' },
+            { text: '对话框与确认', link: '/cookbook/dialogs' },
+            { text: '快捷键与右键菜单', link: '/cookbook/shortcuts' },
+            { text: 'headless 测试', link: '/cookbook/testing' },
           ],
         },
       ],
