@@ -28,7 +28,24 @@ public sealed class DevToolsTests
         TestUi.Settle(window);
         var list = TestUi.Find<ListBox>(window);
         var lines = list.Items.Cast<object?>().Select(item => item?.ToString() ?? "").ToArray();
-        Assert.Contains(lines, line => line.Contains("DevToolsTest") && line.Contains("because count"));
+        Assert.Contains(lines, line => line.Contains("DevToolsTest") && line.Contains("because count") && line.Contains("ms"));
+
+        // A filter keeps only what says it; a paused list does not follow, and follows again when it is let go.
+        var filter = TestUi.Find<TextBox>(window);
+        filter.Text = "nothing like this";
+        TestUi.Settle(window);
+        Assert.Empty(list.Items.Cast<object?>());
+        filter.Text = "";
+        TestUi.Settle(window);
+        Assert.NotEmpty(list.Items.Cast<object?>());
+        var pause = TestUi.Find<CheckBox>(window);
+        pause.IsChecked = true;
+        count.Value = 2;
+        TestUi.Settle(window);
+        Assert.DoesNotContain(list.Items.Cast<object?>(), item => (item?.ToString() ?? "").Contains("because count 1 → 2"));
+        pause.IsChecked = false;
+        TestUi.Settle(window);
+        Assert.Contains(list.Items.Cast<object?>(), item => (item?.ToString() ?? "").Contains("because count 1 → 2"));
 
         window.Close();
         owner.Close();

@@ -329,6 +329,7 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
         // What it read last time and is not what it was then: known only while that list is still there.
         var changed = looked ? _dependencies.ChangedSince() : [];
         var followed = looked ? _dependencies.ChangedObjects() : [];
+        var started = looked ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         // The last run is over before this one's body starts: what it was still doing is told to stop, then what it
         // returned is let go.
         EndLastRun();
@@ -354,7 +355,10 @@ public sealed class Effect : IReactiveSubscriber, IDisposable
             {
                 if (looked)
                 {
-                    var run = LookedAt(changed, followed, _dependencies.Sources());
+                    var run = LookedAt(changed, followed, _dependencies.Sources()) with
+                    {
+                        ElapsedMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                    };
                     if (watching != null) watching(run);
                     if (log != null) Rx.Log(log, Rx.Explain(run));
                 }
@@ -497,6 +501,9 @@ public sealed record EffectRun(Effect Effect, int Run, IReadOnlyList<ReactiveSou
 
     /// <summary>The objects read through the sources that reported a change since the last run, with the source each was handed by.</summary>
     public IReadOnlyList<FollowedChange> Followed { get; init; } = [];
+
+    /// <summary>How long the body of this run took, in milliseconds; 0 for a run no one was watching.</summary>
+    public double ElapsedMilliseconds { get; init; }
 
     /// <summary>Read this run and not the one before.</summary>
     public IReadOnlyList<ReactiveSource> Newly { get; init; } = [];
