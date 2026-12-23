@@ -160,5 +160,6 @@ internal static class Directive
     {
         ["@child"] = "写在规则上，不带值：嵌套在它里面的规则选的是**直接**放在它选中的控件里的控件（否则选的是里面任意一层的）。",
         ["@template"] = "写在规则上，不带值：嵌套在它里面的规则选的是它选中的控件的**模板里**的控件，例如 `<Button @template><Border Name=\"PART_ContentPresenter\" CornerRadius=\"6\" /></Button>`。",
+        ["@when"] = "按属性的值选择控件：写成 `@when=\"IsEnabled=false\"`，属性和值像这条规则设的值一样在编译期读。`|` 分隔的几支是或，`!` 放在前面取反，同一条规则写多个 `@when` 是并且（优先于或）。",
     };
 }

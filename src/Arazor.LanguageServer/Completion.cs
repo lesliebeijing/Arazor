@@ -68,7 +68,7 @@ internal static class Completion
         {
             SpotKind.TagName => Tags(binder, file, cache, spot, range, document),
             SpotKind.AttributeName => Attributes(binder, file, cache, spot, range),
-            _ => Values(binder, file, cache, spot, range, parsed),
+            _ => Values(binder, file, cache, spot, range, parsed, document),
         };
         return items.Count == 0 ? null : items;
     }
@@ -269,9 +269,12 @@ internal static class Completion
 
     // --- values ---
 
-    private static List<CompletionItem> Values(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range, ArzFile? parsed)
+    private static List<CompletionItem> Values(ArzBinder? binder, ArzFile file, CompletionCache cache, Spot spot, TextRange range, ArzFile? parsed, DocumentText document)
     {
         var items = new List<CompletionItem>();
+        // The value of @when is "Property=value", with | and ! around it: after the "=" a fixed list of the
+        // property's values is what there is to complete, the word only.
+        if (spot.Attribute == "@when" && spot.InStyle && binder != null) return WhenValues(binder, file, cache, spot, document);
         // A value begun as anything but a word is not a name from a list: an expression, a list of numbers.
         if (spot.Attribute is not { } attribute || !IsWord(spot.Prefix)) return items;
 
@@ -306,6 +309,37 @@ internal static class Completion
             if (!Matches(candidate.Label, spot.Prefix)) continue;
             items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, (order++).ToString("D4"),
                 spot.Quoted ? candidate.Label : "\"" + candidate.Label + "\"", false, range));
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// The values after the "=" in one branch of a rule's <c>@when</c> ("IsEnabled=fa|" — the branch from the last
+    /// pipe): those the property's type has a fixed list of, as a literal has them. A branch with no "=" yet has
+    /// nothing to complete here.
+    /// </summary>
+    private static List<CompletionItem> WhenValues(ArzBinder binder, ArzFile file, CompletionCache cache, Spot spot, DocumentText document)
+    {
+        var items = new List<CompletionItem>();
+        var prefix = spot.Prefix;
+        var branchAt = prefix.LastIndexOf('|') + 1;
+        var branch = prefix.Substring(branchAt);
+        var equals = branch.IndexOf('=');
+        if (equals < 0) return items;
+        var name = branch.Substring(0, equals).Trim().TrimStart('!').Trim();
+        var tag = binder.ResolveTag(file, spot.Tag);
+        if (name.Length == 0 || tag.Type == null || binder.ResolveProperty(file, tag, name, out _) is not { } member) return items;
+        var typedAt = equals + 1;
+        while (typedAt < branch.Length && char.IsWhiteSpace(branch[typedAt])) typedAt++;
+        var typed = branch.Substring(typedAt);
+        if (!IsWord(typed)) return items;
+        var start = spot.Start + branchAt + typedAt;
+        var range = document.RangeOf(start, typed.Length);
+        var order = 0;
+        foreach (var candidate in cache.Made(ValuesOf(member), () => OfType(binder, member)))
+        {
+            if (!Matches(candidate.Label, typed)) continue;
+            items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, (order++).ToString("D4"), candidate.Label, false, range));
         }
         return items;
     }

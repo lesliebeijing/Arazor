@@ -135,6 +135,39 @@ public sealed class CSharpCompletionTests : IDisposable
         return (await _editor.CompleteAsync("Views/Page.arazor", at)) ?? [];
     }
 
+    [Fact]
+    public async Task Parameter_names_are_offered_in_an_argument_list_as_named_arguments()
+    {
+        var items = await Offered(In("private void Greet(string who, bool loud) { }\n    private void Run() { Greet(|); }"));
+        var who = One(items, "who");
+        Assert.Equal("who: $0", who.Text);
+        Assert.True(who.Snippet);
+        Assert.Equal("string", who.Detail);
+        Assert.Contains("loud", Labels(items));
+
+        // Only what is still unnamed: a named argument written before the cursor is not offered again.
+        var named = await Offered(In("private void Greet(string who, bool loud) { }\n    private void Run() { Greet(who: \"x\", |); }"));
+        Assert.DoesNotContain("who", Labels(named));
+        Assert.Contains("loud", Labels(named));
+
+        // What has been typed is the beginning of the name chosen.
+        var partial = Labels(await Offered(In("private void Greet(string who, bool loud) { }\n    private void Run() { Greet(wh|); }")));
+        Assert.Contains("who", partial);
+        Assert.DoesNotContain("loud", partial);
+    }
+
+    [Fact]
+    public async Task Typing_override_offers_the_overridable_methods_of_the_base_type()
+    {
+        var items = await Offered(In("over|"));
+        var onMount = One(items, "OnMount()");
+        Assert.True(onMount.Snippet);
+        Assert.Contains("protected override void OnMount()", onMount.Text, StringComparison.Ordinal);
+        Assert.Contains("$0", onMount.Text, StringComparison.Ordinal);
+        Assert.Contains("OnUnmount()", Labels(items));
+        Assert.NotEqual(-1, At(items, "OnMount()"));
+    }
+
     private static string[] Labels(IReadOnlyList<CompletionItem> items) => items.Select(item => item.Label).ToArray();
 
     private static CompletionItem One(IReadOnlyList<CompletionItem> items, string label) => Assert.Single(items, item => item.Label == label);

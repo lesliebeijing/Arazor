@@ -153,6 +153,8 @@ internal static class Hover
             return TypeParameter(typeParameter) + " 值是类型的名字。";
         switch (attribute)
         {
+            case ArzDirectiveAttribute { Name: "@when" } when rule && Directive.HelpInRule.TryGetValue("@when", out var whenHelp):
+                return "**`@when`**：" + whenHelp;
             case ArzDirectiveAttribute directive when rule && directive.Value.Length == 0 && Directive.HelpInRule.TryGetValue(directive.Name, out var ofRule):
                 return "**`" + directive.Name + "`**：" + ofRule;
             case ArzDirectiveAttribute { Name: "@template" } when tag is null || tag.Kind == ArzKind.Items:

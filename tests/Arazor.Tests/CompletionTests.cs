@@ -455,6 +455,17 @@ public sealed class CompletionTests : IDisposable
     }
 
     [Fact]
+    public async Task The_values_of_a_property_are_offered_after_the_equals_in_a_when()
+    {
+        Assert.Equal(["True", "False"], Labels(await Offered("@style {\n    <Border @when=\"IsEnabled=|\" />\n}")));
+        Assert.Equal(["False"], Labels(await Offered("@style {\n    <Border @when=\"IsEnabled=fa|\" />\n}")));
+        // The branch after a pipe is read on its own.
+        Assert.Equal(["False"], Labels(await Offered("@style {\n    <Border @when=\"IsEnabled=true|IsVisible=fa^\" />\n}")));
+        Assert.Equal(["False"], Labels(await Offered("@style {\n    <Border @when=\"!IsVisible=fa^\" />\n}")));
+        Assert.Empty(await Offered("@style {\n    <Border @when=\"IsEnabled=n|\" />\n}"));
+    }
+
+    [Fact]
     public async Task The_design_variables_of_the_theme_are_offered_to_a_property_that_can_read_one()
     {
         using var editor = Editor(true, Project("Views/Page.arazor", "AppStyles.arazor"));
@@ -508,7 +519,9 @@ public sealed class CompletionTests : IDisposable
     /// <summary>The text without its cursor ("|"), and where the cursor was.</summary>
     private static (string Text, TextPosition At) Cursor(string marked)
     {
-        var offset = marked.IndexOf('|');
+        // "^" is the cursor where the text itself has a "|" (an OR of @when conditions).
+        var offset = marked.IndexOf('^');
+        if (offset < 0) offset = marked.IndexOf('|');
         Assert.True(offset >= 0, "The text says nowhere where the cursor is.");
         var text = marked.Remove(offset, 1);
         return (text, DocumentText.Create(text).PositionAt(offset));

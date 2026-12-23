@@ -590,6 +590,10 @@ internal static class CSharpCompletion
 
         public IEnumerable<CompletionItem?> In(SemanticModel model, SyntaxToken token, int position, CodePlace place, bool afterSign, SyntaxTree tree, TextSpan written)
         {
+            // In the argument list of a call: the names of the parameters that can still be named.
+            foreach (var named in ArgumentNames(model, token, position)) yield return named;
+            // Typing "override" in a class: the members of its base type that can be overridden, with their signatures.
+            if (OverrideAt(model, token, position, tree) is { } overrides) { foreach (var item in overrides) yield return item; yield break; }
             var where = WhereAt(token, position);
             switch (where.At)
             {
@@ -650,6 +654,106 @@ internal static class CSharpCompletion
                 foreach (var (word, snippet) in Blocks.Where(block => Matches(block.Word))) yield return Item(word, Kinds.Keyword, null, "0", null, snippet, true);
             }
         }
+
+        /// <summary>
+        /// The names of the parameters that can be given as named arguments where the cursor is: inside the argument
+        /// list of a call or a construction whose symbol the compiler knows. A parameter already named before the
+        /// cursor is not offered again; a name that is already written takes its place through the usual prefix.
+        /// </summary>
+        private IEnumerable<CompletionItem?> ArgumentNames(SemanticModel model, SyntaxToken token, int position)
+        {
+            var list = token.Parent?.AncestorsAndSelf().OfType<ArgumentListSyntax>().FirstOrDefault()
+                       ?? (token.Parent as ArgumentListSyntax);
+            if (list == null) yield break;
+            var symbols = new List<IMethodSymbol>();
+            if (list.Parent is InvocationExpressionSyntax invocation)
+            {
+                if (model.GetSymbolInfo(invocation).Symbol is IMethodSymbol called) symbols.Add(called);
+                symbols.AddRange(model.GetSymbolInfo(invocation).CandidateSymbols.OfType<IMethodSymbol>());
+                symbols.AddRange(model.GetMemberGroup(invocation.Expression).OfType<IMethodSymbol>());
+            }
+            else if (list.Parent is ObjectCreationExpressionSyntax creation)
+            {
+                if (model.GetSymbolInfo(creation).Symbol is IMethodSymbol made) symbols.Add(made);
+                symbols.AddRange(model.GetSymbolInfo(creation).CandidateSymbols.OfType<IMethodSymbol>());
+            }
+            if (symbols.Count == 0) yield break;
+
+            var at = 0;
+            foreach (var argument in list.Arguments)
+            {
+                if (argument.FullSpan.Contains(position)) break;
+                at++;
+            }
+            if (at >= list.Arguments.Count && position > list.CloseParenToken.SpanStart) yield break;
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var argument in list.Arguments)
+                if (argument.NameColon is { Name.Identifier.ValueText: var usedName }) used.Add(usedName);
+            var offered = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var symbol in symbols)
+            {
+                for (var i = Math.Min(at, symbol.Parameters.Length); i < symbol.Parameters.Length; i++)
+                {
+                    var parameter = symbol.Parameters[i];
+                    if (used.Contains(parameter.Name) || !offered.Add(parameter.Name)) continue;
+                    var item = Item(parameter.Name, Kinds.Variable, parameter.Type.ToDisplayString(Minimal), "0" + i.ToString("00", CultureInfo.InvariantCulture),
+                        [parameter], text: parameter.Name + ": $0", snippet: true);
+                    if (item != null) yield return item;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Where "override" is being typed at the top of a member body: the overridable methods of the base type,
+        /// each as a full declaration with an empty body. Null everywhere else.
+        /// </summary>
+        private IReadOnlyList<CompletionItem>? OverrideAt(SemanticModel model, SyntaxToken token, int position, SyntaxTree tree)
+        {
+            if (prefix.Length == 0 || !"override".StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+            var text = tree.GetText();
+            var lineStart = position;
+            while (lineStart > 0 && text[lineStart - 1] != '\n' && text[lineStart - 1] != '\r') lineStart--;
+            // What stands before the word being typed, on its line: only modifiers mean this is a member declaration.
+            var before = text.ToString(TextSpan.FromBounds(lineStart, Math.Max(lineStart, position - prefix.Length))).Trim();
+            // Only modifiers (or nothing) stand before what is being typed on this line.
+            foreach (var word in before.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                if (word is not ("public" or "protected" or "internal" or "private" or "static" or "sealed" or "async" or "unsafe" or "new" or "extern" or "partial" or "override"))
+                    return null;
+            var type = model.GetEnclosingSymbol(position) as INamedTypeSymbol;
+            type ??= (token.Parent?.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault() is { } decl ? model.GetDeclaredSymbol(decl) : null) as INamedTypeSymbol;
+            if (type == null) return null;
+            var items = new List<CompletionItem>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var b = type.BaseType; b != null; b = b.BaseType)
+            {
+                foreach (var method in b.GetMembers().OfType<IMethodSymbol>())
+                {
+                    if (method.MethodKind != MethodKind.Ordinary || method.IsStatic || method.IsGenericMethod || method.IsSealed || method.DeclaredAccessibility == Accessibility.Private) continue;
+                    if (!method.IsVirtual && !method.IsOverride && !method.IsAbstract) continue;
+                    var key = method.Name + "(" + string.Join(",", method.Parameters.Select(parameter => parameter.Type.ToDisplayString())) + ")";
+                    if (!seen.Add(key)) continue;
+                    if (type.GetMembers(method.Name).OfType<IMethodSymbol>().Any(own => own.Parameters.Length == method.Parameters.Length &&
+                            own.Parameters.Select(p => p.Type.ToDisplayString()).SequenceEqual(method.Parameters.Select(p => p.Type.ToDisplayString())))) continue;
+                    var signature = AccessibilityWord(method.DeclaredAccessibility) + " override " + method.ReturnType.ToDisplayString(Minimal) + " " + method.Name + "(" +
+                                    string.Join(", ", method.Parameters.Select(ParameterText)) + ")\n{\n    $0\n}";
+                    items.Add(new CompletionItem(method.Name + "()", Kinds.Method, "override " + method.ReturnType.ToDisplayString(Minimal) + " " + method.Name, null,
+                        "0" + method.Name, signature, true, range) { Key = null });
+                }
+            }
+            return items;
+        }
+
+        private static string ParameterText(IParameterSymbol parameter)
+        {
+            var prefix = parameter.RefKind switch { RefKind.Ref => "ref ", RefKind.Out => "out ", RefKind.In => "in ", _ => parameter.IsParams ? "params " : string.Empty };
+            return prefix + parameter.Type.ToDisplayString(Minimal) + " " + parameter.Name;
+        }
+
+        private static string AccessibilityWord(Accessibility accessibility) => accessibility switch
+        {
+            Accessibility.Public => "public", Accessibility.Protected => "protected", Accessibility.Internal => "internal",
+            Accessibility.ProtectedOrInternal => "protected internal", Accessibility.ProtectedAndInternal => "private protected", _ => "private",
+        };
 
         private IEnumerable<CompletionItem?> Types(SemanticModel model, int position, bool construct)
         {

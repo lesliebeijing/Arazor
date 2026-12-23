@@ -525,6 +525,14 @@ public sealed class SessionTests : IDisposable
         // And the word of the block says what the block is.
         var style = await editor.HoverAsync("Views/Page.arazor", At(page, "@style").Line, At(page, "@style").Character + 2);
         Assert.Contains("样式规则", style!.Markdown, StringComparison.Ordinal);
+
+        // @when says how its conditions combine.
+        const string when = "<StackPanel />\n\n@style {\n    <Border Classes=\"field\" @when=\"IsEnabled=false|IsVisible=true\" Background=\"Red\" />\n}";
+        editor.Replace("Views/Page.arazor", when);
+        await editor.SettleAsync();
+        var hover = await editor.HoverAsync("Views/Page.arazor", At(when, "@when").Line, At(when, "@when").Character + 2);
+        Assert.Contains("IsEnabled=false", hover!.Markdown, StringComparison.Ordinal);
+        Assert.Contains("|", hover.Markdown, StringComparison.Ordinal);
     }
 
 
