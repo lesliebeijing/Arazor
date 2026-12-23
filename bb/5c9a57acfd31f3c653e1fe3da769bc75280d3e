@@ -1,0 +1,123 @@
+ide/vscode/README.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 6,107,188
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+docs-site/cookbook/theme.md
+  s_cc15a1bd0a08aa::t_2a78f4a6724a1b 37
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+docs-site/reference/architecture.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-75
+docs-site/guide/getting-started.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 77-78
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+docs-site/reference/hot-reload.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-71
+samples/Inkstone/README.md
+  s_cc15a1bd0a08aa::t_1c6a14434adb6d 18-19
+docs-site/guide/real-window.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-58
+README.md
+  s_cc15a1bd0a08aa::t_cc374e0d459660 104
+  s_cc15a1bd0a08aa::t_d81876d5161340 88,95,115,132-156
+tests/Arazor.Tests/DocumentationTests.cs
+  s_cc15a1bd0a08aa::t_8b08acbde1b1a5 130
+  s_cc15a1bd0a08aa::t_f601b8e0a5868a 16-17,24-25,27-37,126,128-129
+docs-site/index.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 53
+docs-site/reference/reactivity.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-144
+docs-site/reference/diagnostics.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-32
+docs-site/reference/components.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 183,186
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-182,184-185,187-268
+docs-site/reference/syntax.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 115
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-42,44-55,57-114,116-117,120-253
+  s_cc15a1bd0a08aa::t_0830793dafd213 43,56,118-119
+docs-site/reference/lists.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 145
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-42,44-144,146-147
+  s_cc15a1bd0a08aa::t_0830793dafd213 43
+docs-site/.vitepress/config.mjs
+  s_cc15a1bd0a08aa::t_f0250ba35c99d7 26,30-43,67-93
+getting_started.en.md
+  s_cc15a1bd0a08aa::t_79fcde66c460b3 784
+  s_cc15a1bd0a08aa::t_78fc227b72d517 687
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 103,319,382,394,470,472,732,786,908,928,932
+AGENTS.md
+  s_cc15a1bd0a08aa::t_dbd561dc88469b 17,19-20,23,30-31,49,76,80,82
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+templates/README.md
+  s_cc15a1bd0a08aa::t_71f7565f6ac240 94
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+docs-site/guide/packaging.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 12
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-11,13-53
+docs-site/cookbook/lists.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 31
+docs-site/reference/styles.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-121
+docs-site/reference/third-party.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 10-12
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-9,13-17
+docs-site/guide/native-aot.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 25-30,32-37,39
+  s_cc15a1bd0a08aa::t_0830793dafd213 31
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-24,38,40
+docs-site/reference/limitations.md
+  s_cc15a1bd0a08aa::t_0830793dafd213 24
+  s_cc15a1bd0a08aa::t_3561388783bf3a 58
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-23,25-57,59-63
+docs-site/reference/ide.md
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-43,45-170,172,174-178,180,182-197
+  s_cc15a1bd0a08aa::t_3561388783bf3a 44,171,173,179,181
+docs-site/reference/index.md
+  s_cc15a1bd0a08aa::t_f0250ba35c99d7 3,5,7,9-14,16,18-23,25,27-30,32,34-37,39
+.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,270
+docs-site/guide/existing-project.md
+  s_cc15a1bd0a08aa::t_3561388783bf3a 80-82,84-86,88,90
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-79,83,87,89,91-97
+getting_started.md
+  s_cc15a1bd0a08aa::t_78fc227b72d517 688
+  s_cc15a1bd0a08aa::t_79fcde66c460b3 787
+  s_cc15a1bd0a08aa::t_dbd561dc88469b 789
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 103,319,382,394,470,472,733,913,931,935
+ide/vs/README.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 11
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 162,267
+docs-site/reference/builtin.md
+  s_cc15a1bd0a08aa::t_0830793dafd213 51,117
+  s_cc15a1bd0a08aa::t_4b50f54de83674 1-49,52-116,118-167,169-202
+  s_cc15a1bd0a08aa::t_3561388783bf3a 50,168
+ide/vs/MARKETPLACE.md
+  s_cc15a1bd0a08aa::t_1c6a14434adb6d 28
+  s_cc15a1bd0a08aa::t_49cbaec9eb5818 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "bb5c9a57acfd31f3c653e1fe3da769bc75280d3e",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":4092,"deletions":4031}},
+        "stats_total_additions": 4092,
+        "stats_total_deletions": 4031
+      }
+    }
+  }
+}
