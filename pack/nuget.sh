@@ -147,6 +147,12 @@ for entry in content/arazor/.template.config/template.json content/arazor/Arazor
              content/arazor-tests/.template.config/template.json content/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj \
              content/arazor-tests/ArazorApp.Tests/HeadlessApp.cs content/arazor-tests/ArazorApp.Tests/SmokeTests.cs \
              content/arazor-tests/ArazorApp.Tests/TestSupport.cs content/arazor-tests/ArazorApp.Tests/GlobalUsings.cs \
+             content/arazor-app/.template.config/template.json content/arazor-app/ArazorApp.csproj content/arazor-app/MainView.arazor \
+             content/arazor-app/AppStore.arazor content/arazor-app/HomeView.arazor content/arazor-app/SettingsView.arazor \
+             content/arazor-app/tests/ArazorApp.Tests/SmokeTests.cs content/arazor-app/tests/ArazorApp.Tests/ArazorApp.Tests.csproj \
+             content/arazor-form/.template.config/template.json content/arazor-form/ArazorApp.csproj content/arazor-form/MainView.arazor \
+             content/arazor-form/Contact.cs content/arazor-form/tests/ArazorApp.Tests/SmokeTests.cs \
+             content/arazor-form/tests/ArazorApp.Tests/ArazorApp.Tests.csproj \
              README.md logo.png; do
     if ! unzip -Z1 "$templates" | grep -qx "$entry"; then
         echo "not in the package: $entry"
@@ -166,6 +172,16 @@ if ! unzip -p "$templates" content/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.
     echo "the test project the other template starts does not reference Arazor.Testing $version"
     bad=1
 fi
+for folder in arazor-app arazor-form; do
+    if ! unzip -p "$templates" "content/$folder/ArazorApp.csproj" | grep -qx "    <PackageReference Include=\"Arazor\" Version=\"$version\" />"; then
+        echo "the $folder template does not reference Arazor $version"
+        bad=1
+    fi
+    if ! unzip -p "$templates" "content/$folder/tests/ArazorApp.Tests/ArazorApp.Tests.csproj" | grep -qx "    <PackageReference Include=\"Arazor.Testing\" Version=\"$version\" />"; then
+        echo "the $folder test project does not reference Arazor.Testing $version"
+        bad=1
+    fi
+done
 [ "$bad" = 0 ]
 
 echo "=== a project started from the template, the way anyone would ==="
@@ -297,3 +313,45 @@ if ! grep -q "Passed!" "$log"; then
     echo "the test the template comes with did not pass:"; tail -20 "$log"; exit 1
 fi
 echo "OK: $templates (and its tests)"
+
+# The two application templates: a shell and a form. Each is started with a name containing a dash (the namespace has to
+# be made safe), built with nothing to warn about, and its own test project is run.
+check_template_app() {
+    short="$1"; name="$2"; shift 2
+    project="$scratch/$name"
+    dotnet new "$short" -n "$name" -o "$project" --no-update-check --debug:custom-hive "$hive"
+    for file in "$@"; do
+        [ -f "$project/$file" ] || { echo "the $short template did not make $file"; exit 1; }
+    done
+    [ -f "$project/$name.csproj" ] || { echo "the $short template did not make $name.csproj"; exit 1; }
+    testdir="$project/tests/$name.Tests"
+    for file in "$testdir/$name.Tests.csproj" "$testdir/HeadlessApp.cs" "$testdir/SmokeTests.cs"; do
+        [ -f "$file" ] || { echo "the $short template did not make $file"; exit 1; }
+    done
+    safe="$(printf '%s' "$name" | tr '-' '_')"
+    grep -qx "namespace $safe;" "$project/App.cs" || { echo "$short: App.cs has no namespace $safe;"; exit 1; }
+    grep -qx "namespace $safe.Tests;" "$project/tests/$name.Tests/SmokeTests.cs" || { echo "$short: the test namespace is not $safe.Tests;"; exit 1; }
+    if grep -rq "ArazorApp" "$project"; then
+        echo "the $short template left its own name in the project:"
+        grep -rn "ArazorApp" "$project"; exit 1
+    fi
+    log="$scratch/$short-build.log"
+    DOTNET_CLI_UI_LANGUAGE=en dotnet build "$project" -c Release -nologo > "$log" 2>&1 || { cat "$log"; exit 1; }
+    if grep -qE "(warning|error) [A-Z]+[0-9]+" "$log"; then
+        echo "the $short template does not build cleanly:"
+        grep -E "(warning|error) [A-Z]+[0-9]+" "$log"; exit 1
+    fi
+    log="$scratch/$short-tests.log"
+    DOTNET_CLI_UI_LANGUAGE=en dotnet test "$project/tests/$name.Tests/$name.Tests.csproj" > "$log" 2>&1 || { cat "$log"; exit 1; }
+    if grep -qE "(warning|error) [A-Z]+[0-9]+" "$log"; then
+        echo "the tests of $short do not run cleanly:"
+        grep -E "(warning|error) [A-Z]+[0-9]+" "$log"; exit 1
+    fi
+    grep -q "Passed!" "$log" || { echo "the test of $short did not pass:"; tail -20 "$log"; exit 1; }
+    grep -q "\"Arazor.Testing/$version\"" "$project/tests/$name.Tests/obj/project.assets.json" || {
+        echo "the tests of $short did not get Arazor.Testing $version"; exit 1
+    }
+    echo "OK: $short ($name)"
+}
+check_template_app arazor-app "Hello-Shell" App.cs AppStore.arazor HomeView.arazor SettingsView.arazor MainView.arazor
+check_template_app arazor-form "Hello-Form" App.cs Contact.cs AppStyles.arazor MainView.arazor

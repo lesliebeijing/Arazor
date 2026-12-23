@@ -1,0 +1,32 @@
+@* The shell: a sidebar chooses the page, and the store is offered to every page below through [Provide]. *@
+<Grid ColumnDefinitions="200,*">
+    <Border Grid.Column="0" Background="var(Side)" BorderBrush="var(Line)" BorderThickness="0,0,1,0" Padding="12">
+        <StackPanel Spacing="8">
+            <TextBlock Classes="title" Text="Arazor" />
+            <Button Classes="@(Store.Page == "home" ? "nav active" : "nav")" Content="概览" @onClick="@(() => Store.Page = "home")" />
+            <Button Classes="@(Store.Page == "settings" ? "nav active" : "nav")" Content="设置" @onClick="@(() => Store.Page = "settings")" />
+            <TextBlock Classes="muted" Text="Ctrl+H 概览 · Ctrl+E 设置" TextWrapping="Wrap" FontSize="12" />
+        </StackPanel>
+    </Border>
+    <ScrollViewer Grid.Column="1">
+        <Border Padding="20">
+            <Panel>
+                @if (Store.Page == "settings") {
+                    <SettingsView />
+                } else {
+                    <HomeView />
+                }
+            </Panel>
+        </Border>
+    </ScrollViewer>
+</Grid>
+
+@code {
+    // This store belongs to this view: created with it and offered to the pages below.
+    [Provide] public AppStore Store { get; } = new();
+
+    protected override void OnInit() => Scope.Own(Store);
+
+    [Shortcut("Ctrl+H")] private void GoHome() => Store.Page = "home";
+    [Shortcut("Ctrl+E")] private void GoSettings() => Store.Page = "settings";
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "fanglin",
+  "classifications": [ "Arazor", "Avalonia", "Desktop", "UI" ],
+  "identity": "Arazor.AppShell",
+  "name": "Arazor App Shell",
+  "description": "An Arazor desktop application shell: sidebar navigation, a store offered down the tree, theme switching, dialogs, toast, shortcuts, and a headless test project.",
+  "shortName": "arazor-app",
+  "sourceName": "ArazorApp",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

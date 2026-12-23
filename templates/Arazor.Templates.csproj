@@ -22,7 +22,7 @@
     <!-- What a pack without a version gets; pack/nuget.sh passes the version of the tag. -->
     <VersionPrefix>0.1.0</VersionPrefix>
     <Authors>fanglin</Authors>
-    <PackageDescription>dotnet new templates for Arazor: dotnet new arazor is a desktop application whose window is written in an .arazor file; dotnet new arazor-tests is the test project of one.</PackageDescription>
+    <PackageDescription>dotnet new templates for Arazor: dotnet new arazor is a desktop application whose window is written in an .arazor file; dotnet new arazor-app is an application shell; dotnet new arazor-form is a validated CRUD form; dotnet new arazor-tests is the test project of one.</PackageDescription>
     <PackageTags>dotnet-new;templates;arazor;avalonia;razor;desktop;ui;nativeaot</PackageTags>
     <PackageProjectUrl>https://github.com/lesliebeijing/Arazor</PackageProjectUrl>
     <RepositoryUrl>https://github.com/lesliebeijing/Arazor</RepositoryUrl>
@@ -36,6 +36,8 @@
     <!-- The template as it is in the repository, except for its project file: that one is stamped below. -->
     <Content Include="arazor/**/*" Exclude="arazor/**/bin/**;arazor/**/obj/**;arazor/ArazorApp.csproj" />
     <Content Include="arazor-tests/**/*" Exclude="arazor-tests/**/bin/**;arazor-tests/**/obj/**;arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj" />
+    <Content Include="arazor-app/**/*" Exclude="arazor-app/**/bin/**;arazor-app/**/obj/**;arazor-app/ArazorApp.csproj;arazor-app/tests/ArazorApp.Tests/ArazorApp.Tests.csproj" />
+    <Content Include="arazor-form/**/*" Exclude="arazor-form/**/bin/**;arazor-form/**/obj/**;arazor-form/ArazorApp.csproj;arazor-form/tests/ArazorApp.Tests/ArazorApp.Tests.csproj" />
     <None Include="..\demo\Arazor.Demo\Assets\logo.png" Pack="true" PackagePath="/" Link="logo.png" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
@@ -49,6 +51,10 @@
       <!-- The project file of each template, the Arazor package it takes, and its folder in the package. -->
       <_TemplateProject Include="arazor/ArazorApp.csproj" Package="Arazor" Folder="arazor/" />
       <_TemplateProject Include="arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj" Package="Arazor.Testing" Folder="arazor-tests/ArazorApp.Tests/" />
+      <_TemplateProject Include="arazor-app/ArazorApp.csproj" Package="Arazor" Folder="arazor-app/" />
+      <_TemplateProject Include="arazor-app/tests/ArazorApp.Tests/ArazorApp.Tests.csproj" Package="Arazor.Testing" Folder="arazor-app/tests/ArazorApp.Tests/" />
+      <_TemplateProject Include="arazor-form/ArazorApp.csproj" Package="Arazor" Folder="arazor-form/" />
+      <_TemplateProject Include="arazor-form/tests/ArazorApp.Tests/ArazorApp.Tests.csproj" Package="Arazor.Testing" Folder="arazor-form/tests/ArazorApp.Tests/" />
     </ItemGroup>
     <Error Condition="'$(PackageVersion)' == ''" Text="the version of the package is not known here, so it cannot be stamped into the templates" />
     <!-- Once per project file: the text with the version written in, kept where in the package the file of the template is. -->

@@ -23,6 +23,21 @@ The project references the Arazor package in the version of this template packag
 apart. The name you give becomes the name of the project file; the namespace is the same name made safe for an
 identifier (`my-app` becomes `my_app`).
 
+## More starting points
+
+Two fuller applications come with their own headless test project:
+
+```bash
+dotnet new arazor-app -n MyApp        # sidebar shell: a store offered down the tree, two pages, theme switch, dialog, toast, shortcuts
+dotnet new arazor-form -n MyApp       # editable contact list: validation, AsyncCommand, toast, dialog confirmation
+```
+
+`arazor-app` gives you `AppStore.arazor` (a store offered with `[Provide]` and taken with `[Context]`), `MainView.arazor`
+with a sidebar and page switch, `HomeView.arazor`, `SettingsView.arazor` with light / dark / system theme buttons,
+`[Shortcut]` handlers and `Dialog.Message` / `Toast.Show`. `arazor-form` gives you `MainView.arazor` with `ValidationField<string>`
+rules, an `AsyncCommand` busy state, a keyed `ReactiveList<Contact>` row list, an edit form and `Dialog.Confirm`.
+Both include a `tests/` project that opens the window on Avalonia.Headless.
+
 ## Test it
 
 The same package has the tests of an Arazor application: a project that opens the window on the headless platform

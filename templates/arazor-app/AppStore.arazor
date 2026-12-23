@@ -1,0 +1,7 @@
+@* The state of the shell: one store, given to the pages below by MainView ([Provide] / [Context]). *@
+@code {
+    [State] public string Page { get; set; } = "home";
+    [State] public string Name { get; set; } = "Arazor";
+
+    [Derived] public string Greeting => string.IsNullOrWhiteSpace(Name) ? "Hello, desktop!" : $"Hello, {Name.Trim()}!";
+}

@@ -1,0 +1,103 @@
+@using Arazor.Controls
+
+<Grid ColumnDefinitions="340,*" ColumnSpacing="20" Margin="24">
+    <StackPanel Grid.Column="0" Spacing="8">
+        <TextBlock Classes="title" Text="@(_editingId is null ? "新增联系人" : "编辑联系人")" />
+        <TextBlock Text="名字" />
+        <TextBox @bind-Text="_name.Value" PlaceholderText="名字" />
+        <TextBlock Text="@(_name.Error ?? "")" Foreground="#EF4444" />
+        <TextBlock Text="邮箱" />
+        <TextBox @bind-Text="_email.Value" PlaceholderText="name@example.com" />
+        <TextBlock Text="@(_email.Error ?? "")" Foreground="#EF4444" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="@(_save.IsRunning ? "保存中…" : "保存")" Command="@_save" />
+            <Button Content="取消" @onClick="CancelEdit" IsVisible="@(_editingId is not null)" />
+        </StackPanel>
+    </StackPanel>
+
+    <Border Grid.Column="1" Classes="card">
+        <ScrollViewer>
+            <StackPanel Spacing="6">
+                @if (Contacts.Count == 0) {
+                    <TextBlock Classes="muted" Text="还没有联系人。" />
+                }
+                @foreach (var contact in Contacts) {
+                    <Border @key="contact.Id" Padding="8" BorderBrush="var(Line)" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <StackPanel>
+                                <TextBlock Text="@contact.Name" FontWeight="SemiBold" />
+                                <TextBlock Classes="muted" Text="@contact.Email" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="编辑" @onClick="@(() => Edit(contact))" />
+                            <Button Grid.Column="2" Content="删除" @onClick="@(() => Remove(contact))" />
+                        </Grid>
+                    </Border>
+                }
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</Grid>
+
+@code {
+    [State] private int? _editingId;
+
+    // A field is its value and its error; Validate() runs its rules and keeps the first message.
+    private readonly ValidationField<string> _name = new("", Validators.Required("请填写名字"));
+    private readonly ValidationField<string> _email = new("", Validators.Required("请填写邮箱"),
+        Validators.Pattern(new System.Text.RegularExpressions.Regex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$"), "邮箱格式不正确"));
+
+    private AsyncCommand _save = null!;
+
+    public ReactiveList<Contact> Contacts { get; } = new() { new Contact(1, "Ada Lovelace", "ada@example.com") };
+
+    protected override void OnInit() => _save = new AsyncCommand(SaveAsync);
+
+    private void Edit(Contact contact)
+    {
+        _editingId = contact.Id;
+        _name.Value = contact.Name;
+        _email.Value = contact.Email;
+        _name.ClearError();
+        _email.ClearError();
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _name.Value = "";
+        _email.Value = "";
+        _name.ClearError();
+        _email.ClearError();
+    }
+
+    private async Task SaveAsync()
+    {
+        // Both are checked: a single | tells the compiler not to stop after the first failed one.
+        if (!(_name.Validate() & _email.Validate())) return;
+
+        await Task.Delay(300); // replace with the real save
+        var name = _name.Value.Trim();
+        var email = _email.Value.Trim();
+
+        if (_editingId is { } id)
+        {
+            var index = Contacts.ToList().FindIndex(contact => contact.Id == id);
+            if (index >= 0) Contacts[index] = new Contact(id, name, email);
+        }
+        else
+        {
+            var next = Contacts.Count == 0 ? 1 : Contacts.Max(contact => contact.Id) + 1;
+            Contacts.Add(new Contact(next, name, email));
+        }
+
+        CancelEdit();
+        Toast.Show(this, "已保存", ToastKind.Success);
+    }
+
+    private async Task Remove(Contact contact)
+    {
+        if (!await Dialog.Confirm(this, "删除联系人？", $"{contact.Name} 会被删除。", danger: true)) return;
+        Contacts.Remove(contact);
+        if (_editingId == contact.Id) CancelEdit();
+    }
+}

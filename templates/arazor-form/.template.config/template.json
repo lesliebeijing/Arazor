@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "fanglin",
+  "classifications": [ "Arazor", "Avalonia", "Desktop", "UI", "Form" ],
+  "identity": "Arazor.FormCrud",
+  "name": "Arazor Form CRUD",
+  "description": "An Arazor form application: validation, an async command with a busy state, a Toast, an editable list with Dialog confirmation, and a headless test project.",
+  "shortName": "arazor-form",
+  "sourceName": "ArazorApp",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

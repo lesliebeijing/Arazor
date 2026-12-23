@@ -1,0 +1,38 @@
+@* The design variables of the application: one value in the light theme and one in the dark theme. *@
+@theme {
+    Accent: #2563EB;
+    Face: #FFFFFF;
+    Ink: #0F172A;
+    Muted: #475569;
+    Line: #E2E8F0;
+    Side: #F1F5F9;
+
+    @dark {
+        Accent: #60A5FA;
+        Face: #1E293B;
+        Ink: #F8FAFC;
+        Muted: #CBD5E1;
+        Line: #334155;
+        Side: #0F172A;
+    }
+}
+
+@style {
+    <Button Classes="nav" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Left" Padding="12,8" />
+    <Button Classes="nav active" Background="var(Line)" Foreground="var(Ink)" />
+    <Button Classes="accent" Background="var(Accent)" Foreground="White" />
+    <Border Classes="card" Background="var(Face)" BorderBrush="var(Line)" BorderThickness="1" CornerRadius="10" Padding="16" />
+    <TextBlock Classes="title" FontSize="24" FontWeight="Bold" Foreground="var(Ink)" TextWrapping="Wrap" />
+    <TextBlock Classes="muted" Foreground="var(Muted)" TextWrapping="Wrap" />
+
+    <Border Classes="dialog-backdrop" Background="#99000000" />
+    <Border Classes="dialog-box" Background="var(Face)" BorderBrush="var(Line)" BorderThickness="1" CornerRadius="12" Padding="20" />
+    <TextBlock Classes="dialog-title" FontSize="16" FontWeight="Bold" Foreground="var(Ink)" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-message" Foreground="var(Muted)" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-label" Foreground="var(Muted)" TextWrapping="Wrap" />
+    <TextBlock Classes="dialog-error" Foreground="#F87171" TextWrapping="Wrap" />
+    <Button Classes="dialog-confirm" MinWidth="72" />
+    <Button Classes="dialog-cancel" MinWidth="72" />
+    <Button Classes="dialog-confirm danger" Background="#DC2626" Foreground="White" />
+}

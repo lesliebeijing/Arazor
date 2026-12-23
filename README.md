@@ -81,6 +81,10 @@ dotnet new arazor -n Hello
 cd Hello && dotnet run
 ```
 
+想要更完整的起点，同一个模板包还有 `dotnet new arazor-app -n MyApp`（侧边栏外壳：store + `[Provide]`/`[Context]`、两个页面、主题切换、
+Dialog、Toast、`[Shortcut]`、自带 headless 测试）和 `dotnet new arazor-form -n MyApp`（可编辑联系人表单：`ValidationField`、`AsyncCommand`、
+`Toast`、`Dialog.Confirm`、`ReactiveList<Contact>`，也带测试）。
+
 已经有自己的工程的话，加一个 NuGet 包引用 `<PackageReference Include="Arazor" Version="x.y.z" />` 就够了，见[接入自己的项目](#接入自己的项目)。
 
 **给它加测试**：同一个模板包里有测试工程的模板。在应用的目录下 `dotnet new arazor-tests -n Hello -o tests` 得到

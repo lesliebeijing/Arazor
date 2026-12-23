@@ -19,6 +19,13 @@ dotnet run
 
 模板里有一个 `MainView.arazor` 和一个把它放进窗口的 `MainWindow.cs`。打开 `MainView.arazor` 修改文字，再运行一次。
 
+更多起点（都自带 `tests/`）：
+
+```bash
+dotnet new arazor-app -n MyApp    # 侧边栏外壳：导航、设置、主题切换、Dialog、Toast、快捷键
+dotnet new arazor-form -n MyApp   # 可编辑联系人表单：校验、异步保存、提示、删除确认
+```
+
 ## 加一点状态
 
 把下面这个组件放进 `MainView.arazor`：
