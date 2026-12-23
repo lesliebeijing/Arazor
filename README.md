@@ -1,5 +1,7 @@
 # Arazor — 用 Razor 语法写原生桌面 UI（C# · NativeAOT · Avalonia）
 
+> 📖 **文档站**：<https://lesliebeijing.github.io/Arazor/>（由 [`docs-site/`](docs-site/) 构建）
+>
 > 同一套 Razor 语法 + Signals 响应式模型：Web 端是 **Jazor**（`.jazor` / JS），桌面端是 **Arazor**（`.arazor` / C#）。
 > 两个项目各自独立成库：Web 端 Jazor 在 <https://github.com/lesliebeijing/Jazor>，本仓库是桌面端 Arazor。
 

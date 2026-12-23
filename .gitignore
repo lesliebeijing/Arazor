@@ -27,3 +27,8 @@ ide/vs/Arazor.VisualStudio/Grammars/csharp.tmLanguage
 
 # macOS
 .DS_Store
+
+# The documentation site (docs-site): its dependencies, build cache and output.
+docs-site/node_modules/
+docs-site/.vitepress/cache/
+docs-site/.vitepress/dist/
