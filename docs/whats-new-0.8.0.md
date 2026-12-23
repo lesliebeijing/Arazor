@@ -1,0 +1,573 @@
+# Arazor 重大更新发布0.8.0版本
+
+这是最近Arazor最大最重要的一次更新，从能用逐渐走向好用。
+
+主题只有一句话：**把每个工程都在重复手写的东西收进框架，并且写进标记里。**
+
+样式、状态、快捷键、右键菜单、弹窗、沿树传递的服务，以前都要在 C# 里拼，或者一个工程抄一遍。现在它们各有一种写在 `.arazor` 里的写法，和标记、`@code` 在同一个文件里，受同一套编译期检查，也都有 IDE 支持。
+
+每一节按同一个顺序讲：**原来卡在哪** → **现在的写法** → **为什么这样设计**。老写法的代码都取自仓库的样例工程，它们至今仍然能用：8 个样例工程的 275 个测试在新运行时上全部通过。
+
+| 改进 | 以前 | 现在 |
+|---|---|---|
+| [样式](#1-样式写进标记style) | 在 `App.cs` 里用 C# 拼 `Style` 对象 | 组件里的 `@style` 块，应用的样式表文件 |
+| [状态](#2-状态搬出视图只有-code-的-store) | 和视图挤在一个文件的 `@code` 里，或者在 `.cs` 里手写 `Signal<T>` | 只有 `@code` 的 `.arazor` 文件：store |
+| [快捷键](#3-快捷键shortcutctrls) | 窗口类接 `KeyDown`，再转给页面 | `[Shortcut("Ctrl+S")]` 写在方法上 |
+| [右键菜单](#4-右键菜单写进标记contextmenu-作为子元素) | 在 `@code` 里 `new MenuItem`，再用表达式挂上去 | `<ContextMenu>` 写成元素的子元素 |
+| [传递](#5-不用逐层传provide-与-context) | `[Param]` 一层层往下传 | 祖先 `[Provide]`，后代 `[Context]` |
+| [弹窗](#6-弹窗await-dialogconfirm) | 每个工程写一遍组件，页面里存一套状态 | `await Dialog.Confirm(...)` |
+| [列表](#7-点了就报一行rowlist) | 40 多行配方，清掉 `ListBox` 的选中 | `RowList` |
+
+## 1. 样式写进标记：`@style`
+
+**原来卡在哪。** Arazor 里没有 XAML，样式只能用 C# 拼，通常拼在 `App.cs` 里。样例里 8 个应用的 `App.cs` 都是这样的（另外 4 个是单文件的小演示，没有样式）：
+
+```csharp
+// SnippetVault/App.cs（摘录）
+Styles.Add(new Style(selector => selector.OfType<Button>().Class("snippet"))
+{
+    Setters =
+    {
+        new Setter(Button.BackgroundProperty, Brushes.Transparent),
+        new Setter(Button.BorderThicknessProperty, new Thickness(0)),
+        new Setter(Button.PaddingProperty, new Thickness(12, 10)),
+    },
+});
+Styles.Add(new Style(selector => selector.OfType<Button>().Class("snippet").Class("selected"))
+{
+    Setters =
+    {
+        new Setter(Button.BackgroundProperty,
+                new SolidColorBrush(Color.Parse("#1E293B"))),
+        new Setter(Button.BorderBrushProperty,
+                new SolidColorBrush(Color.Parse("#334155"))),
+        new Setter(Button.BorderThicknessProperty, new Thickness(1)),
+    },
+});
+```
+
+一行样式拆成好几行，选择器、属性、值各占一处。`Setter` 收的值是 `object`，类型对不上要到运行时才知道。而用了这些类名的标记在另一个文件里。
+
+**现在。** 规则写在标记里，就是一个带类名的标签加上它要设的属性：
+
+```razor
+<Button Classes="snippet" Content="保存" />
+
+@style {
+    <Button Classes="snippet" Background="Transparent" BorderThickness="0"
+            Padding="12,10" />
+    <Button Classes="snippet selected" Background="#1E293B"
+            BorderBrush="#334155" BorderThickness="1" />
+}
+```
+
+整个应用共用的规则放进样式表文件，它是一个没有根元素、只有 `@style` 的 `.arazor`：
+
+```razor
+@* AppStyles.arazor *@
+@style {
+    <Border Classes="pill" CornerRadius="999" BorderThickness="1" />
+    <Button Classes="tab" Background="Transparent" BorderThickness="0,0,0,2"
+            Padding="12,6" />
+    <Button Classes="tab active" Foreground="White" BorderBrush="#38BDF8" />
+}
+```
+
+```csharp
+// App.cs，和加任何 Styles 一样
+Styles.Add(new FluentTheme());
+Styles.Add(new AppStyles());
+```
+
+**为什么这样设计**
+
+- 规则的形状就是“选择器长在标签上”：标签是类型，`Classes` 是类名，其余属性是要设的值。属性名和字面量转换与控件属性走同一套编译期检查，写错报 `ARZ0006` / `ARZ0007`。
+- 能选的够用：嵌套的规则选它里面的控件，`@child` 只选直接子级，`@template` 选控件模板里的部件，伪类接在类名后面（`primary:pointerover`）。
+- 规则里的 `@(...)` 是响应式的：它读到的状态变了，这条规则就重建。
+- 两种作用范围：组件文件里的 `@style` 只作用于这个组件的视图；样式表文件加到应用或窗口上，处处生效。
+- 生成的就是 Avalonia 的 `Style`。没有第二套语言，C# 里的 `Styles.Add(new Style(...))` 也照样能用。
+- IDE 一视同仁：`@style` 块里有着色、补全、悬停、跳转定义、查找引用、重命名。`dotnet watch` 下改样式表，已经加在应用上的那个实例原地换成新规则。
+
+**边界。** 规则按精确类型选，选不到子类，例如 `<Button … />` 选不到第三方的按钮子类。没有 `Or` / `Not` / 按属性值选择，也还没有设计变量和亮暗主题。
+
+## 2. 状态搬出视图：只有 `@code` 的 store
+
+**原来卡在哪。** `[State]` / `[Derived]` / `[Effect]` 只对 `.arazor` 组件生效，所以状态和逻辑只能和视图住在同一个文件里。8 个样例应用的首页，`@code` 占了七到八成：Zipster 的 `MainView.arazor` 有 1235 行，其中 977 行是 `@code`；FlowDeck 是 1004 行里的 811 行。
+
+想在 `.cs` 里写一个响应式的类也可以，但一切都是手写的：
+
+```csharp
+// Branch/Services/OutlineSession.cs（摘录）
+public sealed class OutlineSession
+{
+    // 构造函数里：Roots = new ReactiveList<OutlineNode>();
+
+    public ReactiveList<OutlineNode> Roots { get; }
+
+    public Signal<OutlineNode?> Selected { get; } = new(null);
+
+    public Signal<bool> Dirty { get; } = new(false);
+
+    public Signal<int> Revision { get; } = new(0);
+
+    // 派生值、副作用、什么时候停止订阅：都要自己接线
+}
+```
+
+视图里读它的每一处都要经过 `.Value`，比如 Branch 首页里的 `if (_session.Dirty.Value) return "等待保存…";`。
+
+**现在。** 一个只有 `@code`、没有标记的 `.arazor` 文件就是一个 store：
+
+```razor
+@* Stores/TodoStore.arazor *@
+@code {
+    [State] public string Draft = "";
+
+    public ReactiveList<TodoItem> Items { get; } = new();
+
+    [Derived] public int Remaining => Items.Count(x => !x.Done);
+
+    public void Add()
+    {
+        var text = Draft.Trim();
+        if (text.Length == 0) return;
+        Items.Add(new TodoItem(Items.Max(x => x.Id) + 1, text, false));
+        Draft = "";
+    }
+}
+```
+
+视图只剩标记，读它就像读普通属性：
+
+```razor
+@* Components/TodoApp.arazor（摘录） *@
+@* TodoStore 是一个类型：像别的类型一样，先 @using 它所在的命名空间 *@
+<StackPanel Spacing="12">
+    <TextBox @bind-Text="Store.Draft"
+             PlaceholderText="新增待办，按回车添加" />
+    <TextBlock Text="@($"剩余 {Store.Remaining} 项 / 共 {Store.Items.Count} 项")" />
+    <Button Content="添加" @onClick="@(() => Store.Add())" />
+</StackPanel>
+
+@code {
+    // 见第 5 节：不用自己 new，也不用传进来
+    [Context] public TodoStore Store { get; set; } = null!;
+}
+```
+
+**为什么这样设计**
+
+- store 就是一个类。生成的 `partial class TodoStore : ArazorStore` 里，`[State]`、`[Derived]`、`[Effect]` 的写法和含义与组件里完全相同，只是没有视图。
+- 没有 `Control`，所以它的 effect 在写状态的那个线程上同步跑完，写入返回之前就结束。结果是**不起窗口就能单元测试**。
+- 谁创建谁释放：组件里建的 store 交给组件的作用域（`Scope.Own(store)`），应用级的 store 不释放。
+- `dotnet watch` 下 store 当普通类热重载：改方法体原地生效，状态不丢。
+- IDE 把它的 `@code` 当普通代码：诊断、补全、跳转定义、查找引用、改名都有效。
+- 手写的 `Signal<T>` 类没有作废。
+
+**边界。** `[Param]`、`[Provide]`、`[Context]`、`[Shortcut]` 只属于组件，写进 store 报 `ARZ0004`；store 也不能当标签用（`ARZ0013`）。
+
+## 3. 快捷键：`[Shortcut("Ctrl+S")]`
+
+**原来卡在哪。** 窗口级快捷键要自己写一个窗口类接按键，再转给页面：
+
+```csharp
+// FlowDeck/MainWindow.cs（摘录）
+public sealed class MainWindow : Window
+{
+    public MainWindow()
+    {
+        …
+        var view = new MainView();
+        Content = view;
+        …
+        KeyDown += (_, e) => view.HandleWindowKey(e);
+    }
+}
+```
+
+页面里再用一个方法接住所有的键，并且自己处理那些每次都要重想的细节：
+
+```csharp
+// FlowDeck/MainView.arazor 的 @code（摘录）
+public void HandleWindowKey(KeyEventArgs e)
+{
+    if (e.Handled) return;
+    …
+    // 弹窗开着时不能触发
+    if (_cardEditorOpen || _promptOpen || _confirmOpen) return;
+    …
+    // 焦点在不在输入框里
+    var textFocused =
+        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement()
+        is TextBox;
+    if (e.Key == Key.Z)
+    {
+        // 输入框里的撤销要留给输入框
+        if (textFocused) return;
+        e.Handled = true;
+        if (shift) Redo(); else Undo();
+    }
+    …
+}
+```
+
+8 个样例应用里有 6 个的窗口类各写了一遍，一共 7 处。
+
+**现在。** 快捷键写在它所做的事旁边：
+
+```razor
+@code {
+    [Shortcut("Ctrl+Z")] void Undo() => History.Undo();
+    [Shortcut("Ctrl+Shift+Z")] void Redo() => History.Redo();
+    [Shortcut("Ctrl+F")] void Find() => SearchBox?.Focus();
+    [Shortcut("Ctrl+S")] async Task Save() => await SaveAsync();
+}
+```
+
+**为什么这样设计**
+
+- 手势在**编译期**校验，并直接编译成 `KeyGesture`，写错报 `ARZ0007`。NativeAOT 下不解析字符串，也不靠反射。
+- 组件显示在窗口里时生效，离开窗口自动撤销。窗口类不用知道页面有哪些快捷键。
+- 焦点在哪个组件里，就先问哪个；两个组件要同一个手势时，焦点所在的最内层那个运行。
+- 三个细节框架代劳：不带修饰键的手势在焦点位于 `TextBox` 时不触发，因为那是用户在打字；弹窗开着时不触发；异步方法抛出的异常交给 `Rx.OnError`。
+
+**边界。** 手势是“修饰键 + 按键名”，不是按键序列。`Ctrl` 和 `Meta` 各是各的，框架不按平台替换：macOS 上要 Cmd 键，就写 `[Shortcut("Cmd+S")]`。
+
+## 4. 右键菜单写进标记：`<ContextMenu>` 作为子元素
+
+**原来卡在哪。** 没有标记写法，只能在 `@code` 里拼，再用表达式挂上去。这是 12 个样例应用里唯一的一处右键菜单：
+
+```csharp
+// FlowDeck/MainView.arazor 的 @code
+private ContextMenu CardMenu(Guid columnId, Guid cardId)
+{
+    var edit = new MenuItem { Header = "编辑" };
+    edit.Click += (_, _) => BeginEditCard(columnId, cardId);
+    var delete = new MenuItem { Header = "删除" };
+    delete.Click += (_, _) => RequestDeleteCard(columnId, cardId);
+    var menu = new ContextMenu();
+    menu.Items.Add(edit);
+    menu.Items.Add(delete);
+    return menu;
+}
+```
+
+```razor
+@* 同一个文件，卡片上（摘录，只留有关的属性） *@
+<Border Classes="card" ContextMenu="@CardMenu(column.Id, card.Id)">
+    …卡片内容…
+</Border>
+```
+
+**现在。** 菜单写在它所属的元素里面：
+
+```razor
+@* 同一个位置：卡片上 *@
+<Border Classes="card">
+    …卡片内容…
+    <ContextMenu>
+        <MenuItem Header="编辑"
+                  @onClick="@(() => BeginEditCard(column.Id, card.Id))" />
+        <MenuItem Header="删除"
+            @onClick="@(() => RequestDeleteCard(column.Id, card.Id))" />
+    </ContextMenu>
+</Border>
+```
+
+放进 `@foreach` / `@template` 的行里，每一行各有一份菜单，`@onClick` 里的闭包捕获的就是当行的数据。下面右键点到哪一行，`file` 就是哪一行：
+
+```razor
+@using Arazor.Controls
+
+<ListBox ItemsSource="@Files" @template="file" Height="160">
+    <TextBlock Text="@file" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="重命名…" @onClick="@(() => Rename(file))" />
+            <Separator />
+            <MenuItem Header="删除" @onClick="@(() => Remove(file))" />
+        </ContextMenu>
+    </TextBlock>
+</ListBox>
+
+@code {
+    public ReactiveList<string> Files { get; } =
+        new() { "规范.md", "生成器.cs" };
+
+    // 弹窗是一次 await，见第 6 节
+    private async Task Rename(string file)
+    {
+        var name = await Dialog.Prompt(this, "重命名", initialText: file);
+        if (string.IsNullOrWhiteSpace(name) || name == file) return;
+        Files[Files.IndexOf(file)] = name;
+    }
+
+    private void Remove(string file) => Files.Remove(file);
+}
+```
+
+**为什么这样设计**
+
+- 规则只有一条：出现在子元素位置的 `<ContextMenu>` 不是内容，而是这个元素的右键菜单。生成器照常把它建出来，再赋给父元素的 `ContextMenu` 属性。没有新语法，也没有新指令。
+- 它不占内容名额。`Button`、`Border` 这种只有一个 `Content` / `Child` 的元素照样放自己的内容；`Image` 这种不放内容的也能带菜单。
+- `MenuItem` 里再放 `MenuItem` 就是子菜单；`Header`、`Icon`、`@onClick` 照常写，事件绑定和别处一样是编译期检查的。
+- 一个元素里写两个报 `ARZ0002`。
+
+**边界。** `Flyout` 仍然没有标记写法。
+
+## 5. 不用逐层传：`[Provide]` 与 `[Context]`
+
+**原来卡在哪。** 一个服务、一个 store，要从页面走到深处的一个组件，中间每一层都得声明一个 `[Param]` 再原样传下去。样例的 22 个组件文件里一共有 100 个 `[Param]`。递归的界面尤其明显：Branch 的大纲树里，每个节点视图都要带着会话往下传。
+
+```razor
+@* Branch/Components/OutlineNodeView.arazor（摘录） *@
+@if (Node.Expanded && Node.Children.Count > 0) {
+    <Border Classes="node-children">
+        <StackPanel>
+            @foreach (var child in Node.Children) {
+                @* 再传给每个子节点 *@
+                <OutlineNodeView @key="child.Id" Node="@child"
+                                 Session="@Session" />
+            }
+        </StackPanel>
+    </Border>
+}
+
+@code {
+    [Param] public OutlineNode Node { get; set; } = null!;
+    // 每个节点都要接一次
+    [Param] public OutlineSession Session { get; set; } = null!;
+    …
+}
+```
+
+**现在。** 祖先交出来，后代取走，中间的层不用知道：
+
+```razor
+@* 页面 *@
+<Panel>
+    …页面内容…
+</Panel>
+
+@code {
+    // 交给里面的一切
+    [Provide] public OutlineSession Session { get; } = new();
+    // 和 [State] 同写：交出去的是状态，变了跟着变
+    [Provide] [State] public AppStore App { get; set; } = new();
+}
+```
+
+```razor
+@* 任意深处的节点视图 *@
+@if (Node.Expanded && Node.Children.Count > 0) {
+    <Border Classes="node-children">
+        <StackPanel>
+            @foreach (var child in Node.Children) {
+                @* 不再传 Session *@
+                <OutlineNodeView @key="child.Id" Node="@child" />
+            }
+        </StackPanel>
+    </Border>
+}
+
+@code {
+    // 每个节点自己的，仍然用 [Param]
+    [Param] public OutlineNode Node { get; set; } = null!;
+    // 必需：上面没有，视图就建不出来
+    [Context] public OutlineSession Session { get; set; } = null!;
+    // 类型可空 = 可选，没人交就保持 null
+    [Context] private Theme? _theme;
+    …
+}
+```
+
+**为什么这样设计**
+
+- 按**类型**匹配，取最近的提供者。中间隔多少层都一样；两个祖先提供同一种类型时，近的那个赢。
+- `[Context]` 只在视图构建时取一次初值，之后它就是一个普通的状态成员，读写照常被跟踪。
+- 向上找的是逻辑树，没有逻辑父级时用视觉树；从弹出层（`Popup`）里出来，落到它挂靠的控件上；到窗口为止。
+- 必需的找不到时不是静默的 `null`：组件显示 `[Arazor] … could not be built`，和其它构建异常一样交给 `Rx.OnError`。
+- 它刻意**不是**依赖注入容器：没有注册表，没有构造函数注入，只有“谁在里面谁就能拿到”。要显式传参，或者每个实例的值不同，`[Param]` 仍然是对的。
+
+**边界。** 两者都只属于组件，写在 store 里报 `ARZ0004`。
+
+## 6. 弹窗：`await Dialog.Confirm(...)`
+
+**原来卡在哪。** 确认一件事、输入一个名字、给一条提示，每个应用都自己写一遍弹窗组件。样例里有 13 个手写的弹窗组件：`ConfirmDialog` 5 个，每个 40 行上下；`TextPromptDialog` 4 个，每个 71 行。
+
+组件只是一半，另一半在页面里：要为“哪个弹窗开着、里面写什么、确定之后做什么”各存一份状态，业务逻辑被拆成一串回调。FlowDeck 为了一个确认框是这样写的：
+
+```razor
+@* FlowDeck/MainView.arazor（摘录） *@
+<Panel>
+    …页面内容…
+    @* 根 Panel 的最后一个子元素，盖住整页 *@
+    @if (_confirmOpen) {
+        <ConfirmDialog Heading="@_confirmHeading"
+                       Message="@_confirmMessage"
+                       ConfirmText="@_confirmText"
+                       @onConfirm="ConfirmDialogConfirmed"
+                       @onCancel="ConfirmDialogCancelled" />
+    }
+</Panel>
+```
+
+```razor
+@* 同一个文件的 @code（摘录） *@
+@code {
+    [State] private bool _confirmOpen;
+    [State] private string _confirmHeading = "";
+    [State] private string _confirmMessage = "";
+    [State] private string _confirmText = "删除";
+    private Action? _confirmAction;
+
+    private void RequestDeleteCard(Guid columnId, Guid cardId)
+    {
+        var card = BoardOps.FindCard(_workspace, cardId);
+        if (card == null) return;
+        RequestConfirm("删除卡片",
+                $"确定删除卡片「{card.Title}」吗？删除后可以撤销。",
+                "删除", () =>
+        {
+            // 删除这件事被放进了回调
+            var next = BoardOps.DeleteCard(_workspace, ActiveBoard.Id,
+                    columnId, cardId);
+            …
+        });
+    }
+}
+```
+
+它的输入框弹窗存了 7 个字段，确认框 5 个，另有 `OpenPrompt` / `SubmitPrompt` / `CancelPrompt` / `RequestConfirm` / `ConfirmDialogConfirmed` / `ConfirmDialogCancelled` 六个方法。
+
+**现在。** 弹窗是一次调用，答案用 `await` 接：
+
+```razor
+@using Arazor.Controls
+
+<StackPanel>
+    <Button Content="删除卡片…"
+        @onClick="@(() => DeleteCard(ActiveColumn.Id, ActiveCard.Id))" />
+</StackPanel>
+
+@code {
+    private async Task DeleteCard(Guid columnId, Guid cardId)
+    {
+        var card = BoardOps.FindCard(_workspace, cardId);
+        if (card == null) return;
+        if (!await Dialog.Confirm(this, "删除卡片",
+                $"确定删除卡片「{card.Title}」吗？删除后可以撤销。",
+                confirmText: "删除"))
+            return;
+        // 一条线读完
+        var next = BoardOps.DeleteCard(_workspace, ActiveBoard.Id, columnId,
+                cardId);
+        …
+    }
+
+    private async Task RenameBoard(Board board)
+    {
+        var name = await Dialog.Prompt(this, "重命名看板", "看板名称",
+                initialText: board.Title, confirmText: "保存",
+            validate: text =>
+                text.Trim().Length == 0 ? "名字不能为空" : null);
+        // 取消：取消按钮、Escape，或点了弹窗外面
+        if (name == null) return;
+        …
+    }
+
+    private async Task SayDone() => await Dialog.Message(this, "提示",
+            "保存好了。");
+}
+```
+
+自己设计的弹窗（表单、带插槽的正文）照旧是一个组件，交给服务去放，在组件里关掉自己：
+
+```razor
+@* NamePrompt.arazor *@
+<StackPanel Spacing="8">
+    <TextBox @bind-Text="_name" PlaceholderText="名字" />
+    <Button Content="确定" @onClick="@(() => CloseDialog(_name))" />
+    <Button Content="取消" @onClick="@(() => CloseDialog())" />
+</StackPanel>
+
+@code {
+    [State] private string _name = "";
+}
+```
+
+```csharp
+// 取消是 null
+string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
+```
+
+**为什么这样设计**
+
+- 弹窗盖住的是**整个窗口**，不是页面里的一块。它放在窗口的装饰层里，盖在一切之上：鼠标和键盘只到弹窗，后面的页面点不到，页面和组件的快捷键也等着它关掉。
+- 键盘和焦点框架代劳：进去时焦点交给输入框，没有输入框就交给第一个按钮；Tab 只在弹窗里循环；关掉后焦点回到原处。回车是确定，`Escape` 是取消，点遮罩也是取消，这个行为可以关掉。几个弹窗可以叠放，最上面的先答。
+- `validate` 返回一句错误，弹窗就带着这句话留着，校验逻辑不必变成状态。
+- 外观可换。每个部分带一个类名（`dialog-box`、`dialog-title`、`dialog-input`……），运行时给的默认外观排在样式之下，样式表里一条规则就能改。新建工程的样式表里已经写着全部默认规则，按钮上的字在 `Dialog.Text` 里改。
+- 不需要反射。NativeAOT 下一样。
+- 用 `@if` 显示组件的写法没有作废，它是自定义弹窗的正路；示例窗口里两种都在。
+
+**边界。** 默认外观是深色的，亮色主题的应用用样式规则换成自己的颜色。
+
+## 7. 点了就报一行：`RowList`
+
+**原来卡在哪。** `ListBox` 的选中会留在行上、跟着滚动、行重建后还在。如果列表只是“点一行打开，右键重命名或删除”，就得把原生选中清掉：README 里一段 40 多行的配方，`SelectionMode="Single"`，在 `SelectionChanged` 里带回入保护地清空 `SelectedItem`，再自己转发点击。
+
+**现在。**
+
+```razor
+@using Arazor.Controls
+
+<RowList ItemsSource="@Files" @template="file" Height="120"
+         @onRowSelected="Opened">
+    <TextBlock Text="@file" Padding="8,4">
+        <ContextMenu>
+            <MenuItem Header="重命名…" @onClick="@(() => Rename(file))" />
+        </ContextMenu>
+    </TextBlock>
+</RowList>
+
+@code {
+    public ReactiveList<string> Files { get; } =
+        new() { "规范.md", "生成器.cs", "样例.arazor" };
+
+    [State] public string Status { get; set; } = "";
+
+    private void Opened(object? sender, RowSelectedEventArgs e) => Status =
+        $"打开了 {e.Item}（第 {e.Index} 行）";
+
+    private async Task Rename(string file)
+    {
+        var name = await Dialog.Prompt(this, "重命名", initialText: file);
+        if (string.IsNullOrWhiteSpace(name) || name == file) return;
+        Files[Files.IndexOf(file)] = name;
+    }
+}
+```
+
+**为什么这样设计**
+
+- 它就是 `ListBox`。`@template`、虚拟化、右键菜单都照常，行里的写法不用改。
+- 鼠标左键点一行，抛一次 `RowSelected`，带着条目和它的序号，随即清掉原生选中。没有高亮留下，也不滚动。
+- 只有左键点才算：方向键移不动这里的选择，因为没有选择可移；右键是在要这一行的菜单。
+- 需要“当前选中项”这个状态的列表（高亮、上下键切换、切换前的未保存确认）仍然用 `ListBox`，那段配方也仍然有效。
+
+## 8. 这一版还有的
+
+- **响应式更可预期。** 会报告变化的对象，读到它的地方就跟随它。一个 `[Derived]` 经由另一个 `[Derived]` 读对象的属性也是对的（`IsDirty => SelectedSnippet is { } selected && selected.Title != _savedTitle`），以前这里是个陷阱。`[Effect]` 方法可以是异步的，带一个在重跑和释放时会被取消的 `CancellationToken`；也可以返回要释放的东西。每一次 effect 的运行都能观测：`Effect.RunCount` 是运行次数，`Rx.OnEffectRun` 在每次运行之后被调用，并带上是哪些依赖变了。窗口关闭时，里面的组件被释放。
+- **架构上划了一条线。** 响应式核心和解析前端不依赖 Avalonia，一个架构测试把它们单独拿去只用 BCL 编译。哪些是语法、哪些是 Avalonia，一眼能看出来。
+- **IDE 跟上了新写法。** `@style` 规则里的补全、悬停、跳转定义、查找引用、重命名；store 文件里的诊断和导航；`[Provide]` / `[Context]` / `[Shortcut]` 的补全和诊断。
+- **三个系统上各开一次真窗口。** `--check-window` 在 GitHub Actions 的 macOS、Windows、Linux runner 上各跑一遍：经过真实的平台后端、合成器和本机字体，操作一遍示例窗口再关掉。Linux 上的示例因此第一次在 Linux 上构建并开窗。
+- **新样例。** GitClient（桌面 Git 客户端）、Zipster（压缩包管理器）、WebViewDemo（内嵌浏览器）、VideoDemo（视频播放器）。
+
+这一版还没有的：样式的设计变量与亮暗主题，选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
+
+## 进一步阅读
+
+每一项的完整约束都在 README 里：
+
+## 设计从未停止
+
+用AI做真实项目还是能够发现很多问题的，之后可能还要做更多的项目来进行迭代优化。
