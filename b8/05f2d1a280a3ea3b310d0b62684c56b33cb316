@@ -1,0 +1,53 @@
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_b1988be7888648 65
+README.md
+  s_d3d792f6c49638::t_8ba1b2f770760f 98,1172,1183-1185
+docs/whats-new.md
+  s_d3d792f6c49638::t_9d2e0a959c52ac 386-387
+getting_started.en.md
+  s_d3d792f6c49638::t_39c4af0ff93ac8 488
+getting_started.md
+  s_d3d792f6c49638::t_37c86e5ed9e6eb 488
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_b3d9672d3804f1 65
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_db38db53cee308 65
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_389e343216ae9e 65
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_56715b0ee59d17 65
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_77dd7bfeed3853 65
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_634720bf326777 65
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_6c90d6e5888878 116,691-692,794-800,803,807-813
+tests/Arazor.Tests/ContextTests.cs
+  s_d3d792f6c49638::t_7c1851e6e47bbf 24-25,102-151
+tests/Arazor.Tests/Fixtures/Context/Seat.arazor
+  s_d3d792f6c49638::t_cb7d1c575a6b91 1-4
+tests/Arazor.Tests/Fixtures/Context/SeatHost.arazor
+  s_d3d792f6c49638::t_262471e4c47a24 1-11
+tests/Arazor.Tests/Fixtures/Context/SeatTaker.arazor
+  s_d3d792f6c49638::t_906744ea0cba0f 1-14
+tests/Arazor.Tests/Fixtures/Context/ThemeHost.arazor
+  s_d3d792f6c49638::t_a1a6cc49ad04ac 1-11
+tests/Arazor.Tests/GeneratorTests.cs
+  s_d3d792f6c49638::t_92ddbc96aa4e5b 1989-1995,1997-1999
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "b805f2d1a280a3ea3b310d0b62684c56b33cb316",
+  "prompts": {},
+  "sessions": {
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
