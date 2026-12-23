@@ -5,6 +5,8 @@
 
 完整的语法、约束和示例在[文档站](https://lesliebeijing.github.io/Arazor/)；按任务找做法看 [Cookbook](https://lesliebeijing.github.io/Arazor/cookbook/)。
 
+这一版的 IDE 扩展是 VS Code **0.14.0**（新增签名帮助、文档大纲和代码操作）和 Visual Studio **0.4.0**（语言服务同步到同一批补全和诊断）。
+
 ## 样式与主题
 
 - **`@theme` 设计变量。** 样式表里可以写一份亮色值、一份暗色值（`@dark`），标记和 `@style` 规则里用 `Background="var(Surface)"`、`Foreground="var(Ink)"` 读取。数字和枚举属性也读变量；主题一变，读了变量的 effect 重跑，控件实例不变。

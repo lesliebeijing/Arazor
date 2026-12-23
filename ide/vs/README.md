@@ -100,10 +100,10 @@ powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1
 # 只发布、构建、复制到 dist，不检查包：
 powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1 -NoPack
 # 单独检查一个包：
-powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.3.0.vsix
+powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.4.0.vsix
 ```
 
-产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.3.0）。`check-vsix.ps1` 检查的是打出来的包本身，
+产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.4.0）。`check-vsix.ps1` 检查的是打出来的包本身，
 不是仓库或 `bin/` 里的文件。
 
 ## 发布
@@ -133,11 +133,11 @@ VsixPub0024）。
 ```powershell
 # 双击也可以，或在 扩展 → 管理扩展 → 从 VSIX 安装。
 # VS 2026：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.3.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.4.0.vsix
 # VS 2022 的路径形如：
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.3.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.4.0.vsix
 # 要装进实验实例（不碰平时用的 Visual Studio；先运行 devenv /rootSuffix ArazorExp 让它建好）：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.3.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.4.0.vsix
 ```
 
 已经装过旧版时，关掉 Visual Studio 后直接装新的；VSIXInstaller 会升级。如果“管理扩展”里还是旧版，先在

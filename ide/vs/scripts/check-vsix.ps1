@@ -8,7 +8,7 @@ component, both pkgdef files, the TextMate grammar and language configuration, t
 that the server can be started from the unpacked copy. Also makes sure Visual Studio's own assemblies were not
 packaged along with the extension.
 
-  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.3.0.vsix
+  powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.4.0.vsix
 
 Exits 0 when everything is there, 1 otherwise.
 #>
