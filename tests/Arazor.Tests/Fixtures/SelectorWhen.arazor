@@ -1,9 +1,19 @@
-@* A rule narrowed by a property's value: the first field is disabled, the second is not. *@
+@* Rules narrowed by property values: one condition, AND of two, OR, and NOT. *@
 <StackPanel>
     <Border Name="off" Classes="field" IsEnabled="False" />
     <Border Name="on" Classes="field" />
+    <Border Name="either1" Classes="either" IsEnabled="False" />
+    <Border Name="either2" Classes="either" IsVisible="False" />
+    <Border Name="either3" Classes="either" />
+    <Border Name="liteOff" Classes="lite" IsEnabled="False" />
+    <Border Name="liteOn" Classes="lite" />
+    <Border Name="both" Classes="both" IsEnabled="False" IsVisible="False" />
+    <Border Name="onlyOne" Classes="both" IsEnabled="False" />
 </StackPanel>
 
 @style {
     <Border Classes="field" @when="IsEnabled=false" Background="#FF112233" />
+    <Border Classes="either" @when="IsEnabled=false|IsVisible=false" Background="#FFAA0000" />
+    <Border Classes="lite" @when="!IsEnabled=false" Background="#FF00AA00" />
+    <Border Classes="both" @when="IsEnabled=false" @when="IsVisible=false" Background="#FF0000AA" />
 }

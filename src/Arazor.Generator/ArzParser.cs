@@ -1163,7 +1163,8 @@ internal sealed class ArzParser
             if (name.Length == 0) throw Fail("无法识别的属性", attrStart);
             // Written twice, the later one is the one that takes effect; that is nearly never what was meant. Of @key it is
             // the first: the loop is keyed by the one written first. Said once its value is read, with the whole of it.
-            var twice = !written.Add(name);
+            // @when is written once per condition (they are ANDed), so several are what was meant.
+            var twice = name != "@when" && !written.Add(name);
 
             SkipWs();
             string? value = null;

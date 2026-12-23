@@ -367,14 +367,25 @@ public sealed class StyleTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_rule_can_select_a_property_value()
+    public void A_rule_can_select_a_property_value_and_combine_conditions()
     {
         var view = new SelectorWhen();
         var window = Show(view);
-        var off = Assert.Single(view.GetVisualDescendants().OfType<Border>(), border => border.Name == "off");
-        var on = Assert.Single(view.GetVisualDescendants().OfType<Border>(), border => border.Name == "on");
-        Assert.Equal(Color.FromArgb(0xFF, 0x11, 0x22, 0x33), Assert.IsType<SolidColorBrush>(off.Background).Color);
-        Assert.NotEqual(Color.FromArgb(0xFF, 0x11, 0x22, 0x33), (on.Background as ISolidColorBrush)?.Color);
+        Border Named(string name) => Assert.Single(view.GetVisualDescendants().OfType<Border>(), border => border.Name == name);
+        Color? Of(string name) => (Named(name).Background as ISolidColorBrush)?.Color;
+
+        Assert.Equal(Color.Parse("#FF112233"), Of("off"));
+        Assert.NotEqual(Color.Parse("#FF112233"), Of("on"));
+        // One of two branches: either property value fits.
+        Assert.Equal(Color.Parse("#FFAA0000"), Of("either1"));
+        Assert.Equal(Color.Parse("#FFAA0000"), Of("either2"));
+        Assert.NotEqual(Color.Parse("#FFAA0000"), Of("either3"));
+        // NOT: the enabled row, not the disabled one.
+        Assert.Equal(Color.Parse("#FF00AA00"), Of("liteOn"));
+        Assert.NotEqual(Color.Parse("#FF00AA00"), Of("liteOff"));
+        // Two @when attributes: both have to hold.
+        Assert.Equal(Color.Parse("#FF0000AA"), Of("both"));
+        Assert.NotEqual(Color.Parse("#FF0000AA"), Of("onlyOne"));
         window.Close();
     }
 
