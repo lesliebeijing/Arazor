@@ -24,7 +24,7 @@ public sealed class DocumentationTests
     private static readonly string[] Documents =
     [
         "README.md", "getting_started.md", "getting_started.en.md",
-        "docs-site/index.md", "docs-site/guide/getting-started.md", "docs-site/reference/index.md",
+        "docs-site/index.md", "docs-site/guide/getting-started.md", "docs-site/guide/templates.md", "docs-site/reference/index.md",
         "docs-site/cookbook/index.md", "docs-site/cookbook/files.md", "docs-site/cookbook/settings.md",
         "docs-site/cookbook/clipboard.md", "docs-site/cookbook/forms.md", "docs-site/cookbook/theme.md",
         "docs-site/cookbook/lists.md", "docs-site/cookbook/dialogs.md", "docs-site/cookbook/shortcuts.md",

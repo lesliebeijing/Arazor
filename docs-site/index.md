@@ -50,4 +50,4 @@ dotnet run
 }
 ```
 
-下一步：[快速开始](/guide/getting-started) · [Cookbook](/cookbook/) · [参考索引](/reference/) · [GitHub 上的完整文档](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
+下一步：[快速开始](/guide/getting-started) · [模板](/guide/templates) · [Cookbook](/cookbook/) · [参考索引](/reference/) · [GitHub 上的完整文档](https://github.com/lesliebeijing/Arazor/blob/main/README.md)

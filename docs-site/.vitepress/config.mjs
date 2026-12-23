@@ -14,6 +14,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '指南', link: '/guide/getting-started' },
+      { text: '模板', link: '/guide/templates' },
       { text: 'Cookbook', link: '/cookbook/' },
       { text: '参考', link: '/reference/' },
       { text: '示例', link: 'https://github.com/lesliebeijing/Arazor/tree/main/samples' },
@@ -25,6 +26,7 @@ export default defineConfig({
           text: '指南',
           items: [
             { text: '快速开始', link: '/guide/getting-started' },
+            { text: '模板与项目骨架', link: '/guide/templates' },
             { text: '完整入门（GitHub）', link: 'https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md' },
           ],
         },
