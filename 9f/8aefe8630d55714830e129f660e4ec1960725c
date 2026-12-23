@@ -1,0 +1,52 @@
+src/Arazor.Testing/TestUi.cs
+  s_cc15a1bd0a08aa::t_b42edb8702caac 6,51-58
+src/Arazor.Runtime/Localization.cs
+  s_cc15a1bd0a08aa::t_4ef30b9c7d310f 1-58
+tests/Arazor.Tests/LocalizationTests.cs
+  s_cc15a1bd0a08aa::t_4ef30b9c7d310f 1-2,5,7-24,26-71,86-87
+  s_cc15a1bd0a08aa::t_b42edb8702caac 3-4,6,72-85
+  s_cc15a1bd0a08aa::t_0a857ddd5fe726 25
+src/Arazor.Generator/Emitter.cs
+  s_cc15a1bd0a08aa::t_9ee57b5eb90f43 1819-1821
+  s_cc15a1bd0a08aa::t_8fa0140f5d9294 1709,1804-1810,1812-1818,1823-1850
+  s_cc15a1bd0a08aa::t_01f8e700b80d98 1811,1822
+  s_cc15a1bd0a08aa::t_ef23d23c54d1b4 1851
+src/Arazor.Generator/Target.cs
+  s_cc15a1bd0a08aa::t_01f8e700b80d98 3,36-45
+  s_cc15a1bd0a08aa::t_4c61f8f6415602 46
+.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_7d2aa89d197864 246-247,253
+README.md
+  s_cc15a1bd0a08aa::t_940be2f5a9d495 1495,1500,1503-1515
+  s_cc15a1bd0a08aa::t_5df5ccc570d307 98,1492,1516
+tests/Arazor.Tests/GeneratorTests.cs
+  s_cc15a1bd0a08aa::t_9ee57b5eb90f43 2473,2489
+  s_cc15a1bd0a08aa::t_904449312b08d8 2492
+  s_cc15a1bd0a08aa::t_a2f1b00f9d82a0 2465-2472,2474-2488,2490-2491,2493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "9f8aefe8630d55714830e129f660e4ec1960725c",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":289,"deletions":24}},
+        "stats_total_additions": 289,
+        "stats_total_deletions": 24
+      }
+    }
+  }
+}
