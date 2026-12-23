@@ -1,0 +1,108 @@
+tests/Arazor.Tests/InheritanceTests.cs
+  h_b6170ff743a2db 14,29,36,38,41,71,73,76-77,80-81,106,117,124-127,129-133,162,168,172
+  s_d3d792f6c49638::t_d71981465c2594 1-13,15-28,30-35,37,39-40,42-70,72,74-75,78-79,82-105,107-116,118-123,128,134-161,163-167,169-171,173-180
+tests/Arazor.Tests/InheritanceLanguageTests.cs
+  h_b6170ff743a2db 97-105,117-118,120,123-129,136-139,196-198,202,242,245,255-257,260,262-268,275-276,285
+  s_d3d792f6c49638::t_7c52a837b6d7d8 1-96,106-116,119,121-122,130-135,140-195,199-201,203-241,243-244,246-254,258-259,261,269-274,277-284,286-335
+tests/Arazor.Tests/Fixtures/TitledPage.cs
+  s_d3d792f6c49638::t_7754a2e82c75c3 1-17,19,21
+  s_092ef871698069::t_67e693c9d8c5ad 18,20
+tests/Arazor.Tests/Fixtures/Inherited.arazor
+  s_d3d792f6c49638::t_6a3d2ba92b56b4 1,3-8,10-12,14
+  s_092ef871698069::t_67e693c9d8c5ad 2,9,13
+.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_a67d13f447cfe4 40
+README.md
+  s_d3d792f6c49638::t_c9ef406aeeedbb 98,391-394,411,414,687,1134-1163,1172,1184,1363,1366,1404,1419-1420,1425-1426,1462-1463,1598,1750-1751,1791
+docs/whats-new.md
+  s_d3d792f6c49638::t_d3019f036295f8 584
+getting_started.en.md
+  s_d3d792f6c49638::t_75d196da9857ef 470-471
+getting_started.md
+  s_d3d792f6c49638::t_784aefea4c63a9 470-471
+ide/vs/Arazor.VisualStudio/Grammars/arazor.tmLanguage.json
+  s_d3d792f6c49638::t_df89c8b7ae7fbf 69-70
+ide/vscode/README.md
+  s_d3d792f6c49638::t_1bc2140945e9fe 4
+ide/vscode/syntaxes/arazor.tmLanguage.json
+  s_d3d792f6c49638::t_305169b08d34ff 68-69
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_0d264f08746789 40
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_33f2cbd5e1c601 40
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_0dc0a3d536f1f6 40
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_78068bacbc23e2 40
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_7ad5aad6c5706c 40
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_d3d792f6c49638::t_abb8ec3d721c29 40
+src/Arazor.Generator/ArzParser.cs
+  s_d3d792f6c49638::t_60b84b9ca3c5ab 31,151,153-157,159-189,242-244,332-338,342-358,368
+src/Arazor.Generator/Binder.cs
+  s_d3d792f6c49638::t_c1ea183d3a866a 500-531,615-641,666
+src/Arazor.Generator/Emitter.cs
+  s_d3d792f6c49638::t_0d1b85d3965ac2 194,228-230,238-240,248-296
+src/Arazor.Generator/Model.cs
+  s_d3d792f6c49638::t_7d114a058e46ef 194-197
+src/Arazor.LanguageServer/Hover.cs
+  s_d3d792f6c49638::t_2bcca405a8299a 26-28
+src/Arazor.LanguageServer/Naming.cs
+  s_d3d792f6c49638::t_a5208462f9522f 79-81
+src/Arazor.LanguageServer/References.cs
+  s_d3d792f6c49638::t_3e2a882076bac4 94-95,98
+src/Arazor.LanguageServer/Session.cs
+  s_d3d792f6c49638::t_67a318f38b6644 965-971
+src/Arazor.LanguageServer/Spotter.cs
+  s_d3d792f6c49638::t_80b0583fe0a4d8 375,494-495,739-740
+src/Arazor.LanguageServer/UsingCompletion.cs
+  s_d3d792f6c49638::t_ccca9296af1896 25-29,32,75-102
+src/Arazor.LanguageServer/Usings.cs
+  s_d3d792f6c49638::t_ba1f3c0280ae7c 13-17,23-27,46-57,165,170-171,179-191,238-239,244,261-285,328,353-354,360
+tests/Arazor.Tests/DocumentationTests.cs
+  s_d3d792f6c49638::t_cf84eecdd39bdf 41-42
+tests/Arazor.Tests/FragmentTests.cs
+  s_d3d792f6c49638::t_49f969482727da 2,46-47,49-51,161-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "7b912b10cdbd1602b480eb84f9393a1fb58db77f",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>",
+      "overridden": {
+        "s_d3d792f6c49638": 41
+      }
+    }
+  },
+  "sessions": {
+    "s_092ef871698069": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-02e1f0bc-f75f-4175-af00-e49b4240df2f",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":5,"deletions":5}},
+        "stats_total_additions": 5,
+        "stats_total_deletions": 5
+      }
+    },
+    "s_d3d792f6c49638": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_81921d22-4d40-4867-b6e5-db9a75da707c",
+        "model": "GLM-5.4"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"GLM-5.4":{"additions":519}},
+        "stats_total_additions": 519
+      }
+    }
+  }
+}
