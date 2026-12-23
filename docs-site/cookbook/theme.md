@@ -34,5 +34,5 @@
 ```
 
 `var(...)` 是在 effect 里读的：主题变了会重跑读它的绑定，控件实例不变。把样式表加到应用上（`Styles.Add(new AppStyles())`），
-具体能读什么类型和 `@theme` 的写法见 README 的「设计变量与主题」。主题变量只对声明过的属性生效；要按主题切换类名可以用
+具体能读什么类型和 `@theme` 的写法见[设计变量与主题](/reference/styles#设计变量与亮-暗主题-theme)。主题变量只对声明过的属性生效；要按主题切换类名可以用
 `[Derived] bool Night => ThemeVariables.Current == ThemeVariant.Dark;`。

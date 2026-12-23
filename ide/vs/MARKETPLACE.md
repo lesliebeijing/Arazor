@@ -24,6 +24,6 @@
 
 ## 了解 Arazor
 
-- [README：语言、运行时和 IDE 支持](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
-- [IDE 支持](https://github.com/lesliebeijing/Arazor/blob/main/README.md#ide-支持)
+- [Arazor 文档：语言、运行时和 IDE 支持](https://lesliebeijing.github.io/Arazor/reference/)
+- [IDE 支持](https://lesliebeijing.github.io/Arazor/reference/ide#ide-支持)
 - [Visual Studio 扩展的说明和已知限制](https://github.com/lesliebeijing/Arazor/blob/main/ide/vs/README.md)

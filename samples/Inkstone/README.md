@@ -15,8 +15,8 @@
 
 这两项都是 Arazor 的编译期功能改动，不是只在应用里造一个控件绕过：
 
-- [Inline 语法](../../README.md#textblock-内联元素)：`ArzKind.Inlines`、inline 类型识别、`Inlines.Add` 生成、嵌套容器、诊断和框架测试；
-- [动态图片](../../README.md#属性)：仅对 `IImage` 目标上的 `string` 绑定生成 `ArazorRuntime.ToImageSource(...)`，`IImage`/`Bitmap` 表达式保持原样；动态路径支持磁盘文件和 avares；`ToImageSource` 是同步解码 + 进程内缓存，所以 Markdown 图片块仍使用自己的异步 Bitmap 加载。
+- [Inline 语法](https://lesliebeijing.github.io/Arazor/reference/syntax#textblock-内联元素)：`ArzKind.Inlines`、inline 类型识别、`Inlines.Add` 生成、嵌套容器、诊断和框架测试；
+- [动态图片](https://lesliebeijing.github.io/Arazor/reference/syntax#属性)：仅对 `IImage` 目标上的 `string` 绑定生成 `ArazorRuntime.ToImageSource(...)`，`IImage`/`Bitmap` 表达式保持原样；动态路径支持磁盘文件和 avares；`ToImageSource` 是同步解码 + 进程内缓存，所以 Markdown 图片块仍使用自己的异步 Bitmap 加载。
 
 ## 功能
 

@@ -28,4 +28,4 @@
 - `ListBox.SelectedItem` 是 `object`；要强类型绑定见[引用筛选](/reference/)或 `@bind-SelectedItem` 的类型转换。
 - 只想“点一下命令行”而不要选中态，用 `RowList`（`@using Arazor.Controls`）的 `@onRowSelected`。
 
-完整对比和 10 万行测量见 README 的「虚拟列表」；真实的多列筛选见 [LogLens](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens)。
+完整对比和 10 万行测量见[虚拟列表](/reference/lists)；真实的多列筛选见 [LogLens](https://github.com/lesliebeijing/Arazor/tree/main/samples/LogLens)。

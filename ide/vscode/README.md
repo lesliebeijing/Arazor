@@ -3,7 +3,7 @@
 `.arazor` 在 VS Code 里的支持：语法着色、诊断、悬停（`@code` 和表达式里的名字也有）、签名帮助、大纲和面包屑、跳转定义
 （包括跳进引用的程序集，和引用的工程里的源文件）、查找所有引用、重命名、文档高亮、补全（标记这一层的、`@using` `@inherits` `@implements` 这几行，和文件里的 C#）、
 代码操作（灯泡）、格式化（文档、选中区域），还有一条带热重载运行工程的命令。文件写到一半也能用。
-能做什么、设置、限制见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」，热重载见「[热重载](../../README.md#热重载)」。
+能做什么、设置、限制见文档站的「[IDE 支持](https://lesliebeijing.github.io/Arazor/reference/ide#ide-支持)」，热重载见「[热重载](https://lesliebeijing.github.io/Arazor/reference/hot-reload#热重载)」。
 
 ## 这个目录里有什么
 
@@ -104,7 +104,7 @@ node ide/vscode/scripts/check-grammar.mjs --tokens "@foreach"   # 再打印含�
 都在服务端：它把每个 `.arazor` 生成的 C#，和工程自己的 C#、工程里别的源生成器的产出（Avalonia 的也在内）一起编译，向 C# 编译器
 要诊断，再按生成时留下的对照表换算回文件里的位置——用户写的每一段 C# 都是原样进生成代码的，所以换算是精确的，波浪线落在写它的
 那几个字符上，而不是一行。只问打开的文件。ARZ 的和 C# 的在同一次发布里一起到，所以不会先出一种、再换成另一种地闪。
-哪些不说、为什么宁可不说，见仓库 README 的「[IDE 支持](../../README.md#ide-支持)」。
+哪些不说、为什么宁可不说，见文档站的「[IDE 支持](https://lesliebeijing.github.io/Arazor/reference/ide#ide-支持)」。
 
 ## 跳转定义是怎么来的
 
@@ -185,7 +185,7 @@ Visual Studio 的扩展接的是同一个服务端，这两项在那里还没有
 - **一个工程一个终端**：命令再执行一次，只是切回那个终端，不开第二个 `dotnet watch`；终端关了（或者 `dotnet watch` 退出了），
   下次再开一个新的。
 
-热重载本身不在这里：监听、编译、把增量送进应用是 `dotnet watch` 的事，换实例在运行时里（仓库 README 的「热重载」）。
+热重载本身不在这里：监听、编译、把增量送进应用是 `dotnet watch` 的事，换实例在运行时里（文档站的「热重载」）。
 扩展只是让它一条命令就能开始。
 
 ## 断点调试

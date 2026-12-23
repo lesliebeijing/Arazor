@@ -100,7 +100,7 @@ dotnet watch
 
 ### 在已有的 Avalonia 工程中混用
 
-可以。模板和示例不使用 XAML，但这只是模板的选择，不是 Arazor 的限制。现有 Avalonia 工程可以保留 `App.axaml`、`MainWindow.axaml` 和原有的启动方式，只需添加 `Arazor` 包引用；工程中的 `*.arazor` 会自动交给生成器（见 [README 的「接入自己的项目」](README.md#接入自己的项目)）。
+可以。模板和示例不使用 XAML，但这只是模板的选择，不是 Arazor 的限制。现有 Avalonia 工程可以保留 `App.axaml`、`MainWindow.axaml` 和原有的启动方式，只需添加 `Arazor` 包引用；工程中的 `*.arazor` 会自动交给生成器（见 [文档站的「接入自己的项目」](https://lesliebeijing.github.io/Arazor/guide/existing-project)）。
 
 Arazor 组件本身是 Avalonia 控件，两个方向都能混用。在现有 XAML 窗口里声明组件所在的命名空间（`YourApp` 换成你的工程命名空间），再把组件当成普通控件：
 
@@ -316,7 +316,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | 控件类型的默认属性，例如 `ListBox`、`TabControl` 的 `SelectedIndex` |
 
-绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。文本和数字、日期之间可以直接绑；`@bind:format` 写文本的格式（例如 `@bind:format="N0"`），`@bind:converter` 写自己的转换器类型（见 README 的[绑定的格式与转换](README.md#绑定的格式与转换)）。`@bind-...` 也能写在自定义组件上，条件是组件有 `Xxx` 参数和 `XxxChanged` 回调（见第 9.2 节）。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
+绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。文本和数字、日期之间可以直接绑；`@bind:format` 写文本的格式（例如 `@bind:format="N0"`），`@bind:converter` 写自己的转换器类型（见 文档站的[绑定的格式与转换](https://lesliebeijing.github.io/Arazor/reference/components#绑定的格式与转换)）。`@bind-...` 也能写在自定义组件上，条件是组件有 `Xxx` 参数和 `XxxChanged` 回调（见第 9.2 节）。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
 
 `@bind` 和 `@onXxx` 的区别是：`@bind` 同时处理「控件 → 状态」和「状态 → 控件」两个方向；`@onXxx` 只处理控件事件发生时的调用。
 
@@ -379,7 +379,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 ```
 
 - 数据源用 `ReactiveList<T>`，这样增删条目时界面会更新。
-- `@key` 写在循环体的根元素上（行模板的根元素上也行，见 [README 的「虚拟列表」](README.md#虚拟列表)）。它让集合变化时按数据复用已有的行，而不是重建所有控件。通常用稳定的业务 ID。
+- `@key` 写在循环体的根元素上（行模板的根元素上也行，见 [文档站的「虚拟列表」](https://lesliebeijing.github.io/Arazor/reference/lists#虚拟列表)）。它让集合变化时按数据复用已有的行，而不是重建所有控件。通常用稳定的业务 ID。
 - 行内的绑定跟随这一行的数据对象。对象属性变化后要通知界面，所以对象需要实现 `INotifyPropertyChanged`，或者继承 `ReactiveObject`（见第 4.3 节）。
 - 需要用数字循环时，写 `@foreach (var i in Enumerable.Range(0, count))`；`@for (…)` 暂不支持。
 
@@ -391,7 +391,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 </ListBox>
 ```
 
-`@template="item"` 表示只为可视区里的行创建控件，`item` 是行数据的变量名。它要求元素上有 `ItemsSource="@表达式"`，模板只有一个根元素，并且列表要有确定的高度。入门阶段用 `@foreach` 就够了；数据量大了再回来使用这个写法。完整约束见 [README 的「虚拟列表」](README.md#虚拟列表)。
+`@template="item"` 表示只为可视区里的行创建控件，`item` 是行数据的变量名。它要求元素上有 `ItemsSource="@表达式"`，模板只有一个根元素，并且列表要有确定的高度。入门阶段用 `@foreach` 就够了；数据量大了再回来使用这个写法。完整约束见 [文档站的「虚拟列表」](https://lesliebeijing.github.io/Arazor/reference/lists#虚拟列表)。
 
 如果列表里的行是“点了就打开、右键重命名或删除”的东西，用 `RowList`：点一行抛出 `RowSelected`，不留选中；`<ContextMenu>` 写成子元素，就是这一行的右键菜单：
 
@@ -467,9 +467,9 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 Content = new GreetingCard { Title = "今日点击", Count = 3 };
 ```
 
-要让组件有自己的基类和接口，在文件顶上写 `@inherits PageBase`（一个手写的、继承 `ArazorComponent` 的 C# 类）和 `@implements ILabeled`；基类的成员在标记和 `@code` 里直接用。详见 README 的「基类和接口」。
+要让组件有自己的基类和接口，在文件顶上写 `@inherits PageBase`（一个手写的、继承 `ArazorComponent` 的 C# 类）和 `@implements ILabeled`；基类的成员在标记和 `@code` 里直接用。详见 文档站的「基类和接口」。
 
-组件可以有类型参数：文件顶上写 `@typeparam T`，`@code` 里就能写 `[Param] public T? Value`；用的地方写 `<Cell T="int" Value="@Count" />`，或者只给 `Value`、让生成器推出 `T`。详见 README 的「泛型组件」。
+组件可以有类型参数：文件顶上写 `@typeparam T`，`@code` 里就能写 `[Param] public T? Value`；用的地方写 `<Cell T="int" Value="@Count" />`，或者只给 `Value`、让生成器推出 `T`。详见 文档站的「泛型组件」。
 
 ### 7.1 不用逐层传：`[Provide]` 与 `[Context]`
 
@@ -685,7 +685,7 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 - 第一个参数是弹窗所属的控件，在组件里写 `this`。弹窗盖住它所在的整个窗口，鼠标和键盘只到弹窗，页面的快捷键也等着；关掉后焦点回到原来的位置。
 - `Dialog.Confirm` 返回 `bool`：确定是 `true`，取消按钮、`Escape`、点遮罩都是 `false`。`Dialog.Prompt` 返回输入的文字，取消是 `null`。`Dialog.Message(this, "标题", "内容")` 只有一个按钮。
 - `validate` 收到输入的文字：返回一句错误，弹窗就带着这句错误留着；返回 `null` 才关。回车等于点确定。
-- `Dialog.Show(this, new MyDialog())` 放的是自己的组件；组件里用 `CloseDialog(result)` 关掉自己，结果从 `Result` 拿。叠放、换肤和自己写的弹窗见 [README 的「弹窗（Dialog）」](README.md#弹窗dialog)。
+- `Dialog.Show(this, new MyDialog())` 放的是自己的组件；组件里用 `CloseDialog(result)` 关掉自己，结果从 `Result` 拿。叠放、换肤和自己写的弹窗见 [文档站的「弹窗（Dialog）」](https://lesliebeijing.github.io/Arazor/reference/builtin#弹窗-dialog)。
 
 ### 9.2 输入类的组件：`@bind-Xxx`
 
@@ -730,7 +730,7 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 
 - `@bind` 不写参数名时，绑组件里唯一带这种回调的参数。
 - 回调返回 `Task` / `ValueTask` 也可以，生成的处理器是 `async` 的。
-- 文本和别的类型（数字、日期…）之间生成器自己转换；`@bind:format` 和 `@bind:converter` 在控件和组件上都能写，规则见 README 的[绑定的格式与转换](README.md#绑定的格式与转换)。
+- 文本和别的类型（数字、日期…）之间生成器自己转换；`@bind:format` 和 `@bind:converter` 在控件和组件上都能写，规则见 文档站的[绑定的格式与转换](https://lesliebeijing.github.io/Arazor/reference/components#绑定的格式与转换)。
 
 ## 10. 布局与样式
 
@@ -784,9 +784,9 @@ Styles.Add(new AppStyles());          // AppStyles.arazor
 
 颜色要跟着亮 / 暗主题变时，用设计变量：样式表里 `@theme { … }` 写下每个变量在亮色主题下的值，`@dark { … }` 里写下暗色主题下的，属性里写
 `Background="var(Surface)"`。模板工程的 `AppStyles.arazor` 已经这样写了（`Accent`、`Face`、`Ink`、`Muted`、`Line`）。写法、能用在哪些属性上、
-换主题时发生什么，见 [README](README.md#设计变量与亮--暗主题theme)。
+换主题时发生什么，见 [文档站](https://lesliebeijing.github.io/Arazor/reference/styles#设计变量与亮-暗主题-theme)。
 
-样式也照旧可以用 C# 写（`Styles.Add(new Style(...))`）。Arazor 没有 XAML 里的 `{StaticResource}`、`{Binding}` 这类标记扩展：资源、转换器、弹出层等用 C# 构造后传入。规则里还能写什么（伪类、`@child` / `@template`、带表达式的值）、热重载，见 [README](README.md#样式)；动态 `Classes` 的写法（如 `Classes="tab @(...)"`）在 [README](README.md#属性) 里有说明。
+样式也照旧可以用 C# 写（`Styles.Add(new Style(...))`）。Arazor 没有 XAML 里的 `{StaticResource}`、`{Binding}` 这类标记扩展：资源、转换器、弹出层等用 C# 构造后传入。规则里还能写什么（伪类、`@child` / `@template`、带表达式的值）、热重载，见 [文档站](https://lesliebeijing.github.io/Arazor/reference/styles#样式)；动态 `Classes` 的写法（如 `Classes="tab @(...)"`）在 [文档站](https://lesliebeijing.github.io/Arazor/reference/syntax#属性) 里有说明。
 
 ## 11. 完整练习：待办清单
 
@@ -910,7 +910,7 @@ dotnet run
 | `ARZ0014`（警告）：注释显示成了文字 | 标记里不认 `//` 和 `/* */`，它们会原样显示出来。注释写 `@* … *@`；真要显示以 `//` 开头的文字，把斜杠写成 `&#47;` |
 | `ARZ0015`，`@theme` 的问题 | `@theme` 只能写在样式表文件里（没有根元素的 `.arazor`），视图用 `var(名字)` 读；只在 `@dark` 里有值的变量，外面也要有亮色主题下的值 |
 | `ARZ0016` / `ARZ0017`（警告）：类名没有规则选中它，或规则选的类名没有元素写 | 两边必有一边写错了，警告里带着相近的那个名字（`primry` → 是不是 `primary`），或者这个类名的规则选的都是别的类型。照着改类名或规则；只是给代码找控件用的标记类名不会报，不用管 |
-| effect 跑得比想的多，想知道为什么 | 设 `Rx.EffectLog = Console.Out;`：每次运行写一行，因为哪个状态变了、从什么变成什么，或者哪个对象报告了变化。最常见的一种是列表换成了新的一个——条目都一样，但它是另一个对象（见 README 的「响应式状态」） |
+| effect 跑得比想的多，想知道为什么 | 设 `Rx.EffectLog = Console.Out;`：每次运行写一行，因为哪个状态变了、从什么变成什么，或者哪个对象报告了变化。最常见的一种是列表换成了新的一个——条目都一样，但它是另一个对象（见 文档站的「响应式状态」） |
 | `ARZ0001`，说 `@while` / `@try` / `@await` / `@{ … }` 不能写在标记里 | 标记里只有标记和表达式：语句写进 `@code` 的方法，循环用 `@foreach`，按条件显示用 `@if`，异步加载写成 `[Effect] async Task` 方法再把结果写进状态 |
 | 想写右键菜单，或要一个确认框 | `<ContextMenu>` 写成元素的子元素就是它的右键菜单（见第 6.2 节）；确认、输入、提示用 `Dialog.Confirm` / `Prompt` / `Message`（见第 9.1 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |
@@ -928,11 +928,11 @@ dotnet run
 - `@foreach` 不是虚拟化列表，数据到几千行时改用 `@template`（见第 6.2 节）。
 - 组件从控件树上移除时会被释放，同一个组件实例不支持重新挂回控件树。需要保留的数据放在父组件或模型里。
 
-更多当前版本的限制见 [README 的「已知限制」](README.md#已知限制)。GitHub Actions 在 macOS、Windows、Linux 三个系统上各开一次真实窗口验证示例（`--check-window`，Linux 用虚拟显示器）；人工在真桌面上验证过的是 macOS arm64 和 Windows x64，Linux 的真实桌面还没有，如果要在 Linux 桌面使用，建议先在自己的环境里跑一遍示例。
+更多当前版本的限制见 [文档站的「已知限制」](https://lesliebeijing.github.io/Arazor/reference/limitations#已知限制)。GitHub Actions 在 macOS、Windows、Linux 三个系统上各开一次真实窗口验证示例（`--check-window`，Linux 用虚拟显示器）；人工在真桌面上验证过的是 macOS arm64 和 Windows x64，Linux 的真实桌面还没有，如果要在 Linux 桌面使用，建议先在自己的环境里跑一遍示例。
 
 ## 13. 下一步
 
-- 打开 [README](README.md) 的「语法」一节，系统了解属性转换、控件支持、控制流、虚拟列表、弹窗和诊断。右键菜单和弹窗服务在 [README 的「语法」](README.md#语法) 里也有完整说明。
+- 打开 [语法与标记](https://lesliebeijing.github.io/Arazor/reference/syntax) 的「语法」一节，系统了解属性转换、控件支持、控制流、虚拟列表、弹窗和诊断。右键菜单和弹窗服务在 [文档站的「语法」](https://lesliebeijing.github.io/Arazor/reference/syntax) 里也有完整说明。
 - 运行仓库里的示例工程，看完整用法：
 
   ```bash

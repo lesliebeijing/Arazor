@@ -8,7 +8,7 @@
 VS 2022 直接支持；VS 2026 按它的 API 版本兼容模型加载 17.x 的扩展，不看区间的上界。构建和实际验证是在一台
 Windows 的 Visual Studio Community 2026 18.13 上做的（见[还没有的](#还没有的)）。
 
-能做什么、设置、限制（语言服务本身的）见仓库 README 的[「IDE 支持」](../../README.md#ide-支持)。
+能做什么、设置、限制（语言服务本身的）见文档站的[「IDE 支持」](https://lesliebeijing.github.io/Arazor/reference/ide#ide-支持)。
 
 ## 已经验证过的
 

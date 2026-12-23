@@ -91,7 +91,7 @@ dotnet new install Arazor.Templates
 ## More
 
 The syntax (state, derived values, control flow, slots, callbacks, binding), the example application and what is
-not supported yet are in the [README of the repository](https://github.com/lesliebeijing/Arazor).
+not supported yet are in the [Arazor documentation](https://lesliebeijing.github.io/Arazor/reference/).
 The same syntax for the web is [Jazor](https://github.com/lesliebeijing/Jazor).
 
 License: Apache 2.0.

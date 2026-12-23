@@ -23,10 +23,24 @@ export default defineConfig({
     sidebar: {
       '/guide/': [
         {
-          text: '指南',
+          text: '入门',
           items: [
             { text: '快速开始', link: '/guide/getting-started' },
             { text: '模板与项目骨架', link: '/guide/templates' },
+          ],
+        },
+        {
+          text: '构建与发布',
+          items: [
+            { text: 'NativeAOT', link: '/guide/native-aot' },
+            { text: '真实窗口的验证', link: '/guide/real-window' },
+            { text: '打包', link: '/guide/packaging' },
+            { text: '接入自己的项目', link: '/guide/existing-project' },
+          ],
+        },
+        {
+          text: '更长的教程',
+          items: [
             { text: '完整入门（GitHub）', link: 'https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md' },
           ],
         },
@@ -50,10 +64,34 @@ export default defineConfig({
       ],
       '/reference/': [
         {
-          text: '参考',
+          text: '开始',
+          items: [{ text: '参考索引', link: '/reference/' }],
+        },
+        {
+          text: '语言与样式',
           items: [
-            { text: '参考索引', link: '/reference/' },
-            { text: '完整语言参考（GitHub）', link: 'https://github.com/lesliebeijing/Arazor/blob/main/README.md' },
+            { text: '语法与标记', link: '/reference/syntax' },
+            { text: '响应式状态、store 与上下文', link: '/reference/reactivity' },
+            { text: '列表、虚拟列表与 RowList', link: '/reference/lists' },
+            { text: '组件、插槽、模板与泛型', link: '/reference/components' },
+            { text: '样式与主题', link: '/reference/styles' },
+            { text: '桌面内置套件', link: '/reference/builtin' },
+          ],
+        },
+        {
+          text: '工具与项目',
+          items: [
+            { text: '诊断', link: '/reference/diagnostics' },
+            { text: 'IDE 支持', link: '/reference/ide' },
+            { text: '热重载', link: '/reference/hot-reload' },
+            { text: '架构', link: '/reference/architecture' },
+            { text: '三方 UI 库支持', link: '/reference/third-party' },
+            { text: '已知限制与路线图', link: '/reference/limitations' },
+          ],
+        },
+        {
+          text: '更多',
+          items: [
             { text: '更新记录', link: 'https://github.com/lesliebeijing/Arazor/blob/main/docs/whats-new.md' },
           ],
         },

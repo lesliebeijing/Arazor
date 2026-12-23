@@ -100,7 +100,7 @@ dotnet watch
 
 ### Mixing Arazor into an existing Avalonia project
 
-Yes. The templates and examples do not use XAML, but that is a choice of the template, not a limitation of Arazor. An existing Avalonia project can keep its `App.axaml`, `MainWindow.axaml`, and existing startup code; you only add an `Arazor` package reference. All `*.arazor` files in the project are handed to the generator automatically (see [Adding Arazor to an existing project](README.md#接入自己的项目) in the README).
+Yes. The templates and examples do not use XAML, but that is a choice of the template, not a limitation of Arazor. An existing Avalonia project can keep its `App.axaml`, `MainWindow.axaml`, and existing startup code; you only add an `Arazor` package reference. All `*.arazor` files in the project are handed to the generator automatically (see [Adding Arazor to an existing project](https://lesliebeijing.github.io/Arazor/guide/existing-project) in the documentation).
 
 Arazor components are Avalonia controls themselves, so mixing works in both directions. In an existing XAML window, declare the namespace containing the component (`YourApp` is your project namespace), then use the component like any other control:
 
@@ -316,7 +316,7 @@ Use `@bind-PropertyName` to write an input control's value back to state:
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | The control type's default property, such as `ListBox` or `TabControl`'s `SelectedIndex` |
 
-The binding target must be a readable and writable member, such as a `[State]` member or a model property. Text and numbers or dates convert to each other by themselves; `@bind:format` says how the text is written (for example `@bind:format="N0"`), and `@bind:converter` names a converter type of your own (see the README's [format and conversion in bindings](README.md#绑定的格式与转换)). `@bind-...` can be written on a custom component too, when the component has an `Xxx` parameter and an `XxxChanged` callback (see Section 9.2). To pass values between components, use `[Param]` in the next section and callbacks after that.
+The binding target must be a readable and writable member, such as a `[State]` member or a model property. Text and numbers or dates convert to each other by themselves; `@bind:format` says how the text is written (for example `@bind:format="N0"`), and `@bind:converter` names a converter type of your own (see the documentation's [format and conversion in bindings](https://lesliebeijing.github.io/Arazor/reference/components#绑定的格式与转换)). `@bind-...` can be written on a custom component too, when the component has an `Xxx` parameter and an `XxxChanged` callback (see Section 9.2). To pass values between components, use `[Param]` in the next section and callbacks after that.
 
 The difference between `@bind` and `@onXxx` is that `@bind` handles both directions, control → state and state → control, whereas `@onXxx` handles only calls when a control event fires.
 
@@ -379,7 +379,7 @@ While the component is shown in a window, pressing the key runs the method; of t
 ```
 
 - Use `ReactiveList<T>` as the data source so adding and removing items updates the UI.
-- `@key` goes on the root element of the loop body (or of a `@template` row, see [Virtual lists](README.md#虚拟列表) in the README). It lets Arazor reuse existing rows by data when the collection changes instead of rebuilding all controls. Use a stable business ID.
+- `@key` goes on the root element of the loop body (or of a `@template` row, see [Virtual lists](https://lesliebeijing.github.io/Arazor/reference/lists#虚拟列表) in the documentation). It lets Arazor reuse existing rows by data when the collection changes instead of rebuilding all controls. Use a stable business ID.
 - Bindings inside a row follow the row's data object. For the UI to update when its properties change, the object must implement `INotifyPropertyChanged` or derive from `ReactiveObject` (see Section 4.3).
 - For a numeric loop, write `@foreach (var i in Enumerable.Range(0, count))`; classic `@for (…)` is not supported yet.
 
@@ -391,7 +391,7 @@ Each `@foreach` row is a real Avalonia control. Dozens of rows are fine, but whe
 </ListBox>
 ```
 
-`@template="item"` means controls are created only for rows in the viewport; `item` is the variable name for the row data. It requires `ItemsSource="@expression"` on the element, a template with exactly one root element, and a list with a definite height. For getting started, `@foreach` is enough; return to this form when the dataset grows. See [Virtual lists](README.md#虚拟列表) in the README for the complete constraints.
+`@template="item"` means controls are created only for rows in the viewport; `item` is the variable name for the row data. It requires `ItemsSource="@expression"` on the element, a template with exactly one root element, and a list with a definite height. For getting started, `@foreach` is enough; return to this form when the dataset grows. See [Virtual lists](https://lesliebeijing.github.io/Arazor/reference/lists#虚拟列表) in the documentation for the complete constraints.
 
 When the rows of a list are things to open with a click and to rename or delete from a right-click menu, use `RowList`: a click on a row raises `RowSelected` and leaves nothing selected, and a `<ContextMenu>` written as a child is that row's right-click menu:
 
@@ -467,9 +467,9 @@ A component is itself an Avalonia control, so it can also be used directly from 
 Content = new GreetingCard { Title = "Clicks today", Count = 3 };
 ```
 
-To give a component a base class and interfaces of its own, write `@inherits PageBase` (a C# class written by hand that derives from `ArazorComponent`) and `@implements ILabeled` at the top of the file; the base's members are used in the markup and in `@code` as they are. The README's “基类和接口” section has the details.
+To give a component a base class and interfaces of its own, write `@inherits PageBase` (a C# class written by hand that derives from `ArazorComponent`) and `@implements ILabeled` at the top of the file; the base's members are used in the markup and in `@code` as they are. The documentation's “基类和接口” section has the details.
 
-A component can have type parameters: write `@typeparam T` at the top of the file and `[Param] public T? Value` works in `@code`; where it is used, write `<Cell T="int" Value="@Count" />`, or give only `Value` and let the generator infer `T`. The README's “泛型组件” section has the details.
+A component can have type parameters: write `@typeparam T` at the top of the file and `[Param] public T? Value` works in `@code`; where it is used, write `<Cell T="int" Value="@Count" />`, or give only `Value` and let the generator infer `T`. The documentation's “泛型组件” section has the details.
 
 ### 7.1 Without passing it down every level: `[Provide]` and `[Context]`
 
@@ -684,7 +684,7 @@ The points:
 - The first argument is the control the dialog belongs to; inside a component, write `this`. The dialog covers the whole window that control is in: the mouse and the keyboard reach the dialog only, the page's shortcuts wait too, and when it closes the focus comes back to where it was.
 - `Dialog.Confirm` returns a `bool`: `true` for confirm; the cancel button, `Escape`, and a click on the dimming area are all `false`. `Dialog.Prompt` returns the text that was typed, `null` when cancelled. `Dialog.Message(this, "Title", "Text")` has one button.
 - `validate` receives the typed text: a string it returns is written in the dialog, which stays open; `null` closes it. Enter is the confirm button.
-- `Dialog.Show(this, new MyDialog())` shows a component of your own; inside it, `CloseDialog(result)` closes the dialog and `Result` hands over the result. Stacking, restyling and dialogs written by hand are in [Dialogs](README.md#弹窗dialog) in the README.
+- `Dialog.Show(this, new MyDialog())` shows a component of your own; inside it, `CloseDialog(result)` closes the dialog and `Result` hands over the result. Stacking, restyling and dialogs written by hand are in [Dialogs](https://lesliebeijing.github.io/Arazor/reference/builtin#弹窗-dialog) in the documentation.
 
 ### 9.2 Input components: `@bind-Xxx`
 
@@ -729,7 +729,7 @@ The parent writes `@bind-Value`; `@bind:after` says what runs once the value was
 
 - `@bind` without a parameter name binds the one parameter that has such a callback.
 - The callback may return `Task` / `ValueTask`; the handler written for it is `async` then.
-- Text and other types (numbers, dates and so on) are converted by the generator itself; `@bind:format` and `@bind:converter` work on controls and components alike, as described in the README's [format and conversion in bindings](README.md#绑定的格式与转换).
+- Text and other types (numbers, dates and so on) are converted by the generator itself; `@bind:format` and `@bind:converter` work on controls and components alike, as described in the documentation's [format and conversion in bindings](https://lesliebeijing.github.io/Arazor/reference/components#绑定的格式与转换).
 
 ## 10. Layout and styles
 
@@ -781,9 +781,9 @@ A control joins a rule through `Classes`:
 <Button Classes="primary" Content="Save" />
 ```
 
-For colors that follow the light / dark theme, use design variables: in the style sheet, `@theme { ... }` holds each variable's value under the light theme and `@dark { ... }` its value under the dark one; a property reads one with `Background="var(Surface)"`. The template project's `AppStyles.arazor` is written this way (`Accent`, `Face`, `Ink`, `Muted`, `Line`). The syntax, the properties that can read a variable, and what happens when the theme changes are in the [README](README.md#设计变量与亮--暗主题theme).
+For colors that follow the light / dark theme, use design variables: in the style sheet, `@theme { ... }` holds each variable's value under the light theme and `@dark { ... }` its value under the dark one; a property reads one with `Background="var(Surface)"`. The template project's `AppStyles.arazor` is written this way (`Accent`, `Face`, `Ink`, `Muted`, `Line`). The syntax, the properties that can read a variable, and what happens when the theme changes are in the [documentation](https://lesliebeijing.github.io/Arazor/reference/styles#设计变量与亮-暗主题-theme).
 
-Styles can still be written in C# (`Styles.Add(new Style(...))`). Arazor has no XAML markup extensions such as `{StaticResource}` or `{Binding}`: construct resources, converters, popups, and similar objects in C# and pass them in. What else a rule can say (pseudo-classes, `@child` / `@template`, values from expressions) and hot reload are described in the README's [section on styles](README.md#样式); dynamic `Classes` syntax (for example, `Classes="tab @(...)"`) in its [section on attributes](README.md#属性).
+Styles can still be written in C# (`Styles.Add(new Style(...))`). Arazor has no XAML markup extensions such as `{StaticResource}` or `{Binding}`: construct resources, converters, popups, and similar objects in C# and pass them in. What else a rule can say (pseudo-classes, `@child` / `@template`, values from expressions) and hot reload are described in the documentation's [section on styles](https://lesliebeijing.github.io/Arazor/reference/styles#样式); dynamic `Classes` syntax (for example, `Classes="tab @(...)"`) in its [section on attributes](https://lesliebeijing.github.io/Arazor/reference/syntax#属性).
 
 ## 11. Complete exercise: a todo list
 
@@ -905,7 +905,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 | `ARZ0005`, tag not found | The tag refers to a component; check the component's file name, the namespace of its folder, and whether the parent file has `@using Hello.Components`. |
 | `ARZ0013`, the tag is not a control | It is a store or a plain class: a store is made with `new` in `@code` and read in markup (see section 4.4) |
 | `ARZ0016` / `ARZ0017` (warnings): no rule selects a class, or nothing writes the class a rule selects | One of the two sides is mistyped; the warning carries the near name (`primry` → is it `primary`?), or the rules asking for that class select other types. Fix the class name or the rule; a class that is only a mark for the code to find a control by is not said of |
-| An effect runs more often than expected, and you want to know why | Set `Rx.EffectLog = Console.Out;`: every run writes a line — which state changed, from what to what, or which object reported a change. The commonest cause is a list swapped for a new one: the same items, but another object (see "Reactive state" in the README) |
+| An effect runs more often than expected, and you want to know why | Set `Rx.EffectLog = Console.Out;`: every run writes a line — which state changed, from what to what, or which object reported a change. The commonest cause is a list swapped for a new one: the same items, but another object (see "Reactive state" in the documentation) |
 | `ARZ0015`, a problem with `@theme` | `@theme` is written in a style sheet file only (an `.arazor` with no root element); a view reads its variables with `var(Name)`. A variable that has a value in `@dark` alone needs one outside too: the value under the light theme |
 | `ARZ0014` (a warning): a comment shows up as text | Markup has no `//` or `/* */` comments; they are shown as they stand. Comment with `@* … *@`; to really show text that begins with `//`, write the slashes as `&#47;` |
 | `ARZ0001`, saying `@while` / `@try` / `@await` / `@{ … }` cannot be written in markup | Markup holds only markup and expressions: statements go in `@code` methods, loops are `@foreach`, conditional display is `@if`, and async loading is an `[Effect] async Task` method that writes state |
@@ -925,11 +925,11 @@ Two more boundaries are worth noting:
 - `@foreach` is not a virtualized list; switch to `@template` when the data reaches thousands of rows (see Section 6.2).
 - Components are disposed when removed from the control tree, and the same component instance cannot be reattached to the tree. Keep data you need to preserve in a parent component or in the model.
 
-For more limitations of the current version, see [Known limitations](README.md#已知限制) in the README. GitHub Actions opens a real window on each of macOS, Windows and Linux to check the demo (`--check-window`; on Linux, on a virtual display). Verified by hand on a real desktop are macOS arm64 and Windows x64; a real Linux desktop is not yet, so if you plan to use one, run the examples in your environment first.
+For more limitations of the current version, see [Known limitations](https://lesliebeijing.github.io/Arazor/reference/limitations#已知限制) in the documentation. GitHub Actions opens a real window on each of macOS, Windows and Linux to check the demo (`--check-window`; on Linux, on a virtual display). Verified by hand on a real desktop are macOS arm64 and Windows x64; a real Linux desktop is not yet, so if you plan to use one, run the examples in your environment first.
 
 ## 13. Next steps
 
-- Open the syntax section of the [README](README.md) for a systematic look at attribute conversion, control support, control flow, virtual lists, dialogs, and diagnostics. Right-click menus and the dialog service are covered there too.
+- Open the syntax section of the [Syntax and markup](https://lesliebeijing.github.io/Arazor/reference/syntax) for a systematic look at attribute conversion, control support, control flow, virtual lists, dialogs, and diagnostics. Right-click menus and the dialog service are covered there too.
 - Run the demo project in this repository to see complete usage:
 
   ```bash

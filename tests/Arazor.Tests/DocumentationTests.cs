@@ -13,23 +13,28 @@ using Xunit;
 namespace Arazor.Tests;
 
 /// <summary>
-/// The code the documentation shows, read here as a reader would type it in. Every razor block of the README and of the
-/// getting-started guides is made a whole file the way a reader would (a part of a view goes into a StackPanel, a part of
+/// The code the documentation shows, read here as a reader would type it in. Every razor block of the README, the
+/// getting-started guides and the docs-site pages is made a whole file the way a reader would (a part of a view goes into a StackPanel, a part of
 /// a component's code under a root element; the components the guide has the reader write are stubs here) and is taken
 /// by the generator and by the C# compiler: what is wrong with it fails here, not in the reader's editor. The C# blocks
 /// have to parse and the XML ones to be well formed; the two getting-started guides have to show the same code.
 /// </summary>
 public sealed class DocumentationTests
 {
+    // Everything the repository publishes as documentation: the README, the two guides, and every page of the VitePress
+    // site (its README is how to build the site, not a page; node_modules is not part of what is written).
     private static readonly string[] Documents =
-    [
-        "README.md", "getting_started.md", "getting_started.en.md",
-        "docs-site/index.md", "docs-site/guide/getting-started.md", "docs-site/guide/templates.md", "docs-site/reference/index.md",
-        "docs-site/cookbook/index.md", "docs-site/cookbook/files.md", "docs-site/cookbook/settings.md",
-        "docs-site/cookbook/clipboard.md", "docs-site/cookbook/forms.md", "docs-site/cookbook/theme.md",
-        "docs-site/cookbook/lists.md", "docs-site/cookbook/dialogs.md", "docs-site/cookbook/shortcuts.md",
-        "docs-site/cookbook/testing.md",
-    ];
+        ["README.md", "getting_started.md", "getting_started.en.md", .. DocsSite()];
+
+    private static string[] DocsSite()
+    {
+        var root = Root();
+        return Directory.EnumerateFiles(Path.Combine(root, "docs-site"), "*.md", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => path != "docs-site/README.md" && !path.Split('/').Contains("node_modules"))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+    }
 
     // The components the getting-started guides have the reader write, with what the blocks of the guides use of them.
     private static readonly (string Path, string Source)[] GuideStubs =
@@ -118,11 +123,11 @@ public sealed class DocumentationTests
             if (path.EndsWith(".cs")) extra.Add(CSharpSyntaxTree.ParseText(source, GeneratorTests.ParseOptions, path: path, cancellationToken: TestContext.Current.CancellationToken));
             else if (!shown.Any(file => file.Source == source)) files.Add(ArzFile.Parse("/docs/" + path, source, "Docs"));
         }
-        if (document == "README.md")
+        if (document == "README.md" || document.StartsWith("docs-site/reference/", StringComparison.Ordinal))
         {
-            // The store the README shows a view reading.
-            // Found by how it starts, not by its number: a block written into the README above it must not make this the wrong one.
-            var store = Blocks("README.md").First(item => item.Text.StartsWith("@* " + ReadmeStore + " *@", StringComparison.Ordinal)).Text;
+            // The store the README (now docs-site/reference) shows a view reading.
+            // Found by how it starts, not by its number: a block written above it must not make this the wrong one.
+            var store = Documents.SelectMany(Blocks).First(item => item.Text.StartsWith("@* " + ReadmeStore + " *@", StringComparison.Ordinal)).Text;
             if (!shown.Any(file => file.Source == store)) files.Add(ArzFile.Parse("/docs/" + ReadmeStore, store, "Docs"));
         }
 

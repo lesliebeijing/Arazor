@@ -74,4 +74,5 @@ Windows 用 `-r win-x64`。生成的项目和语言服务不需要反射；工�
 - [参考索引](/reference/)：语言、样式、组件、内建套件和诊断
 - [完整入门（GitHub）](https://github.com/lesliebeijing/Arazor/blob/main/getting_started.md)：从状态、事件、组件传值、插槽到完整的待办清单
 - [示例](https://github.com/lesliebeijing/Arazor/tree/main/samples)：GitClient、Zipster、FlowDeck 等完整应用
-- [完整语言参考（GitHub README）](https://github.com/lesliebeijing/Arazor/blob/main/README.md)
+- [构建与发布](/guide/native-aot)：NativeAOT、真实窗口的验证、打包和接入现有项目
+- [Cookbook](/cookbook/)：按任务找的短做法

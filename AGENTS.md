@@ -14,19 +14,21 @@ Arazor is a desktop UI framework for .NET. `.arazor` files combine Razor markup 
 | `demo/Arazor.Demo` | Showcase application and runtime checks |
 | `tests/Arazor.Tests` | xUnit v3 tests, including Avalonia.Headless tests with real Skia rendering |
 | `src/Arazor.Testing` | The `Arazor.Testing` package: what the tests of an application were copying from project to project (`TestUi`, `TestApp`, `TestFiles`, `TempDirectory`); `net10.0`, no test framework of its own |
-| `templates` | The `Arazor.Templates` package; `templates/arazor/ArazorApp.csproj` is the app template, `templates/arazor-tests/` the test project template |
+| `templates` | The `Arazor.Templates` package: `arazor` (minimal app), `arazor-app` (shell), `arazor-form` (CRUD form), `arazor-tests` (test project) |
 | `ide/vscode`, `ide/vs` | VS Code and Visual Studio 2026 extensions |
-| `README.md` | Primary reference, written in Chinese |
+| `README.md` | Project introduction and quick start, written in Chinese |
+| `docs-site/` | The VitePress documentation site (Chinese): guide, Cookbook, templates and the full reference pages under `reference/` |
 | `getting_started.md`, `getting_started.en.md` | Chinese and English getting-started guides |
 
-The two templates (`templates/arazor/ArazorApp.csproj`, `templates/arazor-tests/ArazorApp.Tests/ArazorApp.Tests.csproj`) are not projects in `Arazor.slnx`; they are packed into `Arazor.Templates`. Their `Arazor` and `Arazor.Testing` package references deliberately say `0.0.0`; packing stamps in the real version. Do not replace that placeholder by hand. `pack/nuget.sh` packs the three packages and starts a project from each template; it deletes `dist/nuget` first.
+The templates in `templates/` (`arazor`, `arazor-app`, `arazor-form`, `arazor-tests`) are not projects in `Arazor.slnx`; they are packed into `Arazor.Templates`. Their `Arazor` and `Arazor.Testing` package references deliberately say `0.0.0`; packing stamps in the real version. Do not replace that placeholder by hand. `pack/nuget.sh` packs the three packages and starts, builds and tests a project from each template; it deletes `dist/nuget` first.
 
 ## Required reading
 
 Before writing or editing Arazor markup, read:
 
 - [`.agents/skills/arazor/SKILL.md`](.agents/skills/arazor/SKILL.md): the AI-facing guide to Arazor syntax, semantics, and common failure modes.
-- [README.md](README.md): the full language and runtime reference.
+- [README.md](README.md): the project introduction and quick start.
+- [docs-site/reference/](docs-site/reference/index.md): the full language and runtime reference (the site at https://lesliebeijing.github.io/Arazor/reference/).
 - [getting_started.en.md](getting_started.en.md) or [getting_started.md](getting_started.md): the step-by-step introductions.
 - Existing examples in `demo/Arazor.Demo/Components` and `tests/Arazor.Tests/Fixtures`.
 
@@ -44,6 +46,7 @@ dotnet test tests/Arazor.Tests --filter FullyQualifiedName~SignalsTests
 dotnet run --project demo/Arazor.Demo
 dotnet watch --project demo/Arazor.Demo
 dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazor.Demo.csproj
+cd docs-site && npm ci && npm run build     # the VitePress site; dead links fail the build
 ```
 
 The Arazor package can be consumed by a `net11.0` app too, but that is an application choice (change that app's `<TargetFramework>`); the repository itself stays on .NET 10.
@@ -70,13 +73,13 @@ The Arazor package can be consumed by a `net11.0` app too, but that is an applic
 - A change to the VS Code extension (`ide/vscode/src`) is not verified by `node --check` alone. `node ide/vscode/scripts/check-extension.mjs` loads the extension with the real language server and a stand-in for the editor's API (`ide/vscode/scripts/vscode-stub.js`), and the CI job `vscode-extension` runs it on the packed `.vsix`. What the extension uses of the editor's API has to be in the stand-in, and a feature the extension gains gets a step in the check. To run it without writing into `ide/vscode/server/`, publish the server to a folder outside the repository and pass `--extension <folder>` that holds the extension's files with `server/` in it.
 - Screenshots under `artifacts/` are only regenerated when `ARAZOR_SCREENSHOTS=1` is set. Do not update them unless the task requires it.
 - The stand-in editor of `WireTests` writes to the server's pipe from two threads: the test, and the listener answering the server's questions. A message goes through its `Write` alone — whole, one writer at a time — and a test holds that. Two messages written half and half at the same moment reach the server interleaved, which is nothing it can frame: that took the server down on a slow runner once, and looked like a failure of whatever test was running.
-- Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples. The code samples are read by `DocumentationTests`: `dotnet test tests/Arazor.Tests --filter FullyQualifiedName~DocumentationTests` takes every `razor` block of `README.md` and the two guides through the generator and the C# compiler (a part of a view goes into a `StackPanel`, a part of a component's code under a root element; a component the guide has the reader write is a stub in the test), parses every `csharp` block, checks every `xml` one, and holds the two guides to the same code. A block that uses a component defined elsewhere needs its stub there; an excerpt must be code a reader could compile, with nothing elided.
+- Docs-only changes do not need the .NET test suite, but check Markdown links, code fences, and code samples. The code samples are read by `DocumentationTests`: `dotnet test tests/Arazor.Tests --filter FullyQualifiedName~DocumentationTests` takes every `razor` block of `README.md`, the two guides and the Markdown pages under `docs-site/` through the generator and the C# compiler (a part of a view goes into a `StackPanel`, a part of a component's code under a root element; a component the guide has the reader write is a stub in the test), parses every `csharp` block, checks every `xml` one, and holds the two guides to the same code. A block that uses a component defined elsewhere needs its stub there; an excerpt must be code a reader could compile, with nothing elided.
 
 ## Documentation
 
-- `README.md` is the primary reference and is in Chinese; do not reorganize or translate it unless asked.
+- The primary reference is `docs-site/` (Chinese): the guide, Cookbook, templates and the pages under `reference/`. `README.md` is the short project introduction and quick start. Do not reorganize or translate either unless asked.
 - Keep `getting_started.md` and `getting_started.en.md` equivalent. If the onboarding flow changes, update both and preserve the language links at the top.
-- When user-visible syntax, runtime behavior, or constraints change, update `README.md` and `.agents/skills/arazor/SKILL.md` as well.
+- When user-visible syntax, runtime behavior, or constraints change, update the matching page under `docs-site/` (and the README quick start if it is affected) and `.agents/skills/arazor/SKILL.md` as well.
 - Do not edit benchmark numbers or performance claims without re-running the stated benchmark.
 - Demo components should compile and follow the same idioms as the documentation.
 
