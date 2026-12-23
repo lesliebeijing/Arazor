@@ -1,0 +1,94 @@
+templates/arazor-form/Program.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-14
+templates/arazor-form/AppStyles.arazor
+  s_cc15a1bd0a08aa::t_96bfb7b0a153a8 1-38
+templates/arazor-app/Program.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-14
+templates/arazor-form/app.manifest
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-11
+templates/arazor-app/HomeView.arazor
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-22
+README.md
+  s_cc15a1bd0a08aa::t_0390da53f50ab3 84-87
+templates/arazor-app/SettingsView.arazor
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-27
+templates/arazor-form/tests/ArazorApp.Tests/ArazorApp.Tests.csproj
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-27
+templates/arazor-app/ArazorApp.csproj
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-28
+templates/arazor-form/tests/ArazorApp.Tests/GlobalUsings.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-4
+templates/arazor-app/tests/ArazorApp.Tests/ArazorApp.Tests.csproj
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-27
+templates/arazor-form/MainWindow.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-17
+templates/arazor-app/.template.config/template.json
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-15
+templates/arazor-app/MainWindow.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-17
+templates/arazor-form/MainView.arazor
+  s_cc15a1bd0a08aa::t_96bfb7b0a153a8 1-103
+templates/arazor-app/tests/ArazorApp.Tests/HeadlessApp.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-13
+templates/arazor-app/tests/ArazorApp.Tests/GlobalUsings.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-4
+templates/arazor-app/App.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-28
+templates/arazor-form/tests/ArazorApp.Tests/HeadlessApp.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-13
+templates/README.md
+  s_cc15a1bd0a08aa::t_0390da53f50ab3 26-40
+docs-site/guide/getting-started.md
+  s_cc15a1bd0a08aa::t_0390da53f50ab3 22-28
+templates/arazor-app/app.manifest
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-11
+templates/arazor-app/tests/ArazorApp.Tests/TestSupport.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-6
+templates/arazor-app/AppStore.arazor
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-7
+templates/arazor-form/.template.config/template.json
+  s_cc15a1bd0a08aa::t_96bfb7b0a153a8 1-15
+templates/arazor-form/tests/ArazorApp.Tests/SmokeTests.cs
+  s_cc15a1bd0a08aa::t_96bfb7b0a153a8 1-29
+pack/nuget.sh
+  s_cc15a1bd0a08aa::t_1e8ad59becc784 327-330
+  s_cc15a1bd0a08aa::t_50e86c7ee8d203 150-155,175-184,316-325,331-355
+  s_cc15a1bd0a08aa::t_d22419c46aed4c 326,356-357
+templates/arazor-app/tests/ArazorApp.Tests/SmokeTests.cs
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-26
+templates/arazor-form/tests/ArazorApp.Tests/TestSupport.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-6
+templates/arazor-form/Contact.cs
+  s_cc15a1bd0a08aa::t_96bfb7b0a153a8 1-4
+templates/Arazor.Templates.csproj
+  s_cc15a1bd0a08aa::t_5d5f3a92207b40 25,39-40,54-57
+templates/arazor-form/ArazorApp.csproj
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-28
+templates/arazor-form/App.cs
+  s_cc15a1bd0a08aa::t_0240261c649f5c 1-28
+templates/arazor-app/AppStyles.arazor
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-38
+templates/arazor-app/MainView.arazor
+  s_cc15a1bd0a08aa::t_b20ff400a5b58a 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "26ed30b207390da22fb879c0617e4eb4ed0a5fe9",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":747,"deletions":5}},
+        "stats_total_additions": 747,
+        "stats_total_deletions": 5
+      }
+    }
+  }
+}
