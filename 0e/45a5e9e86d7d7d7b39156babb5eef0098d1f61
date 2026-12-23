@@ -1,0 +1,43 @@
+README.md
+  s_cc15a1bd0a08aa::t_669733ee9f9d17 835-837,1871-1872
+  s_cc15a1bd0a08aa::t_7394e619907c5c 98
+tests/Arazor.Tests/RowReuseTests.cs
+  s_cc15a1bd0a08aa::t_9749e564e797c8 63,65,169-183
+  s_cc15a1bd0a08aa::t_af7811a6354feb 184-186
+src/Arazor.Runtime/RowTemplate.cs
+  s_cc15a1bd0a08aa::t_9749e564e797c8 39-41,90-91,238,244-265
+  s_cc15a1bd0a08aa::t_7a3c04870e8f48 266-267
+src/Arazor.Runtime/Helpers.cs
+  s_cc15a1bd0a08aa::t_9749e564e797c8 224-234,236-238
+  s_cc15a1bd0a08aa::t_e91ff0f44f0b0e 235
+.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_669733ee9f9d17 140
+tests/Arazor.Tests/Fixtures/KeyedList.arazor
+  s_cc15a1bd0a08aa::t_9749e564e797c8 6-7,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "0e45a5e9e86d7d7d7b39156babb5eef0098d1f61",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":76,"deletions":8}},
+        "stats_total_additions": 76,
+        "stats_total_deletions": 8
+      }
+    }
+  }
+}
