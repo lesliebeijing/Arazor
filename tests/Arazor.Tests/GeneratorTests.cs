@@ -1285,11 +1285,11 @@ public sealed class GeneratorTests
         // Text: shown with the format, read back by the culture; while the control has the focus what was typed stays.
         AssertCode(@"var __arzShown = _count\.ToString\(""N0""\); if \(!__c\d+\.IsFocused\) __c\d+\.Text = __arzShown;", code);
         AssertCode(@"__c\d+\.LostFocus \+= \(__arzSender, __arzArgs\) => \{ __c\d+\.Text = _count\.ToString\(""N0""\); \};", code);
-        AssertCode(@"if \(int\.TryParse\(__c\d+\.Text, global::System\.Globalization\.NumberStyles\.Any, global::System\.Globalization\.CultureInfo\.CurrentCulture, out var __arzParsed\)\) \{ _count = __arzParsed; \}", code);
+        AssertCode(@"if \(!global::Arazor\.Runtime\.Literals\.IsPartialNumber\(__c\d+\.Text\) && int\.TryParse\(__c\d+\.Text, global::System\.Globalization\.NumberStyles\.Any, global::System\.Globalization\.CultureInfo\.CurrentCulture, out var __arzParsed\)\) \{ _count = __arzParsed; \}", code);
         // A date reads by its format, and not by another one.
         AssertCode(@"global::System\.DateTime\.TryParseExact\(__c\d+\.Text, ""yyyy-MM-dd"", global::System\.Globalization\.CultureInfo\.CurrentCulture, global::System\.Globalization\.DateTimeStyles\.None, out var __arzParsed\)", code);
         // A nullable target is cleared by empty text.
-        AssertCode(@"if \(string\.IsNullOrWhiteSpace\(__c\d+\.Text\)\) \{ _maybe = null; \} else if \(int\.TryParse", code);
+        AssertCode(@"if \(string\.IsNullOrWhiteSpace\(__c\d+\.Text\)\) \{ _maybe = null; \} else if \(!global::Arazor\.Runtime\.Literals\.IsPartialNumber\(__c\d+\.Text\) && int\.TryParse", code);
         // A number read from a double is a cast.
         AssertCode(@"__c\d+\.ValueChanged \+= \(__arzSender, __arzArgs\) => \{ _count = \(int\)__c\d+\.Value; \};", code);
         // What an object holds: a type test, and no value clears a target that takes none.
