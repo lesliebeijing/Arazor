@@ -23,7 +23,9 @@ internal static class Hover
         // What a @using or a @namespace line names is in the file whether or not the rest of it parses.
         if (Usings.At(source, offset, file.Document?.Root) is { } imported)
         {
-            var named = Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            // What @inherits and @implements name is looked up where the file's code is, as a tag is.
+            var named = imported.OfTheClass ? markup.Compilation.Binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            if (named == null && imported.OfTheClass) return null;
             return new HoverResult(Imported(markup, imported.Name, named), document.RangeOf(imported.Offset, imported.Length));
         }
         if (file.Document is not { } parsed) return null;

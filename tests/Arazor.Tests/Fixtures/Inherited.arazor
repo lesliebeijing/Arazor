@@ -1,0 +1,14 @@
+@inherits TitledPage
+@implements ILabeled
+
+@* The class is made from this file with the base and the interface its directives name: what the base has is the
+   component's, in the markup and in the code alike (InheritanceTests). *@
+
+<StackPanel Spacing="4">
+    <TextBlock Text="@Title.Value" />
+    <TextBlock Text="@Label" />
+</StackPanel>
+
+@code {
+    public string Label => "label: " + Title.Value;
+}

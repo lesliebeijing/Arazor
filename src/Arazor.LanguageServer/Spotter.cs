@@ -372,7 +372,7 @@ internal static class Spotter
             if (AtKeyword("foreach")) return Block("foreach", true, false);
             if (AtKeyword("switch")) return Block("switch", false, true);
             if (AtKeyword("else")) return Else(_i + 1);
-            if (InNothing && (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))) return Directive();
+            if (InNothing && (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements"))) return Directive();
             if (InNothing && AtKeyword("style") && PeekBlockBehind(6)) return Style();
             if (ArzLex.IsTransitionAt(_s, _i))
             {
@@ -491,8 +491,8 @@ internal static class Spotter
                 while (j < _n && _s[j] != ';' && _s[j] != '\n') j++;
                 var end = j;
                 if (j < _n && _s[j] == ';') j++;
-                // The cursor is in what a @using or a @namespace names, or right where it begins — up to its ";" or its
-                // line break, and not behind it: a namespace, or a type.
+                // The cursor is in what a @using or a @namespace names, or what a @inherits or a @implements names, or right
+                // where it begins — up to its ";" or its line break, and not behind it: a namespace, or a type.
                 if (!AtKeyword("accessibility") && _at <= end) return Inside(CodeKind.Using, string.Empty);
             }
             if (Passed(j)) return Scan.Inside;
@@ -736,7 +736,8 @@ internal static class Spotter
                         }
                         continue;
                     }
-                    if (KeywordAt(_s, "using", word) || KeywordAt(_s, "namespace", word) || KeywordAt(_s, "accessibility", word))
+                    if (KeywordAt(_s, "using", word) || KeywordAt(_s, "namespace", word) || KeywordAt(_s, "accessibility", word)
+                        || KeywordAt(_s, "inherits", word) || KeywordAt(_s, "implements", word))
                     {
                         j = end;
                         while (j < _n && _s[j] != ';' && _s[j] != '\n') j++;

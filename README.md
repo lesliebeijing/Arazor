@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 983 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 38 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 117 个文档里的代码 + 50 个随机与泄漏 + 494 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1001 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 13 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 39 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 9 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 118 个文档里的代码 + 50 个随机与泄漏 + 505 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -388,6 +388,10 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 @* 可选：生成类的可见性，默认 public *@
 @accessibility internal
 
+@* 可选：基类和接口，见「基类和接口」 *@
+@inherits PageBase
+@implements IReloadable
+
 @* 组件必须是单个根元素 *@
 <StackPanel> …模板… </StackPanel>
 
@@ -404,10 +408,10 @@ Zip Slip 防护、CRC 校验、删除条目，以及 headless 的列表、预览
 - `@@` 转义字面量 `@`；`@* … *@` 是 Razor 注释；HTML 实体（`&quot;` `&amp;` …）会被解码。
 - **标记里只有标记和表达式**，C# 的注释和语句都不在这里：`//` 注释会原样显示成文字（警告 ARZ0014）；`@{ … }` 代码块和 `@while` `@do` `@try` `@lock` `@await` `@return` `@throw` 报 ARZ0001，
   消息里说该写在哪。语句写进 `@code` 的方法；可能出错的调用在那里 `try` / `catch`；异步加载写成 `[Effect] async Task` 方法，结果写进状态，标记用 `@if` 显示。
-- 指令（`@using` `@namespace` `@accessibility`）的内容读到行尾为止：同一行后面再写 `@* … *@`，注释会被当成指令内容的一部分。
+- 指令（`@using` `@namespace` `@accessibility` `@inherits` `@implements`）的内容读到行尾为止：同一行后面再写 `@* … *@`，注释会被当成指令内容的一部分。
   注释写在上一行。
 - 模板里的 C# 出错时，编译器错误会通过 `#line` 指回 `.arazor` 的原始行列。
-- Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
+- Blazor 专有的指令（`@page` `@inject` `@layout` `@rendermode` `@typeparam` …）会明确报错：这里没有 RenderTree，也没有依赖注入容器。
 - `@style`、`@theme` 和 `@code` 一样只能写在文件顶层，一个文件最多一个。没有根元素、只有 `@style` / `@theme` 的文件不是组件，是
   **样式表**（见[样式](#样式)）；没有标记、只有 `@code` 的文件是 **store**（见[store](#store没有视图的响应式类)）。
 
@@ -680,7 +684,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 
 - **作用域**：组件文件里的 `@style` 只作用于这个组件的视图，按视觉树匹配，子组件里面的控件也算（和 Avalonia 的 `Styles`
   一样）。同一处后写的规则优先；组件里的规则比应用级的近，也优先。
-- **样式表**：没有根元素、只有 `@style` / `@theme` 的 `.arazor` 文件是样式表，可以写 `@using` `@namespace` `@accessibility`，不能写 `@code`。
+- **样式表**：没有根元素、只有 `@style` / `@theme` 的 `.arazor` 文件是样式表，可以写 `@using` `@namespace` `@accessibility` `@implements`，不能写 `@code`，也不能写 `@inherits`（样式表的类固定继承 `StyleSheet`）。
   它生成的类继承 `StyleSheet`，加到哪里就作用于哪里；和任何 `Styles` 一样，一个实例只属于一个宿主：
 
   ```csharp
@@ -1127,6 +1131,36 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 [ZoomableImage](samples/Lumen/Controls/ZoomableImage.cs) 就是一个用 `Render(DrawingContext)` 自绘、处理滚轮和指针事件的控件；
 `StyledProperty<T>` 可以用普通的 `@expression` 绑定。窗口关闭时，里面的组件都会释放（`OnUnmount` 会跑，`Scope.CancellationToken` 被取消）；不属于任何窗口的服务，它的资源仍由服务自己收尾。
 
+### 基类和接口
+
+文件生成的类可以有自己写的基类和接口，写在文件顶上、根元素之前：
+
+```razor
+@inherits TitledPage
+@implements ILabeled, IReloadable
+
+<StackPanel>
+    <TextBlock Text="@Title.Value" />
+    <TextBlock Text="@Label" />
+</StackPanel>
+
+@code {
+    public string Label => "label: " + Title.Value;
+}
+```
+
+- `@inherits` 写一个**手写的 C# 类**，它要继承 `ArazorComponent`（store 的文件里是 `ArazorStore`）；一个文件最多一条。`@implements` 写接口，
+  逗号隔开，可以写好几条。它们就是生成类的基类列表：基类的成员在标记和 `@code` 里直接用，接口的成员在 `@code` 里实现，
+  这个组件也能当接口的类型用（`view is ILabeled`）。
+- 基类是手写的 C#，所以里面没有 `[State]`（Arazor 只读 `.arazor` 文件）。要响应式的成员，自己写一个 `Signal<T>`：
+  `public readonly Signal<string> Title = new("标题", "TitledPage.Title");`，基类和子组件里都读 `Title.Value`、写 `Title.Value = …`，
+  和组件的状态一样被跟踪。子组件自己的状态照常写在 `@code` 里。
+- 名字要在本文件的范围里：不在的先用 `@using` 引进来。找不到报 `ARZ0005`；`@inherits` 写的类不继承 `ArazorComponent`、写的是另一个
+  `.arazor` 文件生成的组件（它的另一半是生成的，会和这里的挤在一起）、`@implements` 写的不是接口、一个文件写了两条 `@inherits`、
+  `@inherits` 写在样式表里，报 `ARZ0002`。
+- 泛型基类（`@inherits PageBase<T>`）要等泛型组件（`@typeparam`）：现在能写的是没有类型参数的类和接口。
+- 改这两行和改标记一样可以热重载：加上、换掉、删掉基类或接口，组件换成一个新类型的实例，状态照旧接管（见[热重载](#热重载)）。
+
 ### 上下文
 
 服务和 store 不必一层层往下传。祖先组件用 `[Provide]` 交出来，任意深处的后代用 `[Context]` 取，中间的组件不用知道：
@@ -1135,7 +1169,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 @* MainView.arazor *@
 @code {
     [Provide] public TodoStore Todos { get; } = new();       // 交给里面的一切
-    [Provide] [State] public AppStore App { get; set; } = new();  // 和 [State] 同写：交出去的是状态，变了跟着变
+    [Provide] [State] public AppStore App { get; set; } = new();  // 和 [State] 同写：后代拿到的是同一个实例，它里面的变化后代看得见
 }
 
 @* 任意深处的子组件 *@
@@ -1147,6 +1181,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 - `[Provide]` 写在实例字段或属性上，按**类型**交：后代要哪个类型，就拿到最近一个提供该类型的祖先的成员当前值。
 - `[Context]` 的写法同 `[State]`（字段或自动属性）：视图构建时从最近的提供者取一次初值，之后它就是普通状态，读写照常被跟踪。
+  提供者后来把交出来的成员换成别的实例，后代手里取到的那个不跟着换。
 - 向上找的是逻辑树（没有逻辑父级时用视觉树）；从弹出层（`Popup`）里出来，落到它挂靠的控件上；到窗口为止。
 - 必需的（类型不可空）找不到提供者时，组件显示 `[Arazor] X could not be built: …`，和其它构建异常一样交给 `Rx.OnError`。
 - 这不是依赖注入容器：没有注册表，没有构造函数注入，只有“谁在里面谁就能拿到”。要显式传参、每个实例不同的场合仍然用 `[Param]`。
@@ -1325,10 +1360,10 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
 | 编号 | 含义 |
 |---|---|
 | ARZ0001 | 解析错误（标签没闭合、表达式没闭合…）；C# 的语句写在了标记里：`@while` `@do` `@try` `@lock` `@await` `@return` `@throw` 和 `@{ … }` 代码块（报在那个 `@` 上，消息里说该写在哪，文件的其余部分照常分析） |
-| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、一个元素里写了两个 `<ContextMenu>`、`@autofocus` 带了值、`@template` 没有写 `ItemsSource` 或者根不止一个元素、同一个元素上一个属性或 `@key` 写了两次、`@theme` 里一个变量给同一个主题写了两遍…） |
+| ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、一个元素里写了两个 `<ContextMenu>`、`@autofocus` 带了值、`@inherits` 写了两条或者写的不是能当基类的类、`@implements` 写的不是接口或者逗号之间是空的、`@template` 没有写 `ItemsSource` 或者根不止一个元素、同一个元素上一个属性或 `@key` 写了两次、`@theme` 里一个变量给同一个主题写了两遍…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素——没有标记的文件要么只有 `@style` / `@theme` 是样式表，要么只有 `@code` 是 store——闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` / `[Provide]` / `[Context]` / `[Shortcut]` 用在了不适用的成员上；`[Param]`、`[Provide]`、`[Context]`、`[Shortcut]` 用在了 store 里 |
-| ARZ0005 | 找不到标签对应的类型 |
+| ARZ0005 | 找不到标签对应的类型；找不到 `@inherits` / `@implements` 写的名字 |
 | ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
 | ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等）；`[Shortcut]` 的手势写错（不是修饰键、不是按键名、不是字符串字面量）；`var(…)` 读不了：属性的类型没有字面量形式，或者变量的值（亮色的、暗色的）读不成它 |
 | ARZ0008 | `@bind` 的问题（没有默认属性、没有变更通知…） |
@@ -1366,7 +1401,7 @@ ARZ 里有四条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那�
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明；
   `@style` 块里的标签和属性名同上，`Classes` / `Name` → 它选中的是什么，规则上的 `@child` / `@template`、`@style` 这个词本身 → 一句说明；
-  `@using` / `@namespace` 里的命名空间 → 是哪个命名空间、来自哪些程序集。
+  `@using` / `@namespace` 里的命名空间 → 是哪个命名空间、来自哪些程序集；`@inherits` / `@implements` 里的名字 → 它是哪个类、哪个接口。
   文件里的 C#：`@code` 里的名字、表达式里的名字（`@count`、`@item.Title`、`@Math.Max(…)`）→ 编译器把它绑定到的东西（签名和 XML 文档），
   `[State]` `[Param]` `[Derived]` 说明是 Arazor 的哪一种；`.cs` 文件里同 C# 扩展。
 - **签名帮助**（光标在调用的括号里，打 `(` `,` 时也弹）：方法每一种重载的签名和现在所在的那个参数；`new Foo(…)` 的构造函数、`list[…]`
@@ -1381,12 +1416,14 @@ ARZ 里有四条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那�
   引用的程序集里的（Avalonia、.NET、别的工程编译出来的）→ 一个只读文档，里面是**反编译**出来的 C#，标题像 `Button [Avalonia.Controls].cs`，
   光标落在声明的那一行——是反编译出来的，不是原始源码；但引用的**工程**（`.csproj` 里 `ProjectReference` 的那些）里的名字 → 那个工程里
   声明它的源文件，第一次问到时那个工程被加载。`@using` / `@namespace` 里的命名空间 → 工程里声明的，去 `.cs` 里的声明；
-  程序集里的，去一个列出它里面有哪些类型的文档，标题像 `System [namespace].cs`。`.cs` 文件里的名字同样跳。
+  程序集里的，去一个列出它里面有哪些类型的文档，标题像 `System [namespace].cs`；`@inherits` / `@implements` 里的名字 → 声明它的 `.cs`。
+  `.cs` 文件里的名字同样跳。
 - **查找所有引用**（Shift+F12、Peek References）：光标在哪个名字上，就列出工程里用到它的全部地方。组件标签 → 其它文件里的
   `<Counter` `</Counter>`，C# 里的 `new Counter()`；组件上的属性、回调 → 声明、所有父文件里的这个属性、C# 里的 `new Counter { Title = … }`；
   `@code` 里的成员、方法、局部变量、参数 → 声明（可开关）、表达式、`@bind-X` 的目标、`@onClick="…"` 的处理器名、`@if` 的条件里；
   `@foreach` 的循环变量、`@template` 的行变量 → 写着它的那一处和块里用到的地方；Avalonia 控件的标签、属性 → 工程里用到它的地方；
-  `@using` 里的命名空间 → `.cs` 里的声明和 `using`、`.arazor` 里的 `@using` / `@namespace` 行。生成代码里写了两遍的同一处
+  `@using` 里的命名空间 → `.cs` 里的声明和 `using`、`.arazor` 里的 `@using` / `@namespace` 行；`@inherits` / `@implements` 里的类和接口 →
+  它的声明、这些行，和 C# 里写到它的地方。生成代码里写了两遍的同一处
   （`@bind` 读一次写一次）只列一次。名字是引用的工程里声明的（或者它那边也写到）→ 那个工程的全部 `.arazor` 和 `.cs` 一起查，
   没打开的文件也在内；在 `.cs` 文件里问同样答。
 - **调试**：`@code` 里的语句能和 `.cs` 一样打断点，用 C# 调试器按 F5 跑 Debug 构建就停；生成器用 `#line` 把生成代码的行
@@ -1422,6 +1459,8 @@ ARZ 里有四条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那�
       `@using System.Li` 接受后连后面的字母一起补上；行尾的 `;` 跟着文件里其它行的写法。类型不在作用域里也给：写了 3 个字母以上
       才出现（`@Str` → `StringBuilder`），排在作用域里已有的后面，接受时在最后一个 `@using` 后面加一行（没有就加在文件开头）；
       `<` 之后写控件同理。
+    - `@inherits` 这一行是文件的范围里能当基类的手写类（组件的是继承 `ArazorComponent` 的，store 的是继承 `ArazorStore` 的），`@implements` 这一行
+      是接口，`,` 之后是下一个；行尾的 `;` 同样跟着文件里其它行的写法。
   - 文件里的 C#（属性值里的表达式、`@表达式`、`@if` / `@foreach` / `@switch` 的条件、`case` 后面的、`@code`），名字来自编译器：
     - `@` 之后是这里能写的名字：周围的变量、组件自己的成员（`[State]` `[Param]` 的和私有的都在内）、工程里的类型、关键字
       （`new` `null` `nameof` `typeof` 这些，常写的在前），离光标近的排前面；`@code` 的方法体里还有 `if` `foreach` `return` `var`
@@ -1556,6 +1595,7 @@ VS Code 里是命令面板的 **Arazor: Run with Hot Reload**（扩展 0.11.0 �
 | `@style` 块；样式表文件（只有 `@style` 的 `.arazor`） | 组件的规则跟着视图换新；样式表已经加在应用（或窗口）上的那个实例原地换成新规则 |
 | store 文件（只有 `@code` 的 `.arazor`） | 当普通类原地更新，方法体换成新的，store 里的状态原样保留；没有组件换新 |
 | `@code` 里改方法体、加处理方法、加 `[State]` / `[Param]` / `[Derived]` | 不重启；新加的状态是初始值 |
+| `@inherits` / `@implements` 行：加、换、删基类或接口 | 不重启；组件换成一个新类型的实例，状态照旧接管（见[基类和接口](#基类和接口)） |
 | 给 `[State]` / `[Derived]` 改名字、改类型 | 不重启；改了名字的是一个新状态，从初始值开始 |
 | 父组件的文件 | 它换新，里面的子组件**原实例**接管，计数、输入内容都留着 |
 | 子组件的文件（带插槽的也算） | 它换新，包含它的组件也换新；插槽里的组件原实例接管 |
@@ -1707,8 +1747,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、路由、依赖注入（级联值的对应是[上下文](#上下文)）。`.arazor` 生成的是 Avalonia 控件类。
 - **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 没有格式化字符串和转换器
-  （要转换的值在组件里转，组件用[回调](#组件上的双向绑定)交回转好的）；泛型组件（`@typeparam`）和 `@inherits` / `@implements` 还写不了，
-  所以 `Picker<T>` 现在是 `Template<TodoItem>` 写死一种行类型。
+  （要转换的值在组件里转，组件用[回调](#组件上的双向绑定)交回转好的）；泛型组件（`@typeparam`）还写不了，
+  所以 `Picker<T>` 现在是 `Template<TodoItem>` 写死一种行类型，`@inherits` 也只能写没有类型参数的基类（见[基类和接口](#基类和接口)）。
 - **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。
 - **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
@@ -1748,7 +1788,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 ## 路线图
 
 1. 绑定表达式的更多类型推断（`string` 表达式已经按属性的字面量形式读；剩下非 `string` 属性上的隐式数值 / 枚举转换）；
-   泛型组件（`@typeparam`）和 `@inherits` / `@implements`，让带模板参数的组件不必把行的类型写死。
+   泛型组件（`@typeparam`），让带模板参数的组件不必把行的类型写死（`@inherits` / `@implements` 已经有了，见[基类和接口](#基类和接口)）。
 2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、

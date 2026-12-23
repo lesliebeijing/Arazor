@@ -91,10 +91,11 @@ internal static class References
         foreach (var file in markup.Files)
         {
             var text = file.Source;
-            // What a @using or a @namespace line names is said by its name: it is not bound to anything.
+            // What a @using or a @namespace line names is said by its name: it is not bound to anything. What @inherits and
+            // @implements name is bound as a tag is.
             foreach (var line in Usings.Lines(text, file.Document?.Root))
             {
-                var named = Usings.Named(compilation, line.Name);
+                var named = line.OfTheClass ? binder.TypeIn(file, line.Name) : Usings.Named(compilation, line.Name);
                 if (named != null && TheSame(named)) yield return new Use(file.Path, line.NameOffset, line.Name.Length, line.Keyword == "namespace");
             }
             if (file.Document is not { } document) continue;

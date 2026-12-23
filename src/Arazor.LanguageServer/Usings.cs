@@ -10,13 +10,21 @@ namespace Arazor.LanguageServer;
 /// A <c>@using</c> or a <c>@namespace</c> line at the top of a file. <see cref="Name"/> is the namespace (or, after "static" or
 /// an alias's "=", the type) it names, and <see cref="NameOffset"/> is where it starts in the file.
 /// </summary>
-internal sealed record UsingLine(string Keyword, string? Alias, bool Static, string Name, int NameOffset);
+internal sealed record UsingLine(string Keyword, string? Alias, bool Static, string Name, int NameOffset)
+{
+    /// <summary>True of a line that names a type the file's class is made from: <c>@inherits</c>, <c>@implements</c>.</summary>
+    public bool OfTheClass => Keyword is "inherits" or "implements";
+}
 
 /// <summary>
 /// Where a name is written in a <c>@using</c> or a <c>@namespace</c> line, as far as the cursor is in it: in
 /// "<c>@using System.Collections.Generic;</c>" with the cursor in "Collections" it is "System.Collections".
 /// </summary>
-internal readonly record struct UsingAt(string Name, int Offset, int Length);
+internal readonly record struct UsingAt(string Keyword, string Name, int Offset, int Length)
+{
+    /// <summary>True where the line names a type the file's class is made from (<c>@inherits</c>, <c>@implements</c>).</summary>
+    public bool OfTheClass => Keyword is "inherits" or "implements";
+}
 
 /// <summary>
 /// What is being written where the cursor is in a <c>@using</c> or a <c>@namespace</c> line: the part of the name the cursor
@@ -34,6 +42,18 @@ internal readonly record struct UsingTyping(string Keyword, string Typed, int Of
 
     /// <summary>Where the name the line writes ends.</summary>
     public int End { get; internal init; }
+
+    /// <summary>
+    /// Where the line ends, behind its last name: the ";" a line ends with goes there when the name chosen is not the last
+    /// (<c>@implements IFoo, IBar</c>).
+    /// </summary>
+    public int LineEnd { get; internal init; }
+
+    /// <summary>
+    /// True where the name being written is the last of its line: the ";" the line ends with, where it has none yet, goes
+    /// with it (<c>@implements IFoo, IBar</c>: the first name is followed by a "," already).
+    /// </summary>
+    public bool LastOnLine { get; internal init; } = true;
 
     /// <summary>True when the line has its ";" already.</summary>
     public bool Terminated { get; internal init; }
@@ -142,18 +162,32 @@ internal static class Usings
                 i = close < 0 ? n : close;
                 continue;
             }
-            if (keyword != "using" && keyword != "namespace" && keyword != "accessibility") break;
+            if (keyword != "using" && keyword != "namespace" && keyword != "accessibility" && keyword != "inherits" && keyword != "implements") break;
             // What the parser reads: up to the ";" or the end of the line.
             var to = after;
             while (to < n && text[to] != ';' && text[to] != '\n') to++;
             directives.Add(new Directive(keyword, after, to));
-            if (keyword != "accessibility" && Line(text, keyword, after, to) is { } line) lines.Add(line);
+            if (keyword == "implements") lines.AddRange(Interfaces(text, after, to));
+            else if (keyword != "accessibility" && Line(text, keyword, after, to) is { } line) lines.Add(line);
             i = to < n && text[to] == ';' ? to + 1 : to;
         }
         return i;
     }
 
     private static bool At(string text, int offset, string piece) => offset + piece.Length <= text.Length && string.CompareOrdinal(text, offset, piece, 0, piece.Length) == 0;
+
+    /// <summary>The interfaces an <c>@implements</c> line names, each by where it is written: what stands between its commas.</summary>
+    internal static IEnumerable<UsingLine> Interfaces(string text, int from, int to)
+    {
+        var i = from;
+        while (i < to)
+        {
+            while (i < to && (char.IsWhiteSpace(text[i]) || text[i] == ',')) i++;
+            var start = i;
+            while (i < to && text[i] != ',' && !char.IsWhiteSpace(text[i])) i++;
+            if (i > start) yield return new UsingLine("implements", null, false, text.Substring(start, i - start), start);
+        }
+    }
 
     /// <param name="from">Where the parser starts reading what the directive names: after its keyword.</param>
     /// <param name="to">The ";" or the end of the line.</param>
@@ -201,11 +235,13 @@ internal static class Usings
         {
             var end = line.NameOffset + line.Name.Length;
             if (offset < line.NameOffset || offset > end) continue;
+            // A type of the file's class is whole where it is: "App.PageBase" is one name.
+            if (line.OfTheClass) return new UsingAt(line.Keyword, line.Name, line.NameOffset, line.Name.Length);
             // The part that ends where the cursor is: at the next "." from it, or at the end of the name.
             var last = Math.Min(offset, Math.Max(end - 1, line.NameOffset));
             var dot = text.IndexOf('.', last);
             var to = dot >= 0 && dot < end ? dot : end;
-            return new UsingAt(text.Substring(line.NameOffset, to - line.NameOffset), line.NameOffset, to - line.NameOffset);
+            return new UsingAt(line.Keyword, text.Substring(line.NameOffset, to - line.NameOffset), line.NameOffset, to - line.NameOffset);
         }
         return null;
     }
@@ -222,7 +258,31 @@ internal static class Usings
         foreach (var directive in Read(text, root).Directives)
         {
             // At the ";" is still in the line; behind it is not.
-            if (directive.Keyword is not ("using" or "namespace") || offset < directive.After || offset > directive.To) continue;
+            if (offset < directive.After || offset > directive.To) continue;
+            if (directive.Keyword is "inherits" or "implements")
+            {
+                // What the cursor is in: a name on each side of it, up to the "," or the space behind it; where none stands on
+                // its left — behind the keyword, behind a ",", before a name written already — an empty one begins there.
+                // A name written with its namespace ("App.PageBase") is left as it is: what is offered is a name in scope.
+                static bool Name(char c) => c != '.' && c != ',' && !char.IsWhiteSpace(c);
+                var pieceStart = offset;
+                while (pieceStart > directive.After && Name(text[pieceStart - 1])) pieceStart--;
+                var pieceEnd = offset;
+                while (pieceEnd < directive.To && Name(text[pieceEnd])) pieceEnd++;
+                if ((pieceStart > directive.After && text[pieceStart - 1] == '.') || (pieceEnd < directive.To && text[pieceEnd] == '.')) return null;
+                // The last of the line: nothing behind it but spaces, up to the ";" or the line break.
+                var rest = pieceEnd;
+                while (rest < directive.To && char.IsWhiteSpace(text[rest])) rest++;
+                return new UsingTyping(directive.Keyword, text[pieceStart..offset], pieceStart, pieceEnd - pieceStart)
+                {
+                    End = pieceEnd,
+                    LineEnd = directive.To,
+                    LastOnLine = rest >= directive.To,
+                    Terminated = directive.To < text.Length && text[directive.To] == ';',
+                    Spaced = pieceStart > directive.After,
+                };
+            }
+            if (directive.Keyword is not ("using" or "namespace")) continue;
             var from = directive.After;
             var types = false;
             if (directive.Keyword == "using")
@@ -265,6 +325,7 @@ internal static class Usings
                 Container = part > start ? text[start..(part - 1)] : string.Empty,
                 Types = types,
                 End = end,
+                LineEnd = end,
                 Terminated = directive.To < text.Length && text[directive.To] == ';',
                 Spaced = start > from,
             };
@@ -289,13 +350,14 @@ internal static class Usings
 
     /// <summary>
     /// How the <c>@using</c> lines of a file end: with a ";" where the file writes one, which is the parser's to take or to
-    /// leave, and with nothing where it does not. A line written here ends as the file's do.
+    /// leave, and with nothing where it does not. A line written here ends as the file's do — the <c>@inherits</c> and
+    /// <c>@implements</c> lines, which end the same way, are looked at too.
     /// </summary>
     public static string Terminator(string text)
     {
         foreach (var directive in Read(text, null).Directives)
         {
-            if (directive.Keyword == "using" && directive.To < text.Length && text[directive.To] == ';') return ";";
+            if (directive.Keyword is "using" or "inherits" or "implements" && directive.To < text.Length && text[directive.To] == ';') return ";";
         }
         return string.Empty;
     }

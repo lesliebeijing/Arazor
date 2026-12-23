@@ -467,6 +467,8 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 Content = new GreetingCard { Title = "今日点击", Count = 3 };
 ```
 
+要让组件有自己的基类和接口，在文件顶上写 `@inherits PageBase`（一个手写的、继承 `ArazorComponent` 的 C# 类）和 `@implements ILabeled`；基类的成员在标记和 `@code` 里直接用。详见 README 的「基类和接口」。
+
 ### 7.1 不用逐层传：`[Provide]` 与 `[Context]`
 
 一个值要传到很深的子组件时，不必每一层都写一个 `[Param]`。祖先交出来，后代取走，中间的组件不用知道：

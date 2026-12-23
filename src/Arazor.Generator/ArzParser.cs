@@ -28,7 +28,7 @@ internal sealed class ArzParser
 {
     private static readonly HashSet<string> BlazorOnlyDirectives = new HashSet<string>(StringComparer.Ordinal)
     {
-        "page", "inject", "layout", "inherits", "implements", "rendermode", "attribute", "typeparam",
+        "page", "inject", "layout", "rendermode", "attribute", "typeparam",
         "functions", "section", "model", "preservewhitespace", "addTagHelper", "removeTagHelper",
     };
 
@@ -148,21 +148,46 @@ internal sealed class ArzParser
             if (At("@*")) { SkipRazorComment(); continue; }
             if (At("<!--")) { SkipHtmlComment(); continue; }
 
-            if (AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility"))
+            if (AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements"))
             {
-                var isUsing = AtKeyword("using");
-                var isAccessibility = AtKeyword("accessibility");
-                var text = ReadDirectiveText();
-                if (isAccessibility)
+                var start = _i;
+                var keyword = AtKeyword("using") ? "using" : AtKeyword("namespace") ? "namespace" : AtKeyword("accessibility") ? "accessibility"
+                    : AtKeyword("inherits") ? "inherits" : "implements";
+                var (text, at) = ReadDirectiveText(keyword is "inherits" or "implements");
+                switch (keyword)
                 {
-                    if (text != "public" && text != "internal")
-                        _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@accessibility 只能是 public 或 internal", _i));
-                    else document.Accessibility = text;
+                    case "accessibility":
+                        if (text != "public" && text != "internal")
+                            _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@accessibility 只能是 public 或 internal", _i));
+                        else document.Accessibility = text;
+                        break;
+                    case "using":
+                    case "namespace":
+                        if (string.IsNullOrWhiteSpace(text)) _diagnostics.Add(new ArzDiagnostic("ARZ0001", "@using / @namespace 后面缺少内容", _i));
+                        else if (keyword == "using") document.Usings.Add(text);
+                        else document.Namespace = text;
+                        break;
+                    case "inherits":
+                        // Nothing behind the keyword yet, as while it is typed: said of by ReadDirectiveText, and named is nothing.
+                        if (text.Length == 0) break;
+                        if (document.Inherits != null)
+                            _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @inherits", start));
+                        else document.Inherits = (text, at);
+                        break;
+                    default:
+                        // "@implements IFoo, IBar": one interface each, by where each is written. An empty one between commas is said of.
+                        if (text.Length == 0) break;
+                        var piece = 0;
+                        foreach (var part in text.Split(','))
+                        {
+                            var lead = part.Length - part.TrimStart().Length;
+                            if (part.Trim().Length == 0)
+                                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@implements 里有一个空的名字（两个逗号之间，或末尾多了一个逗号）", at + piece + lead));
+                            else document.Implements.Add((part.Trim(), at + piece + lead));
+                            piece += part.Length + 1;
+                        }
+                        break;
                 }
-                else if (string.IsNullOrWhiteSpace(text))
-                    _diagnostics.Add(new ArzDiagnostic("ARZ0001", "@using / @namespace 后面缺少内容", _i));
-                else if (isUsing) document.Usings.Add(text);
-                else document.Namespace = text;
                 continue;
             }
 
@@ -214,7 +239,9 @@ internal sealed class ArzParser
                 foreach (var directive in BlazorOnlyDirectives)
                 {
                     if (MatchKeywordAt(directive, _i + 1))
-                        throw Fail($"Blazor 指令 @{directive} 在 Arazor 中不支持（这里没有 RenderTree / 依赖注入容器）", _i);
+                        throw Fail(directive == "functions"
+                            ? "Blazor 指令 @functions 在 Arazor 中不支持：方法、字段写在 @code 块里"
+                            : "Blazor 指令 @" + directive + " 在 Arazor 中不支持（这里没有 RenderTree / 依赖注入容器）", _i);
                 }
             }
 
@@ -302,12 +329,33 @@ internal sealed class ArzParser
         return at - 1 - "code".Length;
     }
 
-    private string ReadDirectiveText()
+    /// <summary>
+    /// What a directive names, from behind its keyword to its ";" or the end of its line, and where that starts in the
+    /// file (the first character that is not blank). Of a directive that names its thing on its own line only
+    /// (<paramref name="sameLine"/>: <c>@inherits</c>, <c>@implements</c>), the line's end behind the keyword is a name
+    /// that is missing, not the next line's first element taken for one.
+    /// </summary>
+    private (string Text, int At) ReadDirectiveText(bool sameLine = false)
     {
         var start = _i;
         _i++; // '@'
-        while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++; // using / namespace
-        SkipWs();
+        while (_i < _n && ArzLex.IsIdentPart(_s[_i])) _i++; // using / namespace / accessibility / inherits / implements
+        var keyword = _s.Substring(start + 1, _i - start - 1);
+        if (sameLine)
+        {
+            while (_i < _n && (_s[_i] == ' ' || _s[_i] == '\t' || _s[_i] == '\r')) _i++;
+            // Nothing behind the keyword on its line, as while it is typed: said of as @using's is, and the file goes on from
+            // the next line — the directive names nothing.
+            if (_i >= _n || _s[_i] == '\n' || _s[_i] == ';')
+            {
+                Say("@" + keyword + " 后面缺少内容", start);
+                // The line ends where it does, as a line with a name does: behind its ";" or its line break.
+                if (_i < _n && _s[_i] == ';') _i++;
+                SkipWs();
+                return ("", _i);
+            }
+        }
+        else SkipWs();
         var textStart = _i;
         // The directive ends at its ";" or at the end of its line: a comment written after it on the line is not of it.
         while (_i < _n && _s[_i] != ';' && _s[_i] != '\n' && !At("@*") && !At("//")) _i++;
@@ -317,7 +365,7 @@ internal sealed class ArzParser
         SkipWs();
         if (At("//")) while (_i < _n && _s[_i] != '\n') _i++;
         if (text.Length == 0) throw Fail("指令后面缺少内容", start);
-        return text;
+        return (text, textStart);
     }
 
     private (int start, int end) ReadCodeBlock()

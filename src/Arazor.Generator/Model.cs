@@ -191,6 +191,10 @@ internal sealed class ArzDocument
     public string? Namespace;
     /// <summary>Accessibility of the generated partial class (<c>@accessibility public|internal</c>). Public by default.</summary>
     public string Accessibility = "public";
+    /// <summary>The file's <c>@inherits</c>: the base class as it was written, and where its name starts; null where the file has none.</summary>
+    public (string Type, int Offset)? Inherits;
+    /// <summary>The file's <c>@implements</c>: each interface as it was written, and where its name starts, in the order written.</summary>
+    public List<(string Type, int Offset)> Implements = new();
     public string Code = "";
     public int CodeOffset;
     public ArzElement? Root;

@@ -76,10 +76,9 @@ internal static class Naming
         // A name in a @using or a @namespace line is where it is whether or not the rest of the file parses.
         if (Usings.At(text, offset, file.Document?.Root) is { } imported)
         {
-            return new Named(new Written(imported.Offset, imported.Length))
-            {
-                Imported = Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name),
-            };
+            var named = imported.OfTheClass ? markup.Compilation.Binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            if (named == null && imported.OfTheClass) return null;
+            return new Named(new Written(imported.Offset, imported.Length)) { Imported = named };
         }
         if (file.Document is not { } document) return null;
         // Where a name ends the cursor is on it still: that is where it is after a word was typed, or double-clicked.

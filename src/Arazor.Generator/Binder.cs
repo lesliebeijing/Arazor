@@ -497,6 +497,38 @@ internal sealed class ArzBinder
         return new ArzMember { Name = name, Type = property.Type, PropertyKey = PropertyKeyOf(property), Symbol = property };
     }
 
+    /// <summary>The base class of a component, where the compilation has it.</summary>
+    public INamedTypeSymbol? ComponentBase => _componentBase;
+
+    /// <summary>The base class of a store, where the compilation has it.</summary>
+    public INamedTypeSymbol? StoreBase => _storeBase;
+
+    /// <summary>
+    /// What <c>@inherits</c> names, asked of the types: wrong where no type of that name is in scope (<see cref="Error"/>
+    /// then says so), where it is a class that does not derive from <paramref name="baseType"/> (a component's, or a
+    /// store's), and where it is a component made from another .arazor file — its generated half would fight with the
+    /// one this file is made into. <paramref name="what"/> names the file's kind in what is said.
+    /// </summary>
+    public (INamedTypeSymbol? Type, string? Error) BaseOf(ArzFile file, string name, INamedTypeSymbol? baseType, string what)
+    {
+        var type = LookupType(file, name);
+        if (type == null) return (null, "找不到类型 '" + name + "'");
+        if (DeclarationOf(type) is { } declaration)
+            return (type, "'" + name + "' 是 " + Path.GetFileName(declaration.File.Path) + " 生成的组件：@inherits 的基类要手写，是一个继承 ArazorComponent 的 C# 类");
+        if (baseType != null && !DerivesFrom(type, baseType))
+            return (type, "'" + name + "' 不继承 " + baseType.Name + "：" + what + "的 @inherits 要一个继承它的类");
+        return (type, null);
+    }
+
+    /// <summary>What <c>@implements</c> names: the interface, wrong where no type of that name is in scope or where it is not an interface.</summary>
+    public (INamedTypeSymbol? Type, string? Error) InterfaceOf(ArzFile file, string name)
+    {
+        var type = LookupType(file, name);
+        if (type == null) return (null, "找不到类型 '" + name + "'");
+        if (type.TypeKind != TypeKind.Interface) return (type, "'" + name + "' 不是接口");
+        return (type, null);
+    }
+
     /// <summary>The .arazor file a component type is generated from, when it is one of the files of this run.</summary>
     public ArzDeclaration? DeclarationOf(INamedTypeSymbol type)
     {
@@ -580,6 +612,33 @@ internal sealed class ArzBinder
     /// class is: in the namespaces it is in, in what every file sees, and in what the file's <c>@using</c> brings.
     /// </summary>
     public IReadOnlyList<INamedTypeSymbol> TagsInScope(ArzFile file)
+        => TypesInScope(file, type => CanBeTag(type, _compilation.Assembly));
+
+    /// <summary>
+    /// The classes a file's class can be made to inherit from (<c>@inherits</c>), in the file's scope: deriving from the base of
+    /// what the file is — a component's, a store's — and not one of the two itself, and not a component made from another
+    /// .arazor file of this run (its generated half would fight with this one's). For an editor.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> BasesInScope(ArzFile file, bool store)
+    {
+        if ((store ? _storeBase : _componentBase) is not { } bases) return Array.Empty<INamedTypeSymbol>();
+        return TypesInScope(file, type => type.TypeKind == TypeKind.Class && !type.IsSealed && type.TypeParameters.Length == 0 && DerivesFrom(type, bases) && !Same(type, bases)
+            && IsCompletelyResolved(type) && DeclarationOf(type) == null && _compilation.IsSymbolAccessibleWithin(type, _compilation.Assembly));
+    }
+
+    /// <summary>The interfaces in a file's scope, by name as the file would write them: for what <c>@implements</c> can name.</summary>
+    public IReadOnlyList<INamedTypeSymbol> InterfacesInScope(ArzFile file)
+        => TypesInScope(file, type => type.TypeKind == TypeKind.Interface && type.TypeParameters.Length == 0
+            && _compilation.IsSymbolAccessibleWithin(type, _compilation.Assembly));
+
+    /// <summary>A type by the name a file would write it, looked up where the file's code is; null where none is so named in scope.</summary>
+    public INamedTypeSymbol? TypeIn(ArzFile file, string name) => LookupType(file, name);
+
+    /// <summary>
+    /// The types of the namespaces a tag name can be looked up in for this file (see <see cref="TagsInScope"/>), top-level and once
+    /// by name, that <paramref name="keep"/> takes.
+    /// </summary>
+    private IReadOnlyList<INamedTypeSymbol> TypesInScope(ArzFile file, Func<INamedTypeSymbol, bool> keep)
     {
         if (!_declarations.TryGetValue(file, out var declaration)) return Array.Empty<INamedTypeSymbol>();
         var namespaces = new List<string>();
@@ -604,7 +663,7 @@ internal sealed class ArzBinder
                 if (NamespaceOf(assembly, name) is not { } ns) continue;
                 foreach (var type in ns.GetTypeMembers())
                 {
-                    if (seen.Contains(type.Name) || !CanBeTag(type, within)) continue;
+                    if (seen.Contains(type.Name) || !keep(type)) continue;
                     // Only as what the build makes of the name: of two "Button" in what the file sees, the tag is the nearer.
                     if (!SymbolEqualityComparer.Default.Equals(ResolveTag(file, type.Name).Type, type)) continue;
                     seen.Add(type.Name);

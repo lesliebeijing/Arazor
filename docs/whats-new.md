@@ -581,6 +581,7 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 - **把语言服务嵌进自己的编辑器。** 不走 LSP 的用法是 `ArazorSession`：给它工程的快照和文件的内容，它直接答。要走 LSP、又不想把服务端编进自己程序的，用新加的 `Arazor.LanguageClient`（.NET 8 起，只靠 BCL）：把服务端当子进程起、经管道说 LSP，答的是普通的对象，服务端没了时等着的问题以一个异常结束。它是 NuGet 包 `Arazor.LanguageClient`，和 Arazor 同一次打包、同一个版本，不依赖任何包；
 服务端不在包里，用 `dotnet publish src/Arazor.LanguageServer` 发布后把路径交给它。
 - **类名写错了，编译期说出来。** `Classes="primry"` 以前什么都不报，界面上只是没有样式。现在它是警告 `ARZ0016`，带着规则里相近的那个名字（“是不是 'primary'？”）；规则那边写了错的，是 `ARZ0017`，报在规则上。只在规则自己说明有错时才说：只差一两个字母，或者这个类名的规则选的都是别的类型。给代码找控件用的标记类名、写在 XAML 或别的工程里的规则，不报。
+- **`@inherits` / `@implements`：组件自己的基类和接口。** 以前这两个指令和 `@page`、`@inject` 一起被拒，理由是“这里没有 RenderTree”——和它们没有关系。现在写在文件顶上就是生成类的基类列表：`@inherits PageBase`（手写的、继承 `ArazorComponent` 的类；store 的文件里继承 `ArazorStore`），`@implements ILabeled, IReloadable`。基类的成员在标记和 `@code` 里直接用，接口的成员在 `@code` 里实现。名字找不到报 `ARZ0005`，不是能当基类的类、不是接口、写了两条报 `ARZ0002`。IDE 里这两个名字能悬停、跳转定义、查找引用、重命名，关键字后面补全能写的类和接口。热重载下改它们和改标记一样。泛型基类要等泛型组件（`@typeparam`）。
 - **这个 effect 为什么又跑了。** `Rx.EffectLog = Console.Out;` 设一次，每次运行写一行：哪个 effect、第几次运行、因为哪个状态变了（从什么变成什么）、或者哪个对象报告了变化、还是第一次运行或者被人手动 `Run()` 的，末尾是它这次读了什么。生成器给它做出来的状态、派生值、effect 都起了名，行里写的就是 `count`、`Selected`、`Text@17` 这样的名字。最常见的那种“明明没变却重跑了”——列表换成了新的一个，条目都一样——一眼能看出来：两边的号码不同。没设置时不写，也不为它多存什么。
 
 这一版还没有的：选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；泛型组件（带模板参数的组件现在把行的类型写死成一种）；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。

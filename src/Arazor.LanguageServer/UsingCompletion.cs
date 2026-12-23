@@ -22,9 +22,14 @@ internal static class UsingCompletion
 
     private const string Static = "**`@using static 类型`**：类型的静态成员和嵌套类型直接写名字，不用写类型名。例如 `@using static System.Math` 之后写 `Abs(-1)`。";
 
-    public static IReadOnlyList<CompletionItem>? At(Compilation compilation, DocumentText document, int offset, ArzElement? root)
+    /// <param name="live">
+    /// The file as its text is now, where that is not what the project last looked at: whether <c>@inherits</c> can name a
+    /// component's base or a store's is read of it.
+    /// </param>
+    public static IReadOnlyList<CompletionItem>? At(Compilation compilation, DocumentText document, int offset, ArzElement? root, ArzBinder? binder = null, ArzFile? file = null, ArzFile? live = null)
     {
         if (Usings.Typing(document.Text, offset, root) is not { } typing) return null;
+        if (typing.Keyword is "inherits" or "implements") return OfTheClass(binder, file, live, typing, document);
         // The namespace the part is written in: everything of the name that stands before it.
         INamespaceSymbol? container = compilation.GlobalNamespace;
         // Whatever the case it is written in.
@@ -61,6 +66,34 @@ internal static class UsingCompletion
                 items.Add(new CompletionItem(type.Name, CSharpCompletion.KindOf(type), CSharpCompletion.WhereOf(type), SymbolText.Documentation(SymbolText.TypeLine(type), type), "3" + type.Name,
                     Text(type.Name), false, range) { Additional = additional });
             }
+        }
+        if (items.Count == 0) return null;
+        items.Sort((first, second) => string.CompareOrdinal(first.SortText, second.SortText));
+        return items;
+    }
+
+    /// <summary>
+    /// What <c>@inherits</c> can name — the classes in the file's scope that derive from the base of what the file is — and
+    /// what <c>@implements</c> can: the interfaces in its scope. Each by the name the file writes it with, whole in place of the
+    /// one being written.
+    /// </summary>
+    private static IReadOnlyList<CompletionItem>? OfTheClass(ArzBinder? binder, ArzFile? file, ArzFile? live, UsingTyping typing, DocumentText document)
+    {
+        if (binder == null || file == null) return null;
+        // The file as it is decides what can be named: a store's base is a store's, and the project's last look at the file
+        // may be from before its @code was written.
+        var types = typing.Keyword == "inherits" ? binder.BasesInScope(file, (live ?? file).Document?.IsStore == true) : binder.InterfacesInScope(file);
+        var range = document.RangeOf(typing.Offset, typing.Length);
+        // How the line ends, as the file's lines do. The name ends the line: the ";" comes with it; a name before another
+        // ends nothing, and the ";" goes behind the last, where the line ends.
+        var terminator = typing.Terminated ? string.Empty : Usings.Terminator(document.Text);
+        IReadOnlyList<TextChange> additional = !typing.LastOnLine && terminator.Length > 0 ? [new TextChange(document.RangeOf(typing.LineEnd, 0), terminator)] : [];
+        var items = new List<CompletionItem>();
+        foreach (var type in types)
+        {
+            if (!Matches(type.Name, typing.Typed)) continue;
+            items.Add(new CompletionItem(type.Name, CSharpCompletion.KindOf(type), CSharpCompletion.WhereOf(type), SymbolText.Documentation(SymbolText.TypeLine(type), type), type.Name,
+                (typing.Spaced ? string.Empty : " ") + type.Name + (typing.LastOnLine ? terminator : string.Empty), false, range) { Additional = additional });
         }
         if (items.Count == 0) return null;
         items.Sort((first, second) => string.CompareOrdinal(first.SortText, second.SortText));

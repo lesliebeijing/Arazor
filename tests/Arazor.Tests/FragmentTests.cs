@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Arazor.Generator;
@@ -42,10 +43,12 @@ public sealed class FragmentTests
         }
         """;
 
-    private static ArzOutput Emit(string source, bool withReferences)
+    /// <summary>The file made into C#, in a compilation that has <paramref name="csharp"/> besides its anchor.</summary>
+    private static ArzOutput Emit(string source, bool withReferences, string csharp = "")
     {
-        var compilation = CSharpCompilation.Create("ArazorFragmentTest",
-            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", GeneratorTests.ParseOptions) },
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", GeneratorTests.ParseOptions) };
+        if (csharp.Length > 0) trees.Add(CSharpSyntaxTree.ParseText(csharp, GeneratorTests.ParseOptions));
+        var compilation = CSharpCompilation.Create("ArazorFragmentTest", trees,
             withReferences ? GeneratorTests.References() : Array.Empty<MetadataReference>());
         return ArzCompiler.Run(new[] { ArzFile.Parse("/src/E.arazor", source, null) }, compilation, TestContext.Current.CancellationToken).Outputs.Single();
     }
@@ -153,6 +156,33 @@ public sealed class FragmentTests
         Assert.True(IsWritten(output, member, "public int Kind { get; set; }".Length));
         // Nothing else of it is: not "default", which is Arazor's.
         Assert.DoesNotContain(output.Fragments, fragment => source.AsSpan(fragment.Source, fragment.Length).SequenceEqual("default"));
+    }
+
+    [Fact]
+    public void What_inherits_and_implements_name_is_in_the_class_head_as_it_was_written_and_on_the_map()
+    {
+        // A base and interfaces, as the file writes them: "zzMarker" is an interface here.
+        const string source = "@inherits zzMarkerBase\n@implements zzMarker, IDisposable\n\n<TextBlock Text=\"@Step\" />\n";
+        const string types = """
+            public abstract class zzMarkerBase : Arazor.Runtime.ArazorComponent { }
+            public interface zzMarker { }
+            """;
+
+        var output = Emit(source, true, types);
+        Assert.Empty(output.Diagnostics);
+        var generated = output.Source!;
+
+        // Each name on a line of its own in the class head, as it was written, and nowhere else.
+        Assert.True(Regex.IsMatch(generated, @"class E : \s*#line[^\n]*\nzzMarkerBase\n#line default\n,\s*#line[^\n]*\nzzMarker\n#line default\n,\s*#line[^\n]*\nIDisposable\n#line default\n\s*\{\n"), generated);
+        foreach (var name in new[] { "zzMarkerBase", "zzMarker", "IDisposable" })
+        {
+            // Each is followed by the line that ends its #line, which tells "zzMarker" from "zzMarkerBase".
+            var at = generated.IndexOf(name + "\n#line default", StringComparison.Ordinal);
+            Assert.True(at >= 0, name + " is not in the generated text:" + Environment.NewLine + generated);
+            Assert.Equal(Regex.Match(source, "\\b" + name + "\\b").Index, WrittenAt(output, at, name.Length));
+            // What joins them — the "," and the "{" — is Arazor's, of no line of the file.
+            Assert.False(IsWritten(output, at + name.Length, 1), name + " is followed on the map by what is Arazor's");
+        }
     }
 
     /// <summary>Where in the file the piece of the generated text at [start, start + length) was written, it being one piece of the user's.</summary>

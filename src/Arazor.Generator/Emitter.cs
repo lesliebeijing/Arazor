@@ -191,6 +191,7 @@ internal sealed class Emitter
         _uses.Clear();
         _codeBroken = false;
         _sb.Clear();
+        SayDirectives();
         AppendClassHead();
         if (_doc.IsStyleSheet) EmitStyleSheet();
         else
@@ -224,7 +225,9 @@ internal sealed class Emitter
         {
             // A store has no view, so nothing of it is built again under hot reload: it is patched like any other class,
             // and its state stays where it is. It is no new type, and carries no version.
-            _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className).Append(" : ").Append(Rt).Append(".ArazorStore\n{\n");
+            _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className);
+            AppendBaseList(Rt + ".ArazorStore");
+            _sb.Append("{\n");
             return;
         }
         // Under hot reload a changed component is not patched but becomes a new type: what is left of the old one keeps working
@@ -232,13 +235,63 @@ internal sealed class Emitter
         // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run). The same goes for a style sheet:
         // the new type is what the instance in its host is filled from.
         _sb.Append("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]\n");
-        _sb.Append(_doc.Accessibility).Append(_doc.IsStyleSheet ? " sealed class " : " partial class ").Append(_className)
-            .Append(" : ").Append(Rt).Append(_doc.IsStyleSheet ? ".StyleSheet\n{\n" : ".ArazorComponent\n{\n");
+        _sb.Append(_doc.Accessibility).Append(_doc.IsStyleSheet ? " sealed class " : " partial class ").Append(_className);
+        AppendBaseList(Rt + (_doc.IsStyleSheet ? ".StyleSheet" : ".ArazorComponent"));
+        _sb.Append("{\n");
         L(VersionPlace);
         // A file that does not parse is said so of its class, for the runtime (HotReload): such a version has nothing of
         // its own, and what the instance before it kept waits for the version that has room for it again, so that a
         // typo costs no state.
         if (_doc.Root == null && !_doc.IsStyleSheet) L("private const bool __arzUnparsed = true;");
+    }
+
+    /// <summary>
+    /// The base list of the class, each on a line of its own where it is the file's own text: what <c>@inherits</c> names
+    /// (<see cref="ArzDocument.Inherits"/>), else <paramref name="own"/>; then what each <c>@implements</c> names. Written as
+    /// the user wrote it, on the map: a name of the file's is where the compiler's word about it is shown.
+    /// </summary>
+    private void AppendBaseList(string own)
+    {
+        _sb.Append(" : ");
+        if (_doc.Inherits is { } inherits) WrittenOnItsOwnLine(inherits.Type, inherits.Offset);
+        else _sb.Append(own);
+        foreach (var (type, offset) in _doc.Implements)
+        {
+            _sb.Append(",");
+            WrittenOnItsOwnLine(type, offset);
+        }
+        _sb.Append('\n');
+    }
+
+    private void WrittenOnItsOwnLine(string type, int offset)
+    {
+        _sb.Append('\n');
+        Map(offset);
+        Verbatim(type, offset);
+        // Back to the generated file on the next line: what follows (a ",", "{") is not of the .arazor file.
+        _sb.Append('\n');
+        Unmap();
+    }
+
+    /// <summary>
+    /// What <c>@inherits</c> and <c>@implements</c> name, asked of the types where there are any (<see cref="Build"/>):
+    /// said at the name, as what is wrong with it.
+    /// </summary>
+    private void SayDirectives()
+    {
+        if (_doc.Inherits is { } inherits)
+        {
+            // A style sheet's class is made as a StyleSheet, and as nothing else; anywhere else the types are asked.
+            if (_doc.IsStyleSheet)
+                Warn("ARZ0002", "@inherits " + inherits.Type + "：@inherits 不能写在样式表里：样式表的类是 StyleSheet", inherits.Offset);
+            else if (_binder?.BaseOf(_file, inherits.Type, _doc.IsStore ? _binder.StoreBase : _binder.ComponentBase, _doc.IsStore ? "store" : "组件") is { Error: { } error } asked)
+                Warn(asked.Type == null ? "ARZ0005" : "ARZ0002", "@inherits " + inherits.Type + "：" + error, inherits.Offset);
+        }
+        foreach (var (type, offset) in _doc.Implements)
+        {
+            if (_binder?.InterfaceOf(_file, type) is { Error: { } error } asked)
+                Warn(asked.Type == null ? "ARZ0005" : "ARZ0002", "@implements " + type + "：" + error, offset);
+        }
     }
 
     /// <summary>

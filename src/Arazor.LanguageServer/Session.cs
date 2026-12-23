@@ -962,7 +962,13 @@ public sealed class ArazorSession : IDisposable
             if (imported)
             {
                 // Every item comes with what it is about, there being few: nothing is kept to describe.
-                items = markup == null ? null : UsingCompletion.At(markup.Compiled ?? markup.UserCompilation, document, offset, markup.File(path)?.Document?.Root);
+                var file = markup?.File(path);
+                // What @inherits can name is a component's base or a store's: read of the file as its text is, for the project's
+                // last look at it may be from before what makes it the one or the other was written.
+                ArzFile? live = null;
+                if (file != null && Usings.Typing(document.Text, offset, file.Document?.Root)?.Keyword == "inherits")
+                    live = ArzFile.Parse(path, document.Text, markup!.Project.Options.RootNamespace);
+                items = markup == null ? null : UsingCompletion.At(markup.Compiled ?? markup.UserCompilation, document, offset, file?.Document?.Root, markup.Compilation.Binder, file, live);
             }
             else
             {

@@ -38,6 +38,8 @@ public sealed class DocumentationTests
     // The components the README uses in blocks that are about something else.
     private static readonly (string Path, string Source)[] ReadmeStubs =
     [
+        // A base class and interfaces written by hand, for the blocks that show a file inheriting the one and implementing the other.
+        ("Hello/PageBase.cs", "public abstract class PageBase : Arazor.Runtime.ArazorComponent { }\npublic abstract class TitledPage : Arazor.Runtime.ArazorComponent { public readonly Arazor.Runtime.Signal<string> Title = new(\"标题\", \"TitledPage.Title\"); }\npublic interface ILabeled { string Label { get; } }\npublic interface IReloadable { }\n"),
         ("SettingsPage.arazor", "<StackPanel />\n"),
         ("OverviewPage.arazor", "<StackPanel />\n"),
         ("DetailPage.arazor", "<StackPanel />\n\n@code {\n    [Param] public int Lines { get; set; }\n}\n"),
