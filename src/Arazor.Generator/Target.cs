@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
 
 namespace Arazor.Generator;
 
@@ -31,6 +32,17 @@ internal static class ArzTarget
 
     /// <summary>The bases a <c>Content</c> is looked for below, and what generated code casts to to set it.</summary>
     public const string ContentControl = "Avalonia.Controls.ContentControl";
+
+    /// <summary>A control of this type or derived from it is what a reader presses: its content has to give it a name.</summary>
+    public const string Button = "Avalonia.Controls.Button";
+
+    /// <summary>Whether a type is <see cref="Button"/> or a subclass of it (CheckBox, RadioButton, a library button).</summary>
+    public static bool IsButton(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? it = type; it != null; it = it.BaseType)
+            if (it.Name == "Button" && it.ContainingNamespace?.ToDisplayString() == RootNamespace + ".Controls") return true;
+        return false;
+    }
 
     /// <summary>What raw text becomes: one with the text as its <c>Text</c>.</summary>
     public const string TextBlock = "Avalonia.Controls.TextBlock";

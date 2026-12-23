@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -46,6 +47,14 @@ public static class TestUi
     /// <summary>The control that has a name (<c>Name="save"</c> in an .arazor file).</summary>
     public static T ByName<T>(Visual root, string name) where T : Control
         => Find<T>(root, control => control.Name == name);
+
+    /// <summary>A control whose accessible name is <paramref name="name"/> (<c>AutomationProperties.Name="Save"</c>).</summary>
+    public static T ByAccessibleName<T>(Visual root, string name) where T : Control
+        => Find<T>(root, control => AutomationProperties.GetName(control) == name);
+
+    /// <summary>Every control whose accessible name is <paramref name="name"/>.</summary>
+    public static T[] FindAllByAccessibleName<T>(Visual root, string name) where T : Control
+        => FindAll<T>(root).Where(control => AutomationProperties.GetName(control) == name).ToArray();
 
     /// <summary>The button whose content is this text (<c>Content="Save"</c>, <c>Content="+1"</c>).</summary>
     public static Button Button(Visual root, string label)

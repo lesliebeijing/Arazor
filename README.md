@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1050 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准
+dotnet test  tests/Arazor.Tests                  # 1054 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化
 ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
@@ -1489,14 +1489,30 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
 | ARZ0016 | **警告**：元素上 `Classes` 里的类名没有哪条 `@style` 规则选中它，而规则里有名字相近的（`primry` → 是不是 `primary`），或者选这个类名的规则选的都是别的类型（规则的类型写错了，或者这个元素不该写它）。工程里没有规则问任何类名时不说；类名没有规则问、也没有相近的，也不说——那多半是给代码找控件用的标记，或者规则在 XAML、别的工程里 |
 | ARZ0018 | 泛型组件的类型实参推不出来（标签上没写，也没有哪个参数的值能说明它），或者两处说的不一样。消息里说是哪个类型参数、从哪里推的、该在哪里写 `T="类型"` |
 | ARZ0017 | **警告**：`@style` 规则选的类名没有任何元素写它，而某个元素写了一个相近的、也没有规则选中的类名：规则和元素必有一边写错了，报在规则上。只是没有元素写的规则不说（类名可能是代码里加的，规则也可能是给别的工程用的） |
+| ARZ0019 | **警告**：`Button`（及其子类）的内容只有图形标记，没有可访问名称。写 `AutomationProperties.Name="…"` 或给按钮文字 |
 | ARZ0999 | 生成器内部错误（此时会自动退回无类型模式继续生成） |
 
-ARZ 里有四条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那一条、ARZ0016、ARZ0017；其余都是错误。ARZ0014 不拦构建，因为那也可能是要显示的文字——
+ARZ 里有五条是警告：ARZ0014、ARZ0015 里“变量没有定义”的那一条、ARZ0016、ARZ0017、ARZ0019；其余都是错误。ARZ0014 不拦构建，因为那也可能是要显示的文字——
 但它会原样显示出来。真要显示以 `//` 开头的文字，把斜杠写成 `&#47;`。ARZ0016、ARZ0017 只在规则自己说明了有错时才出声：写错的和规则要的只差一两个
 字母（或者只差大小写、两个字母换了位置），或者类名的规则选的都是别的类型；单纯“没有规则选这个类名”不出声。
 构建输出里它们是 `warning ARZ001x: …`，`--check` 把它们算进警告、退出码仍是 0；工程开了 `TreatWarningsAsErrors` 时和别的警告一样变成错误。
 
+
 文件里写的 C#（`@code`、表达式）出错时，报的是 C# 编译器自己的诊断（`CS0103`、`CS1061` …），位置指向 `.arazor` 文件。
+
+### 无障碍与本地化
+
+- Avalonia 的 `AutomationProperties` 直接用：先 `@using Avalonia.Automation`，再写
+  `<Button AutomationProperties.Name="关闭图标" … />`；`LabeledBy`、`HelpText`、`AutomationId` 同样可用。
+  图标按钮的内容只有图形时，没有 `AutomationProperties.Name`（或 `LabeledBy`）会得到 **ARZ0019 警告**；有文字内容、
+  动态 `Content="@…"` 或 `AutomationProperties.Name` 的按钮不说，`@style` 规则里的按钮也不是控件、不会被说。
+  Avalonia 的其它 `AutomationProperties`（`HelpText`、`AccessibilityView` 等）照常可用。
+- `Arazor.Runtime.Localization` 是应用当前的文化和文本入口：设置 `Localization.Lookup = (key, culture) => …` 给出
+  查表（比如资源管理器），读 `Localization.Text("save")` 或 `Localization.Format("hello", name)`。这两个读取是响应式的：
+  `Localization.SetCulture("en-US")` 会同时设置 `CultureInfo.CurrentCulture` / `CurrentUICulture`，读过它的绑定和 effect 重跑；
+  不重建控件。`Localization.Current` 是当前文化。没有内置字符串目录，也没有内置翻译：应用自己的 `.resx` 或字典就是 lookup。
+- 测试里 `TestUi.ByAccessibleName<T>(root, "Save")` / `TestUi.FindAllByAccessibleName<T>(root, "Save")` 按
+  `AutomationProperties.Name` 找控件，和无障碍工具看到的名字一致。
 
 ## IDE 支持
 

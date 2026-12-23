@@ -1706,6 +1706,7 @@ internal sealed class Emitter
             L("var " + v + " = new " + ArzTarget.Global(ArzTarget.TextBlock) + " { Text = \"[Arazor] <" + element.Tag + "> is not a control.\" };");
             return v;
         }
+        if (tag.Kind != ArzKind.Component) CheckAccessibleName(element, tag);
         if (tag.Kind == ArzKind.Component)
         {
             // Through the runtime: when this view is built again during a hot reload, the component that was here may be
@@ -1798,6 +1799,54 @@ internal sealed class Emitter
         }
 
         return v;
+    }
+
+    /// <summary>
+    /// A button-like control whose content is nothing readable (empty, or an icon) and that has no
+    /// <c>AutomationProperties.Name</c> (or <c>LabeledBy</c>) has no accessible name: said where it is written. Only
+    /// what is certainly not text is said, so an element that may hold a label (a custom component) is left alone.
+    /// </summary>
+    private void CheckAccessibleName(ArzElement element, TagInfo tag)
+    {
+        if (tag.Semantic?.Type is not INamedTypeSymbol type || !ArzTarget.IsButton(type)) return;
+        if (element.Attributes.Any(attribute =>
+                attribute.Name == "AutomationProperties.Name" || attribute.Name == "AutomationProperties.LabeledBy" ||
+                attribute.Name.EndsWith(".AutomationProperties.Name", StringComparison.Ordinal) ||
+                attribute.Name.EndsWith(".AutomationProperties.LabeledBy", StringComparison.Ordinal))) return;
+        var content = element.Attributes.FirstOrDefault(attribute => attribute.Name == "Content");
+        if (content is ArzBoundAttribute) return; // what it says is not known here: it may be text
+        if (content is ArzLiteralAttribute { Value: var text } && !string.IsNullOrWhiteSpace(text)) return;
+        // Only an element with markup under it is surely graphic: a button written empty may get its content from
+        // elsewhere (a style, a closure), and is left alone.
+        if (!element.Children.Any(child => child is ArzElement) || HasReadableText(element)) return;
+        _diagnostics.Add(new ArzDiagnostic("ARZ0019", "<" + element.Tag + "> 的内容只有图形、没有可访问名称。给按钮写文字，或写 AutomationProperties.Name=\"…\"（需要把 AutomationProperties 的命名空间 @using 进来）。", element.Offset, isWarning: true));
+    }
+
+    private static readonly HashSet<string> TextTags = new(StringComparer.Ordinal)
+    {
+        "TextBlock", "Run", "Span", "Bold", "Italic", "Underline", "Label", "AccessText",
+    };
+
+    private static readonly HashSet<string> GraphicalTags = new(StringComparer.Ordinal)
+    {
+        "PathIcon", "Image", "Path", "Ellipse", "Rectangle", "Line", "Polygon", "Polyline",
+        "Border", "Panel", "StackPanel", "Grid", "DockPanel", "WrapPanel", "Canvas", "Viewbox", "Decorator",
+    };
+
+    /// <summary>Whether the children can show text a reader would say as the button's name. Unknown elements are taken to perhaps hold one.</summary>
+    private static bool HasReadableText(ArzElement element)
+    {
+        foreach (var child in element.Children)
+        {
+            if (child is ArzText text) { if (!string.IsNullOrWhiteSpace(text.Value)) return true; continue; }
+            if (child is ArzExpression) return true;
+            if (child is not ArzElement inner) continue;
+            if (TextTags.Contains(inner.Tag)) return true;
+            if (inner.Attributes.Any(attribute => attribute.Name is "Text" or "Content" or "Header")) return true;
+            if (inner.Children.Count > 0 && HasReadableText(inner)) return true;
+            if (!GraphicalTags.Contains(inner.Tag)) return true;
+        }
+        return false;
     }
 
     /// <summary>The <c>&lt;ContextMenu&gt;</c> children of an element, where there are any; a second one is said so and kept.</summary>

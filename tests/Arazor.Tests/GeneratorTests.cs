@@ -2462,4 +2462,33 @@ public sealed class GeneratorTests
         var rule = SaidOf(Compiled("/src/AppStyles.arazor", "@style {\n    <TextBlock Classes=\"x\" Foregroud=\"Red\" />\n}\n"), "ARZ0006");
         Assert.Equal(["改成 Foreground"], Assert.Single(rule).Fixes.Select(fix => fix.Title));
     }
+
+    [Fact]
+    public void A_button_whose_content_is_only_an_icon_is_said_to_have_no_accessible_name()
+    {
+        const string view = """
+            @using Avalonia.Automation
+            <StackPanel>
+                <Button><Border Width="8" /></Button>
+                <Button><PathIcon Data="M0,0 L10,10" /></Button>
+                <Button />
+                <Button Content="" />
+                <Button Content="Save" />
+                <Button Content="@Label" />
+                <Button AutomationProperties.Name="Close" />
+                <Button><TextBlock Text="Label" /></Button>
+            </StackPanel>
+
+            @code {
+                private string Label => "Save";
+            }
+            """;
+        var run = Run(true, ("/src/View.arazor", view));
+        Assert.Empty(Errors(run));
+        var said = Warnings(run).Where(warning => warning.Id == "ARZ0019").ToArray();
+        Assert.Equal(2, said.Length);
+        Assert.All(said, warning => Assert.Contains("AutomationProperties.Name", warning.GetMessage().ToString(), StringComparison.Ordinal));
+        // A rule's button is a selector, not something that is made: it is not a control without a name.
+        Assert.DoesNotContain(Warnings(Run(true, ("/src/AppStyles.arazor", "@style {\n    <Button Classes=\"x\" />\n}"))), warning => warning.Id == "ARZ0019");
+    }
 }
