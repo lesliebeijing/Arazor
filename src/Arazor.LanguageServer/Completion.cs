@@ -197,9 +197,13 @@ internal static class Completion
         // What a binding listens to is one of the control's events; a component's callback is its own.
         if (tag?.Type != null && tag?.Kind != ArzKind.Component && spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))
             yield return new Candidate("@bind:event", KeywordKind, null, Help("@bind:event"), "2@bind:event") { Chosen = true };
-        // What runs once the binding wrote the target back.
+        // What runs once the binding wrote the target back, and how the text of its two sides is written and read.
         if (spot.Written.Any(name => name == "@bind" || name.StartsWith("@bind-", StringComparison.Ordinal)))
+        {
             yield return new Candidate("@bind:after", KeywordKind, null, Help("@bind:after"), "2@bind:after");
+            yield return new Candidate("@bind:format", KeywordKind, null, Help("@bind:format"), "2@bind:format");
+            yield return new Candidate("@bind:converter", KeywordKind, null, Help("@bind:converter"), "2@bind:converter");
+        }
         yield return new Candidate("@content", KeywordKind, null, Help("@content"), "2@content") { Chosen = true };
         if (spot.RowRoot) yield return new Candidate("@key", KeywordKind, null, Help("@key"), "2@key");
         yield return new Candidate("@ref", KeywordKind, null, Help("@ref"), "2@ref");

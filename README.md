@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1026 个测试：48 个响应式核心 + 3 个架构边界 + 98 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 29 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 120 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1037 个测试：48 个响应式核心 + 3 个架构边界 + 100 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 36 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -536,7 +536,7 @@ MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; r
 | `FontWeight="Bold"`、`Margin="16,6"`、`Width="Auto"` | **字面量**，按属性的真实类型在编译期转换（见下表）。 |
 | `Text="@Title"`、`IsEnabled="@(Items.Count > 0)"`、`Text="剩余 @Remaining 项"` | **绑定**，编译成一个 effect；`string` 类型的属性会自动做文本转换（数字、枚举直接可写）。 |
 | `@onClick="Add"`<br>`@onClick="(sender, e) => …"`<br>`@onClick="Count++"` | **事件**。方法组、Lambda 或语句都行；Lambda 支持 `async`。`@on` 后面照类型上声明的写（`@onClick`、`@onKeyDown`；首字母小写的 `@onclick` 是同一个事件）。`@onXxx` 只认类型上声明的 CLR 事件：`Click` 只有 `Button` 这类控件有，`Border` / `Panel` 上用 `@onPointerPressed` / `@onPointerReleased`。 |
-| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。写在**组件**上时（`<NameBox @bind-Value="_name" />`）：值交给参数 `Value`，并通过组件的回调 `ValueChanged`（或 `OnValueChanged`，最后一个参数是新值）写回来；`@bind="x"` 绑定组件里唯一带这种回调的参数。`@bind:after="Recount()"` 说的是值写回目标之后运行什么（方法名，或几条语句），控件和组件上都行。见[组件上的双向绑定](#组件上的双向绑定)。 |
+| `@bind-Text="_draft"`、`@bind-IsChecked="item.Done"`、`@bind:event="TextChanged"` | **双向绑定**。优先用 CLR 事件 `XxxChanged`，没有的话监听对应的 Avalonia 属性变更。`@bind="x"` 用控件类型的默认属性（`TextBox.Text`、`CheckBox.IsChecked`、`ListBox` / `TabControl` 的 `SelectedIndex` …）。例外是 `TextBox.Text`：Avalonia 12 的 `TextChanged` 要到界面线程的下一轮才触发，绑定它状态会慢一步（输入后立刻回车，读到的是少一个字的文本），所以它监听属性变更；显式写了 `@bind:event="TextChanged"` 则按写的事件来。写在**组件**上时（`<NameBox @bind-Value="_name" />`）：值交给参数 `Value`，并通过组件的回调 `ValueChanged`（或 `OnValueChanged`，最后一个参数是新值）写回来；`@bind="x"` 绑定组件里唯一带这种回调的参数。`@bind:after="Recount()"` 说的是值写回目标之后运行什么（方法名，或几条语句），控件和组件上都行。`@bind:format` 说文本的格式，`@bind:converter` 说怎么转换（见[绑定的格式与转换](#绑定的格式与转换)）。见[组件上的双向绑定](#组件上的双向绑定)。 |
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式规则写在 `@style` 块里（见[样式](#样式)），也照旧可以用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
@@ -1118,6 +1118,55 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 - 输入类的组件只在用户改了的时候回调（上面的 `text != Value`）：外面给的值又交回去，`@bind:after` 会多跑一次。
   `@bind:after` 在控件上同样可用：值写回目标之后运行，写一个方法名或者几条语句。
 
+#### 绑定的格式与转换
+
+绑定的两边不是同一个类型时，生成器在编译期就定下怎么转（不经过反射，也不用写转换表达式）：
+
+```razor
+<StackPanel>
+    <TextBox @bind-Text="_count" @bind:format="N0" />
+    <TextBox @bind-Text="_due" @bind:format="yyyy-MM-dd" />
+    <Slider @bind-Value="_count" />
+    <ListBox ItemsSource="@_rows" @bind-SelectedItem="_picked" />
+</StackPanel>
+
+@code {
+    [State] private int _count;
+    [State] private DateTime _due;
+    [State] private object? _picked;
+    private List<object> _rows = new();
+}
+```
+
+- **一边是文本**（`TextBox.Text` 这类，或者组件的参数是 `string`）：数字、`DateTime`、`DateTimeOffset`、`DateOnly`、`TimeOnly`、`TimeSpan`、`Guid`、`bool`、`char`
+  和枚举都能直接绑。往控件写是 `ToString()`，`@bind:format="N0"`、`@bind:format="yyyy-MM-dd"` 交给 `ToString(格式)`；读回来用当前区域
+  （`CultureInfo.CurrentCulture`）：数字用 `NumberStyles.Any`，日期时间 / `Guid` / `TimeSpan` 有格式时 `TryParseExact`、没有时 `TryParse`，
+  `bool` / `char` / 枚举按名字。
+- **读不了就不写**：还没输完的 `12.`、写错的日期，目标保持原值，`@bind:after` 也不运行。可空的目标把空文本当作 `null`（写回空文本），
+  没有值时显示为空。输入框有焦点时，目标变了不往框里写——否则输入 `1` 就被 `N0` 改成 `1.00`、光标跑掉——失去焦点时再按目标、按格式显示。
+- **数字之间**窄的（`Slider.Value` 是 `double`，目标是 `int`）直接强制转换；`ListBox.SelectedItem` 这样的 `object` 用 `is` 看它装的是不是
+  目标的类型，没有选中（null）就清掉可空的目标。`@bind:event` 写的事件照旧，转换也跟着走。
+- **转换器**：自己的类型写 `@bind:converter="类型名"`。这个类有两个静态方法：`Convert(目标的值)` 返回控件要的值，`ConvertBack(控件交回的值)`
+  返回目标的类型；它抛 `FormatException` 的文本不写回。`@bind:format` 和 `@bind:converter` 只能写一个。
+- 组件上照同样的规则：`@bind-Value` 的参数是 `string`、目标是 `int`，或者反过来，生成器在两边转换；`@bind:format`、`@bind:converter`
+  也能写。两个类型怎么也说不到一起是 `ARZ0007`（`@bind:converter` 的类型找不到是 `ARZ0005`）。
+
+```razor
+<TextBox @bind-Text="_price" @bind:converter="MoneyText" />
+
+@code {
+    public readonly record struct Money(decimal Amount);
+
+    public static class MoneyText
+    {
+        public static string Convert(Money value) => value.Amount.ToString("0.00");
+        public static Money ConvertBack(string text) => new(decimal.Parse(text)); // FormatException：不写回
+    }
+
+    [State] private Money _price;
+}
+```
+
 组件的生命周期钩子（在 `@code` 里重写）：
 
 | 钩子 | 何时调用 | 那一刻的注意点 |
@@ -1417,9 +1466,9 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
 | ARZ0002 | 用法错误（`@key` 位置不对、只能有一个子内容、一个元素里写了两个 `<ContextMenu>`、`@autofocus` 带了值、`@inherits` 写了两条或者写的不是能当基类的类、`@implements` 写的不是接口或者逗号之间是空的、`@template` 没有写 `ItemsSource` 或者根不止一个元素、同一个元素上一个属性或 `@key` 写了两次、`@theme` 里一个变量给同一个主题写了两遍、泛型组件标签上的类型实参写成了 `T="@表达式"`、`@style` 规则选泛型组件、样式表里写 `@typeparam`…） |
 | ARZ0003 | 模板结构错误（根必须是单个元素——没有标记的文件要么只有 `@style` / `@theme` 是样式表，要么只有 `@code` 是 store——闭合标签不匹配） |
 | ARZ0004 | `[State]` / `[Param]` / `[Derived]` / `[Effect]` / `[Provide]` / `[Context]` / `[Shortcut]` 用在了不适用的成员上；`[Param]`、`[Provide]`、`[Context]`、`[Shortcut]` 用在了 store 里 |
-| ARZ0005 | 找不到标签对应的类型；找不到 `@inherits` / `@implements` 写的名字；标签上写的类型实参找不到（`T="TodoItm"`） |
+| ARZ0005 | 找不到标签对应的类型；找不到 `@inherits` / `@implements` 写的名字；`@bind:converter` 写的类型找不到；标签上写的类型实参找不到（`T="TodoItm"`） |
 | ARZ0006 | 类型上没有这个属性 / 事件 / 回调 |
-| ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等）；`[Shortcut]` 的手势写错（不是修饰键、不是按键名、不是字符串字面量）；`var(…)` 读不了：属性的类型没有字面量形式，或者变量的值（亮色的、暗色的）读不成它 |
+| ARZ0007 | 字面量无法转换成属性类型（会列出可用的枚举成员等）；`@bind` 两边的类型之间没有转换，或者 `@bind:converter` 的 `Convert` / `ConvertBack` 收不了、给不了那个类型；`[Shortcut]` 的手势写错（不是修饰键、不是按键名、不是字符串字面量）；`var(…)` 读不了：属性的类型没有字面量形式，或者变量的值（亮色的、暗色的）读不成它 |
 | ARZ0008 | `@bind` 的问题（没有默认属性、没有变更通知…） |
 | ARZ0009 | 该控件不能包含子内容 |
 | ARZ0010 | `@style` 规则的写法错误（规则里有文本、`@if`、`@on…`、`@bind`、`@ref`；`@child` / `@template` 写在没有嵌套规则的规则上或两个都写；一条规则既不设属性也没有嵌套） |
@@ -1804,8 +1853,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 这些是当前 MVP 的真实边界，不是没写进文档的功能：
 
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、路由、依赖注入（级联值的对应是[上下文](#上下文)）。`.arazor` 生成的是 Avalonia 控件类。
-- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@bind` 没有格式化字符串和转换器
-  （要转换的值在组件里转，组件用[回调](#组件上的双向绑定)交回转好的）；泛型组件（`@typeparam`）没有 `where` 约束的写法
+- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；泛型组件（`@typeparam`）没有 `where` 约束的写法
   （约束写进手写的 partial 类），`@style` 规则也选不了泛型组件，`dotnet watch` 下改它的文件要重启应用（见[泛型组件](#泛型组件)）。
 - **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。

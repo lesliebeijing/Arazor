@@ -1102,6 +1102,10 @@ internal sealed class ArzParser
         string? bindEvent = null;
         string? bindAfter = null;
         var bindAfterOffset = -1;
+        string? bindFormat = null;
+        var bindFormatOffset = -1;
+        string? bindConverter = null;
+        var bindConverterOffset = -1;
         var selfClosing = false;
 
         while (true)
@@ -1175,6 +1179,37 @@ internal sealed class ArzParser
                 continue;
             }
 
+            if (name == "@bind:format")
+            {
+                if (string.IsNullOrWhiteSpace(value))
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:format 需要一个格式字符串，例如 @bind:format=\"N0\"", attrStart));
+                else
+                {
+                    bindFormat = ArzLex.DecodeEntities(value!.Trim());
+                    bindFormatOffset = valueOffset;
+                }
+                continue;
+            }
+
+            if (name == "@bind:converter")
+            {
+                if (string.IsNullOrWhiteSpace(value))
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:converter 需要一个类型名：一个类，里面有静态的 Convert 和 ConvertBack", attrStart));
+                else
+                {
+                    bindConverter = value;
+                    bindConverterOffset = valueOffset;
+                }
+                continue;
+            }
+
+            // Anything else behind "@bind:" is not one of the four: said here, and the rest of the element reads on.
+            if (name.StartsWith("@bind:", StringComparison.Ordinal))
+            {
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", $"没有 '{name}'：@bind: 后面是 event、after、format 或 converter", attrStart));
+                continue;
+            }
+
             var attribute = Classify(name, value, attrStart, valueOffset);
             if (attribute != null) attributes.Add(attribute);
         }
@@ -1195,6 +1230,27 @@ internal sealed class ArzParser
                 var (after, afterOffset) = CodeOf(bindAfter, bindAfterOffset);
                 bound.After = after;
                 bound.AfterOffset = afterOffset;
+            }
+        }
+        if (bindFormat != null)
+        {
+            if (bound == null)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:format 必须和 @bind-属性 写在同一个元素上：它是这个绑定的格式", elementStart));
+            else
+            {
+                bound.Format = bindFormat;
+                bound.FormatOffset = bindFormatOffset;
+            }
+        }
+        if (bindConverter != null)
+        {
+            if (bound == null)
+                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@bind:converter 必须和 @bind-属性 写在同一个元素上：它是这个绑定用的转换器", elementStart));
+            else
+            {
+                var (converter, converterOffset) = CodeOf(bindConverter, bindConverterOffset);
+                bound.Converter = converter;
+                bound.ConverterOffset = converterOffset;
             }
         }
 

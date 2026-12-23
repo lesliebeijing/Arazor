@@ -2080,20 +2080,120 @@ internal sealed class Emitter
         }
 
         var nullableBoolean = member != null ? ArzBinder.IsNullableBoolean(member) : property == "IsChecked";
+        // How the value goes both ways where the types are known: by C#, or through text, a cast, a type test or a converter.
+        var plan = member != null ? Plan(bind, member.Type, nullableBoolean ? _binder!.Boolean : member.Type, of: true, property, property) : new ArzBinding();
+        if (plan.Broken) return;
         var target = U(bind.Target, bind.TargetOffset);
         var after = After(bind);
+        var shown = Shown(plan, target);
+        // Through text: while the control has the focus what was typed stays as typed — formatting it under the cursor ("1" as
+        // "$1.00") would end the typing —, and it is shown as the target is when the focus leaves.
+        var typed = plan.Converted && ArzBinder.IsText(member!) && _binder!.IsInput(tag.Semantic!.Type);
         Map(bind.Offset);
-        L(Effect(ctx, bind.Target, v + "." + property + " = " + target, property, bind.Offset));
+        var given = v + "." + property + " = " + shown;
+        // What the target is, read first: an effect that read it only when the control was not focused would no
+        // longer follow the target once it was.
+        L(Effect(ctx, bind.Target, typed ? "var __arzShown = " + shown + "; if (!" + v + ".IsFocused) " + v + "." + property + " = __arzShown" : given, property, bind.Offset));
+        if (typed) L(v + ".LostFocus += (__arzSender, __arzArgs) => { " + given + "; };");
         Map(bind.Offset);
         var read = v + "." + property + (nullableBoolean ? " == true" : string.Empty);
+        var written = Written(plan, read, target, after);
         if (eventName != null)
         {
-            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + target + " = " + read + ";" + after + " };");
+            L(v + "." + eventName + " += (__arzSender, __arzArgs) => { " + written + " };");
         }
         else
         {
-            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + target + " = " + read + ";" + after + " } };");
+            L(v + ".PropertyChanged += (__arzSender, __arzArgs) => { if (__arzArgs.Property == " + member!.PropertyKey + ") { " + written + " } };");
         }
+    }
+
+    /// <summary>
+    /// How the binding goes both ways (<see cref="ArzBinder.BindingOf"/>), said where it cannot; what the target's type is
+    /// is asked of the compiler, and where it cannot say, C# is left to.
+    /// </summary>
+    private ArzBinding Plan(ArzBindAttribute bind, ITypeSymbol takes, ITypeSymbol back, bool of, string takesName, string handsBack)
+    {
+        if (_binder == null) return new ArzBinding();
+        return _binder.BindingOf(_file, _binder.TypeOf(_file, bind.Target), takes, back, bind, of, takesName, handsBack, bind.TargetOffset >= 0 ? bind.TargetOffset : bind.Offset, Warn);
+    }
+
+    /// <summary>
+    /// The target as what the control is given: as it is; as text, with the format where there is one; by a numeric cast; by
+    /// the converter.
+    /// </summary>
+    private static string Shown(ArzBinding plan, string target)
+    {
+        if (plan.Forward == ArzWay.Converter) return plan.ConverterType + ".Convert(" + target + ")";
+        if (plan.Forward == ArzWay.Text)
+        {
+            var format = plan.Format is { } given ? ArzCode.Str(given) : null;
+            if (format != null && plan.Nullable) return "(" + target + ".HasValue ? " + target + ".Value.ToString(" + format + ") : null)";
+            return target + (format != null ? ".ToString(" + format + ")" : ".ToString()");
+        }
+        if (plan.Forward == ArzWay.Cast) return "(" + plan.ValueType + ")" + target + (plan.Nullable ? ".GetValueOrDefault()" : string.Empty);
+        return target;
+    }
+
+    /// <summary>
+    /// What the control hands back, written into the target where it can be: as it is; by a cast; where an object holds one
+    /// of the target's type; read from text where the text reads; by the converter, unless it throws. <paramref name="after"/>
+    /// follows the write, and comes only where there was one.
+    /// </summary>
+    private static string Written(ArzBinding plan, string read, string target, string after)
+    {
+        switch (plan.Back)
+        {
+            case ArzWay.Read: return Read(plan, read, target, after);
+            case ArzWay.Converter:
+                return "try { " + target + " = " + plan.ConverterType + ".ConvertBack(" + read + ");" + after + " } catch (global::System.FormatException) { }";
+            case ArzWay.Of:
+                return "if (" + read + " is " + plan.PatternType + " __arzParsed) { " + target + " = __arzParsed;" + after + " }"
+                    + (plan.AcceptsNull ? " else if (" + read + " is null) { " + target + " = null;" + after + " }" : string.Empty);
+            case ArzWay.Cast:
+                read = "(" + plan.TargetType + ")" + read + (plan.HandsNullable ? ".GetValueOrDefault()" : string.Empty);
+                break;
+        }
+        return target + " = " + read + ";" + after;
+    }
+
+    /// <summary>
+    /// Text read into the target, with the culture the app runs in (what the user sees is what is read back): numbers by
+    /// the culture, however they are written with <c>@bind:format</c>; dates, times and <c>Guid</c> by the format where there
+    /// is one, by the culture otherwise; <c>bool</c>, <c>char</c> and enums by name. Text that does not read — typed to half,
+    /// as "12." or "-" — writes nothing; a nullable target is made null by empty text.
+    /// </summary>
+    private static string Read(ArzBinding plan, string read, string target, string after)
+    {
+        const string culture = "global::System.Globalization.CultureInfo.CurrentCulture";
+        string parse;
+        var format = plan.Format is { } pattern ? ArzCode.Str(pattern) : string.Empty;
+        switch (plan.Form)
+        {
+            case "number": parse = plan.FormType + ".TryParse(" + read + ", global::System.Globalization.NumberStyles.Any, " + culture + ", out var __arzParsed)"; break;
+            case "nint":
+            case "bool":
+            case "char": parse = plan.FormType + ".TryParse(" + read + ", out var __arzParsed)"; break;
+            case "date":
+            case "offset":
+            case "dateOnly":
+                parse = plan.FormType + (plan.Format == null ? ".TryParse(" + read + ", " : ".TryParseExact(" + read + ", " + format + ", ") + culture
+                    + ", global::System.Globalization.DateTimeStyles.None, out var __arzParsed)";
+                break;
+            case "timeOnly":
+            case "span":
+                parse = plan.FormType + (plan.Format == null ? ".TryParse(" + read + ", " : ".TryParseExact(" + read + ", " + format + ", ") + culture + ", out var __arzParsed)";
+                break;
+            case "guid":
+                parse = plan.Format == null ? plan.FormType + ".TryParse(" + read + ", out var __arzParsed)" : plan.FormType + ".TryParseExact(" + read + ", " + format + ", out var __arzParsed)";
+                break;
+            case "enum": parse = "global::System.Enum.TryParse<" + plan.FormType + ">(" + read + ", true, out var __arzParsed)"; break;
+            default: return target + " = " + read + ";" + after;
+        }
+        var written = target + " = __arzParsed;" + after;
+        return plan.Nullable
+            ? "if (string.IsNullOrWhiteSpace(" + read + ")) { " + target + " = null;" + after + " } else if (" + parse + ") { " + written + " }"
+            : "if (" + parse + ") { " + written + " }";
     }
 
     /// <summary>
@@ -2154,17 +2254,12 @@ internal sealed class Emitter
             return;
         }
         var (value, back) = ArzBinder.TypesOfBind(member, callback);
-        // What the target is, where the compiler can say: both ways have to be a conversion C# makes by itself.
-        if (_binder.TypeOf(_file, bind.Target) is { } targetType)
-        {
-            if (!SymbolEqualityComparer.Default.Equals(targetType, value) && !_binder.Fits(targetType, value))
-                Warn("ARZ0007", "目标 (" + bind.Target + ") 是 " + targetType.ToDisplayString() + "，给不了参数 '" + property + "'（" + value.ToDisplayString() + "）", bind.TargetOffset >= 0 ? bind.TargetOffset : bind.Offset);
-            else if (back != null && !SymbolEqualityComparer.Default.Equals(back, targetType) && !_binder.Fits(back, targetType))
-                Warn("ARZ0007", "回调 '" + callback.Name + "' 交回来的是 " + back.ToDisplayString() + "，写不进目标 (" + bind.Target + "：" + targetType.ToDisplayString() + ")", bind.TargetOffset >= 0 ? bind.TargetOffset : bind.Offset);
-        }
+        // How the value goes both ways, where the types are known: by C#, or through text, a cast or a converter; said where it cannot.
+        var plan = Plan(bind, value, back ?? value, of: false, "参数 '" + property + "'", "回调 '" + callback.Name + "'");
+        if (plan.Broken) return;
 
         var target = U(bind.Target, bind.TargetOffset);
-        var given = ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + target + ")" : target;
+        var given = plan.Forward == ArzWay.Direct && ArzBinder.IsText(member) ? Rt + ".ArazorRuntime.ToText(" + target + ")" : Shown(plan, target);
         Map(bind.Offset);
         L(Effect(ctx, bind.Target, Assign(v, member, given), property, bind.Offset));
 
@@ -2173,7 +2268,8 @@ internal sealed class Emitter
         var last = "__arzArg" + (invoke.Parameters.Length - 1);
         var parameters = string.Join(", ", invoke.Parameters.Select((parameter, i) => parameter.Type.ToDisplayString() + " __arzArg" + i));
         Map(bind.Offset);
-        L(v + "." + callback.Name + " = " + (ArzBinder.ReturnsTask(callbackType) ? "async " : string.Empty) + "(" + parameters + ") => { " + target + " = " + last + ";" + After(bind) + " };");
+        L(v + "." + callback.Name + " = " + (ArzBinder.ReturnsTask(callbackType) ? "async " : string.Empty) + "(" + parameters + ") => { "
+            + Written(plan, last, target, After(bind)) + " };");
     }
 
     /// <summary>What <c>@bind:after</c> says, to go after the target was written: a method's name is called, statements end with a ";".</summary>

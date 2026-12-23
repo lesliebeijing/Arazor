@@ -1,0 +1,57 @@
+@*
+  Every way a binding converts: text written in a format and read back (numbers, a date, nullable), a numeric cast
+  (Slider.Value), an object holding what the target is (ListBox.SelectedItem), a converter, and a component whose
+  parameter is text while the target is not.
+*@
+<StackPanel Spacing="4">
+    <TextBox Name="count" @bind-Text="_count" @bind:format="N0" />
+    <TextBox Name="ratio" @bind-Text="_ratio" />
+    <TextBox Name="when" @bind-Text="_when" @bind:format="yyyy-MM-dd" />
+    <TextBox Name="maybe" @bind-Text="_maybe" />
+    <TextBox Name="maybeDay" @bind-Text="_maybeDay" @bind:format="yyyy-MM-dd" />
+    <TextBox Name="plain" @bind-Text="_plain" />
+    <TextBox Name="money" @bind-Text="_money" @bind:converter="MoneyConverter" />
+    <Slider Name="level" @bind-Value="_level" />
+    <ListBox Name="pick" ItemsSource="@_entries" @bind-SelectedItem="_picked" />
+    <NameBox Name="viaComponent" @bind-Value="_count" @bind:format="N0" />
+</StackPanel>
+
+@code {
+    public sealed class Entry
+    {
+        public Entry(string name) => Name = name;
+        public string Name { get; }
+    }
+
+    [State] internal int _count = 1234;
+    [State] internal double _ratio = 1.5;
+    [State] internal DateTime _when = new DateTime(2026, 12, 23);
+    [State] internal int? _maybe;
+    [State] internal DateTime? _maybeDay;
+    [State] internal string _plain = "";
+    [State] internal Money _money = new(12.5m);
+    [State] internal int _level = 3;
+    [State] internal Entry? _picked;
+    internal readonly List<Entry> _entries = new() { new("first"), new("second") };
+
+    public int Count => _count;
+    public double Ratio => _ratio;
+    public DateTime When => _when;
+    public int? Maybe => _maybe;
+    public DateTime? MaybeDay => _maybeDay;
+    public string Plain => _plain;
+    public Money Money => _money;
+    public int Level => _level;
+    public Entry? Picked => _picked;
+    public List<Entry> Entries => _entries;
+
+    public void SetCount(int value) => _count = value;
+    public void SetWhen(DateTime value) => _when = value;
+    public void SetMaybe(int? value) => _maybe = value;
+    public void SetLevel(int value) => _level = value;
+    public void SetPicked(Entry? value) => _picked = value;
+    public void SetPlain(string value) => _plain = value;
+    public void SetRatio(double value) => _ratio = value;
+    public void SetMaybeDay(DateTime? value) => _maybeDay = value;
+    public void SetMoney(Money value) => _money = value;
+}

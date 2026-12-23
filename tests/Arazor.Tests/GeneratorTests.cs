@@ -1226,6 +1226,115 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_binding_between_two_types_goes_through_text_a_cast_a_type_test_or_a_converter()
+    {
+        const string page = """
+            <StackPanel>
+                <TextBox @bind-Text="_count" @bind:format="N0" />
+                <TextBox @bind-Text="_when" @bind:format="yyyy-MM-dd" />
+                <TextBox @bind-Text="_maybe" />
+                <Slider @bind-Value="_count" />
+                <ListBox ItemsSource="@_rows" @bind-SelectedItem="_pick" />
+                <TextBox @bind-Text="_money" @bind:converter="MoneyConverter" />
+            </StackPanel>
+            @code {
+                public readonly struct Money { public Money(decimal amount) => Amount = amount; public decimal Amount { get; } }
+                public static class MoneyConverter
+                {
+                    public static string Convert(Money value) => value.Amount.ToString("0.00");
+                    public static Money ConvertBack(string text) => new(decimal.Parse(text));
+                }
+                [State] private int _count;
+                [State] private DateTime _when;
+                [State] private int? _maybe;
+                [State] private Item? _pick;
+                public sealed class Item { }
+                [State] private Money _money;
+                private List<object> _rows = new();
+            }
+            """;
+        var run = Run(true, ("/src/Page.arazor", page));
+        Assert.Empty(Errors(run));
+        var code = run.Generated;
+
+        // Text: shown with the format, read back by the culture; while the control has the focus what was typed stays.
+        AssertCode(@"var __arzShown = _count\.ToString\(""N0""\); if \(!__c\d+\.IsFocused\) __c\d+\.Text = __arzShown;", code);
+        AssertCode(@"__c\d+\.LostFocus \+= \(__arzSender, __arzArgs\) => \{ __c\d+\.Text = _count\.ToString\(""N0""\); \};", code);
+        AssertCode(@"if \(int\.TryParse\(__c\d+\.Text, global::System\.Globalization\.NumberStyles\.Any, global::System\.Globalization\.CultureInfo\.CurrentCulture, out var __arzParsed\)\) \{ _count = __arzParsed; \}", code);
+        // A date reads by its format, and not by another one.
+        AssertCode(@"global::System\.DateTime\.TryParseExact\(__c\d+\.Text, ""yyyy-MM-dd"", global::System\.Globalization\.CultureInfo\.CurrentCulture, global::System\.Globalization\.DateTimeStyles\.None, out var __arzParsed\)", code);
+        // A nullable target is cleared by empty text.
+        AssertCode(@"if \(string\.IsNullOrWhiteSpace\(__c\d+\.Text\)\) \{ _maybe = null; \} else if \(int\.TryParse", code);
+        // A number read from a double is a cast.
+        AssertCode(@"__c\d+\.ValueChanged \+= \(__arzSender, __arzArgs\) => \{ _count = \(int\)__c\d+\.Value; \};", code);
+        // What an object holds: a type test, and no value clears a target that takes none.
+        AssertCode(@"if \(__c\d+\.SelectedItem is global::[\w.]+\.Item __arzParsed\) \{ _pick = __arzParsed; \} else if \(__c\d+\.SelectedItem is null\) \{ _pick = null; \}", code);
+        // The converter's two methods, and text it cannot read writes nothing.
+        AssertCode(@"var __arzShown = global::[\w.]+\.MoneyConverter\.Convert\(_money\);", code);
+        AssertCode(@"__c\d+\.LostFocus \+= \(__arzSender, __arzArgs\) => \{ __c\d+\.Text = global::[\w.]+\.MoneyConverter\.Convert\(_money\); \};", code);
+        AssertCode(@"try \{ _money = global::[\w.]+\.MoneyConverter\.ConvertBack\(__c\d+\.Text\); \} catch \(global::System\.FormatException\) \{ \}", code);
+    }
+
+    [Fact]
+    public void What_is_wrong_with_a_conversion_in_a_binding_is_said()
+    {
+        const string code = """
+
+            @code {
+                public readonly struct Money { public Money(decimal amount) => Amount = amount; public decimal Amount { get; } }
+                public enum Kind { A, B }
+                public static class Good
+                {
+                    public static string Convert(Money value) => value.Amount.ToString("0.00");
+                    public static Money ConvertBack(string text) => new(decimal.Parse(text));
+                }
+                public static class NoBack { public static string Convert(Money value) => ""; }
+                public static class NoForward { public static Money ConvertBack(string text) => default; }
+                public static class WrongBack { public static string Convert(Money value) => ""; public static int ConvertBack(string text) => 0; }
+                public static class WrongForward { public static int Convert(Money value) => 0; public static Money ConvertBack(string text) => default; }
+                [State] private Money _money;
+                [State] private int _count;
+                [State] private bool _flag;
+                [State] private Kind _kind;
+                [State] private string _text = "";
+            }
+            """;
+
+        Diagnostic One(string markup, string id, params string[] words)
+        {
+            var said = Assert.Single(Run(true, ("/src/Page.arazor", markup + code)).Diagnostics,
+                diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Id == id);
+            foreach (var word in words) Assert.Contains(word, said.GetMessage().ToString());
+            return said;
+        }
+
+        // A format is for a binding with a string side, and only for a kind of text that has one.
+        One("<CheckBox @bind-IsChecked=\"_flag\" @bind:format=\"N0\" />", "ARZ0002", "@bind:format", "string");
+        One("<TextBox @bind-Text=\"_flag\" @bind:format=\"N0\" />", "ARZ0002", "bool", "枚举");
+        One("<TextBox @bind-Text=\"_kind\" @bind:format=\"N0\" />", "ARZ0002", "枚举");
+        // Format and converter both say how the text is: one of them.
+        One("<TextBox @bind-Text=\"_money\" @bind:format=\"N0\" @bind:converter=\"Good\" />", "ARZ0002", "@bind:format", "@bind:converter");
+        // A converter is a type with both methods, taking and returning what the binding is.
+        One("<TextBox @bind-Text=\"_money\" @bind:converter=\"Missing\" />", "ARZ0005", "找不到类型", "Missing");
+        One("<TextBox @bind-Text=\"_money\" @bind:converter=\"NoBack\" />", "ARZ0007", "ConvertBack");
+        One("<TextBox @bind-Text=\"_money\" @bind:converter=\"NoForward\" />", "ARZ0007", "Convert");
+        One("<TextBox @bind-Text=\"_money\" @bind:converter=\"WrongBack\" />", "ARZ0007", "ConvertBack", "int");
+        One("<TextBox @bind-Text=\"_money\" @bind:converter=\"WrongForward\" />", "ARZ0007", "Convert", "int");
+        // A value it cannot read is no error at compile time, but its methods still have to fit the types.
+        One("<TextBox @bind-Text=\"_count\" @bind:converter=\"Good\" />", "ARZ0007", "Good", "Money");
+        // The two are of a binding written on the same element, and need a value.
+        var noBinding = Assert.Single(Run(true, ("/src/Page.arazor", "<TextBox @bind:format=\"N0\" />" + code)).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Id == "ARZ0002");
+        Assert.Contains("@bind:format", noBinding.GetMessage().ToString());
+        var noBindingConverter = Assert.Single(Run(true, ("/src/Page.arazor", "<TextBox @bind:converter=\"Good\" />" + code)).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Id == "ARZ0002");
+        Assert.Contains("@bind:converter", noBindingConverter.GetMessage().ToString());
+        One("<TextBox @bind-Text=\"_count\" @bind:format=\"\" />", "ARZ0002", "@bind:format", "格式字符串");
+        One("<TextBox @bind-Text=\"_count\" @bind:converter=\"\" />", "ARZ0002", "@bind:converter", "类型名");
+        One("<TextBox @bind-Text=\"_text\" @bind:nope=\"x\" />", "ARZ0002", "@bind:nope", "event", "after", "format", "converter");
+    }
+
+    [Fact]
     public void Inline_text_children_become_native_inline_objects_not_child_controls()
     {
         const string source = """

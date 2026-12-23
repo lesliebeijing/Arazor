@@ -91,6 +91,18 @@ internal sealed class ArzBindAttribute : ArzAttribute
 
     /// <summary>Where <see cref="Target"/> starts in the file, or -1 when the target is not the file's own text.</summary>
     public int TargetOffset = -1;
+
+    /// <summary>What <c>@bind:format</c> says: the format the string side of the binding is written with, and read by where the type reads by one.</summary>
+    public string? Format;
+
+    /// <summary>Where <see cref="Format"/> starts in the file, or -1 when it is not the file's own text.</summary>
+    public int FormatOffset = -1;
+
+    /// <summary>What <c>@bind:converter</c> names, as written: a class with a static <c>Convert</c> and <c>ConvertBack</c>.</summary>
+    public string? Converter;
+
+    /// <summary>Where <see cref="Converter"/> starts in the file, or -1 when it is not the file's own text.</summary>
+    public int ConverterOffset = -1;
 }
 
 internal sealed class ArzDirectiveAttribute : ArzAttribute

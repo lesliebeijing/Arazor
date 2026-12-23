@@ -20,6 +20,9 @@ internal static class ArzTarget
     /// <summary>What a tag can be. Below it a <c>[Content]</c> property is looked for that says where children go.</summary>
     public const string Control = "Avalonia.Controls.Control";
 
+    /// <summary>A control the user types in (a <c>TextBox</c>): a binding across text keeps what was typed while it has the focus.</summary>
+    public const string InputElement = "Avalonia.Input.InputElement";
+
     /// <summary>Whose <c>Children</c> makes a tag a panel; generated code casts to it to add controls there.</summary>
     public const string Panel = "Avalonia.Controls.Panel";
 

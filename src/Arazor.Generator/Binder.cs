@@ -131,6 +131,75 @@ internal sealed class ArzTypeArgument
 }
 
 /// <summary>A resolved settable property (plain or attached).</summary>
+/// <summary>How one way of a binding goes between its target and what it is bound to.</summary>
+internal enum ArzWay
+{
+    /// <summary>C# converts by itself: the value as it is.</summary>
+    Direct,
+
+    /// <summary>Written as text: <c>ToString()</c>, with the format where there is one.</summary>
+    Text,
+
+    /// <summary>Read from text, where it reads; where it does not (typed to half, as "12."), nothing is written.</summary>
+    Read,
+
+    /// <summary>A numeric cast.</summary>
+    Cast,
+
+    /// <summary>What an <c>object</c> holds, where it holds a <c>T</c>.</summary>
+    Of,
+
+    /// <summary>By the converter the binding names.</summary>
+    Converter,
+}
+
+/// <summary>
+/// The two ways of a binding (<see cref="ArzWay"/>), found where the types are known (<see cref="ArzBinder.BindingOf"/>):
+/// from the target to what the control or the component takes, and back from what it hands back.
+/// </summary>
+internal sealed class ArzBinding
+{
+    public ArzWay Forward = ArzWay.Direct;
+
+    public ArzWay Back = ArzWay.Direct;
+
+    /// <summary>True where a way was asked for that cannot be: said of it, and nothing of the binding is emitted.</summary>
+    public bool Broken;
+
+    /// <summary>The format of <c>@bind:format</c>, when there is one.</summary>
+    public string? Format;
+
+    /// <summary>The kind of text the target has (<see cref="ArzBinder.FormOf"/>) when a way goes through text: a number, a date…</summary>
+    public string? Form;
+
+    /// <summary>The target's type without its null, as generated code writes it, when a way goes through text: what formats, what parses.</summary>
+    public string FormType = "";
+
+    /// <summary>True when the target is nullable and a way goes through text: empty text is null.</summary>
+    public bool Nullable;
+
+    /// <summary>The target's type as it is written, for a cast.</summary>
+    public string TargetType = "";
+
+    /// <summary>The target's type as a type test writes it (no null: a pattern cannot say <c>int?</c>).</summary>
+    public string PatternType = "";
+
+    /// <summary>What the control takes, as it is written, for a cast.</summary>
+    public string ValueType = "";
+
+    /// <summary>The converter of <c>@bind:converter</c>, as it is written.</summary>
+    public string ConverterType = "";
+
+    /// <summary>True when what hands the value back is nullable (<c>IsChecked</c> of a <c>CheckBox</c>): a cast reads its value or the default.</summary>
+    public bool HandsNullable;
+
+    /// <summary>True when the target takes null: an <c>object</c> that holds none of its type clears it.</summary>
+    public bool AcceptsNull;
+
+    /// <summary>True when either way is not <see cref="ArzWay.Direct"/>.</summary>
+    public bool Converted => Forward != ArzWay.Direct || Back != ArzWay.Direct;
+}
+
 internal sealed class ArzMember
 {
     public string Name = "";
@@ -224,6 +293,7 @@ internal sealed class ArzBinder
     private readonly INamedTypeSymbol? _transform;
     private readonly INamedTypeSymbol? _image;
     private readonly INamedTypeSymbol? _inline;
+    private readonly INamedTypeSymbol? _inputElement;
     private readonly INamedTypeSymbol? _classes;
     private readonly INamedTypeSymbol? _host;
     private readonly INamedTypeSymbol? _template;
@@ -261,6 +331,7 @@ internal sealed class ArzBinder
         _transform = merged.GetTypeByMetadataName(ArzTarget.Transform);
         _image = merged.GetTypeByMetadataName(ArzTarget.Image);
         _inline = merged.GetTypeByMetadataName(ArzTarget.Inline);
+        _inputElement = merged.GetTypeByMetadataName(ArzTarget.InputElement);
         _classes = merged.GetTypeByMetadataName(ArzTarget.Classes);
         _host = merged.GetTypeByMetadataName("Arazor.Runtime.ArazorHost");
         _template = merged.GetTypeByMetadataName("Arazor.Runtime.Template`1");
@@ -599,6 +670,12 @@ internal sealed class ArzBinder
     /// <summary>Avalonia's inline document types (Run, Span/Bold/Italic/Underline, LineBreak).</summary>
     public bool IsInlineType(ITypeSymbol? type)
         => type is INamedTypeSymbol named && _inline != null && DerivesFrom(named, _inline);
+
+    /// <summary><c>bool</c>, as what a nullable <c>IsChecked</c> reads as once compared (<c>== true</c>).</summary>
+    public ITypeSymbol Boolean => _compilation.GetSpecialType(SpecialType.System_Boolean);
+
+    /// <summary>True of a control the user types in (Avalonia's <c>InputElement</c>): a converted binding to its text leaves what was typed as it is while it has the focus.</summary>
+    public bool IsInput(ITypeSymbol? type) => type is INamedTypeSymbol named && _inputElement != null && DerivesFrom(named, _inputElement);
 
     /// <summary>The target accepts an <c>Avalonia.Media.IImage</c> (for example Image.Source).</summary>
     public bool IsImageType(ITypeSymbol? type)
@@ -1305,6 +1382,195 @@ internal sealed class ArzBinder
     /// <summary>The parameters a value bound on a component is given to and taken from: of <c>Xxx</c>, what it is set with; of the callback, what it hands back (its last parameter).</summary>
     public static (ITypeSymbol Value, ITypeSymbol? Back) TypesOfBind(ArzMember member, ArzMember? callback)
         => (WithoutNull(member.Type), callback?.Type is INamedTypeSymbol { DelegateInvokeMethod: { Parameters.Length: > 0 } invoke } ? WithoutNull(invoke.Parameters[invoke.Parameters.Length - 1].Type) : null);
+
+    /// <summary>A type as it is said in a message: <c>int</c>, <c>DateTime</c>, <c>ImageEntry</c>.</summary>
+    private static readonly SymbolDisplayFormat Short = SymbolDisplayFormat.MinimallyQualifiedFormat;
+
+    /// <summary>A type as generated code writes it in a type position: <c>int</c>, <c>int?</c>, <c>global::App.ImageEntry?</c>.</summary>
+    private static readonly SymbolDisplayFormat Declared = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    private static bool Numeric(ITypeSymbol type)
+        => WithoutNull(type).SpecialType is SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16
+            or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_IntPtr
+            or SpecialType.System_UIntPtr or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
+    private static bool IsSystem(ITypeSymbol type, string name)
+        => type is INamedTypeSymbol named && named.MetadataName == name && named.ContainingNamespace is { Name: "System", ContainingNamespace.IsGlobalNamespace: true };
+
+    /// <summary>
+    /// What kind of text a type is written as and read as (<see cref="ArzBinding.Form"/>): numbers, dates and times, <c>Guid</c>,
+    /// <c>bool</c>, <c>char</c> and enums; null for a type that has no text form of its own.
+    /// </summary>
+    public static string? FormOf(ITypeSymbol type)
+    {
+        type = WithoutNull(type);
+        if (Numeric(type)) return type.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr ? "nint" : "number";
+        if (type.SpecialType == SpecialType.System_DateTime) return "date";
+        if (IsSystem(type, "TimeSpan")) return "span";
+        if (type.SpecialType == SpecialType.System_Boolean) return "bool";
+        if (type.SpecialType == SpecialType.System_Char) return "char";
+        if (type.TypeKind == TypeKind.Enum) return "enum";
+        if (IsSystem(type, "DateTimeOffset")) return "offset";
+        if (IsSystem(type, "DateOnly")) return "dateOnly";
+        if (IsSystem(type, "TimeOnly")) return "timeOnly";
+        if (IsSystem(type, "Guid")) return "guid";
+        return null;
+    }
+
+    /// <summary>True of a kind of text that takes a format string (<c>@bind:format</c>): everything but <c>bool</c>, <c>char</c> and enums.</summary>
+    public static bool TakesFormat(string form) => form is not ("bool" or "char" or "enum");
+
+    private const string HowConverter = "数字、日期时间、布尔、枚举、Guid、char 能直接绑；别的类型写 @bind:converter=\"类型名\"（一个类，里面有静态的 Convert 和 ConvertBack）";
+
+    /// <summary>
+    /// How a binding goes both ways between its target and what it is bound to, where the types are known: by C# itself
+    /// where it converts; through the string form where one side is a string — written with the format of
+    /// <c>@bind:format</c>, read by it where the type reads by one and by the culture otherwise; typed to half, nothing is
+    /// written —; by a numeric cast; by the type test of what an <c>object</c> holds (<paramref name="of"/>: the
+    /// <c>SelectedItem</c> of a list, a thing the component's callback hands back is not); or by the converter the binding
+    /// names (<c>@bind:converter</c>: a class with a static <c>Convert</c> taking the target and a static <c>ConvertBack</c>
+    /// taking what the control hands back, which throws <c>FormatException</c> for text that does not read). What cannot be
+    /// is said through <paramref name="say"/>, at the target or the attribute that asked for it, and the binding is
+    /// <see cref="ArzBinding.Broken"/>. <paramref name="target"/> null: nothing is known of the types, and nothing is said.
+    /// </summary>
+    /// <param name="value">What the control's property, or the component's parameter, takes.</param>
+    /// <param name="back">What hands the value back: the type of what is read from the property, or of the callback's last parameter.</param>
+    /// <param name="takes">What it is bound to, for the messages: <c>TextBox.Text</c>, or <c>参数 'Value'</c>.</param>
+    /// <param name="handsBack">What hands it back, for the messages: the same, or <c>回调 'ValueChanged'</c>.</param>
+    public ArzBinding BindingOf(ArzFile file, ITypeSymbol? target, ITypeSymbol value, ITypeSymbol back, ArzBindAttribute bind, bool of, string takes, string handsBack,
+        int targetOffset, Action<string, string, int> say)
+    {
+        var plan = new ArzBinding { Format = bind.Format, ValueType = value.ToDisplayString(Declared) };
+        if (bind.Format != null && bind.Converter != null) say("ARZ0002", "@bind:format 和 @bind:converter 写一个就行：转换器自己定格式", bind.FormatOffset);
+        if (bind.Converter is { } named)
+        {
+            var at = bind.ConverterOffset >= 0 ? bind.ConverterOffset : bind.Offset;
+            if (TypeAsWritten(file, named) is not { } looked)
+            {
+                say("ARZ0005", "@bind:converter：找不到类型 '" + named + "'", at);
+                plan.Broken = true;
+                return plan;
+            }
+            if (looked is not INamedTypeSymbol converter)
+            {
+                say("ARZ0002", "@bind:converter '" + named + "' 是类型参数，不是类：转换器是一个类，里面有静态的 Convert 和 ConvertBack", at);
+                plan.Broken = true;
+                return plan;
+            }
+            plan.ConverterType = converter.ToDisplayString(Fq);
+            plan.Forward = plan.Back = ArzWay.Converter;
+            if (target != null)
+            {
+                var said = converter.ToDisplayString(Short);
+                var forward = Method(converter, "Convert", target, value, said, "把目标 (" + bind.Target + ") 变成 " + takes + " 要的", say, at);
+                plan.Broken = forward == null
+                    || Method(converter, "ConvertBack", back, target, said, "把 " + handsBack + " 的值变成目标 (" + bind.Target + ") 的类型 " + target.ToDisplayString(Short), say, at) == null;
+            }
+            return plan;
+        }
+        if (target == null) return plan;
+        plan.TargetType = target.ToDisplayString(Declared);
+        plan.PatternType = WithoutNull(target).WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(Declared);
+        plan.Nullable = target.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+        plan.AcceptsNull = plan.Nullable || target.IsReferenceType;
+
+        // The target goes to what the control takes.
+        if (value.SpecialType == SpecialType.System_String && target.SpecialType != SpecialType.System_String)
+        {
+            if (FormOf(target) is not { } form)
+            {
+                say("ARZ0007", "目标 (" + bind.Target + ") 是 " + target.ToDisplayString(Short) + "，" + takes + " 是 string：" + HowConverter, targetOffset);
+                plan.Broken = true;
+                return plan;
+            }
+            plan.Forward = ArzWay.Text;
+            plan.Form = form;
+            plan.FormType = WithoutNull(target).ToDisplayString(Declared);
+        }
+        else if (!Fits(target, value) || (plan.Nullable && value.IsValueType && value.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T))
+        {
+            if (!Numeric(target) || !Numeric(value))
+            {
+                say("ARZ0007", "目标 (" + bind.Target + ") 是 " + target.ToDisplayString(Short) + "，给不了 " + takes + "（" + value.ToDisplayString(Short) + "）：" + HowConverter, targetOffset);
+                plan.Broken = true;
+                return plan;
+            }
+            plan.Forward = ArzWay.Cast;
+        }
+
+        // What hands it back goes to the target.
+        if (back.SpecialType == SpecialType.System_String && target.SpecialType != SpecialType.System_String)
+        {
+            var form = plan.Form ?? FormOf(target);
+            if (form == null)
+            {
+                say("ARZ0007", handsBack + " 是 string，写不进目标 (" + bind.Target + "：" + target.ToDisplayString(Short) + ")：" + HowConverter, targetOffset);
+                plan.Broken = true;
+                return plan;
+            }
+            plan.Form = form;
+            plan.FormType = WithoutNull(target).ToDisplayString(Declared);
+            plan.Back = ArzWay.Read;
+        }
+        else if (!Fits(back, target) || (plan.Nullable && back.IsValueType && back.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T))
+        {
+            var nullableBack = back.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+            var inner = nullableBack ? ((INamedTypeSymbol)back).TypeArguments[0] : back;
+            if (nullableBack && !plan.Nullable && (Fits(inner, target) || (Numeric(inner) && Numeric(target))))
+            {
+                plan.Back = ArzWay.Cast;
+                plan.HandsNullable = true;
+            }
+            else if (Numeric(inner) && Numeric(target)) plan.Back = ArzWay.Cast;
+            else if (of && back.SpecialType == SpecialType.System_Object) plan.Back = ArzWay.Of;
+            else
+            {
+                say("ARZ0007", handsBack + " 是 " + back.ToDisplayString(Short) + "，写不进目标 (" + bind.Target + "：" + target.ToDisplayString(Short) + ")：" + HowConverter, targetOffset);
+                plan.Broken = true;
+                return plan;
+            }
+        }
+        if (bind.Format != null)
+        {
+            var at = bind.FormatOffset >= 0 ? bind.FormatOffset : bind.Offset;
+            if (plan.Forward != ArzWay.Text && plan.Back != ArzWay.Read)
+                say("ARZ0002", "@bind:format 用在一边是 string 的绑定上（TextBox.Text 这类）：这里 " + takes + " 是 " + value.ToDisplayString(Short) + "，目标是 " + target.ToDisplayString(Short), at);
+            else if (!TakesFormat(plan.Form!))
+                say("ARZ0002", "@bind:format：bool、char、枚举没有格式可写（数字、日期时间、Guid 有）", at);
+        }
+        return plan;
+    }
+
+    /// <summary>
+    /// The converter's method of that name: static, public, taking one value of the type it is given and returning what is
+    /// asked for; of several, the one that does. Null where there is none, or where it does not fit — said then, with
+    /// <paramref name="forWhat"/> as what it is for.
+    /// </summary>
+    private IMethodSymbol? Method(INamedTypeSymbol converter, string name, ITypeSymbol given, ITypeSymbol result, string said, string forWhat, Action<string, string, int> say, int at)
+    {
+        var methods = converter.GetMembers(name).OfType<IMethodSymbol>()
+            .Where(method => method.IsStatic && method.TypeParameters.Length == 0 && method.Parameters.Length == 1 && IsAccessible(method.DeclaredAccessibility)).ToArray();
+        if (methods.Length == 0)
+        {
+            say("ARZ0007", "@bind:converter '" + said + "' 上没有静态方法 " + name + "(" + given.ToDisplayString(Short) + ")，" + forWhat
+                + "：转换器是一个类，里面有静态的 Convert 和 ConvertBack，各一个参数", at);
+            return null;
+        }
+        foreach (var method in methods)
+        {
+            if (Fits(given, method.Parameters[0].Type) && Fits(method.ReturnType, result)) return method;
+        }
+        var taking = methods.FirstOrDefault(method => Fits(given, method.Parameters[0].Type));
+        if (taking != null)
+        {
+            say("ARZ0007", "@bind:converter '" + said + "' 的 " + name + " 返回 " + taking.ReturnType.ToDisplayString(Short) + "，给不了 " + result.ToDisplayString(Short) + "，" + forWhat, at);
+            return null;
+        }
+        var first = methods[0];
+        say("ARZ0007", "@bind:converter '" + said + "' 的 " + name + "(" + first.Parameters[0].Type.ToDisplayString(Short) + ") 收不了 " + given.ToDisplayString(Short) + "，" + forWhat, at);
+        return null;
+    }
 
     /// <summary>The type an expression written in the markup has, where the compiler can say: null for an error type, or where it cannot.</summary>
     public ITypeSymbol? TypeOf(ArzFile file, string text)

@@ -295,8 +295,8 @@
     },
 
     "name-directive-attribute": {
-      "comment": "@bind:event=\"TextChanged\", @slot=\"Header\", @content=\"Items\", @template=\"row\", @autofocus: the value names something.",
-      "begin": "(@)(bind:event|slot|content|template|autofocus)\\b",
+      "comment": "@bind:event=\"TextChanged\", @bind:after=\"Recount()\", @bind:format=\"N0\", @bind:converter=\"MoneyText\", @slot=\"Header\", @content=\"Items\", @template=\"row\", @autofocus: the value names something.",
+      "begin": "(@)(bind:(?:event|after|format|converter)|slot|content|template|autofocus)\\b",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.transition.arazor" },
         "2": { "name": "keyword.control.directive.arazor" }

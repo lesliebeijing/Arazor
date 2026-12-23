@@ -586,7 +586,8 @@ string? name = await Dialog.Show(this, new NamePrompt()).Result as string;
 - **泛型组件：`@typeparam`。** 以前带模板参数的组件只能把行的类型写死成一种。现在文件顶上写 `@typeparam TItem`，生成的类就是 `class Picker<TItem>`，`@code` 里参数、状态、派生值都能用它；store 也可以带类型参数。用的地方写 `<Picker TItem="TodoItem" Value="@Selected" />`，或者什么都不写，由生成器推：看标签上别的参数给的值——参数的类型就是 `TItem`（`Value="@Selected"`），或者带着它（`IList<TItem>`、`Template<TItem>`、`@bind-Value` 也算）；推不出来、或者两处推出来的不一样报 `ARZ0018`。IDE 里标签悬停成泛型类，`TItem="int"` 能悬停、跳转定义、查找引用、重命名，标签名后面把类型参数和参数一起补全。热重载下它和别的组件不一样：改泛型组件自己的文件，`dotnet watch` 要重启应用（.NET 的热重载换不出带类型参数的新类型，原因写在 README「泛型组件」里），改用它的地方照旧。
 - **这个 effect 为什么又跑了。** `Rx.EffectLog = Console.Out;` 设一次，每次运行写一行：哪个 effect、第几次运行、因为哪个状态变了（从什么变成什么）、或者哪个对象报告了变化、还是第一次运行或者被人手动 `Run()` 的，末尾是它这次读了什么。生成器给它做出来的状态、派生值、effect 都起了名，行里写的就是 `count`、`Selected`、`Text@17` 这样的名字。最常见的那种“明明没变却重跑了”——列表换成了新的一个，条目都一样——一眼能看出来：两边的号码不同。没设置时不写，也不为它多存什么。
 
-这一版还没有的：选择器的 `Or` / `Not`；`@bind` 的转换器和格式化字符串；泛型组件的 `where` 约束的写法（现在写进手写的 partial 类）；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
+- **`@bind` 的格式和转换：`@bind:format` 与 `@bind:converter`。** 以前两边的类型必须一样：`TextBox.Text` 是 string，数字得自己转成 string 再存。现在文本和数字、日期时间、`Guid`、`bool`、`char`、枚举直接绑：写出去是 `ToString()`，`@bind:format="N0"` / `yyyy-MM-dd` 交给 `ToString(格式)`，读回来按 `CultureInfo.CurrentCulture` 解析。没输完的 `12.`、写错的日期什么都不写（目标原样，`@bind:after` 也不跑）；可空目标被空文本清成 null；输入框有焦点时目标变了不往框里写（否则 `1` 被 `N0` 改成 `1.00`，光标跳走），失去焦点时再按格式显示。数字窄化（`Slider.Value` 的 double 到 int）用强制转换，`ListBox.SelectedItem` 这种 `object` 用类型判断（没有选中就清空）。自己的类型写 `@bind:converter="类型名"`：静态 `Convert` / `ConvertBack` 两个方法，读不了的文本抛 `FormatException`。组件上的 `@bind-Value` 也按这些规则转；两个类型怎么也对不上是编译期 `ARZ0007`。语言服务会补全 `@bind:format` / `@bind:converter`，悬停有说明。
+这一版还没有的：选择器的 `Or` / `Not`；泛型组件的 `where` 约束的写法（现在写进手写的 partial 类）；真实输入法、多显示器切换这些只有真桌面能验证的部分，仍然是一份手工清单。
 
 ## 进一步阅读
 

@@ -316,7 +316,7 @@ Lambda 可以使用 `async`。事件处理器在生成代码里订阅控件事�
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | 控件类型的默认属性，例如 `ListBox`、`TabControl` 的 `SelectedIndex` |
 
-绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。`@bind-...` 也能写在自定义组件上，条件是组件有 `Xxx` 参数和 `XxxChanged` 回调（见第 9.2 节）；`@bind` 目前不支持格式化字符串和转换器。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
+绑定目标必须是一个可读写的成员，例如 `[State]` 或模型对象的属性。文本和数字、日期之间可以直接绑；`@bind:format` 写文本的格式（例如 `@bind:format="N0"`），`@bind:converter` 写自己的转换器类型（见 README 的[绑定的格式与转换](README.md#绑定的格式与转换)）。`@bind-...` 也能写在自定义组件上，条件是组件有 `Xxx` 参数和 `XxxChanged` 回调（见第 9.2 节）。组件之间的传值请用下一节的 `[Param]` 和后面的回调。
 
 `@bind` 和 `@onXxx` 的区别是：`@bind` 同时处理「控件 → 状态」和「状态 → 控件」两个方向；`@onXxx` 只处理控件事件发生时的调用。
 
@@ -730,7 +730,7 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 
 - `@bind` 不写参数名时，绑组件里唯一带这种回调的参数。
 - 回调返回 `Task` / `ValueTask` 也可以，生成的处理器是 `async` 的。
-- `@bind` 仍然没有格式化字符串和转换器：要转换的值在组件里转好，再交回去。
+- 文本和别的类型（数字、日期…）之间生成器自己转换；`@bind:format` 和 `@bind:converter` 在控件和组件上都能写，规则见 README 的[绑定的格式与转换](README.md#绑定的格式与转换)。
 
 ## 10. 布局与样式
 
@@ -915,7 +915,7 @@ dotnet run
 | 想写右键菜单，或要一个确认框 | `<ContextMenu>` 写成元素的子元素就是它的右键菜单（见第 6.2 节）；确认、输入、提示用 `Dialog.Confirm` / `Prompt` / `Message`（见第 9.1 节） |
 | 改了字段，界面没反应 | 字段/属性没有标 `[State]`，或者只是普通的 C# 成员；集合用了 `List<T>` 而不是 `ReactiveList<T>`；列表项没有发属性变更通知 |
 | 点了按钮没有反应 | 事件漏写或写错了 `@onClick`；控件上不存在这个事件（例如 `Border` 没有 `Click`，要用指针事件） |
-| `@bind` 不生效 | 绑定目标不是可读写的成员；或者试图用 `@bind` 绑定组件参数、格式化字符串或转换器——这些当前不支持 |
+| `@bind` 不生效 | 绑定目标不是可读写的成员；或者两边的类型之间没有转换（报 `ARZ0007`：文本和数字、日期等可以，别的类型写 `@bind:converter`） |
 | 想写 `@for (int i = 0; ...)` | 当前不支持经典 `@for`，改用 `@foreach (var i in Enumerable.Range(0, n))` |
 | 写了 `@page`、`@inject`、`@layout` | 这些是 Blazor 专有指令，Arazor 没有 RenderTree、依赖注入容器和路由，会明确报错 |
 | 想在标记里写 `{Binding}`、`{StaticResource}`、`{OnPlatform}` | 不支持。样式写在 `@style` 块里（见第 10 节），资源、转换器用 C# 构造后传入 |

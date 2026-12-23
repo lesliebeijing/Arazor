@@ -316,7 +316,7 @@ Use `@bind-PropertyName` to write an input control's value back to state:
 | `@bind-IsChecked="item.Done"` | `CheckBox.IsChecked` |
 | `@bind="ThemeIndex"` | The control type's default property, such as `ListBox` or `TabControl`'s `SelectedIndex` |
 
-The binding target must be a readable and writable member, such as a `[State]` member or a model property. `@bind-...` can be written on a custom component too, when the component has an `Xxx` parameter and an `XxxChanged` callback (see Section 9.2); `@bind` does not support format strings or converters yet. To pass values between components, use `[Param]` in the next section and callbacks after that.
+The binding target must be a readable and writable member, such as a `[State]` member or a model property. Text and numbers or dates convert to each other by themselves; `@bind:format` says how the text is written (for example `@bind:format="N0"`), and `@bind:converter` names a converter type of your own (see the README's [format and conversion in bindings](README.md#绑定的格式与转换)). `@bind-...` can be written on a custom component too, when the component has an `Xxx` parameter and an `XxxChanged` callback (see Section 9.2). To pass values between components, use `[Param]` in the next section and callbacks after that.
 
 The difference between `@bind` and `@onXxx` is that `@bind` handles both directions, control → state and state → control, whereas `@onXxx` handles only calls when a control event fires.
 
@@ -729,7 +729,7 @@ The parent writes `@bind-Value`; `@bind:after` says what runs once the value was
 
 - `@bind` without a parameter name binds the one parameter that has such a callback.
 - The callback may return `Task` / `ValueTask`; the handler written for it is `async` then.
-- `@bind` still has no format strings or converters: convert the value inside the component before handing it back.
+- Text and other types (numbers, dates and so on) are converted by the generator itself; `@bind:format` and `@bind:converter` work on controls and components alike, as described in the README's [format and conversion in bindings](README.md#绑定的格式与转换).
 
 ## 10. Layout and styles
 
@@ -912,7 +912,7 @@ Next, try adding a delete button to each item, adding an All / Open filter, or e
 | You want a right-click menu, or a confirmation box | A `<ContextMenu>` written as a child of an element is its right-click menu (see Section 6.2); a confirmation, a prompt or a message is `Dialog.Confirm` / `Prompt` / `Message` (see Section 9.1). |
 | A field changes but the UI does not | The field or property is not marked `[State]`, or it is just an ordinary C# member; the collection uses `List<T>` instead of `ReactiveList<T>`; list items do not raise property-change notifications. |
 | Clicking a button does nothing | The event is missing or misspelled, such as `@onClick`; the control does not have that event (for example, `Border` has no `Click`, so use pointer events). |
-| `@bind` does not work | The target is not a readable and writable member, or you are trying to use `@bind` with a component parameter, format string, or converter—these are not supported for now. |
+| `@bind` does not work | The target is not a readable and writable member, or the two types do not convert to each other (`ARZ0007` is reported: text, numbers and dates convert; for other types write `@bind:converter`). |
 | You want to write `@for (int i = 0; ...)` | Classic `@for` is not supported yet. Use `@foreach (var i in Enumerable.Range(0, n))`. |
 | You wrote `@page`, `@inject`, or `@layout` | These are Blazor-specific directives. Arazor has no render tree, dependency injection container, or router, and reports them explicitly. |
 | You want to write `{Binding}`, `{StaticResource}`, or `{OnPlatform}` in markup | Not supported. Write styles in an `@style` block (see section 10); construct resources and converters in C# and pass them in. |

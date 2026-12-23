@@ -740,6 +740,13 @@ public sealed class CompletionTests : IDisposable
         Assert.DoesNotContain("@bind:after", Labels(await Offered("<Input @|")));
         Assert.DoesNotContain("@bind:event", Labels(await Offered("<Input @bind-Value=\"Draft\" @|")));
         Assert.Contains("@bind:event", Labels(await Offered("<TextBox @bind-Text=\"Draft\" @|")));
+        // ...and across text: what shape it is written in, and what converts it.
+        Assert.Contains("@bind:format", Labels(await Offered("<TextBox @bind-Text=\"Draft\" @|")));
+        Assert.Contains("@bind:converter", Labels(await Offered("<TextBox @bind-Text=\"Draft\" @|")));
+        Assert.Contains("@bind:format", Labels(await Offered("<Input @bind-Value=\"Draft\" @|")));
+        Assert.Contains("@bind:converter", Labels(await Offered("<Input @bind-Value=\"Draft\" @|")));
+        Assert.DoesNotContain("@bind:format", Labels(await Offered("<TextBox @|")));
+        Assert.DoesNotContain("@bind:converter", Labels(await Offered("<TextBox @|")));
 
         // What it says of itself.
         editor.Replace("Views/Page.arazor", "<Input @bind-Value=\"Draft\" @bind:after=\"Recount()\" />", ++version);
@@ -748,6 +755,18 @@ public sealed class CompletionTests : IDisposable
         var on = SessionTests.At(page, "@bind:after");
         var hover = await editor.HoverAsync("Views/Page.arazor", on.Line, on.Character + 2);
         Assert.Contains("写回目标之后", hover!.Markdown, StringComparison.Ordinal);
+
+        // And the two that say how the two sides are written: their words, on the name itself.
+        const string conversion = "<TextBox @bind-Text=\"Draft\" @bind:format=\"N0\" @bind:converter=\"Converter\" />";
+        editor.Replace("Views/Page.arazor", conversion, ++version);
+        await editor.SettleAsync();
+        foreach (var directive in new[] { "@bind:format", "@bind:converter" })
+        {
+            var at = SessionTests.At(conversion, directive);
+            var said = await editor.HoverAsync("Views/Page.arazor", at.Line, at.Character + 2);
+            Assert.NotNull(said);
+            Assert.Contains(directive, said.Markdown, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
