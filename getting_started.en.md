@@ -379,7 +379,7 @@ While the component is shown in a window, pressing the key runs the method; of t
 ```
 
 - Use `ReactiveList<T>` as the data source so adding and removing items updates the UI.
-- `@key` goes on the root element of the loop body. It lets Arazor reuse existing rows by data when the collection changes instead of rebuilding all controls. Use a stable business ID.
+- `@key` goes on the root element of the loop body (or of a `@template` row, see [Virtual lists](README.md#虚拟列表) in the README). It lets Arazor reuse existing rows by data when the collection changes instead of rebuilding all controls. Use a stable business ID.
 - Bindings inside a row follow the row's data object. For the UI to update when its properties change, the object must implement `INotifyPropertyChanged` or derive from `ReactiveObject` (see Section 4.3).
 - For a numeric loop, write `@foreach (var i in Enumerable.Range(0, count))`; classic `@for (…)` is not supported yet.
 

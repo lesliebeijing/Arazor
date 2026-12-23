@@ -193,14 +193,16 @@ public static class ArazorRuntime
     /// <summary>
     /// The template of the rows of an items control (<c>@template</c>): a row is made when its item comes into
     /// view and released when the item leaves view or the list. The source is passed for its type only: it names
-    /// the type of an item, and is not read.
+    /// the type of an item, and is not read. With <paramref name="key"/> (<c>@key</c> on the row's root) a row that
+    /// leaves the view while its item is in the list is kept, and the same key with an equal item gets it back.
     /// </summary>
     public static RowTemplate<TItem> ItemTemplate<TItem>(
         ReactiveScope owner,
         ItemsControl control,
         Func<IEnumerable<TItem>> source,
-        RowTemplate<TItem>.BuildRow build)
-        => RowTemplate<TItem>.Create(owner, control, source, build);
+        RowTemplate<TItem>.BuildRow build,
+        Func<TItem, object?>? key = null)
+        => RowTemplate<TItem>.Create(owner, control, source, build, key);
 
     /// <summary>
     /// The same with a template the component was given (<see cref="Template{TItem}"/>, written by whoever uses it): the rows

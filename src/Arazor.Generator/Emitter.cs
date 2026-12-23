@@ -1790,7 +1790,7 @@ internal sealed class Emitter
             }
             else if (attribute is ArzDirectiveAttribute { Kind: "key" })
             {
-                Warn("ARZ0002", "@key 只能写在 @foreach 循环体的根元素上", attribute.Offset);
+                Warn("ARZ0002", "@key 只能写在 @foreach 循环体的根元素上，或者 @template 行的根元素上", attribute.Offset);
             }
         }
 
@@ -2449,6 +2449,20 @@ internal sealed class Emitter
         }
         if (source == null || root == null) return;
 
+        // @key on the root of the row: the row's identity, what its row is kept by when it is out of view and comes
+        // back, or the list is changed under it. Taken off the root here, as the key of a @foreach row is: the rest
+        // of the element is read as any element is.
+        string? keyCode = null;
+        var keyOffset = -1;
+        for (var i = 0; i < root.Attributes.Count; i++)
+        {
+            if (root.Attributes[i] is not ArzDirectiveAttribute { Kind: "key" } keyAttribute) continue;
+            keyCode ??= keyAttribute.Value;
+            if (keyOffset < 0) keyOffset = keyAttribute.ValueOffset;
+            root.Attributes.RemoveAt(i);
+            i--;
+        }
+
         var templateVariable = Id("__t");
         var scope = Id("__s");
         var version = Id("__v");
@@ -2462,7 +2476,16 @@ internal sealed class Emitter
         var control = EmitElement(root, new Ctx { Scope = scope, Item = name, ItemVer = version });
         Unmap();
         L("return " + control + ";");
-        L("});");
+        L("},");
+        if (keyCode != null)
+        {
+            Map(keyOffset >= 0 ? keyOffset : template.Offset);
+            L(name + " => (" + U(keyCode, keyOffset) + "));");
+        }
+        else
+        {
+            L("null);");
+        }
     }
 
     private void EmitComponentContent(ArzElement element, string v, TagInfo tag, Ctx ctx)

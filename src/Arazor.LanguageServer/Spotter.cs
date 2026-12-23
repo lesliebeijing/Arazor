@@ -158,7 +158,7 @@ internal static class Spotter
         /// An element that is open (whose content is being read), or a block: the body of an <c>@if</c> branch, of
         /// a <c>@foreach</c>, of a <c>@switch</c>.
         /// </summary>
-        private readonly record struct Frame(bool Element, string Name, bool Foreach, bool Switch);
+        private readonly record struct Frame(bool Element, string Name, bool Foreach, bool Switch, bool Template = false);
 
         private enum Scan
         {
@@ -212,10 +212,10 @@ internal static class Spotter
                             _i++;
                             break;
                         }
-                        var (scan, spot, opened) = Tag();
+                        var (scan, spot, opened) = Tag(out var templateContent);
                         if (spot != null) return spot;
                         if (scan == Scan.Inside) return null;
-                        if (opened != null) _frames.Add(new Frame(true, opened, false, false));
+                        if (opened != null) _frames.Add(new Frame(true, opened, false, false, templateContent));
                         break;
                     }
 
@@ -299,6 +299,9 @@ internal static class Spotter
         private bool InNothing => _frames.Count == 0;
 
         private bool DirectlyInForeach => _frames.Count > 0 && _frames[^1] is { Element: false, Foreach: true };
+
+        /// <summary>An items control whose content is a row template written with <c>@template="item"</c>: what is directly inside it is the root of a row.</summary>
+        private bool DirectlyInTemplate => _frames.Count > 0 && _frames[^1] is { Element: true, Template: true };
 
         private bool InStyleBlock => _frames.Any(frame => !frame.Element && frame.Name == "style");
 
@@ -555,8 +558,9 @@ internal static class Spotter
         /// cursor looked for in each. One that is not finished is read to the end of the file.
         /// </summary>
         /// <returns>The spot when the cursor is in the tag; otherwise whether the tag is still open, with its name when it is.</returns>
-        private (Scan Scan, Spot? Spot, string? Opened) Tag()
+        private (Scan Scan, Spot? Spot, string? Opened) Tag(out bool templateContent)
         {
+            templateContent = false;
             var nameStart = _i + 1;
             var j = Until(_s, nameStart, ArzLex.IsIdentPart);
             if (_at <= j) return (Scan.Next, Name(nameStart), null);
@@ -614,6 +618,7 @@ internal static class Spotter
                     return (Scan.Next, Attribute(name, _at, written, false), null);
                 }
                 if (_s[j] != '=') continue;
+                if (attribute == "@template") templateContent = true;
                 j = Blank(_s, j + 1);
                 // After the "=": a value, whose quotes are not typed yet. When the value is begun already, right
                 // where the cursor is, it is not written over.
@@ -768,7 +773,7 @@ internal static class Spotter
                 Prefix = _s.Substring(start, _at - start),
                 TagClosed = Closes(end),
                 Written = Array.Empty<string>(),
-                RowRoot = DirectlyInForeach,
+                RowRoot = DirectlyInForeach || DirectlyInTemplate,
                 Parent = DirectlyIn,
                 PreambleEnd = Markup,
                 InStyle = InStyleBlock,
@@ -784,7 +789,7 @@ internal static class Spotter
             Prefix = _s.Substring(start, _at - start),
             ValueFollows = valueFollows,
             Written = written,
-            RowRoot = DirectlyInForeach,
+            RowRoot = DirectlyInForeach || DirectlyInTemplate,
             Parent = DirectlyIn,
             PreambleEnd = Markup,
             InStyle = InStyleBlock,

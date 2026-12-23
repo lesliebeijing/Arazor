@@ -663,6 +663,10 @@ public sealed class CompletionTests : IDisposable
         Assert.Contains("@key", Labels(await Offered("@foreach (var item in Rows) {\n    <CheckBox @|")));
         Assert.DoesNotContain("@key", Labels(await Offered("<StackPanel>\n    <CheckBox @|")));
         Assert.DoesNotContain("@key", Labels(await Offered("@foreach (var item in Rows) {\n    @if (ok) {\n        <CheckBox @|")));
+        // ... and on the root element of a @template row, and nowhere deeper.
+        Assert.Contains("@key", Labels(await Offered("<ListBox ItemsSource=\"@Rows\" @template=\"row\">\n    <CheckBox @|")));
+        Assert.DoesNotContain("@key", Labels(await Offered("<ListBox ItemsSource=\"@Rows\" @template=\"row\">\n    <StackPanel>\n        <CheckBox @|")));
+        Assert.DoesNotContain("@key", Labels(await Offered("<ListBox ItemsSource=\"@Rows\">\n    <CheckBox @|")));
 
         // @slot directly in a component, and nowhere else.
         Assert.Contains("@slot", Labels(await Offered("<Counter>\n    <TextBlock @|")));

@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1037 个测试：48 个响应式核心 + 3 个架构边界 + 100 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 36 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1044 个测试：48 个响应式核心 + 3 个架构边界 + 101 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 42 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -540,7 +540,7 @@ MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; r
 | `Grid.Row="1"` | **附加属性** → `Grid.SetRow(c, 1)`。 |
 | `Classes="card primary"`<br>`Classes="card @(Active ? "active" : "")"` | **样式类名**。`Classes` 没有 setter：字面量逐个 `Classes.Add`；带表达式的写法在每次变化时整体替换。样式规则写在 `@style` 块里（见[样式](#样式)），也照旧可以用 C# 写（`Styles.Add(...)`）。 |
 | `@ref="field"` | 把控件实例赋给 `@code` 里的字段。 |
-| `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件（见[虚拟列表](#虚拟列表)）。也写在组件的子元素上，是组件**模板参数**的内容：`@slot` 指明参数，值是行数据的名字（见[模板参数](#模板参数带上下文的插槽)）。 |
+| `@template="item"` | **行模板**：写在带 `ItemsSource="@…"` 的 `ItemsControl` 类控件上，子元素是一行的样子，只为可视区里的行创建控件（见[虚拟列表](#虚拟列表)）。行模板根元素上的 `@key` 是行的键：带键的行滚出去还留着，同一个 key 再滚回来还是原来那一行。也写在组件的子元素上，是组件**模板参数**的内容：`@slot` 指明参数，值是行数据的名字（见[模板参数](#模板参数带上下文的插槽)）。 |
 | `@autofocus` | 控件**第一次进入窗口时**获得焦点，不带值。Avalonia 只给有尺寸的控件焦点，而控件要布局后才有尺寸，所以聚焦发生在下一轮 UI 线程。`@if` 显示的控件每次都是新建的，弹窗因此每次打开都能拿到焦点；只用 `IsVisible` 切换显示的不会。 |
 
 字面量按属性类型转换：
@@ -814,7 +814,7 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 
 ```razor
 <ListBox ItemsSource="@Rows" @template="row" Height="300" AutoScrollToSelectedItem="False">
-    <CheckBox Content="@row.Title" IsChecked="@row.Done" />
+    <CheckBox @key="row.Id" Content="@row.Title" IsChecked="@row.Done" />
 </ListBox>
 
 @code {
@@ -826,8 +826,11 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   条目从那里来，表达式的类型也就是行数据的类型。
 - **模板有且只有一个根元素**，和组件一样。根元素里面照常写绑定、`@if`、嵌套的 `@foreach` 和组件；
   行内的绑定跟随这一行的数据对象（和 `@foreach` 一样，要求对象发通知）。
-- **行不复用**：滚出可视区的行连同它的 effect、对数据对象的订阅一起释放，滚回来时按数据重新建一行。
-  所以模板里不写 `@key`，也没有行号变量。选中项按序号记，滚走再滚回来还在。
+- **`@key`：行的键。** 写在行模板的根元素上（`<CheckBox @key="row.Id" … />`）：带键的行滚出可视区时留着——控件、effect、
+  对数据对象的订阅都还在——同一个 key、`Equals` 相等的条目再进来时还是原来那一行，展开状态、控件里的东西都跟着在。
+  条目从列表里删掉，它的行才释放；列表插入、移动或换了一个装着同样条目的 `ItemsSource`，带键的行也照这样复用。
+  没有 `@key` 的行和以前一样，滚走连同 effect、订阅一起释放，滚回来按数据重建一行。key 要稳定、唯一；
+  没有行号变量。选中项按序号记，滚走再滚回来还在。
 - **列表要有确定的高度**：`Height="300"`，或者放进 `Grid` 的星号行。被外层的 `ScrollViewer` / `StackPanel` 撑开的列表
   同样只建可视区里那几行的控件，只是它自己就不能滚了。
 - **集合要在 UI 线程上改**。这是 Avalonia 对 `ItemsSource` 的要求；`@foreach` 没有这个限制，别的线程改了集合，UI 线程会跟上。
@@ -836,8 +839,8 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
   `ItemsPanel="@ArazorRuntime.VirtualizingPanel()"`；`TabControl` 不虚拟化，写了 `@template` 也是每一项一行。
   这些控件上行的创建和释放都有测试；滚动只在 `ListBox` 上验证过。
 - **模板行的根可以是一个组件**：把 `<ThumbnailTile Entry="@entry" … />` 写成行根，组件会随可视行的创建/销毁拿到 `OnMount`/`OnUnmount`。
-  Avalonia 的 `ListBox.SelectedItem` 是 `object`，直接 `@bind-SelectedItem` 到 `ImageEntry?` 这样的类型会报 `CS0266`；
-  可以写 `SelectedItem="@_selectedEntry"` 的单向绑定 + `@onSelectionChanged`，或者用 `object` 状态接住选中项。
+  `ListBox.SelectedItem` 是 `object`，`@bind-SelectedItem` 到 `ImageEntry?` 这样的类型直接就行：绑定按目标的类型看它是不是一个
+  `ImageEntry`，没有选中（null）就清空。
 - **行模板可以是外面给的**：`@template` 的值是本视图一个 `Template<T>` 参数的名字时（`<ListBox ItemsSource="@Rows" @template="Row" />`），
   行用那个模板建，模板是 `null` 时一行什么都不显示；参数换了，行跟着重建。参数声明成 `[Param] public Template<TodoItem>? Row { get; set; }`，
   写自己的那种组件（把行的样子交给外面）见[模板参数](#模板参数带上下文的插槽)。
@@ -1859,8 +1862,9 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。
 - **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
   一万行约 1 GB、约 2.5 秒。行数上几百就用 `@template`（见[虚拟列表](#虚拟列表)）。
-- **`@template` 只有这一种形式**：没有行复用（滚回来的行是新建的），没有行号变量，也不能写 `@key`；`ItemsSource` 的集合要在 UI 线程上改；
-  `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。模板参数（`Template<T>`）在热重载下换了模板的那一步没有单独测过，
+- **`@template` 只有这一种形式**：没有行号变量；`ItemsSource` 的集合要在 UI 线程上改；
+  `TabControl` 这类不虚拟化的控件上，写了也照样每一项一行。带 `@key` 的行留着有代价：行对应的条目还在列表里就一直有控件，
+  滚过很多行以后内存跟着长（不写 `@key` 就只有可视区里那几行）。模板参数（`Template<T>`）在热重载下换了模板的那一步没有单独测过，
   走的是运行时换参数的同一条路。
 - **没有标记扩展**：`.arazor` 里不能写 `{Binding}`、`{StaticResource}`、`{DynamicResource}`、`{OnPlatform}`。
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、

@@ -909,7 +909,7 @@ public sealed class GeneratorTests
         // version of its item read first by everything that looks at the item.
         AssertCode(@"\(__s\d+, __v\d+, row\) =>\s*\{\s*(?:#line[^\n]*\n\s*)*var __c\d+ = new global::Avalonia\.Controls\.CheckBox\(\);", generated);
         AssertCode(@"__s\d+\.Effect\(\(\) => \{ _ = __v\d+\.Value; __c\d+\.IsChecked = \(?row\.Done\)?; \}, ""[^""]*""\);", generated);
-        AssertCode(@"return __c\d+;\s*\}\);", generated);
+        AssertCode(@"return __c\d+;\s*\},\s*null\);", generated);
         // A two-way binding writes the item of its row, as it does in a row of a @foreach.
         AssertCode(@"__c\d+\.IsCheckedChanged \+= \(__arzSender, __arzArgs\) => \{ row\.Done = __c\d+\.IsChecked == true; \};", generated);
         // The children are the template of a row, not items of the control.
@@ -977,12 +977,37 @@ public sealed class GeneratorTests
         Error("<ListBox ItemsSource=\"@Items\" @template=\"row\">a row is @Ok</ListBox>", "有且只有一个根元素");
         Error("<ListBox ItemsSource=\"@Items\" @template=\"row\" />", "有且只有一个根元素");
 
-        // A key is for rows that are kept and moved; these are made for each item anew.
-        var keyed = Errors(Run(true, ("/src/Keyed.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><TextBlock @key=\"1\" Text=\"a\" /></ListBox>" + code)));
+        // A key is for the root of the row: on an element inside it there is nothing to keep the row by.
+        var keyed = Errors(Run(true, ("/src/Keyed.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><StackPanel><TextBlock @key=\"1\" Text=\"a\" /></StackPanel></ListBox>" + code)));
         Assert.Contains(keyed, error => error.GetMessage().ToString().Contains("@key"));
+        // On the root it is the key of the row.
+        Assert.Empty(Errors(Run(true, ("/src/KeyedFine.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><TextBlock @key=\"1\" Text=\"a\" /></ListBox>" + code))));
 
         // Right as it should be, also with a block inside the root.
         Assert.Empty(Errors(Run(true, ("/src/Fine.arazor", "<ListBox ItemsSource=\"@Items\" @template=\"row\"><StackPanel>@if (Ok) { " + oneRoot + " }</StackPanel></ListBox>" + code))));
+    }
+
+    [Fact]
+    public void The_key_of_a_template_row_is_the_key_of_its_root_element()
+    {
+        const string source = """
+            <ListBox ItemsSource="@Rows" @template="row">
+                <CheckBox @key="row.Id" Content="@row.Title" />
+            </ListBox>
+
+            @code {
+                [State] private int _seed;
+                public System.Collections.Generic.List<TodoItem> Rows { get; } = new();
+                public sealed class TodoItem { public int Id { get; set; } public string? Title { get; set; } }
+            }
+            """;
+        var run = Run(true, ("/src/Keyed.arazor", source));
+        Assert.Empty(Errors(run));
+
+        // The key is a function of the item, handed to the template beside the function that builds the row.
+        AssertCode(@"\},\s*(?:#line[^\n]*\n\s*)*row => \(row\.Id\)\);", run.Generated);
+        // The key is taken off the root: nothing else reads the directive, and it is no error there.
+        Assert.DoesNotContain("不能", run.Generated);
     }
 
     [Fact]

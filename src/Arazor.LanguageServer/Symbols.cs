@@ -139,7 +139,7 @@ internal static class Directive
 {
     public static readonly Dictionary<string, string> Help = new(StringComparer.Ordinal)
     {
-        ["@key"] = "行的键，写在 `@foreach` 循环体的根元素上（`@key=\"item.Id\"`）。集合变化时按它复用已有的行：没变的行不重建。",
+        ["@key"] = "行的键，写在 `@foreach` 循环体的根元素上，或者 `@template` 行的根元素上（`@key=\"item.Id\"`）。集合变化时按它复用已有的行：没变的行不重建。行模板上带键的行滚出可视区后再滚回来还是原来那个控件。",
         ["@bind:event"] = "双向绑定监听的事件，和 `@bind-属性` 写在同一个元素上。不写的话优先用 `属性名Changed` 事件，没有就监听属性的变更。",
         ["@bind:after"] = "绑定把值写回目标之后要运行的：一个方法的名字，或几条语句。和 `@bind-属性` 写在同一个元素上。",
         ["@bind:format"] = "绑定跨过文本时的格式：`@bind:format=\"N0\"` 写数字，`yyyy-MM-dd` 写日期，`ToString` 和 `TryParseExact` 用的就是它。一边是 string、另一边是数字、日期时间、Guid、char 或枚举时用（bool 和枚举没有格式）；和 `@bind-属性` 写在同一个元素上。",
