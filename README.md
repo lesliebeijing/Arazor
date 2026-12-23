@@ -95,7 +95,8 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1049 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1050 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 14 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准
+ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -1892,7 +1893,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   别的线程的 flush 可能在这个批次中间跑到它的 effect。组件的 effect 只在 UI 线程上运行，`Rx.Batch` 也写在 UI 线程上时，批次中间不会被插入。
 - **IDE 增量性**：生成器的解析阶段是逐文件缓存的，但语义绑定只要编译产物变化就会对全部 `.arazor` 重跑（绑定结果本身有缓存）。
   语言服务里量过（见[IDE 支持](#ide-支持)）：10 个组件的工程每次改动重新绑定约 20 ms，再加上向 C# 编译器要诊断约 40 ms
-  （只算打开的文件）；100 个组件重新绑定约 100 ms；更大的工程还没有量过。
+  （只算打开的文件）；100 个组件重新绑定约 100 ms。生成器的合成链路基准（`ARAZOR_BENCH=1 dotnet test ... GeneratorScaleTests`）
+  可以量 100 / 500 / 1000 个组件的解析、绑定和生成耗时；它还不是增量绑定。
 - **`@code` 里的 `#if`**：被 Arazor 特性标记的成员在预处理阶段不做条件编译判断。
 - **热重载只到 `dotnet watch` 下的 Debug 构建**：NativeAOT 没有；视图换新的那一部分里焦点、滚动位置会重置；手写的 C# 里
   再 `new` 出来的还是当初编译时的版本，要重启才全换过来（见[热重载](#热重载)）。
