@@ -1,0 +1,35 @@
+tests/Arazor.Tests/CodeActionTests.cs
+  s_cc15a1bd0a08aa::t_1ed7ee25a4dda7 69-91
+src/Arazor.LanguageServer/Session.cs
+  s_cc15a1bd0a08aa::t_6e694a8fd86021 339-368
+README.md
+  s_cc15a1bd0a08aa::t_67e0ad439e94f8 98,1549-1551,1658,1900,1918
+src/Arazor.LanguageServer/CSharpCompletion.cs
+  s_cc15a1bd0a08aa::t_6e694a8fd86021 237-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "6e8d1047a42414792982b182d511f54e7dcdae93",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":77,"deletions":6}},
+        "stats_total_additions": 77,
+        "stats_total_deletions": 6
+      }
+    }
+  }
+}
