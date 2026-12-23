@@ -95,7 +95,7 @@ internal static class References
             // @implements name is bound as a tag is.
             foreach (var line in Usings.Lines(text, file.Document?.Root))
             {
-                var named = line.OfTheClass ? binder.TypeIn(file, line.Name) : Usings.Named(compilation, line.Name);
+                INamespaceOrTypeSymbol? named = line.IsTypeParameter ? binder.TypeParameterOf(file, line.Name) : line.OfTheClass ? binder.TypeIn(file, line.Name) : Usings.Named(compilation, line.Name);
                 if (named != null && TheSame(named)) yield return new Use(file.Path, line.NameOffset, line.Name.Length, line.Keyword == "namespace");
             }
             if (file.Document is not { } document) continue;
@@ -120,7 +120,8 @@ internal static class References
                     switch (attribute)
                     {
                         case ArzLiteralAttribute or ArzBoundAttribute when tag?.Type != null:
-                            symbol = Naming.MemberOf(binder.ResolveProperty(file, tag, attribute.Name, out _));
+                            // What gives a component a type argument names one of its type parameters, not a property.
+                            symbol = tag.Type.TypeParameters.FirstOrDefault(parameter => parameter.Name == attribute.Name) ?? (ISymbol?)Naming.MemberOf(binder.ResolveProperty(file, tag, attribute.Name, out _));
                             kind = MarkupName.Attribute;
                             break;
                         case ArzBindAttribute bind when bind.Property != null && tag?.Type != null:

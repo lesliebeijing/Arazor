@@ -469,6 +469,8 @@ Content = new GreetingCard { Title = "Clicks today", Count = 3 };
 
 To give a component a base class and interfaces of its own, write `@inherits PageBase` (a C# class written by hand that derives from `ArazorComponent`) and `@implements ILabeled` at the top of the file; the base's members are used in the markup and in `@code` as they are. The README's “基类和接口” section has the details.
 
+A component can have type parameters: write `@typeparam T` at the top of the file and `[Param] public T? Value` works in `@code`; where it is used, write `<Cell T="int" Value="@Count" />`, or give only `Value` and let the generator infer `T`. The README's “泛型组件” section has the details.
+
 ### 7.1 Without passing it down every level: `[Provide]` and `[Context]`
 
 To reach a component far down, a value need not be a `[Param]` on every level in between. An ancestor offers it, a descendant takes it, and the components between know nothing of it:

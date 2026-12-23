@@ -13,11 +13,12 @@ namespace Arazor.LanguageServer;
 /// <summary>What a symbol of the user's project or of Avalonia looks like in documentation, and what its own documentation says.</summary>
 internal static class SymbolText
 {
-    private static readonly SymbolDisplayFormat Qualified = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
+    private static readonly SymbolDisplayFormat Qualified = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters);
     private static readonly SymbolDisplayFormat Minimal = SymbolDisplayFormat.MinimallyQualifiedFormat;
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
 
-    /// <summary>"class Avalonia.Controls.ListBox : SelectingItemsControl", "enum Avalonia.Layout.HorizontalAlignment".</summary>
+    /// <summary>"class Avalonia.Controls.ListBox : SelectingItemsControl", "enum Avalonia.Layout.HorizontalAlignment", "class App.Picker&lt;TItem&gt; : ArazorComponent".</summary>
     public static string TypeLine(INamedTypeSymbol type)
     {
         var keyword = type.TypeKind switch

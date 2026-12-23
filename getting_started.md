@@ -469,6 +469,8 @@ Content = new GreetingCard { Title = "今日点击", Count = 3 };
 
 要让组件有自己的基类和接口，在文件顶上写 `@inherits PageBase`（一个手写的、继承 `ArazorComponent` 的 C# 类）和 `@implements ILabeled`；基类的成员在标记和 `@code` 里直接用。详见 README 的「基类和接口」。
 
+组件可以有类型参数：文件顶上写 `@typeparam T`，`@code` 里就能写 `[Param] public T? Value`；用的地方写 `<Cell T="int" Value="@Count" />`，或者只给 `Value`、让生成器推出 `T`。详见 README 的「泛型组件」。
+
 ### 7.1 不用逐层传：`[Provide]` 与 `[Context]`
 
 一个值要传到很深的子组件时，不必每一层都写一个 `[Param]`。祖先交出来，后代取走，中间的组件不用知道：

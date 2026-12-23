@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -40,6 +42,37 @@ public sealed class HotReloadTests : IDisposable
             panel.Children.Add(text);
             panel.Children.Add(button);
             panel.Children.Add(new Kid { Step = 5 });
+            return panel;
+        }
+    }
+
+    /// <summary>
+    /// A component with type parameters written by hand, as the generator makes them for hot reload: never a new type, patched
+    /// in place whatever it is given.
+    /// </summary>
+    /// <summary>What <see cref="Typed{T}"/> shows, read by every type it is made with: a static of a generic class is one per type given.</summary>
+    internal static class Said
+    {
+        public static string Word = "before";
+    }
+
+    internal sealed class Typed<T> : ArazorComponent
+    {
+        private readonly Signal<int> _hits = new(0);
+
+        public T? Given { get; set; }
+
+        public int Hits => _hits.Value;
+
+        protected override Control Build()
+        {
+            var text = new TextBlock();
+            Scope.Effect(() => text.Text = Said.Word + " " + Given + " " + Hits);
+            var button = new Button { Content = "+" };
+            button.Click += (_, _) => _hits.Value++;
+            var panel = new StackPanel();
+            panel.Children.Add(text);
+            panel.Children.Add(button);
             return panel;
         }
     }
@@ -255,6 +288,47 @@ public sealed class HotReloadTests : IDisposable
         Click(window, Find<Button>(component));
         Assert.Equal(2, component.Hits);
         Assert.Contains("after 2", Texts(component), StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public void A_component_with_type_parameters_is_patched_in_place_whatever_it_is_given()
+    {
+        Said.Word = "before";
+        var number = new Typed<int> { Given = 3 };
+        var text = new Typed<string> { Given = "three" };
+        var panel = new StackPanel();
+        panel.Children.Add(number);
+        panel.Children.Add(text);
+        var window = Show(panel);
+        var first = number.Content;
+        Click(window, Find<Button>(number));
+        Assert.Contains("before 3 1", Texts(panel), StringComparison.Ordinal);
+
+        // What the update names is the class (Typed<T>), not what it is made of: every instance of it, each made with
+        // other type arguments, has its view built again where it is, with its state on it.
+        Said.Word = "after";
+        HotReload.Apply(new[] { typeof(Typed<>) });
+        RunQueued(window);
+
+        Assert.Same(panel, window.Content);
+        Assert.NotSame(first, number.Content);
+        Assert.Equal(1, number.Hits);
+        Assert.Contains("after 3 1", Texts(panel), StringComparison.Ordinal);
+        Assert.Contains("after three 0", Texts(panel), StringComparison.Ordinal);
+        Assert.Equal(2, HotReload.Rebuilt);
+
+        // A closure the compiler made in its markup comes as its own type: the class is found from it, and that is what
+        // .NET names when only the markup changed. One effect for one state: the old view's went with its scope.
+        Said.Word = "again";
+        var closure = typeof(Typed<>).GetNestedTypes(BindingFlags.NonPublic).First(nested => nested.IsGenericTypeDefinition);
+        Assert.Equal(typeof(Typed<>), closure.DeclaringType);
+        HotReload.Apply(new[] { closure });
+        RunQueued(window);
+
+        Click(window, Find<Button>(number));
+        Assert.Equal(2, number.Hits);
+        Assert.Contains("again 3 2", Texts(panel), StringComparison.Ordinal);
+        Assert.Contains("again three 0", Texts(panel), StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

@@ -1,0 +1,10 @@
+@typeparam T
+
+@* A cell that shows a value of whatever type it is given: the file says which by its type parameter, and the one that
+   uses the cell says it there (T="int", or by the type of what it gives Value). *@
+<TextBlock Text="@Text" />
+
+@code {
+    [Param] public T? Value { get; set; }
+    [Derived] public string Text => Value?.ToString() ?? "";
+}

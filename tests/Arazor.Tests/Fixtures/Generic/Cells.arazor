@@ -1,0 +1,12 @@
+@* Uses the generic cell three ways: the type written on the tag, told by what it is given, and a literal value. *@
+<StackPanel>
+    <Cell T="int" Value="@Count" />
+    <Cell Value="@Caption" />
+    <Cell T="int" Value="7" />
+    <Pair T="string" First="@Caption" Second="two" />
+</StackPanel>
+
+@code {
+    [State] public int Count = 3;
+    [State] public string Caption = "three";
+}

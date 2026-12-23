@@ -75,6 +75,9 @@ internal sealed class Emitter
 
         /// <summary>Set when the tag type was resolved and is neither a control nor a component: nothing of the element is emitted.</summary>
         public NotControlKind? NotControl;
+
+        /// <summary>True of a use of a component whose type arguments cannot be told (said by <see cref="ResolveTag"/>): nothing more of the element is emitted.</summary>
+        public bool Broken;
     }
 
     /// <summary>What a tag is that cannot be in a view (ARZ0013).</summary>
@@ -226,6 +229,7 @@ internal sealed class Emitter
             // A store has no view, so nothing of it is built again under hot reload: it is patched like any other class,
             // and its state stays where it is. It is no new type, and carries no version.
             _sb.Append(_doc.Accessibility).Append(" partial class ").Append(_className);
+            AppendTypeParameters();
             AppendBaseList(Rt + ".ArazorStore");
             _sb.Append("{\n");
             return;
@@ -233,9 +237,14 @@ internal sealed class Emitter
         // Under hot reload a changed component is not patched but becomes a new type: what is left of the old one keeps working
         // while its view is taken apart. The version is what makes every component that contains this one a new type too, so that
         // its new code builds the new one; the compiler of this run fills it in (ArzCompiler.Run). The same goes for a style sheet:
-        // the new type is what the instance in its host is filled from.
-        _sb.Append("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]\n");
+        // the new type is what the instance in its host is filled from. Not so a component with type parameters: .NET's
+        // hot reload cannot write the update of a generic type that has the attribute (dotnet watch dies of a stack overflow
+        // on the first change to the file), and patching one in place it gets wrong after a few changes (the assembly update
+        // is refused, and nothing more is applied to the process). So that one is left without the attribute, with its
+        // version: the changed constant is what makes .NET ask for the app to be restarted, once per change, and no more.
+        if (!IsGenericComponent) _sb.Append("[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]\n");
         _sb.Append(_doc.Accessibility).Append(_doc.IsStyleSheet ? " sealed class " : " partial class ").Append(_className);
+        AppendTypeParameters();
         AppendBaseList(Rt + (_doc.IsStyleSheet ? ".StyleSheet" : ".ArazorComponent"));
         _sb.Append("{\n");
         L(VersionPlace);
@@ -261,6 +270,28 @@ internal sealed class Emitter
             WrittenOnItsOwnLine(type, offset);
         }
         _sb.Append('\n');
+    }
+
+    /// <summary>
+    /// A component with type parameters (<c>@typeparam</c>): under hot reload it is not made a new type, for the reason
+    /// said where its class begins.
+    /// </summary>
+    private bool IsGenericComponent => !_doc.IsStyleSheet && _doc.TypeParameters.Count > 0;
+
+    /// <summary>
+    /// The type parameters of the class (<c>@typeparam</c>), each on a line of its own where it was written: a type
+    /// parameter is declared by its name, and the compiler's word about one is shown where it is.
+    /// </summary>
+    private void AppendTypeParameters()
+    {
+        if (_doc.TypeParameters.Count == 0) return;
+        _sb.Append('<');
+        for (var i = 0; i < _doc.TypeParameters.Count; i++)
+        {
+            if (i > 0) _sb.Append(", ");
+            WrittenOnItsOwnLine(_doc.TypeParameters[i].Name, _doc.TypeParameters[i].Offset);
+        }
+        _sb.Append(">\n");
     }
 
     private void WrittenOnItsOwnLine(string type, int offset)
@@ -292,6 +323,9 @@ internal sealed class Emitter
             if (_binder?.InterfaceOf(_file, type) is { Error: { } error } asked)
                 Warn(asked.Type == null ? "ARZ0005" : "ARZ0002", "@implements " + type + "：" + error, offset);
         }
+        foreach (var (name, offset) in _doc.TypeParameters)
+            if (_doc.IsStyleSheet)
+                Warn("ARZ0002", "@typeparam " + name + "：@typeparam 不能写在样式表里：样式表的类是 StyleSheet", offset);
     }
 
     /// <summary>
@@ -1245,8 +1279,14 @@ internal sealed class Emitter
     /// </summary>
     private void EmitRule(ArzElement element, string? outer, bool inChild, bool inTemplate, List<string> shown)
     {
-        var tag = ResolveTag(element);
+        var tag = ResolveTag(element, rule: true);
         if (tag.Semantic?.Type == null || tag.NotControl != null) return; // ARZ0005 / ARZ0013 were said by ResolveTag
+        // A rule selects by the exact type: a component with type parameters is one type for each of its arguments.
+        if (tag.Semantic.Type.TypeParameters.Length > 0)
+        {
+            Warn("ARZ0002", "<" + element.Tag + "> 是泛型组件（@typeparam）：@style 规则按精确类型选，选不了它（样式写在它自己的文件里，或者给它一个非泛型的外壳）", element.Offset);
+            return;
+        }
 
         var classes = new List<string>();
         int classesAt = -1;
@@ -1421,13 +1461,19 @@ internal sealed class Emitter
     private static string SetterOf(ArzMember member, string value)
         => Rt + ".ArazorRuntime.Setter<" + member.Type.ToDisplayString(Declared) + ">(" + member.PropertyKey + ", " + value + ")";
 
-    private TagInfo ResolveTag(ArzElement element)
+    /// <summary>
+    /// The tag of an element as the element uses it (<see cref="ArzBinder.ResolveUse"/>); of a rule of a <c>@style</c> block
+    /// (<paramref name="rule"/>), the tag as it is named, for a rule selects by the type and gives nothing.
+    /// </summary>
+    private TagInfo ResolveTag(ArzElement element, bool rule = false)
     {
         var info = new TagInfo { Name = element.Tag };
         if (_binder != null)
         {
-            var tag = _binder.ResolveTag(_file, element.Tag);
+            var tag = rule ? _binder.ResolveTag(_file, element.Tag) : _binder.ResolveUse(_file, element);
             info.Semantic = tag;
+            foreach (var (id, message, at) in tag.Said) Warn(id, message, at);
+            info.Broken = tag.Broken;
             if (tag.Type == null)
             {
                 Warn("ARZ0005", "找不到类型 '" + element.Tag + "'（检查拼写、@using 或命名空间）", element.Offset);
@@ -1472,6 +1518,34 @@ internal sealed class Emitter
 
     private static ArzKind FallbackKind(string tag)
         => ArzTarget.ContentTable.TryGetValue(tag, out var kind) ? kind : ArzKind.Component;
+
+    /// <summary>
+    /// The type a tag is made of: of a component with type parameters (<c>@typeparam</c>), with what the element gives
+    /// for them — as they were written on the tag, on the map (<c>TItem="TodoItem"</c>), else as they were inferred.
+    /// </summary>
+    private string ConstructedType(TagInfo tag)
+    {
+        var made = NewOf(tag);
+        return made.StartsWith("new ", StringComparison.Ordinal) && made.EndsWith("()", StringComparison.Ordinal) ? made.Substring(4, made.Length - 6) : made;
+    }
+
+    /// <summary>The "new" expression of a tag: see <see cref="ConstructedType"/>.</summary>
+    private string NewOf(TagInfo tag)
+    {
+        if (tag.Semantic?.Arguments is not { Count: > 0 } arguments) return tag.NewExpression;
+        // "new global::Ns.Picker<T>()": the head as the binder wrote it, then each argument as it is here.
+        var open = tag.NewExpression.IndexOf('<');
+        if (open < 0) return tag.NewExpression;
+        var made = new StringBuilder().Append(tag.NewExpression, 0, open + 1);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (i > 0) made.Append(", ");
+            var argument = arguments[i];
+            // What was written is the file's text where it says it is; anything else is the binder's word for the type.
+            made.Append(argument.Text is { } text && IsFileText(text, argument.Offset) ? U(text, argument.Offset) : argument.Type.ToDisplayString(ArzBinder.Fq));
+        }
+        return made.Append(">()").ToString();
+    }
 
     private static Place PlacementOf(ArzKind kind)
     {
@@ -1622,9 +1696,10 @@ internal sealed class Emitter
         var v = Id("__c");
         var tag = ResolveTag(element);
         Unmap();
-        if (tag.NotControl != null)
+        if (tag.NotControl != null || tag.Broken)
         {
-            // ARZ0013 was said by ResolveTag. Nothing of the element is written, so that is the one thing said of it.
+            // ARZ0013 was said by ResolveTag, or the type arguments of the component could not be told. Nothing of the element
+            // is written, so that is all that is said of it.
             L("var " + v + " = new " + ArzTarget.Global(ArzTarget.TextBlock) + " { Text = \"[Arazor] <" + element.Tag + "> is not a control.\" };");
             return v;
         }
@@ -1632,8 +1707,9 @@ internal sealed class Emitter
         {
             // Through the runtime: when this view is built again during a hot reload, the component that was here may be
             // taken over rather than made anew (ArazorComponent.__reuse). Its type goes in as it is named now.
-            var type = tag.NewExpression.Substring("new ".Length, tag.NewExpression.Length - "new ".Length - "()".Length);
-            L("var " + v + " = __reuse<" + type + ">(() => " + tag.NewExpression + ");");
+            // A type argument written on the tag is the user's: the compiler is pointed at the line it was written on.
+            if (tag.Semantic?.Arguments.FirstOrDefault(argument => argument.Text != null) is { } written) Map(written.Offset);
+            L("var " + v + " = __reuse<" + ConstructedType(tag) + ">(() => " + NewOf(tag) + ");");
             if (_binder != null && tag.Semantic?.Type is { } named && _binder.DeclarationOf(named) is { } declaration) _uses.Add(declaration.File);
         }
         else
@@ -1644,6 +1720,8 @@ internal sealed class Emitter
         foreach (var attribute in element.Attributes)
         {
             if (!(attribute is ArzLiteralAttribute literal)) continue;
+            // What gives a component a type argument ("TItem=\"TodoItem\"") is of the type the element makes, not a property of it.
+            if (tag.Semantic?.Arguments.Any(argument => argument.Attribute == literal.Name) == true) continue;
             // A value that reads a design variable ("var(Surface)") is set in an effect, to be set again when the theme changes.
             var statement = tag.Resolved && ArzBinder.ThemeName(literal.Value) != null
                 ? ThemeStatement(tag, v, literal, ctx)

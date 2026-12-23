@@ -76,8 +76,10 @@ internal static class Naming
         // A name in a @using or a @namespace line is where it is whether or not the rest of the file parses.
         if (Usings.At(text, offset, file.Document?.Root) is { } imported)
         {
-            var named = imported.OfTheClass ? markup.Compilation.Binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
-            if (named == null && imported.OfTheClass) return null;
+            var binder = markup.Compilation.Binder;
+            INamespaceOrTypeSymbol? named = imported.IsTypeParameter ? binder?.TypeParameterOf(file, imported.Name)
+                : imported.OfTheClass ? binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            if (named == null && imported.Whole) return null;
             return new Named(new Written(imported.Offset, imported.Length)) { Imported = named };
         }
         if (file.Document is not { } document) return null;
@@ -101,6 +103,9 @@ internal static class Naming
         }
         switch (site.Attribute)
         {
+            // What gives a component a type argument ("T=\"TodoItem\"") names one of its type parameters, not a property.
+            case ArzLiteralAttribute when tag.Type is { TypeParameters.Length: > 0 } definition && definition.TypeParameters.FirstOrDefault(parameter => parameter.Name == site.Attribute.Name) is { } typeParameter:
+                return new Named(written) { Markup = MarkupName.Attribute, Symbol = typeParameter, Tag = tag };
             case ArzLiteralAttribute or ArzBoundAttribute when tag.Type != null:
                 return Member(binder.ResolveProperty(file, tag, site.Attribute.Name, out _), written, MarkupName.Attribute, tag);
             case ArzBindAttribute { Property: { } property } when tag.Type != null:
@@ -415,6 +420,8 @@ internal static class Naming
         if (symbol == null) return null;
         symbol = symbol.OriginalDefinition;
         var id = symbol.GetDocumentationCommentId();
+        // A type parameter's id is the same for every one at its place in any type ("`0"): the type declaring it is said with it.
+        if (symbol is ITypeParameterSymbol parameter) return Key(parameter.ContainingType) + "<" + parameter.Ordinal + ">";
         if (id == null || symbol is not IMethodSymbol method) return id;
         return id + " " + method.ReturnType.ToDisplayString(Full) + " " + string.Join(",", method.Parameters.Select(parameter => parameter.RefKind));
     }
@@ -435,6 +442,9 @@ internal static class Naming
     internal static ISymbol? In(Compilation? compilation, ISymbol? symbol)
     {
         if (compilation == null || symbol == null) return symbol;
+        // A type parameter is found by the type that declares it, found there first.
+        if (symbol is ITypeParameterSymbol parameter && In(compilation, parameter.ContainingType.OriginalDefinition) is INamedTypeSymbol declaring)
+            return declaring.TypeParameters.FirstOrDefault(found => found.Name == parameter.Name);
         var key = Key(symbol);
         // Asked by the id alone — what a method returns is said by the key, not by the id — and told apart by the key.
         if (symbol.GetDocumentationCommentId() is not { } id) return symbol;

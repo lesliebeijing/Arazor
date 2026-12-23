@@ -44,7 +44,8 @@ internal static class Definition
     {
         // A component is a file: there it is, from its first line.
         if (named.Component is { } component) return [new DefinitionPlace(component.File.Path, Start)];
-        var symbol = named.Imported ?? Naming.In(markup.Compiled, named.Symbol);
+        // What a line of the file names is of the binder's compilation, not of the one the places are read from: found there.
+        var symbol = Naming.In(markup.Compiled, named.Imported ?? named.Symbol);
         var places = Places(markup, file, named, symbol);
         // Declared in an assembly another loaded project makes: in its source, before any document made of the assembly.
         if (places.Count == 0 && symbol != null && Naming.InAssembly(symbol))

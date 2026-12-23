@@ -51,6 +51,9 @@ internal abstract class ArzAttribute
 internal sealed class ArzLiteralAttribute : ArzAttribute
 {
     public string Value = "";
+
+    /// <summary>Where the value is in the file when it is one piece of text; -1 when it is a flag's or made of several.</summary>
+    public int ValueOffset = -1;
 }
 
 internal sealed class ArzBoundAttribute : ArzAttribute
@@ -195,6 +198,8 @@ internal sealed class ArzDocument
     public (string Type, int Offset)? Inherits;
     /// <summary>The file's <c>@implements</c>: each interface as it was written, and where its name starts, in the order written.</summary>
     public List<(string Type, int Offset)> Implements = new();
+    /// <summary>The file's <c>@typeparam</c>: the type parameters of its class, each by where it is written, in the order written.</summary>
+    public List<(string Name, int Offset)> TypeParameters = new();
     public string Code = "";
     public int CodeOffset;
     public ArzElement? Root;

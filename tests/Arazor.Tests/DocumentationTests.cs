@@ -47,8 +47,9 @@ public sealed class DocumentationTests
         ("ConfirmDialog.arazor", "<StackPanel />\n\n@code {\n    [Param] public string Title { get; set; } = \"\";\n    [Param] public string Message { get; set; } = \"\";\n    [Param] public string ConfirmText { get; set; } = \"\";\n    [Param] public Action? OnConfirm { get; set; }\n    [Param] public Action? OnCancel { get; set; }\n}\n"),
         ("Card.arazor", "<StackPanel>\n    <ContentControl Content=\"@Header\" />\n    <ContentControl Content=\"@ChildContent\" />\n</StackPanel>\n\n@code {\n    [Param] public Func<Control>? Header { get; set; }\n    [Param] public Func<Control>? ChildContent { get; set; }\n}\n"),
         ("Echo.arazor", "<StackPanel />\n\n@code {\n    [Param] public Action<string>? OnSend { get; set; }\n}\n"),
-        // The components the blocks on template parameters and binding on a component are about: what the blocks say of them.
+        // The components the blocks on template parameters, generic components and binding on a component are about: what the blocks say of them.
         ("TemplateList.arazor", "<StackPanel />\n\n@code {\n    [Param] public System.Collections.Generic.IList<TodoItem>? Items { get; set; }\n    [Param] public Template<TodoItem>? Row { get; set; }\n    [Param] public TodoItem? Selected { get; set; }\n}\n"),
+        ("Cell.arazor", "@typeparam T\n\n<StackPanel />\n\n@code {\n    [Param] public T? Value { get; set; }\n}\n"),
         ("NameBox.arazor", "<StackPanel />\n\n@code {\n    [Param] public string? Value { get; set; }\n    [Param] public Action<string?>? ValueChanged { get; set; }\n}\n"),
         // Types a block hands down or takes in, of the reader's application.
         ("AppStore.cs", "public class AppStore { }\npublic class Theme { }\n"),

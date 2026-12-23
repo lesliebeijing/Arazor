@@ -24,8 +24,9 @@ internal static class Hover
         if (Usings.At(source, offset, file.Document?.Root) is { } imported)
         {
             // What @inherits and @implements name is looked up where the file's code is, as a tag is.
-            var named = imported.OfTheClass ? markup.Compilation.Binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
-            if (named == null && imported.OfTheClass) return null;
+            INamespaceOrTypeSymbol? named = imported.IsTypeParameter ? markup.Compilation.Binder?.TypeParameterOf(file, imported.Name)
+                : imported.OfTheClass ? markup.Compilation.Binder?.TypeIn(file, imported.Name) : Usings.Named(markup.Compiled ?? markup.UserCompilation, imported.Name);
+            if (named == null && imported.Whole) return null;
             return new HoverResult(Imported(markup, imported.Name, named), document.RangeOf(imported.Offset, imported.Length));
         }
         if (file.Document is not { } parsed) return null;
@@ -115,6 +116,7 @@ internal static class Hover
     private static string Imported(MarkupSnapshot markup, string name, INamespaceOrTypeSymbol? named)
     {
         if (named == null) return "**`" + name + "`**：没有这个命名空间，也没有这个类型。";
+        if (named is ITypeParameterSymbol typeParameter) return TypeParameter(typeParameter);
         if (named is not INamespaceSymbol ns) return "**`" + name + "`**" + Environment.NewLine + Environment.NewLine + "```csharp" + Environment.NewLine + SymbolText.TypeLine((INamedTypeSymbol)named) + Environment.NewLine + "```" + Environment.NewLine + SymbolText.Summary(named);
         var markdown = new StringBuilder("**namespace** `").Append(name).AppendLine("`").AppendLine();
         var assemblies = new List<string>();
@@ -133,10 +135,22 @@ internal static class Hover
         return markdown.ToString();
     }
 
+    /// <summary>What a type parameter of a component is and how it is given, as a hover says it.</summary>
+    internal static string TypeParameter(ITypeParameterSymbol parameter)
+    {
+        var owner = parameter.ContainingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+        return "**类型参数** `" + parameter.Name + "`：`" + owner + "` 的（`@typeparam " + parameter.Name + "`）。这个文件里它是各个参数要的类型；"
+            + "用到这个组件的地方在标签上写 `" + parameter.Name + "=\"类型\"`，或者由给它的参数的值推出来。";
+    }
+
     private static string? Attribute(MarkupSnapshot markup, ArzFile file, ArzElement element, ArzAttribute attribute, ArzTag? tag, bool rule)
     {
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
+        // What gives a component a type argument ("T="TodoItem"") is of the type it is made with, not a property of it.
+        if (attribute is ArzLiteralAttribute && tag?.Type is { TypeParameters.Length: > 0 } definition
+            && definition.TypeParameters.FirstOrDefault(parameter => parameter.Name == attribute.Name) is { } typeParameter)
+            return TypeParameter(typeParameter) + " 值是类型的名字。";
         switch (attribute)
         {
             case ArzDirectiveAttribute directive when rule && directive.Value.Length == 0 && Directive.HelpInRule.TryGetValue(directive.Name, out var ofRule):

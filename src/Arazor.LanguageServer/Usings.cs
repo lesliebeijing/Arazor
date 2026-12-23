@@ -14,6 +14,12 @@ internal sealed record UsingLine(string Keyword, string? Alias, bool Static, str
 {
     /// <summary>True of a line that names a type the file's class is made from: <c>@inherits</c>, <c>@implements</c>.</summary>
     public bool OfTheClass => Keyword is "inherits" or "implements";
+
+    /// <summary>True of a name of a <c>@typeparam</c> line: a type parameter of the file's class.</summary>
+    public bool IsTypeParameter => Keyword == "typeparam";
+
+    /// <summary>True of a line whose name is whole where it is — a type, or a type parameter's name — and not read in parts.</summary>
+    public bool Whole => OfTheClass || IsTypeParameter;
 }
 
 /// <summary>
@@ -24,6 +30,12 @@ internal readonly record struct UsingAt(string Keyword, string Name, int Offset,
 {
     /// <summary>True where the line names a type the file's class is made from (<c>@inherits</c>, <c>@implements</c>).</summary>
     public bool OfTheClass => Keyword is "inherits" or "implements";
+
+    /// <summary>True of a name of a <c>@typeparam</c> line: a type parameter of the file's class.</summary>
+    public bool IsTypeParameter => Keyword == "typeparam";
+
+    /// <summary>True of a line whose name is whole where it is — a type, or a type parameter's name — and not read in parts.</summary>
+    public bool Whole => OfTheClass || IsTypeParameter;
 }
 
 /// <summary>
@@ -162,12 +174,12 @@ internal static class Usings
                 i = close < 0 ? n : close;
                 continue;
             }
-            if (keyword != "using" && keyword != "namespace" && keyword != "accessibility" && keyword != "inherits" && keyword != "implements") break;
+            if (keyword != "using" && keyword != "namespace" && keyword != "accessibility" && keyword != "inherits" && keyword != "implements" && keyword != "typeparam") break;
             // What the parser reads: up to the ";" or the end of the line.
             var to = after;
             while (to < n && text[to] != ';' && text[to] != '\n') to++;
             directives.Add(new Directive(keyword, after, to));
-            if (keyword == "implements") lines.AddRange(Interfaces(text, after, to));
+            if (keyword is "implements" or "typeparam") lines.AddRange(Pieces(text, keyword, after, to));
             else if (keyword != "accessibility" && Line(text, keyword, after, to) is { } line) lines.Add(line);
             i = to < n && text[to] == ';' ? to + 1 : to;
         }
@@ -176,8 +188,8 @@ internal static class Usings
 
     private static bool At(string text, int offset, string piece) => offset + piece.Length <= text.Length && string.CompareOrdinal(text, offset, piece, 0, piece.Length) == 0;
 
-    /// <summary>The interfaces an <c>@implements</c> line names, each by where it is written: what stands between its commas.</summary>
-    internal static IEnumerable<UsingLine> Interfaces(string text, int from, int to)
+    /// <summary>The names an <c>@implements</c> or a <c>@typeparam</c> line writes, each by where it is written: what stands between its commas.</summary>
+    internal static IEnumerable<UsingLine> Pieces(string text, string keyword, int from, int to)
     {
         var i = from;
         while (i < to)
@@ -185,7 +197,7 @@ internal static class Usings
             while (i < to && (char.IsWhiteSpace(text[i]) || text[i] == ',')) i++;
             var start = i;
             while (i < to && text[i] != ',' && !char.IsWhiteSpace(text[i])) i++;
-            if (i > start) yield return new UsingLine("implements", null, false, text.Substring(start, i - start), start);
+            if (i > start) yield return new UsingLine(keyword, null, false, text.Substring(start, i - start), start);
         }
     }
 
@@ -235,8 +247,8 @@ internal static class Usings
         {
             var end = line.NameOffset + line.Name.Length;
             if (offset < line.NameOffset || offset > end) continue;
-            // A type of the file's class is whole where it is: "App.PageBase" is one name.
-            if (line.OfTheClass) return new UsingAt(line.Keyword, line.Name, line.NameOffset, line.Name.Length);
+            // A type of the file's class is whole where it is: "App.PageBase" is one name; so is a type parameter's name.
+            if (line.Whole) return new UsingAt(line.Keyword, line.Name, line.NameOffset, line.Name.Length);
             // The part that ends where the cursor is: at the next "." from it, or at the end of the name.
             var last = Math.Min(offset, Math.Max(end - 1, line.NameOffset));
             var dot = text.IndexOf('.', last);
@@ -259,6 +271,7 @@ internal static class Usings
         {
             // At the ";" is still in the line; behind it is not.
             if (offset < directive.After || offset > directive.To) continue;
+            if (directive.Keyword == "typeparam") continue;
             if (directive.Keyword is "inherits" or "implements")
             {
                 // What the cursor is in: a name on each side of it, up to the "," or the space behind it; where none stands on

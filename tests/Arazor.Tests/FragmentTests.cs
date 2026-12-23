@@ -185,6 +185,28 @@ public sealed class FragmentTests
         }
     }
 
+    [Fact]
+    public void What_a_generic_component_is_given_for_its_type_parameter_is_on_the_map_as_its_type_parameters_are()
+    {
+        const string picker = "@typeparam T\n\n<StackPanel />\n\n@code {\n    [Param] public T? Value { get; set; }\n}\n";
+        const string page = "<StackPanel>\n    <Picker T=\"zzMarker\" />\n</StackPanel>\n";
+        var compilation = CSharpCompilation.Create("ArazorFragmentTest",
+            new[] { CSharpSyntaxTree.ParseText("// anchor: gives the compilation parse options", GeneratorTests.ParseOptions, cancellationToken: TestContext.Current.CancellationToken), CSharpSyntaxTree.ParseText("public class zzMarker { }", GeneratorTests.ParseOptions, cancellationToken: TestContext.Current.CancellationToken) },
+            GeneratorTests.References());
+        var outputs = ArzCompiler.Run(new[] { ArzFile.Parse("/src/Picker.arazor", picker, null), ArzFile.Parse("/src/E.arazor", page, null) }, compilation, TestContext.Current.CancellationToken).Outputs;
+        Assert.All(outputs, output => Assert.Empty(output.Diagnostics));
+
+        // The type parameter, where the file declares it; what the tag gives for it, where the tag was written.
+        var own = outputs.Single(output => output.File.Path.EndsWith("Picker.arazor", StringComparison.Ordinal));
+        Assert.Contains(own.Fragments, fragment => fragment.Source == picker.IndexOf("T", StringComparison.Ordinal) && picker.Substring(fragment.Source, fragment.Length) == "T");
+        var use = outputs.Single(output => output.File.Path.EndsWith("E.arazor", StringComparison.Ordinal));
+        var at = use.Source!.IndexOf("Picker<zzMarker>()", StringComparison.Ordinal) + "Picker<".Length;
+        Assert.True(at >= "Picker<".Length, use.Source);
+        Assert.Equal(page.IndexOf("zzMarker", StringComparison.Ordinal), WrittenAt(use, at, "zzMarker".Length));
+        // What tells the type is of the type, not a property set on the component.
+        Assert.DoesNotContain(".T =", use.Source, StringComparison.Ordinal);
+    }
+
     /// <summary>Where in the file the piece of the generated text at [start, start + length) was written, it being one piece of the user's.</summary>
     private static int WrittenAt(ArzOutput output, int start, int length)
     {

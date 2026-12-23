@@ -237,6 +237,9 @@ internal static class Completion
             foreach (var member in binder.BindableProperties(file, tag))
                 yield return new Candidate("@bind-" + member.Name, KeywordKind, member.Type.ToDisplayString(Minimal),
                     SymbolText.Documentation(SymbolText.PropertyLine(member), member.Symbol) + "\n\n" + Binding + "\n\n组件用它的 `" + binder.ChangeCallbackOf(file, tag, member.Name, member, out _)?.Name + "` 回调交回新值。", "2@bind-" + member.Name);
+            // What gives the component a type argument ("TItem=\"TodoItem\""): one for each of its type parameters, before the rest.
+            foreach (var parameter in tag.Type.TypeParameters)
+                yield return new Candidate(parameter.Name, PropertyKind, "类型实参", Hover.TypeParameter(parameter), "0" + parameter.Name) { Chosen = true };
             yield break;
         }
         foreach (var handler in binder.Events(tag))
@@ -276,6 +279,10 @@ internal static class Completion
         else if (attribute == "@bind:event" && tag?.Type != null) made = cache.Made("events:" + spot.Tag, () => Events(binder, tag));
         else if (attribute == "@slot" && spot.Parent != null && binder.ResolveTag(file, spot.Parent) is { Type: not null, Kind: ArzKind.Component } parent)
             made = cache.Made("slots:" + spot.Parent, () => Slots(binder, file, parent));
+        // What a component's tag gives for one of its type parameters is the name of a type the file can write.
+        else if (tag?.Type is { TypeParameters.Length: > 0 } definition && definition.TypeParameters.Any(parameter => parameter.Name == attribute))
+            made = cache.Made("type-argument:" + spot.Tag + ":" + attribute, () => binder.TypesNamedInScope(file)
+                .Select(type => new Candidate(type.Name, CSharpCompletion.KindOf(type), CSharpCompletion.WhereOf(type), SymbolText.Documentation(SymbolText.TypeLine(type), type), type.Name)).ToArray());
         else if (tag?.Type != null && binder.ResolveProperty(file, tag, attribute, out _) is { } member)
         {
             made = cache.Made(ValuesOf(member), () => OfType(binder, member));

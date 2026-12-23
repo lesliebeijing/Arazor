@@ -136,7 +136,7 @@ internal static class HotReload
             for (var root = type; root != null; root = root.DeclaringType)
             {
                 if (!typeof(ArazorComponent).IsAssignableFrom(root)) continue;
-                inPlace.Add(root);
+                inPlace.Add(Definition(root));
                 break;
             }
         }
@@ -161,7 +161,7 @@ internal static class HotReload
                 // Made by hand (C#): nothing is built again for it. The new one is put where the old one is.
                 else Replace(component, newer);
             }
-            else if (inPlace.Contains(component.GetType()) && !hosts.Contains(component))
+            else if (inPlace.Contains(Definition(component.GetType())) && !hosts.Contains(component))
             {
                 if (component.Reload()) { Rebuilt++; Count(counts, component.GetType().Name); }
             }
@@ -221,6 +221,12 @@ internal static class HotReload
         var original = OriginalOf(type) ?? type;
         return Newest.TryGetValue(original, out var newest) && newest != type ? newest : null;
     }
+
+    /// <summary>
+    /// The class a component is of before it is given its type arguments (<c>Cell</c> of <c>Cell&lt;int&gt;</c>): a component with
+    /// type parameters is patched in place as the one class it is, and it is that class the update names.
+    /// </summary>
+    private static Type Definition(Type type) => type.IsGenericType ? type.GetGenericTypeDefinition() : type;
 
     /// <summary>What a component type is a version of: itself, or the type it was made a new version of.</summary>
     internal static Type Key(Type type) => OriginalOf(type) ?? type;

@@ -28,7 +28,7 @@ internal sealed class ArzParser
 {
     private static readonly HashSet<string> BlazorOnlyDirectives = new HashSet<string>(StringComparer.Ordinal)
     {
-        "page", "inject", "layout", "rendermode", "attribute", "typeparam",
+        "page", "inject", "layout", "rendermode", "attribute",
         "functions", "section", "model", "preservewhitespace", "addTagHelper", "removeTagHelper",
     };
 
@@ -148,12 +148,12 @@ internal sealed class ArzParser
             if (At("@*")) { SkipRazorComment(); continue; }
             if (At("<!--")) { SkipHtmlComment(); continue; }
 
-            if (AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements"))
+            if (AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements") || AtKeyword("typeparam"))
             {
                 var start = _i;
                 var keyword = AtKeyword("using") ? "using" : AtKeyword("namespace") ? "namespace" : AtKeyword("accessibility") ? "accessibility"
-                    : AtKeyword("inherits") ? "inherits" : "implements";
-                var (text, at) = ReadDirectiveText(keyword is "inherits" or "implements");
+                    : AtKeyword("inherits") ? "inherits" : AtKeyword("implements") ? "implements" : "typeparam";
+                var (text, at) = ReadDirectiveText(keyword is "inherits" or "implements" or "typeparam");
                 switch (keyword)
                 {
                     case "accessibility":
@@ -173,6 +173,24 @@ internal sealed class ArzParser
                         if (document.Inherits != null)
                             _diagnostics.Add(new ArzDiagnostic("ARZ0002", "一个 .arazor 文件只能有一个 @inherits", start));
                         else document.Inherits = (text, at);
+                        break;
+                    case "typeparam":
+                        // "@typeparam TItem", "@typeparam TKey, TValue": the type parameters of the class, each by where it is written.
+                        if (text.Length == 0) break;
+                        var named = 0;
+                        foreach (var part in text.Split(','))
+                        {
+                            var lead = part.Length - part.TrimStart().Length;
+                            var name = part.Trim();
+                            if (name.Length == 0)
+                                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@typeparam 里有一个空的名字（两个逗号之间，或者末尾多了一个逗号）", at + named + lead));
+                            else if (!IsIdentifier(name))
+                                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@typeparam 后面是类型参数的名字（一个标识符，如 TItem），不是 '" + name + "'", at + named + lead));
+                            else if (document.TypeParameters.Any(parameter => parameter.Name == name))
+                                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "类型参数 '" + name + "' 写了两遍", at + named + lead));
+                            else document.TypeParameters.Add((name, at + named + lead));
+                            named += part.Length + 1;
+                        }
                         break;
                     default:
                         // "@implements IFoo, IBar": one interface each, by where each is written. An empty one between commas is said of.
@@ -335,6 +353,10 @@ internal sealed class ArzParser
     /// (<paramref name="sameLine"/>: <c>@inherits</c>, <c>@implements</c>), the line's end behind the keyword is a name
     /// that is missing, not the next line's first element taken for one.
     /// </summary>
+    /// <summary>A C# identifier: what a type parameter is named by.</summary>
+    private static bool IsIdentifier(string name)
+        => name.Length > 0 && ArzLex.IsIdentStart(name[0]) && name.Skip(1).All(ArzLex.IsIdentPart);
+
     private (string Text, int At) ReadDirectiveText(bool sameLine = false)
     {
         var start = _i;
@@ -1306,7 +1328,7 @@ internal sealed class ArzParser
         {
             var text = new StringBuilder();
             foreach (var part in parts) text.Append(part.Text);
-            return new ArzLiteralAttribute { Name = name, Value = text.ToString(), Offset = offset };
+            return new ArzLiteralAttribute { Name = name, Value = text.ToString(), Offset = offset, ValueOffset = parts.Count == 1 ? parts[0].Offset : -1 };
         }
         if (parts.Count == 1)
             return new ArzBoundAttribute { Name = name, Code = parts[0].Text, Parts = parts, Offset = offset };

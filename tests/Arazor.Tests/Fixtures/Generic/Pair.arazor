@@ -1,0 +1,12 @@
+@typeparam T
+
+@* Generic itself, and giving its own type parameter on to a cell: what the pair is of, the cell is of. *@
+<StackPanel Orientation="Horizontal" Spacing="4">
+    <Cell T="T" Value="@First" />
+    <Cell Value="@Second" />
+</StackPanel>
+
+@code {
+    [Param] public T First { get; set; } = default!;
+    [Param] public T Second { get; set; } = default!;
+}

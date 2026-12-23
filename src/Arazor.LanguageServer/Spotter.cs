@@ -372,7 +372,7 @@ internal static class Spotter
             if (AtKeyword("foreach")) return Block("foreach", true, false);
             if (AtKeyword("switch")) return Block("switch", false, true);
             if (AtKeyword("else")) return Else(_i + 1);
-            if (InNothing && (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements"))) return Directive();
+            if (InNothing && (AtKeyword("code") || AtKeyword("using") || AtKeyword("namespace") || AtKeyword("accessibility") || AtKeyword("inherits") || AtKeyword("implements") || AtKeyword("typeparam"))) return Directive();
             if (InNothing && AtKeyword("style") && PeekBlockBehind(6)) return Style();
             if (ArzLex.IsTransitionAt(_s, _i))
             {
@@ -737,7 +737,7 @@ internal static class Spotter
                         continue;
                     }
                     if (KeywordAt(_s, "using", word) || KeywordAt(_s, "namespace", word) || KeywordAt(_s, "accessibility", word)
-                        || KeywordAt(_s, "inherits", word) || KeywordAt(_s, "implements", word))
+                        || KeywordAt(_s, "inherits", word) || KeywordAt(_s, "implements", word) || KeywordAt(_s, "typeparam", word))
                     {
                         j = end;
                         while (j < _n && _s[j] != ';' && _s[j] != '\n') j++;

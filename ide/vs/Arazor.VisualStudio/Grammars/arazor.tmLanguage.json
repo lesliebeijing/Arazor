@@ -67,7 +67,7 @@
 
     "file-directive": {
       "comment": "@using, @namespace and @accessibility, @inherits and @implements, before the root element.",
-      "begin": "(@)(using|namespace|accessibility|inherits|implements)\\b",
+      "begin": "(@)(using|namespace|accessibility|inherits|implements|typeparam)\\b",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.transition.arazor" },
         "2": { "name": "keyword.other.directive.$2.arazor" }

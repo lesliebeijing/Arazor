@@ -92,6 +92,42 @@ internal sealed class ArzTag
     /// <summary>True when the content property is declared on a Decorator / ContentControl derivative (cast-based adapters).</summary>
     public bool ContentIsDecorator;
     public bool ContentIsContentControl;
+
+    /// <summary>
+    /// The type arguments of a tag as the element uses it: for a component with type parameters (<c>@typeparam</c>), one for
+    /// each of them; empty for any other tag. <see cref="Type"/> is then the type with them.
+    /// </summary>
+    public List<ArzTypeArgument> Arguments = new();
+
+    /// <summary>
+    /// What is wrong with the use of the tag: said by the emitter where it is written. A use whose type arguments cannot be
+    /// told is <see cref="Broken"/>: that is all that is said of it, and nothing of the element is made.
+    /// </summary>
+    public List<(string Id, string Message, int Offset)> Said = new();
+
+    /// <summary>True of a use of a component that has type parameters whose arguments cannot be told.</summary>
+    public bool Broken;
+}
+
+/// <summary>
+/// What a use of a component that has type parameters (<c>@typeparam</c>) gives for one of them: the type; and, where it was
+/// written on the tag, the name of the type as the file has it (<c>TItem="TodoItem"</c>), where, and the attribute that gave
+/// it — or null for the three where it was inferred from what the element gives a parameter (<c>Value="@selected"</c>).
+/// </summary>
+internal sealed class ArzTypeArgument
+{
+    public ArzTypeArgument(ITypeSymbol type, string? text, int offset, string? attribute)
+    {
+        Type = type;
+        Text = text;
+        Offset = offset;
+        Attribute = attribute;
+    }
+
+    public ITypeSymbol Type { get; }
+    public string? Text { get; }
+    public int Offset { get; }
+    public string? Attribute { get; }
 }
 
 /// <summary>A resolved settable property (plain or attached).</summary>
@@ -146,7 +182,7 @@ internal sealed class ArzTemplateCall
 /// </summary>
 internal sealed class ArzBinder
 {
-    private static readonly SymbolDisplayFormat Fq = SymbolDisplayFormat.FullyQualifiedFormat;
+    internal static readonly SymbolDisplayFormat Fq = SymbolDisplayFormat.FullyQualifiedFormat;
     private static readonly Regex Number = new Regex(@"^[+-]?\d+(\.\d+)?$", RegexOptions.Compiled);
     private static readonly Regex Identifier = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
     private static readonly Regex TypeName = new Regex(@"^[A-Za-z_][A-Za-z0-9_.]*$", RegexOptions.Compiled);
@@ -197,6 +233,7 @@ internal sealed class ArzBinder
     private readonly Dictionary<ArzFile, (SemanticModel Model, int Position)> _scopes = new();
     private readonly Dictionary<ArzFile, ArzDeclaration> _declarations = new();
     private readonly Dictionary<ArzFile, Dictionary<string, ArzTag>> _tags = new();
+    private readonly Dictionary<ArzElement, ArzTag> _uses = new();
     // Symbol keys need Roslyn's own comparer (symbols are not compared by reference).
     private readonly Dictionary<INamedTypeSymbol, Dictionary<string, IPropertySymbol?>> _properties = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<INamedTypeSymbol, (string Name, IPropertySymbol Property)?> _content = new(SymbolEqualityComparer.Default);
@@ -301,6 +338,202 @@ internal sealed class ArzBinder
         }
         perFile[tag] = result;
         return result;
+    }
+
+    /// <summary>
+    /// The tag of an element as this element uses it: a component with type parameters (<c>@typeparam</c>) with an argument
+    /// for each of them. An argument is written on the tag — an attribute named as the parameter (<c>TItem="TodoItem"</c>) —
+    /// or inferred from what the element gives a parameter whose type is that parameter or holds it in a type argument
+    /// (<c>Value="@selected"</c>, <c>Items="@todos"</c>, <c>@bind-Text="name"</c>; a literal value is a string). Where one
+    /// cannot be told, or two places tell different ones, it is said on <see cref="ArzTag.Said"/> and the use is
+    /// <see cref="ArzTag.Broken"/>. Any other tag is as <see cref="ResolveTag"/> gives it.
+    /// </summary>
+    public ArzTag ResolveUse(ArzFile file, ArzElement element)
+    {
+        var tag = ResolveTag(file, element.Tag);
+        if (tag.Type is not { TypeParameters.Length: > 0 } definition) return tag;
+        if (_uses.TryGetValue(element, out var known)) return known;
+
+        var use = new ArzTag
+        {
+            Name = tag.Name, Type = definition, Kind = tag.Kind, IsControl = tag.IsControl, IsStore = tag.IsStore,
+            ContentProperty = tag.ContentProperty, ContentIsDecorator = tag.ContentIsDecorator, ContentIsContentControl = tag.ContentIsContentControl,
+        };
+        var taken = new ITypeSymbol?[definition.TypeParameters.Length];
+        var told = new string?[definition.TypeParameters.Length];
+        var written = new (string Text, int Offset)?[definition.TypeParameters.Length];
+        // What was written for a parameter and was not a type: said of the attribute, and not again as what cannot be told.
+        var failed = new bool[definition.TypeParameters.Length];
+        var of = "<" + element.Tag + ">";
+        var list = string.Join(", ", definition.TypeParameters.Select(parameter => parameter.Name));
+
+        // Written on the tag first: what is inferred then either agrees or is said to disagree.
+        foreach (var attribute in element.Attributes)
+        {
+            var index = IndexOfParameter(definition, attribute.Name);
+            if (index < 0) continue;
+            if (attribute is not ArzLiteralAttribute { ValueOffset: >= 0 } given)
+            {
+                use.Said.Add(("ARZ0002", of + " 的类型实参 " + attribute.Name + " 写一个类型名，如 " + attribute.Name + "=\"TodoItem\"", attribute.Offset));
+                failed[index] = true;
+                continue;
+            }
+            var text = given.Value.Trim();
+            if (TypeAsWritten(file, text) is not { } type)
+            {
+                use.Said.Add(("ARZ0005", of + " 的类型实参 " + attribute.Name + "：找不到类型 '" + text + "'", given.ValueOffset));
+                failed[index] = true;
+                continue;
+            }
+            taken[index] = type;
+            told[index] = attribute.Name + "=\"" + text + "\"";
+            written[index] = (text, given.ValueOffset);
+        }
+
+        // Then what the element gives a parameter: the parameter's type tells where in the given type an argument is. What
+        // is an expression is asked before what is a literal value: a literal is a string as any type reads it, and is
+        // only what tells where nothing else does.
+        foreach (var literals in new[] { false, true })
+        {
+            foreach (var attribute in element.Attributes)
+            {
+                if (IndexOfParameter(definition, attribute.Name) >= 0) continue;
+                if (attribute is ArzLiteralAttribute != literals) continue;
+                if (GoesTo(file, tag, attribute) is not { } parameter || Given(file, attribute) is not { } given) continue;
+                foreach (var (index, there) in ArgumentsIn(parameter.Type, given, definition))
+                {
+                    if (taken[index] != null) continue;
+                    taken[index] = there;
+                    told[index] = attribute.Name + " 的值";
+                }
+            }
+        }
+        // An expression that says another type than the one written or told: one of the two is wrong.
+        foreach (var attribute in element.Attributes)
+        {
+            if (IndexOfParameter(definition, attribute.Name) >= 0 || attribute is ArzLiteralAttribute) continue;
+            if (GoesTo(file, tag, attribute) is not { } parameter || Given(file, attribute) is not { } given) continue;
+            foreach (var (index, there) in ArgumentsIn(parameter.Type, given, definition))
+            {
+                if (taken[index] == null || SymbolEqualityComparer.Default.Equals(WithoutNull(taken[index]!), WithoutNull(there))) continue;
+                use.Said.Add(("ARZ0018", of + " 的类型实参 " + definition.TypeParameters[index].Name + " 两处说的不一样：" + told[index] + " 是 "
+                    + SaidName(taken[index]!) + "，" + attribute.Name + " 的值是 " + SaidName(there), attribute.Offset));
+            }
+        }
+
+        for (var i = 0; i < taken.Length; i++)
+        {
+            if (taken[i] != null || failed[i]) continue;
+            use.Said.Add(("ARZ0018", of + " 是泛型组件（@typeparam " + list + "），它的类型实参 " + definition.TypeParameters[i].Name
+                + " 推不出来：在标签上写 " + definition.TypeParameters[i].Name + "=\"类型\"，或者给它一个参数传值，那个参数的类型是 " + definition.TypeParameters[i].Name
+                + "，或者带着它（IEnumerable<" + definition.TypeParameters[i].Name + ">、Template<" + definition.TypeParameters[i].Name + "> …）", element.Offset));
+        }
+
+        if (use.Said.Count > 0)
+        {
+            use.Broken = true;
+            use.NewExpression = tag.NewExpression;
+        }
+        else
+        {
+            use.Arguments.AddRange(taken.Select((type, i) => new ArzTypeArgument(type!, written[i]?.Text, written[i]?.Offset ?? -1, written[i] == null ? null : definition.TypeParameters[i].Name)));
+            use.Type = definition.Construct(taken!);
+            use.NewExpression = "new " + use.Type.ToDisplayString(Fq) + "()";
+        }
+        _uses[element] = use;
+        return use;
+    }
+
+    /// <summary>Where a name is among the type parameters of a type, or -1.</summary>
+    private static int IndexOfParameter(INamedTypeSymbol definition, string name)
+    {
+        for (var i = 0; i < definition.TypeParameters.Length; i++)
+            if (definition.TypeParameters[i].Name == name) return i;
+        return -1;
+    }
+
+    /// <summary>The parameter an attribute gives its value to, where the component has one so named — of a binding, the property bound (<c>@bind-Value</c>; the one there is where <c>@bind</c> names none).</summary>
+    private IPropertySymbol? GoesTo(ArzFile file, ArzTag tag, ArzAttribute attribute)
+        => FindProperty(tag.Type!, attribute is ArzBindAttribute bind ? bind.Property ?? OnlyBindable(file, tag) : attribute.Name);
+
+    private string OnlyBindable(ArzFile file, ArzTag tag)
+    {
+        var bindable = BindableProperties(file, tag);
+        return bindable.Count == 1 ? bindable[0].Name : "";
+    }
+
+    /// <summary>The type of what an element gives an attribute: an expression's type, a binding's target's, a string for a literal value. Null where there is none to read.</summary>
+    private ITypeSymbol? Given(ArzFile file, ArzAttribute attribute) => attribute switch
+    {
+        ArzBoundAttribute bound => TypeOf(file, bound.Code),
+        ArzBindAttribute bind => TypeOf(file, bind.Target),
+        ArzLiteralAttribute => _compilation.GetSpecialType(SpecialType.System_String),
+        _ => null,
+    };
+
+
+    /// <summary>
+    /// Where the type parameters of a component are in the type of one of its parameters, and what the value given for the
+    /// parameter has in the same place: in the type itself (<c>T</c>), in an element of an array (<c>T[]</c>), or in a type
+    /// argument (<c>IEnumerable&lt;T&gt;</c>, <c>Template&lt;T&gt;</c>) — of the given type where it is that generic type, else
+    /// of what it derives from or implements.
+    /// </summary>
+    private static IEnumerable<(int Index, ITypeSymbol There)> ArgumentsIn(ITypeSymbol parameter, ITypeSymbol given, INamedTypeSymbol definition)
+    {
+        parameter = WithoutNull(parameter);
+        given = WithoutNull(given);
+        if (parameter is ITypeParameterSymbol typeParameter)
+        {
+            // The parameter's type is the definition's own type parameter: it is told by the symbol, whatever else is so named.
+            for (var i = 0; i < definition.TypeParameters.Length; i++)
+                if (SymbolEqualityComparer.Default.Equals(definition.TypeParameters[i], typeParameter)) yield return (i, given);
+            yield break;
+        }
+        if (parameter is IArrayTypeSymbol array && given is IArrayTypeSymbol givenArray && array.Rank == givenArray.Rank)
+        {
+            foreach (var found in ArgumentsIn(array.ElementType, givenArray.ElementType, definition)) yield return found;
+            yield break;
+        }
+        if (parameter is INamedTypeSymbol { TypeArguments.Length: > 0 } generic)
+        {
+            for (var type = given as INamedTypeSymbol; type != null; type = type.BaseType)
+            {
+                if (IsSameGeneric(type, generic))
+                    foreach (var k in Places(generic, type, definition)) yield return k;
+            }
+            if (given is INamedTypeSymbol named)
+                foreach (var face in named.AllInterfaces)
+                    if (IsSameGeneric(face, generic))
+                        foreach (var k in Places(generic, face, definition)) yield return k;
+        }
+    }
+
+    private static IEnumerable<(int Index, ITypeSymbol There)> Places(INamedTypeSymbol generic, INamedTypeSymbol there, INamedTypeSymbol definition)
+    {
+        for (var k = 0; k < generic.TypeArguments.Length; k++)
+            foreach (var found in ArgumentsIn(generic.TypeArguments[k], there.TypeArguments[k], definition)) yield return found;
+    }
+
+    private static bool IsSameGeneric(INamedTypeSymbol type, INamedTypeSymbol generic)
+        => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, generic.OriginalDefinition) && type.TypeArguments.Length == generic.TypeArguments.Length;
+
+    /// <summary>A type as it can be read in what is said of it: the name a file writes, with its type arguments.</summary>
+    private static string SaidName(ITypeSymbol type)
+        => type is INamedTypeSymbol { TypeArguments.Length: > 0 } named
+            ? named.Name + "<" + string.Join(", ", named.TypeArguments.Select(SaidName)) + ">"
+            : type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+
+    /// <summary>
+    /// A type as a file writes it, bound where the file's code is: a name with its namespace, with type arguments
+    /// (<c>PageBase&lt;T&gt;</c>), or a type parameter of the file's own class. Null where it is no type there.
+    /// </summary>
+    public ITypeSymbol? TypeAsWritten(ArzFile file, string text)
+    {
+        if (text.Length == 0 || !_scopes.TryGetValue(file, out var scope)) return null;
+        var expression = ParseExpression("default(" + text + ")");
+        if (expression == null) return null;
+        var info = scope.Model.GetSpeculativeTypeInfo(scope.Position, expression, SpeculativeBindingOption.BindAsExpression);
+        return info.Type is { TypeKind: not TypeKind.Error } type ? type : null;
     }
 
     /// <summary>
@@ -511,8 +744,8 @@ internal sealed class ArzBinder
     /// </summary>
     public (INamedTypeSymbol? Type, string? Error) BaseOf(ArzFile file, string name, INamedTypeSymbol? baseType, string what)
     {
-        var type = LookupType(file, name);
-        if (type == null) return (null, "找不到类型 '" + name + "'");
+        if (TypeAsWritten(file, name) is not { } looked) return (null, "找不到类型 '" + name + "'");
+        if (looked is not INamedTypeSymbol type) return (null, "'" + name + "' 是类型参数，不是类");
         if (DeclarationOf(type) is { } declaration)
             return (type, "'" + name + "' 是 " + Path.GetFileName(declaration.File.Path) + " 生成的组件：@inherits 的基类要手写，是一个继承 ArazorComponent 的 C# 类");
         if (baseType != null && !DerivesFrom(type, baseType))
@@ -523,8 +756,8 @@ internal sealed class ArzBinder
     /// <summary>What <c>@implements</c> names: the interface, wrong where no type of that name is in scope or where it is not an interface.</summary>
     public (INamedTypeSymbol? Type, string? Error) InterfaceOf(ArzFile file, string name)
     {
-        var type = LookupType(file, name);
-        if (type == null) return (null, "找不到类型 '" + name + "'");
+        if (TypeAsWritten(file, name) is not { } looked) return (null, "找不到类型 '" + name + "'");
+        if (looked is not INamedTypeSymbol type) return (null, "'" + name + "' 是类型参数，不是接口");
         if (type.TypeKind != TypeKind.Interface) return (type, "'" + name + "' 不是接口");
         return (type, null);
     }
@@ -626,6 +859,15 @@ internal sealed class ArzBinder
             && IsCompletelyResolved(type) && DeclarationOf(type) == null && _compilation.IsSymbolAccessibleWithin(type, _compilation.Assembly));
     }
 
+    /// <summary>
+    /// The types a file can name by their name alone — of every kind, with no type parameters of their own — in its scope, top-level and
+    /// once by name: for what the tag of a component can give for one of its type parameters (<c>T="TodoItem"</c>).
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> TypesNamedInScope(ArzFile file)
+        => TypesInScope(file, type => type.TypeParameters.Length == 0
+            && type.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface or TypeKind.Enum or TypeKind.Delegate
+            && _compilation.IsSymbolAccessibleWithin(type, _compilation.Assembly));
+
     /// <summary>The interfaces in a file's scope, by name as the file would write them: for what <c>@implements</c> can name.</summary>
     public IReadOnlyList<INamedTypeSymbol> InterfacesInScope(ArzFile file)
         => TypesInScope(file, type => type.TypeKind == TypeKind.Interface && type.TypeParameters.Length == 0
@@ -633,6 +875,21 @@ internal sealed class ArzBinder
 
     /// <summary>A type by the name a file would write it, looked up where the file's code is; null where none is so named in scope.</summary>
     public INamedTypeSymbol? TypeIn(ArzFile file, string name) => LookupType(file, name);
+
+    /// <summary>
+    /// The class a file is made into, as the compilation has it — with the type parameters its <c>@typeparam</c> names; null
+    /// where the compilation does not have it.
+    /// </summary>
+    public INamedTypeSymbol? TypeOfDeclaration(ArzFile file)
+    {
+        if (DeclarationOf(file) is not { } declaration) return null;
+        return _compilation.GetTypeByMetadataName((declaration.Namespace.Length > 0 ? declaration.Namespace + "." : string.Empty) + declaration.ClassName)
+            ?? LookupType(file, declaration.ClassName);
+    }
+
+    /// <summary>The type parameter a file's <c>@typeparam</c> names, of the class the file is made into.</summary>
+    public ITypeParameterSymbol? TypeParameterOf(ArzFile file, string name)
+        => TypeOfDeclaration(file)?.TypeParameters.FirstOrDefault(parameter => parameter.Name == name);
 
     /// <summary>
     /// The types of the namespaces a tag name can be looked up in for this file (see <see cref="TagsInScope"/>), top-level and once
@@ -701,7 +958,9 @@ internal sealed class ArzBinder
 
     private bool CanBeTag(INamedTypeSymbol type, IAssemblySymbol within)
     {
-        if (type.TypeKind != TypeKind.Class || type.IsAbstract || type.TypeParameters.Length > 0) return false;
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract) return false;
+        // Only a component's arguments can be told from what an element gives it (<see cref="ResolveUse"/>).
+        if (type.TypeParameters.Length > 0 && (_componentBase == null || !DerivesFrom(type, _componentBase))) return false;
         if (!DerivesFrom(type, _control) || !IsCompletelyResolved(type)) return false;
         // The runtime's container for a dynamic child is what generated code writes, never something written by hand.
         if (_host != null && Same(type, _host)) return false;
