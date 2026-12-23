@@ -1,0 +1,33 @@
+tests/Arazor.Tests/GeneratorScaleTests.cs
+  s_cc15a1bd0a08aa::t_ee783fa7d478bc 64
+  s_cc15a1bd0a08aa::t_28797e08e2347c 1-33,35,37-43,46-51,53-58,60-63,65-67
+  s_cc15a1bd0a08aa::t_6dcb800f6c8577 34,36,44-45,52,59
+README.md
+  s_cc15a1bd0a08aa::t_efed7e1754e162 98-99,1896-1897
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "74289e0fdac6c7366d1bdb036827a8869dd01ee6",
+  "prompts": {},
+  "humans": {
+    "h_b6170ff743a2db": {
+      "author": "fanglin <fl_beijing@126.com>"
+    }
+  },
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":74,"deletions":7}},
+        "stats_total_additions": 74,
+        "stats_total_deletions": 7
+      }
+    }
+  }
+}
