@@ -418,8 +418,8 @@ public sealed class LanguageServerClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Any request of the protocol, as JSON. An <see cref="LspRequestException"/> where the server answers with an error; an
-    /// <see cref="OperationCanceledException"/> where it is given up on (the server is told so).
+    /// Any request of the protocol, as JSON. An <see cref="LspRequestException"/> where the server answers with an error, or
+    /// where it is gone; an <see cref="OperationCanceledException"/> where it is given up on (the server is told so).
     /// </summary>
     public async Task<JsonNode?> RequestAsync(string method, JsonNode? parameters, CancellationToken cancellationToken = default)
     {
@@ -440,6 +440,12 @@ public sealed class LanguageServerClient : IAsyncDisposable
             // The server is told to give up on it too: an answer that would come is not waited for any more.
             _ = SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "$/cancelRequest", ["params"] = new JsonObject { ["id"] = id } }, CancellationToken.None).ContinueWith(_ => { }, TaskScheduler.Default);
             throw;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // The server went while the question was on its way, and the pipe broke under it: the question is answered as
+            // the ones waiting for an answer are, not with what the pipe said.
+            throw new LspRequestException("The Arazor language server exited.");
         }
         finally
         {
