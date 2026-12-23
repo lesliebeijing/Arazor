@@ -87,6 +87,13 @@ public sealed class CodeActionTests : IDisposable
         editor.Replace("Views/Page.arazor", applied);
         await editor.SettleAsync();
         Assert.DoesNotContain(editor.Last("Views/Page.arazor").Diagnostics, diagnostic => diagnostic.Id == "CS0246");
+
+        // A name of a type used in an expression is CS0103, and the same lookup finds its namespace.
+        const string usingName = "<StackPanel />\n\n@code {\n    public object E() => Enumerable.Empty<int>();\n}\n";
+        editor.Replace("Views/Page.arazor", usingName, 3);
+        await editor.SettleAsync();
+        var names = await editor.Session.CodeActionsAsync(path, new TextRange(new(3, 0), new(4, 0)), TestContext.Current.CancellationToken);
+        Assert.Contains(names!, action => action.Title == "添加 @using System.Linq");
     }
 
     private static string Apply(string text, CodeAction action)

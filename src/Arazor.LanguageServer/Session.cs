@@ -350,7 +350,7 @@ public sealed class ArazorSession : IDisposable
                 var offered = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var diagnostic in known.Markup.CSharpOf(path))
                 {
-                    if (diagnostic.Id != "CS0246" || diagnostic.Offset < 0 || diagnostic.Offset + diagnostic.Length > text.Length) continue;
+                    if (diagnostic.Id is not ("CS0246" or "CS0103") || diagnostic.Offset < 0 || diagnostic.Offset + diagnostic.Length > text.Length) continue;
                     if (diagnostic.Offset + diagnostic.Length < from || diagnostic.Offset > to) continue;
                     var name = text.Substring(diagnostic.Offset, diagnostic.Length).Trim();
                     if (name.Length == 0 || !name.All(ch => char.IsLetterOrDigit(ch) || ch == '_') || char.IsDigit(name[0])) continue;
