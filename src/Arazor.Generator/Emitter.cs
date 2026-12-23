@@ -270,6 +270,7 @@ internal sealed class Emitter
             WrittenOnItsOwnLine(type, offset);
         }
         _sb.Append('\n');
+        foreach (var constraint in _doc.TypeConstraints) WrittenOnItsOwnLine(constraint.Text, constraint.Offset);
     }
 
     /// <summary>

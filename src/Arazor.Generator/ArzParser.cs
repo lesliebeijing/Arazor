@@ -176,9 +176,12 @@ internal sealed class ArzParser
                         break;
                     case "typeparam":
                         // "@typeparam TItem", "@typeparam TKey, TValue": the type parameters of the class, each by where it is written.
+                        // After the names may come a where clause for any of them: "@typeparam T where T : class, new()".
                         if (text.Length == 0) break;
+                        var firstWhere = System.Text.RegularExpressions.Regex.Match(text, @"\bwhere\b");
+                        var names = firstWhere.Success ? text.Substring(0, firstWhere.Index) : text;
                         var named = 0;
-                        foreach (var part in text.Split(','))
+                        foreach (var part in names.Split(','))
                         {
                             var lead = part.Length - part.TrimStart().Length;
                             var name = part.Trim();
@@ -190,6 +193,29 @@ internal sealed class ArzParser
                                 _diagnostics.Add(new ArzDiagnostic("ARZ0002", "类型参数 '" + name + "' 写了两遍", at + named + lead));
                             else document.TypeParameters.Add((name, at + named + lead));
                             named += part.Length + 1;
+                        }
+                        if (firstWhere.Success)
+                        {
+                            var clauses = System.Text.RegularExpressions.Regex.Matches(text.Substring(firstWhere.Index),
+                                @"\bwhere\s+([A-Za-z_]\w*)\s*:\s*(.*?)(?=\s+where\s+[A-Za-z_]\w*\s*:|$)");
+                            var covered = 0;
+                            foreach (System.Text.RegularExpressions.Match clause in clauses)
+                            {
+                                covered = Math.Max(covered, clause.Index + clause.Length);
+                                var name = clause.Groups[1].Value;
+                                var body = clause.Groups[2].Value.Trim();
+                                var offset = at + firstWhere.Index + clause.Index;
+                                if (!document.TypeParameters.Any(parameter => parameter.Name == name))
+                                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "约束的 '" + name + "' 不是 @typeparam 里的类型参数", offset));
+                                else if (document.TypeConstraints.Any(constraint => constraint.Name == name))
+                                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "类型参数 '" + name + "' 的约束写了两遍", offset));
+                                else if (body.Length == 0)
+                                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@typeparam 的约束要写成 where " + name + " : class 或 where " + name + " : new() 这样", offset));
+                                else document.TypeConstraints.Add((name, "where " + name + " : " + body, offset));
+                            }
+                            var tail = text.Substring(firstWhere.Index + covered);
+                            if (covered == 0 || tail.Trim().Length > 0)
+                                _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@typeparam 的约束要写成 where T : class 或 where T : new() 这样", at + firstWhere.Index + covered));
                         }
                         break;
                     default:

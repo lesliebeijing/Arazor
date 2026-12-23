@@ -250,6 +250,31 @@ public sealed class GenericTests
     }
 
     [Fact]
+    public void A_where_clause_written_with_the_type_parameter_is_on_the_class()
+    {
+        const string constrained = "@typeparam T where T : class, new()\n\n<StackPanel />\n";
+        var run = Run(true, Types, ("/src/Cell.arazor", constrained));
+        Assert.Empty(run.Diagnostics);
+        AssertCode(@"public partial class Cell\s*<[\s\S]*?T[\s\S]*?>\s*: global::Arazor\.Runtime\.ArazorComponent[\s\S]*?where T : class, new\(\)[\s\S]*?\{", run.Generated);
+        Assert.Empty(ErrorsOfTheBuild(("/src/Cell.arazor", constrained)));
+
+        // Several parameters and clauses on one line: each clause is kept as written.
+        var several = Run(true, Types, ("/src/Cell.arazor", "@typeparam TKey, TValue where TKey : notnull where TValue : class\n\n<StackPanel />\n"));
+        Assert.Empty(several.Diagnostics);
+        AssertCode(@"where TKey : notnull", several.Generated);
+        AssertCode(@"where TValue : class", several.Generated);
+        Assert.Empty(ErrorsOfTheBuild(("/src/Cell.arazor", "@typeparam TKey, TValue where TKey : notnull where TValue : class\n\n<StackPanel />\n")));
+
+        // A clause for a name @typeparam does not declare, one written twice, and an empty one are said.
+        var unknown = Run(true, Types, ("/src/Cell.arazor", "@typeparam T where U : class\n\n<StackPanel />\n"));
+        Assert.Contains("不是 @typeparam 里的类型参数", Assert.Single(Errors(unknown)).GetMessage().ToString(), StringComparison.Ordinal);
+        var twice = Run(true, Types, ("/src/Cell.arazor", "@typeparam T where T : class where T : new()\n\n<StackPanel />\n"));
+        Assert.Contains("约束写了两遍", Assert.Single(Errors(twice)).GetMessage().ToString(), StringComparison.Ordinal);
+        var empty = Run(true, Types, ("/src/Cell.arazor", "@typeparam T where T :\n\n<StackPanel />\n"));
+        Assert.Contains("约束要写成", Assert.Single(Errors(empty)).GetMessage().ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_directive_is_read_as_the_other_ones_are()
     {
         static (string Generated, Diagnostic[] Diagnostics) One(string directives) => Run(true, Types, ("/src/P.arazor", directives + "\n\n<StackPanel />\n"));

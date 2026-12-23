@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1047 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1048 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -1253,6 +1253,8 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 
 - `@typeparam T` 写在文件顶上（一个一行，或者逗号隔开，也可以写好几行），生成的类就是 `class Cell<T>`。`@code` 里参数、状态、派生值
   都能用它：`[Param] public T? Value`、`[Param] public IList<T>? Items`、`[Param] public Template<T>? Row`。store 也可以带类型参数。
+  约束写在 `@typeparam` 后面，和 C# 一样：`@typeparam T where T : class, new()`；几个类型参数可以写成
+  `@typeparam TKey, TValue where TKey : notnull where TValue : class`。约束的写法与所用类型由 C# 编译器照常检查，位置指向这一行。
 - 用的地方给每个类型参数一个实参，两种写法。**写在标签上**：属性名就是类型参数名，值是类型名（`T="int"`、`TItem="TodoItem"`），
   和 `@inherits` 一样要在本文件的范围里。**或者不写，由生成器推**：看标签上别的参数给的值——参数的类型就是 `T`
   （`Value="@Count"`，`T` 是 `int`），或者带着 `T`（参数 `IList<T>`、值是 `List<TodoItem>`，`T` 是 `TodoItem`；`Template<T>`、
@@ -1260,8 +1262,7 @@ public Func<Control>? ChildContent { get; set; }          // 默认插槽
 - 推不出来、或者两处推出来的不一样，报 `ARZ0018`，消息里说是从哪里推的、该在哪里写 `T="类型"`；标签上写的类型找不到报 `ARZ0005`，
   写成 `T="@表达式"` 报 `ARZ0002`。出错的那个标签不生成（位置上是一行占位文字），文件的其余部分照常。
 - 泛型组件里再用泛型组件，把自己的类型参数传下去：`<Cell T="T" />`。
-- 没有的：`where` 约束的写法（约束写进一个手写的 partial 类就行：`.cs` 里 `partial class Cell<T> where T : class { }`）；`@style` 规则
-  不能按泛型组件选类型（规则按精确类型选，报 `ARZ0002`：样式写在它自己的文件里，或者给它套一个非泛型的外壳）。
+- `@style` 规则不能按泛型组件选类型（规则按精确类型选，报 `ARZ0002`：样式写在它自己的文件里，或者给它套一个非泛型的外壳）。
 - **热重载下改它要重启应用。** 别的组件一改就是一个新类型，泛型类换不出新类型：`[CreateNewOnMetadataUpdate]` 标在泛型类上，
   `dotnet watch` 在第一次改动时就栈溢出退出；就地更新也不行，同一个文件改到第 3～4 次时运行时会拒绝这次更新
   （`The assembly update failed`），之后这个进程什么都不再应用。所以生成的泛型类不标那个属性、留着版本戳：每次改泛型组件的
@@ -1862,8 +1863,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 这些是当前 MVP 的真实边界，不是没写进文档的功能：
 
 - **不是 Blazor**：没有 `RenderTree`、`ComponentBase`、路由、依赖注入（级联值的对应是[上下文](#上下文)）。`.arazor` 生成的是 Avalonia 控件类。
-- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；泛型组件（`@typeparam`）没有 `where` 约束的写法
-  （约束写进手写的 partial 类），`@style` 规则也选不了泛型组件，`dotnet watch` 下改它的文件要重启应用（见[泛型组件](#泛型组件)）。
+- **根元素必须是单个元素**；`@for (…; …; …)` 不支持（用 `Enumerable.Range`）；`@style` 规则选不了泛型组件，
+  `dotnet watch` 下改泛型组件的文件要重启应用（见[泛型组件](#泛型组件)）。
 - **`TextBlock` 内联只支持构建期的直接内容**：`<Run>` / `<Bold>` / `<Italic>` / `<Underline>` / `<Span>` / `<LineBreak>` 可用，
   但 inline 里不能写 `@if` / `@foreach`，也不能放 `Button` 这类 Control；运行时生成的 inline 列表用 C# `InlineCollection` API 构造。
 - **`@foreach` 没有虚拟化**：每一行都是真实的控件，一个 CheckBox 行展开后是 12 个控件、常驻约 100 KB，一千行约 100 MB、首帧约 0.2 秒，
@@ -1905,8 +1906,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 ## 路线图
 
-1. `@typeparam` 的 `where` 约束写进标记（现在写进手写的 partial 类），泛型组件里从 `@template` / `@slot` 的模板推类型实参
-   （泛型组件、`@inherits` / `@implements` 有了，见[泛型组件](#泛型组件)、[基类和接口](#基类和接口)）。
+1. 泛型组件里从 `@template` / `@slot` 的模板推类型实参（泛型组件、`@inherits` / `@implements` 有了，见[泛型组件](#泛型组件)、[基类和接口](#基类和接口)）。
 2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。
 4. IDE：VS Code 里已有语法着色、诊断（标记这一层的，和文件里的 C#）、悬停、跳转定义（包括跳进引用的程序集）、查找所有引用、

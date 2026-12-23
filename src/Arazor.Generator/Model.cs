@@ -212,6 +212,8 @@ internal sealed class ArzDocument
     public List<(string Type, int Offset)> Implements = new();
     /// <summary>The file's <c>@typeparam</c>: the type parameters of its class, each by where it is written, in the order written.</summary>
     public List<(string Name, int Offset)> TypeParameters = new();
+    /// <summary>The <c>where</c> constraints written after a type parameter (<c>where T : class, new()</c>), in the order written.</summary>
+    public List<(string Name, string Text, int Offset)> TypeConstraints = new();
     public string Code = "";
     public int CodeOffset;
     public ArzElement? Root;
