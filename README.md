@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1044 个测试：48 个响应式核心 + 3 个架构边界 + 101 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 42 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
+dotnet test  tests/Arazor.Tests                  # 1045 个测试：48 个响应式核心 + 3 个架构边界 + 102 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 42 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 13 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 13 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 510 个语言服务
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
 P=demo/Arazor.Demo/bin/Release/net10.0/osx-arm64/publish/Arazor.Demo
@@ -561,8 +561,8 @@ MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; r
 | 有 `string` 构造函数的类型 | `*,Auto` | `new global::Avalonia.Controls.ColumnDefinitions("*,Auto")` |
 | 其它 | C# 表达式：`Brushes.Red`、`FontFamily.Default` | 原样 |
 
-带 `@` 的表达式按 C# 的实际类型编译；表达式是 `string`、属性却是有字面量形式的类型（上表的画刷、`Thickness`、`GridLength`、
-有 `string` 构造函数的类型、`Parse` 类）时，这个字符串按字面量的写法在运行时读。所以
+带 `@` 的表达式按 C# 的实际类型编译；表达式是 `string`、属性却是有字面量形式的类型（上表的枚举、数值、画刷、`Thickness`、`GridLength`、
+有 `string` 构造函数的类型、`Parse` 类）时，这个字符串按字面量的写法在运行时读（数值用不变文化，枚举按名字）。所以
 `Foreground="@(Active ? "#38BDF8" : "#94A3B8")"` 可以直接写（生成 `Literals.Brush(…)`），`Padding="@(Pad)"`（`Pad` 是字符串
 状态）生成 `Literals.Thickness(Pad)`，组件参数和 `@style` 规则里的属性一样。表达式里写死的颜色现在就查：
 `Foreground="@(Active ? "#38BD" : "#94A3B8")"` 报 `ARZ0007`，不用等到运行时。整个表达式就是一个字符串字面量时
@@ -744,9 +744,10 @@ XAML 里靠标记扩展、属性元素、类型转换器才能写的东西，换
 ```
 
 - **变量的类型跟着属性走。** 变量是字符串，按属性类型的字面量形式读（和[字符串表达式](#属性)同一套）：给画刷读成画刷，给
-  `CornerRadius` 读成圆角，给 `Text` 就是文本。所以 `Radius: 8` 既能给 `CornerRadius`，也能给 `Padding`。值在编译期就按属性查过，亮色、
-  暗色两个值都查：`CornerRadius="var(Ink)"` 报 `ARZ0007`，消息里说是哪个变量、哪个主题的值读不了。属性类型没有字面量形式的（数值、
-  枚举）读不了变量，`Classes` 也不行。
+  `CornerRadius` 读成圆角，给 `Text` 就是文本。所以 `Radius: 8` 既能给 `CornerRadius`，也能给 `Padding`、`Width`、`FontSize`；
+  数值按不变文化读，枚举按名字读（`Weight: Bold` 可以给 `FontWeight`）。值在编译期就按属性查过，亮色、
+  暗色两个值都查：`CornerRadius="var(Ink)"` 报 `ARZ0007`，消息里说是哪个变量、哪个主题的值读不了。属性类型没有字面量形式的
+  （例如控件模板）读不了变量，`Classes` 也不行。
 - **换主题不重建界面。** `var(…)` 在组件的 effect 里读：`Application.RequestedThemeVariant` 改了、或者跟着系统变了，读过变量的 effect
   重新跑一遍，只重新赋那几个属性；规则同理重建。控件实例不变。
 - **代码里也能读。** `Arazor.Runtime.ThemeVariables.Current` 是正在显示的主题（`ThemeVariant.Light` / `Dark`），`ThemeVariables.Text("Surface")`
@@ -1870,7 +1871,8 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
   样式写在 `@style` 块里（见[样式](#样式)），或照旧用 C#（`Styles.Add`，在窗口显示前加好），标记里用 `Classes="…"` 加入；资源、转换器、
   `Effect`、`Transitions`、`Flyout` 用 `@(...)` 表达式构造。
 - **样式规则能选的有限**：按类型、类名、伪类、名字，嵌套（里面的任意一层 / 直接子级 / 模板里）。没有 `Or` / `Not` / 按属性值选择。
-  设计变量（`@theme`）读的是字面量，所以只有字符串能写的类型读得了它，数值、枚举属性读不了（见[设计变量与主题](#设计变量与亮--暗主题theme)）。
+  设计变量（`@theme`）按属性的字面量形式读，所以有字面量形式的类型（文本、画刷、数值、枚举…）才能用 `var(...)`；没有字面量形式的
+  属性读不了，`Classes` 也不行（见[设计变量与主题](#设计变量与亮--暗主题theme)）。
   规则按**精确类型**选：`<Button Classes="x" … />` 选不到 `Button` 的子类（第三方的按钮、`RowList`），
   要写子类自己的标签。`Classes` 里写错的类名编译期查得出一部分（ARZ0016、ARZ0017：和规则要的只差一两个字母，或者类名的规则选的都是别的
   类型）；给代码找控件用的标记类名、规则在 XAML 或别的工程里的，查不出；规则里的 `@(...)` 变化时整块规则重建，不是只改那一个值。
@@ -1897,8 +1899,7 @@ C# 里（`App.cs` 的 `Styles` 或 `Program.cs` 的 `AppBuilder`）。`@template
 
 ## 路线图
 
-1. 绑定表达式的更多类型推断（`string` 表达式已经按属性的字面量形式读；剩下非 `string` 属性上的隐式数值 / 枚举转换）；
-   `@typeparam` 的 `where` 约束写进标记（现在写进手写的 partial 类），泛型组件里从 `@template` / `@slot` 的模板推类型实参
+1. `@typeparam` 的 `where` 约束写进标记（现在写进手写的 partial 类），泛型组件里从 `@template` / `@slot` 的模板推类型实参
    （泛型组件、`@inherits` / `@implements` 有了，见[泛型组件](#泛型组件)、[基类和接口](#基类和接口)）。
 2. `TextBlock` 内联内容里的 `@if` / `@foreach`、`InlineUIContainer` 子控件和更多 inline 属性覆盖。
 3. 把 `Parse` 类字面量的校验前移到编译期（`RenderTransform` 已经这样做）；`Effect` / `Transitions` 的字符串形式。

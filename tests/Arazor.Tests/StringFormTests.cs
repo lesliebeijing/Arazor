@@ -67,6 +67,15 @@ public sealed class StringFormTests
         view.Column = "Auto"; // a parameter of a component is given the same reading
         TestUi.Settle(window);
         Assert.Equal(GridLength.Auto, view.ColumnHost!.Length);
+
+        // A number and an enum are read as their literals are: a number by the invariant culture, an enum by its name.
+        Assert.Equal(80, frame.Width);
+        Assert.Equal(FontWeight.Bold, TestUi.ByName<TextBlock>(view, "weighted").FontWeight);
+        view.WidthText = "120.5";
+        view.Weight = "Light";
+        TestUi.Settle(window);
+        Assert.Equal(120.5, frame.Width);
+        Assert.Equal(FontWeight.Light, TestUi.ByName<TextBlock>(view, "weighted").FontWeight);
         window.Close();
     }
 

@@ -2,7 +2,8 @@
 <StackPanel>
     <TextBlock Name="status" Text="ready" Foreground="@(Failed ? "#EF4444" : "#22C55E")" Padding="@(Pad)" FontFamily="@(Font)" />
 
-    <Border Name="frame" Background="@Tone" CornerRadius="@(Radius)" Height="12" />
+    <Border Name="frame" Background="@Tone" CornerRadius="@(Radius)" Width="@(WidthText)" Height="12" />
+    <TextBlock Name="weighted" FontWeight="@(Weight)" Text="weighted" />
 
     <StringFormsColumn @ref="ColumnHost" Length="@(Column)" />
 </StackPanel>
@@ -14,5 +15,7 @@
     [State] public string Tone { get; set; } = "#FF0000";
     [State] public string Radius { get; set; } = "4";
     [State] public string Column { get; set; } = "2*";
+    [State] public string WidthText { get; set; } = "80";
+    [State] public string Weight { get; set; } = "Bold";
     public StringFormsColumn? ColumnHost { get; set; }
 }

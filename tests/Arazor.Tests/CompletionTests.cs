@@ -480,9 +480,10 @@ public sealed class CompletionTests : IDisposable
         Assert.Equal("var(Surface)", surface.Text);
         Assert.Equal("\"var(Ink)\"", One(await Typed("<TextBlock Foreground=var| />"), "var(Ink)").Text);
 
-        // A property that takes none of what a variable is (a number) is offered none; a text is offered them all.
-        Assert.Empty(await Typed("<Border Width=\"va|\" />"));
+        // A number and a text can read a variable too; a property that takes a control cannot.
+        Assert.Equal(2, (await Typed("<Border Width=\"va|\" />")).Count);
         Assert.Equal(2, (await Typed("<TextBlock Text=\"va|\" />")).Count);
+        Assert.Empty(await Typed("<Border Child=\"va|\" />"));
     }
 
     private SessionTests.Editor? _editor;

@@ -1635,6 +1635,24 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_design_variable_is_read_by_a_numeric_or_enum_property()
+    {
+        const string sheet = "@theme {\n    Width: 320;\n    Weight: Bold;\n    @dark {\n        Width: 200;\n        Weight: Light;\n    }\n}";
+        const string view = "<StackPanel><Border Width=\"var(Width)\" /><TextBlock FontWeight=\"var(Weight)\" /></StackPanel>";
+        (string Path, string Source)[] files = [("/src/App/AppStyles.arazor", sheet), ("/src/App/MainView.arazor", view)];
+        var run = Run(true, files);
+        Assert.Empty(Errors(run));
+        AssertCode(@"\.Width = global::Arazor\.Runtime\.ThemeVariables\.Value\(""Width"", static __arzT => global::System\.Double\.Parse\(__arzT, global::System\.Globalization\.CultureInfo\.InvariantCulture\)\)", run.Generated);
+        AssertCode(@"\.FontWeight = global::Arazor\.Runtime\.ThemeVariables\.Value\(""Weight"", static __arzT => global::System\.Enum\.Parse<global::Avalonia\.Media\.FontWeight>\(__arzT, true\)\)", run.Generated);
+        Assert.Empty(CompiledErrors(files));
+
+        // A number the theme says is not a number is said of that value, in the theme where it is written.
+        var bad = sheet.Replace("Width: 200;", "Width: two hundred;");
+        var said = Errors(Run(true, ("/src/App/AppStyles.arazor", bad), ("/src/App/MainView.arazor", view)));
+        Assert.Contains(said, error => error.Id == "ARZ0007" && error.GetMessage().ToString().Contains("暗色值 'two hundred'"));
+    }
+
+    [Fact]
     public void A_rule_that_reads_a_design_variable_is_made_again_when_the_theme_changes()
     {
         const string view = """
@@ -1667,7 +1685,7 @@ public sealed class GeneratorTests
         Assert.Contains("暗色值 'eight'", dark.GetMessage().ToString(), StringComparison.Ordinal);
 
         // A property with no literal form cannot read a variable; the text of a class name neither.
-        const string neither = "<StackPanel><Slider Width=\"var(Radius)\" Classes=\"var(Radius)\" /></StackPanel>";
+        const string neither = "<StackPanel><Slider Template=\"var(Radius)\" Classes=\"var(Radius)\" /></StackPanel>";
         var said = Errors(Run(true, ("/src/App/AppStyles.arazor", ThemeSheet), ("/src/App/MainView.arazor", neither)));
         Assert.Equal(2, said.Length);
         Assert.Contains(said, diagnostic => diagnostic.Id == "ARZ0007" && diagnostic.GetMessage().ToString().Contains("没有字面量形式"));

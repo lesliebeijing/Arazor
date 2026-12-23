@@ -1941,6 +1941,12 @@ internal sealed class ArzBinder
     /// </summary>
     private string? StringForm(ITypeSymbol type, string display)
     {
+        // A number or an enum is written in text the way its literal is: a number in the invariant culture,
+        // an enum by a name (or several separated by commas), ignoring the case as the literal does.
+        if (IsNumberType(type.SpecialType))
+            return "global::System." + type.Name + ".Parse({0}, global::System.Globalization.CultureInfo.InvariantCulture)";
+        if (type.TypeKind == TypeKind.Enum)
+            return "global::System.Enum.Parse<" + display + ">({0}, true)";
         switch (type.ToDisplayString())
         {
             case ArzTarget.Thickness:
