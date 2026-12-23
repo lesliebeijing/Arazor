@@ -1,0 +1,67 @@
+samples/Branch/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+samples/Inkstone/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+src/Arazor.LanguageServer/Symbols.cs
+  s_7799d322cf8c0d::t_d16ab89e602796 142
+getting_started.md
+  s_7799d322cf8c0d::t_2e6245ed965435 382
+tests/Arazor.Tests/GeneratorTests.cs
+  s_7799d322cf8c0d::t_f5dbc5e72d1571 980-981,983-984,990-1010
+  s_7799d322cf8c0d::t_c15f7c025f5d3e 912
+  s_7799d322cf8c0d::t_e6b76c61b13dae 1011-1012
+src/Arazor.Generator/Emitter.cs
+  s_7799d322cf8c0d::t_f0aa9cd1ec492c 1793,2452-2465,2479-2488
+samples/FlowDeck/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+README.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 543,817,829-833,842-843,1865-1867
+  s_7799d322cf8c0d::t_2e6245ed965435 98
+getting_started.en.md
+  s_7799d322cf8c0d::t_2e6245ed965435 382
+src/Arazor.Runtime/RowTemplate.cs
+  s_7799d322cf8c0d::t_7ed2ef95d44dad 147-158,171-176,229-236,242,245-246
+  s_7799d322cf8c0d::t_8bd345d6982f72 3,18-20,34-37,68-69,75-80,84-87,92-98,105,108,125,134-146,159-160,164-170,177-183
+tests/Arazor.Tests/RowReuseTests.cs
+  s_7799d322cf8c0d::t_2e6245ed965435 155-169
+  s_7799d322cf8c0d::t_08c59c0b91c6a2 1-154,170-183
+docs/whats-new.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 590
+src/Arazor.LanguageServer/Spotter.cs
+  s_7799d322cf8c0d::t_d16ab89e602796 161,215,218,303-305,561,563,621,776,792
+tests/Arazor.Tests/Fixtures/KeyedList.arazor
+  s_7799d322cf8c0d::t_08c59c0b91c6a2 1-13
+.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+samples/Lumen/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+tests/Arazor.Tests/CompletionTests.cs
+  s_7799d322cf8c0d::t_fe540a6245356b 666-669
+samples/LogLens/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+samples/SnippetVault/.agents/skills/arazor/SKILL.md
+  s_7799d322cf8c0d::t_b5431f90a7d14f 140
+src/Arazor.Runtime/Helpers.cs
+  s_7799d322cf8c0d::t_9947217ee7277d 196-197,203-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "4ef2363686137b4cdd71f6bba20e3ec08bcfe359",
+  "prompts": {},
+  "sessions": {
+    "s_7799d322cf8c0d": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-dc62fde9-f62a-4809-84ee-fd7c7f4d40a8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":387,"deletions":46}},
+        "stats_total_additions": 387,
+        "stats_total_deletions": 46
+      }
+    }
+  }
+}
