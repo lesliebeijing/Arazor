@@ -1,0 +1,34 @@
+ide/vscode/package.json
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 5
+ide/vs/Arazor.VisualStudio/Arazor.VisualStudio.csproj
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 10
+docs/whats-new.md
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 8-9
+ide/vs/README.md
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 103,106,136,138,140
+ide/vs/scripts/check-vsix.ps1
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 11
+ide/vs/Arazor.VisualStudio/source.extension.vsixmanifest
+  s_cc15a1bd0a08aa::t_b4074328f3e3ff 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "ad01a270243bdc01586e09a02228a1c19f37297a",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":11,"deletions":9}},
+        "stats_total_additions": 11,
+        "stats_total_deletions": 9
+      }
+    }
+  }
+}
