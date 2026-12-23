@@ -1,0 +1,32 @@
+docs-site/.vitepress/config.mjs
+  s_cc15a1bd0a08aa::t_178bda4c48a5eb 17,29
+docs-site/guide/templates.md
+  s_cc15a1bd0a08aa::t_178bda4c48a5eb 1-57
+tests/Arazor.Tests/DocumentationTests.cs
+  s_cc15a1bd0a08aa::t_f2df39fc6be3f8 27
+docs-site/guide/getting-started.md
+  s_cc15a1bd0a08aa::t_178bda4c48a5eb 22
+docs-site/index.md
+  s_cc15a1bd0a08aa::t_178bda4c48a5eb 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "915dfa8805e994d599c1e0b6730183fb80ad8353",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":62,"deletions":3}},
+        "stats_total_additions": 62,
+        "stats_total_deletions": 3
+      }
+    }
+  }
+}
