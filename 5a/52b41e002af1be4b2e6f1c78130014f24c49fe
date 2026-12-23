@@ -1,0 +1,56 @@
+docs-site/cookbook/dialogs.md
+  s_cc15a1bd0a08aa::t_ec02e52744492c 1-30
+docs-site/cookbook/settings.md
+  s_cc15a1bd0a08aa::t_e9818ef0974dc5 1-44
+docs-site/cookbook/forms.md
+  s_cc15a1bd0a08aa::t_e9818ef0974dc5 1-15,19-34
+  s_cc15a1bd0a08aa::t_f952549041e0b8 16-18
+docs-site/cookbook/theme.md
+  s_cc15a1bd0a08aa::t_ec02e52744492c 1-38
+docs-site/index.md
+  s_cc15a1bd0a08aa::t_c188597c8fefb2 53
+README.md
+  s_cc15a1bd0a08aa::t_e425da5fac938b 100,111
+docs-site/cookbook/index.md
+  s_cc15a1bd0a08aa::t_e9818ef0974dc5 1-22
+docs-site/cookbook/testing.md
+  s_cc15a1bd0a08aa::t_c188597c8fefb2 39
+  s_cc15a1bd0a08aa::t_1ee0fb8cf34a48 17,19-24,26,28-31
+  s_cc15a1bd0a08aa::t_ec02e52744492c 1-16,18,25,27,32-38
+docs-site/cookbook/lists.md
+  s_cc15a1bd0a08aa::t_ec02e52744492c 1-31
+docs-site/.vitepress/config.mjs
+  s_cc15a1bd0a08aa::t_c188597c8fefb2 17,32-45
+  s_cc15a1bd0a08aa::t_4c69f83f1c222d 46-48
+docs-site/cookbook/clipboard.md
+  s_cc15a1bd0a08aa::t_e9818ef0974dc5 1-15
+docs-site/cookbook/files.md
+  s_cc15a1bd0a08aa::t_e9818ef0974dc5 1-33
+docs-site/cookbook/shortcuts.md
+  s_cc15a1bd0a08aa::t_ec02e52744492c 1-29
+samples/README.md
+  s_cc15a1bd0a08aa::t_94d53f55006fe3 1-39
+tests/Arazor.Tests/DocumentationTests.cs
+  s_cc15a1bd0a08aa::t_1ee0fb8cf34a48 24-32,110,121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "5a52b41e002af1be4b2e6f1c78130014f24c49fe",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>",
+      "custom_attributes": {
+        "stats_models": {"deepseek-flash":{"additions":397,"deletions":17}},
+        "stats_total_additions": 397,
+        "stats_total_deletions": 17
+      }
+    }
+  }
+}
