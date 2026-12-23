@@ -1388,6 +1388,19 @@ internal sealed class ArzParser
                 return new ArzDirectiveAttribute { Name = name, Kind = body, Offset = offset };
             }
 
+            if (_inStyle && body == "when")
+            {
+                // A rule narrowed by a property's value: "@when=\"IsEnabled=false\"". The value is markup's text, not C#:
+                // the emitter reads the property and its value as it reads a rule's setter.
+                var condition = value?.Trim() ?? string.Empty;
+                if (condition.Length == 0)
+                {
+                    _diagnostics.Add(new ArzDiagnostic("ARZ0002", "@when 需要一个值，写成 属性=值，例如 @when=\"IsEnabled=true\"", offset));
+                    return null;
+                }
+                return new ArzDirectiveAttribute { Name = name, Kind = "when", Value = condition, ValueOffset = valueOffset, Offset = offset };
+            }
+
             if (body == "key" || body == "ref" || body == "slot" || body == "content" || body == "template")
             {
                 if (required.Length == 0) throw Fail($"指令属性 {name} 需要一个值", offset);
@@ -1397,7 +1410,7 @@ internal sealed class ArzParser
 
             throw Fail(body == "child"
                 ? "@child 只能写在 @style 块的规则上，不带值"
-                : $"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus）", offset);
+                : $"未知的指令属性 '{name}'（支持：@on事件, @bind-属性, @key, @ref, @slot, @content, @template, @autofocus；@style 规则里还有 @child、@template、@when）", offset);
         }
 
         if (value == null)

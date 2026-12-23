@@ -993,7 +993,7 @@ public sealed class CompletionTests : IDisposable
     {
         var ofButton = Labels(await Offered("@style {\n    <Button |"));
         // The classes and the name it selects by, and what a setter can set.
-        foreach (var offered in new[] { "Classes", "Name", "Background", "Padding", "@child", "@template" }) Assert.Contains(offered, ofButton);
+        foreach (var offered in new[] { "Classes", "Name", "Background", "Padding", "@child", "@template", "@when" }) Assert.Contains(offered, ofButton);
         // None of what only a control in a view takes.
         foreach (var notOffered in new[] { "@onClick", "@bind", "@ref", "@autofocus", "@content", "@slot", "@key" }) Assert.DoesNotContain(notOffered, ofButton);
 

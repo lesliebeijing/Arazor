@@ -1,0 +1,9 @@
+@* A rule narrowed by a property's value: the first field is disabled, the second is not. *@
+<StackPanel>
+    <Border Name="off" Classes="field" IsEnabled="False" />
+    <Border Name="on" Classes="field" />
+</StackPanel>
+
+@style {
+    <Border Classes="field" @when="IsEnabled=false" Background="#FF112233" />
+}

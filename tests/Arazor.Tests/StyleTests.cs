@@ -367,6 +367,18 @@ public sealed class StyleTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_rule_can_select_a_property_value()
+    {
+        var view = new SelectorWhen();
+        var window = Show(view);
+        var off = Assert.Single(view.GetVisualDescendants().OfType<Border>(), border => border.Name == "off");
+        var on = Assert.Single(view.GetVisualDescendants().OfType<Border>(), border => border.Name == "on");
+        Assert.Equal(Color.FromArgb(0xFF, 0x11, 0x22, 0x33), Assert.IsType<SolidColorBrush>(off.Background).Color);
+        Assert.NotEqual(Color.FromArgb(0xFF, 0x11, 0x22, 0x33), (on.Background as ISolidColorBrush)?.Color);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_rule_for_a_type_reaches_controls_of_a_type_derived_from_it()
     {
         var view = new SubclassStyled();

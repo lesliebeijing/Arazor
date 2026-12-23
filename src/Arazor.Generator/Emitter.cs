@@ -1292,6 +1292,7 @@ internal sealed class Emitter
         var classes = new List<string>();
         int classesAt = -1;
         string? name = null;
+        var whens = new List<string>();
         var setters = new List<string>();
         var child = false;
         var template = false;
@@ -1322,6 +1323,10 @@ internal sealed class Emitter
                     break;
                 case ArzDirectiveAttribute { Kind: ArzTarget.TemplateAttribute, Value: "" }:
                     template = true;
+                    break;
+                case ArzDirectiveAttribute { Kind: "when", Value: var condition }:
+                    if (RuleWhen(tag, condition, attribute.Offset) is { } byValue) whens.Add(byValue);
+                    else refused = true;
                     break;
                 case ArzLiteralAttribute literal:
                 {
@@ -1394,6 +1399,7 @@ internal sealed class Emitter
         selector = SelectorsType + ".Is<" + type + ">(" + selector + ")";
         foreach (var byClass in classes) selector = SelectorsType + ".Class(" + selector + ", " + ArzCode.Str(byClass) + ")";
         if (name != null) selector = SelectorsType + ".Name(" + selector + ", " + ArzCode.Str(name) + ")";
+        foreach (var byValue in whens) selector = SelectorsType + ".PropertyEquals(" + selector + ", " + byValue + ")";
 
         // A class no element writes while an element writes one near it that no rule selects: said where the rule asks
         // for it, as the element is said of at where it writes the other.
@@ -1441,6 +1447,40 @@ internal sealed class Emitter
     }
 
     /// <summary>The property a rule sets: one with a key behind it, as a setter goes by the key. Said so when it is not.</summary>
+    /// <summary>
+    /// One <c>@when="Property=value"</c> of a rule: the property's key and the value read as its literal type, as the
+    /// arguments of <c>Selectors.PropertyEquals</c>. Null (with what is wrong said) where either cannot be read.
+    /// </summary>
+    private string? RuleWhen(TagInfo tag, string condition, int offset)
+    {
+        var equals = condition.IndexOf('=');
+        if (equals <= 0 || equals == condition.Length - 1)
+        {
+            Warn("ARZ0010", "@when 要写成 属性=值，例如 @when=\"IsEnabled=true\"", offset);
+            return null;
+        }
+        var name = condition.Substring(0, equals).Trim();
+        var literal = condition.Substring(equals + 1).Trim();
+        var member = _binder!.ResolveProperty(_file, tag.Semantic!, name, out var error);
+        if (member == null)
+        {
+            Warn("ARZ0006", error ?? ("类型上没有属性 '" + name + "'"), offset);
+            return null;
+        }
+        if (member.PropertyKey == null)
+        {
+            Warn("ARZ0011", "样式规则里不能按属性 '" + name + "' 选择：它不是样式属性（没有 XxxProperty）", offset);
+            return null;
+        }
+        var value = _binder.ConvertLiteral(_file, member, literal, out var said);
+        if (value == null)
+        {
+            Warn("ARZ0007", said ?? ("无法把 '" + literal + "' 读成 " + member.Type.Name), offset);
+            return null;
+        }
+        return member.PropertyKey + ", " + value;
+    }
+
     private ArzMember? RuleProperty(TagInfo tag, ArzAttribute attribute)
     {
         var member = _binder!.ResolveProperty(_file, tag.Semantic!, attribute.Name, out var error);

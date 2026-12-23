@@ -185,6 +185,7 @@ internal static class Completion
             // The flags of a rule: where the rules nested in it find their controls.
             yield return new Candidate("@child", KeywordKind, null, Help("@child", inRule: true), "2@child") { Flag = true };
             yield return new Candidate("@template", KeywordKind, null, Help("@template", inRule: true), "2@template") { Flag = true };
+            yield return new Candidate("@when", KeywordKind, "属性=值", "**`@when`**：按属性的值选择控件，写成 `@when=\"IsEnabled=true\"`（属性值和设置时一样在编译期转换）。一条规则一个条件，要更多条件就嵌套规则。", "2@when");
             yield break;
         }
         yield return new Candidate("@autofocus", KeywordKind, null, Help("@autofocus"), "2@autofocus") { Flag = true };

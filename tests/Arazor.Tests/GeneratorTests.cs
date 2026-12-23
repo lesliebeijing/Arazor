@@ -2464,6 +2464,28 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void A_property_value_selector_reads_its_property_and_value_as_the_rule_does()
+    {
+        const string view = """
+            <StackPanel>
+                <Border Classes="field" IsEnabled="False" />
+            </StackPanel>
+
+            @style {
+                <Border Classes="field" @when="IsEnabled=false" Background="#FF112233" />
+            }
+            """;
+        var run = Run(true, ("/src/View.arazor", view));
+        Assert.Empty(Errors(run));
+        AssertCode(@"global::Avalonia\.Styling\.Selectors\.PropertyEquals\([^;]*BackgroundProperty", run.Generated);
+        AssertCode(@"IsEnabledProperty, false\)", run.Generated);
+        Assert.Empty(CompiledErrors(("/src/View.arazor", view)));
+
+        var bad = view.Replace("@when=\"IsEnabled=false\"", "@when=\"NoSuch=true\"");
+        Assert.Contains(Errors(Run(true, ("/src/View.arazor", bad))), error => error.Id == "ARZ0006");
+    }
+
+    [Fact]
     public void A_button_whose_content_is_only_an_icon_is_said_to_have_no_accessible_name()
     {
         const string view = """
