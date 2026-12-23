@@ -1,0 +1,22 @@
+README.md
+  s_cc15a1bd0a08aa::t_ed7ec8df066b0e 98
+  s_cc15a1bd0a08aa::t_c70c4cb1583489 482,1603-1605,1705-1706,1963
+.agents/skills/arazor/SKILL.md
+  s_cc15a1bd0a08aa::t_c70c4cb1583489 80,197,253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "f009f42b2851a93eb808ceadc687ff92d3f72a67",
+  "prompts": {},
+  "sessions": {
+    "s_cc15a1bd0a08aa": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-fce9f17d-a6fc-444e-becf-c127867e4f42",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
