@@ -1,0 +1,19 @@
+docs/whats-new.md
+  s_7799d322cf8c0d::t_622618a3264b84 580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.15",
+  "base_commit_sha": "d68cd8eeef94240d6c8455a58a8313d34ba0ec20",
+  "prompts": {},
+  "sessions": {
+    "s_7799d322cf8c0d": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-dc62fde9-f62a-4809-84ee-fd7c7f4d40a8",
+        "model": "deepseek-flash"
+      },
+      "human_author": "fanglin <fl_beijing@126.com>"
+    }
+  }
+}
