@@ -95,7 +95,7 @@ cd arazor
 
 dotnet run --project demo/Arazor.Demo            # 运行示例窗口
 dotnet watch --project demo/Arazor.Demo          # 同上，带热重载：改 .arazor 存盘就生效，见「热重载」
-dotnet test  tests/Arazor.Tests                  # 1063 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪
+dotnet test  tests/Arazor.Tests                  # 1069 个测试：48 个响应式核心 + 3 个架构边界 + 103 个生成器 + 14 个热重载 + 9 个绑定器 + 3 个字符串表达式 + 14 个插槽与行协调 + 43 个端到端 + 40 个语法、编译入口、边打边读和片段 + 11 个 @template 行模板 + 15 个样式 + 5 个 @theme + 15 个 store + 12 个上下文与快捷键 + 10 个弹窗 + 4 个内置套件 + 5 个基类和接口 + 14 个泛型组件 + 122 个文档里的代码 + 50 个随机与泄漏 + 511 个语言服务 + 1 个生成器规模基准 + 4 个无障碍与本地化 + 5 个异步命令 + 2 个 effect 追踪 + 5 个表单与提示 + 1 个 DevTools
 ARAZOR_BENCH=1 dotnet test tests/Arazor.Tests --filter FullyQualifiedName~GeneratorScaleTests   # 生成器大工程基准，默认不跑
 
 dotnet publish demo/Arazor.Demo -c Release -r osx-arm64 -p:PublishAot=true -p:ArazorHeadlessCheck=true
@@ -478,7 +478,8 @@ Rx.EffectLog = Console.Out;   // 设一次；要自己挑着看的，用 Rx.OnEf
 
 要做一个诊断面板或让测试看最近的运行，用 `Arazor.Runtime.Diagnostics.EffectTrace`：`EffectTrace.Start(200)` 之后它接上
 `Rx.OnEffectRun`，把最近 200 次运行（`EffectRun`、`Rx.Explain` 的一行、时间）留着；`Snapshot()` 拿一份副本，`Recorded`
-每记下一次就回调，`Stop()` 把钩子还原，`Clear()` 清空。没有启动时它什么都不做、也不占开销。
+每记下一次就回调，`Stop()` 把钩子还原，`Clear()` 清空。没有启动时它什么都不做、也不占开销。`DevTools.Show(window)` 打开一个
+小诊断窗口：最近的运行新的在前，跟着新的运行更新，有次数和“清空”；没启动时它自己启动，关窗时还原。
 
 ```
 Counter.Watch#12 run 1: first run; reads count
@@ -608,7 +609,7 @@ MainView.Text@9#14 run 2: because Items List`1(3)#1a2b3c → List`1(3)#4d5e6f; r
 - **命名空间**：默认可见 `Avalonia.Controls`、`Avalonia.Controls.Primitives`、`Avalonia.Layout`、`Avalonia.Media`、`Avalonia.Input`、
   `Avalonia.Interactivity`；`Shapes`、`Documents`、`Notifications`、`Presenters` 等在文件顶部 `@using`。
 - **内置套件**在 `Arazor.Controls` 里，同样先 `@using Arazor.Controls`：`RowList` 是一个控件，直接写标签（见[虚拟列表](#rowlist点了就报一行不留选中)）；
-  `Dialog` 是静态类，在 `@code` 里调用（见[弹窗服务](#弹窗服务)）；`AsyncCommand` 是一个 `ICommand`，给按钮做异步活儿并防止重复点击（见[异步命令](#异步命令asynccommand)）。
+  `Dialog` 是静态类，在 `@code` 里调用（见[弹窗服务](#弹窗服务)）；`AsyncCommand` 是一个 `ICommand`，给按钮做异步活儿并防止重复点击；`ValidationField<T>` 是表单字段（见[异步命令](#异步命令asynccommand)）；`Toast.Show(...)` 是底部非模态提示（见[异步命令](#异步命令asynccommand)）。
 - **子内容放在哪，由 Avalonia 自己的 `[Content]` 元数据决定**：`Panel.Children`、`ContentControl.Content`、`Decorator.Child`、
   `ItemsControl.Items`（`ListBox` / `TabControl` / `Menu` 的子项可以直接写）、`TextBlock.Inlines`（见上面的“TextBlock 内联元素”）。
 - **带选中项的 `ListBox` 放进可滚动的页面时**，给它写上 `AutoScrollToSelectedItem="False"`：`ListBox` 默认会把选中项滚进可视区，
@@ -1479,6 +1480,17 @@ Arazor 没有专门的弹窗语法：弹窗是一个用 `@if` 显示的组件，
 可以写 `IsVisible="@_save.IsRunning"` 驱动转圈或文字），`CanExecute` 变成 false，按钮不能点第二次。`Cancel()` 取消当前这次；
 `Error` 留着最近一次异常（取消不算），通过 `Execute` 从按钮触发时异常还会交给 `Rx.OnError`，直接 `await ExecuteAsync()` 则原样抛出。
 它是普通类：不用控件，也不用窗口就能测。
+
+`Arazor.Controls.ValidationField<T>` 是一个表单字段的值加错误：`Value` 和 `Error` 都是可跟踪的（`HasError` 也读得到），
+在构造函数里给规则（`Func<T, string?>`，返回消息或 null），`Validate()` 按顺序跑到第一条不通过为止并把消息放进 `Error`，
+`ClearError()` 清掉；也可以 `Validate(rule)` 只跑本次的规则。`Validators.Required()`、`MinLength(n)`、`MaxLength(n)`、
+`Pattern(regex)` 返回这样的一条规则。值用 `@bind-Text="_email.Value"` 写，错误用 `Text="@(_email.Error)"` 显示；值改变不会自动校验，
+由提交按钮或 `[Effect]` 调用 `Validate()`。它是普通类，可以脱离窗口做测试。
+
+`Arazor.Controls.Toast.Show(owner, message, kind = ToastKind.Info, duration = null)` 在窗口底部弹出一条非模态的消息：不挡点击、可叠放，
+默认三秒后自己关（`TimeSpan.Zero` 则等 `ToastSession.Close()`），返回的 `ToastSession` 有 `Content` 和 `IsOpen`。四个 kind 是
+`Info` / `Success` / `Warning` / `Error`，对应类 `toast` 和 `toast-info` 等，文字是 `toast-message`；默认外观在样式之下所以样式表能换肤。
+它是无障碍的 live region（错误用 assertive，其余 polite），可访问名是消息文本。
 
 ### 诊断
 
