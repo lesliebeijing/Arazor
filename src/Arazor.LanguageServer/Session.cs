@@ -88,7 +88,7 @@ public sealed class ArazorSession : IDisposable
     private static readonly TimeSpan AskedTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>Typed after one of these, an editor asks for completion at once rather than when asked to.</summary>
-    public static readonly IReadOnlyList<string> CompletionTriggers = new[] { "<", "@", ".", "=", "\"", "'", " " };
+    public static readonly IReadOnlyList<string> CompletionTriggers = new[] { "<", "@", ".", "=", "\"", "'", " ", "(" };
 
     /// <summary>
     /// The command an item with <see cref="CompletionItem.Suggest"/> comes with, for the editor to run once the
@@ -100,12 +100,16 @@ public sealed class ArazorSession : IDisposable
     private readonly Action<string>? _log;
     private readonly object _gate = new();
     private readonly Dictionary<string, DocumentText> _documents = new(Paths.Comparison);
+    /// <summary>Under <see cref="_gate"/>: documents that were opened for one question only, whose diagnostics are not to be shown.</summary>
+    private readonly HashSet<string> _quiet = new(Paths.Comparison);
     private readonly Dictionary<string, ProjectState?> _projectOfDocument = new(Paths.Comparison);
     private readonly Dictionary<string, ProjectState> _projects = new(Paths.Comparison);
     private readonly HashSet<ProjectState> _dirty = new();
     private readonly SemaphoreSlim _wake = new(0);
     // A hover, a completion and a definition read the binder, whose caches are not for two threads at once.
     private readonly SemaphoreSlim _answers = new(1, 1);
+    // The C# text one question carries (DefinitionInCSharpAsync) is opened and put back one question at a time.
+    private readonly SemaphoreSlim _temporary = new(1, 1);
     /// <summary>Under <see cref="_answers"/>: what a document is answered from, one per open document.</summary>
     private readonly Dictionary<string, Looked> _looked = new(Paths.Comparison);
     private readonly Dictionary<string, int> _numbers = new(Paths.Comparison); // a document → its number
@@ -426,8 +430,91 @@ public sealed class ArazorSession : IDisposable
             }
         }
         if (await SettledAsync(path, AskedTimeout, cancellation).ConfigureAwait(false) is not { } looked) return null;
+        // A design variable read as var(Name) goes to its declaration in a @theme block of the project.
+        if (Theme.At(looked.File, looked.Document.Text, looked.Document.OffsetAt(position)) is { Declaration: false } variable)
+        {
+            return Theme.Primary(Theme.Declarations(looked.Markup, variable.Name)) is { } declared
+                ? [new DefinitionPlace(declared.File.Path, DocumentText.Create(declared.File.Source).RangeOf(declared.Variable.Offset, declared.Variable.Name.Length))]
+                : null;
+        }
         if (await NameAtAsync(looked, position, cancellation).ConfigureAwait(false) is not { } named) return null;
         return Definition.At(looked.Markup, looked.File, named, _metadataDocuments, await RelatedAsync(looked.Markup, cancellation).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Where the name at a position in a C# document is declared, for an editor that asks with the text it has and
+    /// does not keep the document open in this session (the Visual Studio extension's Ctrl+Click and F12 in C#:
+    /// its language client is attached to .arazor documents only). The text is held open quietly for the question
+    /// when the project has not been looked at with it: no diagnostics are shown for it and what was open before is
+    /// put back afterwards. Null where nothing is said.
+    /// </summary>
+    public async Task<IReadOnlyList<DefinitionPlace>?> DefinitionInCSharpAsync(string path, string text, TextPosition position, CancellationToken cancellation = default)
+    {
+        path = Normalize(path);
+        if (!IsCSharpDocument(path)) return null;
+        var document = DocumentText.Create(text);
+        await _temporary.WaitAsync(cancellation).ConfigureAwait(false);
+        var opened = false;
+        DocumentText? previous = null;
+        try
+        {
+            // The project may already have been looked at with exactly this text: answer without opening anything.
+            if (await DefinitionInAsync(path, document, position, AskedTimeout, cancellation).ConfigureAwait(false) is { } known) return known;
+
+            lock (_gate)
+            {
+                _documents.TryGetValue(path, out previous);
+                _quiet.Add(path);
+                _documents[path] = document;
+                _projectOfDocument.Remove(path);
+            }
+            opened = true;
+            Changed(path);
+            return await DefinitionInAsync(path, document, position, AskedTimeout, cancellation).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (opened)
+            {
+                lock (_gate)
+                {
+                    if (previous != null) _documents[path] = previous;
+                    else _documents.Remove(path);
+                    _quiet.Remove(path);
+                    _projectOfDocument.Remove(path);
+                }
+                Changed(path);
+            }
+            _temporary.Release();
+        }
+    }
+
+    /// <summary>A definition in a C# document of the project, once the snapshot has the text given.</summary>
+    private async Task<IReadOnlyList<DefinitionPlace>?> DefinitionInAsync(string path, DocumentText document, TextPosition position, TimeSpan wait,
+        CancellationToken cancellation)
+    {
+        ProjectState? project;
+        lock (_gate) project = ProjectOf(path);
+        if (project == null) return null;
+        await WhenSettledAsync(cancellation, DateTimeOffset.UtcNow + wait).ConfigureAwait(false);
+        MarkupSnapshot? markup;
+        lock (_gate) markup = project.Markup;
+        if (markup == null) return null;
+        var compilation = markup.Compiled ?? markup.UserCompilation;
+        var tree = compilation.SyntaxTrees.FirstOrDefault(candidate => Paths.Comparison.Equals(candidate.FilePath, path));
+        if (tree == null || tree.GetText().ToString() != document.Text) return null;
+        var others = await RelatedAsync(markup, cancellation).ConfigureAwait(false);
+        await _answers.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            // No document made of a referenced assembly: the caller is looking for a place in a .arazor file, and
+            // decompiling a type it is not (FluentTheme, say) would only be in the way of the C# service's own answer.
+            return CSharpDocuments.Definition(markup, document, path, document.OffsetAt(position), false, others);
+        }
+        finally
+        {
+            _answers.Release();
+        }
     }
 
     /// <summary>
@@ -1117,6 +1204,7 @@ public sealed class ArazorSession : IDisposable
         }
         _wake.Dispose();
         _answers.Dispose();
+        _temporary.Dispose();
         _stopping.Dispose();
     }
 
@@ -1404,7 +1492,7 @@ public sealed class ArazorSession : IDisposable
     {
         lock (_gate)
         {
-            if (!_diagnostics || !_documents.TryGetValue(path, out var document)) return null;
+            if (!_diagnostics || _quiet.Contains(path) || !_documents.TryGetValue(path, out var document)) return null;
             return (document, ProjectOf(path)?.Snapshot?.Options.RootNamespace);
         }
     }

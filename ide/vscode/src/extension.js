@@ -32,7 +32,7 @@ const METADATA = 'arazor-metadata';
 const HIGHLIGHT_KINDS = [undefined, 'Text', 'Read', 'Write'];
 // Typed after one of these, the editor asks for completion at once (on top of asking at the start of a word).
 // The manifest says the same for the language, and the server says the same to the editor; tests hold the three together.
-const TRIGGERS = ['<', '@', '.', '=', '"', "'", ' '];
+const TRIGGERS = ['<', '@', '.', '=', '"', "'", ' ', '('];
 // Typed after these, the editor asks for the ways of calling what the cursor is in the arguments of. The server
 // says the same to the editor; tests hold the two together.
 const SIGNATURE_TRIGGERS = ['(', ','];

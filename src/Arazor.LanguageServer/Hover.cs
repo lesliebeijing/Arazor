@@ -33,6 +33,9 @@ internal static class Hover
         var binder = markup.Compilation.Binder;
         var markdown = new StringBuilder();
 
+        // A design variable: its declaration in @theme, or a var(Name) read in an attribute of a view or a rule.
+        if (Theme.At(file, source, offset) is { } variable) return ThemeVariable(markup, variable, document);
+
         // In the view or among the rules of the @style block: a tag and an attribute mean the same in both.
         if (Site.Find(parsed, offset, source) is not { } site)
         {
@@ -59,6 +62,31 @@ internal static class Hover
         var text = Attribute(markup, file, site.Element, site.Attribute, tag, IsRule(file, site.Element));
         if (text == null) return null;
         return new HoverResult(text, document.RangeOf(site.Offset, site.Length));
+    }
+
+    /// <summary>What a design variable is, what it is in the light and dark themes, and the file that defines it.</summary>
+    private static HoverResult ThemeVariable(MarkupSnapshot markup, ThemeVariableUse variable, DocumentText document)
+    {
+        var declarations = Theme.Declarations(markup, variable.Name);
+        var (light, dark) = Theme.Values(declarations);
+        var markdown = new StringBuilder("**`@theme` 设计变量** `").Append(variable.Name).Append("`");
+        if (light != null)
+        {
+            markdown.AppendLine().Append("亮色：`").Append(light).Append('`');
+            if (dark != null) markdown.Append("；暗色：`").Append(dark).Append('`');
+        }
+        else if (dark != null)
+        {
+            markdown.AppendLine().Append("暗色：`").Append(dark).Append('`');
+        }
+        else
+        {
+            markdown.AppendLine().Append("工程里的 `@theme` 没有定义它。");
+        }
+        if (Theme.Primary(declarations) is { } declaration)
+            markdown.AppendLine().Append("定义在 `").Append(Path.GetFileName(declaration.File.Path)).Append("`。");
+        markdown.AppendLine().Append("在能按字面量读取的属性值里写 `var(").Append(variable.Name).Append(")`。");
+        return new HoverResult(markdown.ToString(), document.RangeOf(variable.Start, variable.Length));
     }
 
     /// <summary>

@@ -276,9 +276,12 @@ internal static class Completion
         // property's values is what there is to complete, the word only.
         if (spot.Attribute == "@when" && spot.InStyle && binder != null) return WhenValues(binder, file, cache, spot, document);
         // A value begun as anything but a word is not a name from a list: an expression, a list of numbers.
-        if (spot.Attribute is not { } attribute || !IsWord(spot.Prefix)) return items;
+        // var(... is the one prefix that is not a word: the design variables are offered inside its parentheses.
+        var readingVariable = StartsVarRead(spot.Prefix, out var variableAt);
+        if (spot.Attribute is not { } attribute || (!IsWord(spot.Prefix) && !readingVariable)) return items;
 
         Candidate[] made;
+        var canReadVariable = false;
         var tag = binder?.ResolveTag(file, spot.Tag);
         if (attribute == "@content") made = Content;
         // Classes: the names the file already uses, the other way round — a control takes those its rules select by, a rule those its view gives.
@@ -296,9 +299,25 @@ internal static class Completion
             made = cache.Made(ValuesOf(member), () => OfType(binder, member));
             // What a value can read of the application's theme: a design variable, for a property that takes the literal of
             // its type. Not kept: the theme of the project is read as it is now, each time it is asked for.
-            if (binder.Variables.Count > 0 && binder.ReadsVariables(member)) made = made.Concat(VariableReads(binder)).ToArray();
+            if (binder.Variables.Count > 0 && binder.ReadsVariables(member))
+            {
+                made = made.Concat(VariableReads(binder)).ToArray();
+                canReadVariable = true;
+            }
         }
         else return items;
+
+        var prefix = spot.Prefix;
+        if (readingVariable)
+        {
+            // Only a property that can read a design variable has the var(...) candidates; replace the whole read, so
+            // an existing name and its closing ")" are not left behind.
+            if (!canReadVariable) return items;
+            made = made.Where(candidate => candidate.Label.StartsWith("var(", StringComparison.Ordinal)).ToArray();
+            // Spaces inside the call ("var( Surface") are the syntax's, not part of the name being typed.
+            prefix = "var(" + spot.Prefix.Substring(variableAt + "var(".Length).Trim();
+            range = VarReadRange(document, spot.Start + variableAt);
+        }
 
         // Inside quotes that are typed already the value alone goes; after a "=" the quotes come with it. The list
         // keeps the order it was made in (the members of an enum as they were declared): an editor orders a list
@@ -306,7 +325,7 @@ internal static class Completion
         var order = 0;
         foreach (var candidate in made)
         {
-            if (!Matches(candidate.Label, spot.Prefix)) continue;
+            if (!Matches(candidate.Label, prefix)) continue;
             items.Add(new CompletionItem(candidate.Label, candidate.Kind, candidate.Detail, candidate.Documentation, (order++).ToString("D4"),
                 spot.Quoted ? candidate.Label : "\"" + candidate.Label + "\"", false, range));
         }
@@ -438,5 +457,33 @@ internal static class Completion
             if (!ArzLex.IsIdentPart(c) && c != '#') return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Whether a value being written is inside a <c>var(…)</c> read: optional spaces, then "var(", then the
+    /// identifier being typed. The position of the "var(" is relative to the start of the value.
+    /// </summary>
+    private static bool StartsVarRead(string prefix, out int start)
+    {
+        start = 0;
+        while (start < prefix.Length && char.IsWhiteSpace(prefix[start])) start++;
+        if (start + 4 > prefix.Length || string.CompareOrdinal(prefix, start, "var(", 0, 4) != 0) return false;
+        for (var i = start + 4; i < prefix.Length; i++)
+            if (!char.IsWhiteSpace(prefix[i]) && !ArzLex.IsIdentPart(prefix[i])) return false;
+        return true;
+    }
+
+    /// <summary>The whole <c>var(Name)</c> a read is being completed in, through its ")" where it is written.</summary>
+    private static TextRange VarReadRange(DocumentText document, int start)
+    {
+        var text = document.Text;
+        var i = start + "var(".Length;
+        while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+        while (i < text.Length && ArzLex.IsIdentPart(text[i])) i++;
+        var end = i;
+        var close = i;
+        while (close < text.Length && char.IsWhiteSpace(text[close])) close++;
+        if (close < text.Length && text[close] == ')') end = close + 1;
+        return document.RangeOf(start, end - start);
     }
 }

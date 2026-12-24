@@ -204,6 +204,9 @@ internal static class CommandLine
                 .WithHandler<ExecuteCommandHandler>()
                 // The text of a document the server said it provides, for the editor to show it (DefinitionPlace.Provided).
                 .OnRequest("arazor/metadata", async (MetadataTextRequest request, CancellationToken token) => new MetadataText(await session.MetadataTextAsync(request.Uri, token).ConfigureAwait(false)))
+                // A definition in a C# file asked about with its text, for the Visual Studio extension's navigation.
+                .OnRequest("arazor/definitionInCSharp", async (DefinitionInCSharpRequest request, CancellationToken token) =>
+                    new DefinitionInCSharpPlaces(await session.DefinitionInCSharpAsync(request.Path, request.Text, ArazorDocuments.Position(request.Position), token).ConfigureAwait(false)))
                 .WithServices(services => services.AddSingleton(session).AddSingleton(editor))
                 .ConfigureLogging(logging =>
                 {

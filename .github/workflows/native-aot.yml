@@ -26,6 +26,9 @@
 # (ide/vscode/package.json and the VisualStudio csproj), apart from the tag's version: a tag publishes whatever
 # those say.
 #
+# A manual run with `publish_extensions` on publishes only those two extensions (their marketplace jobs), from
+# ide/vscode/package.json and the VisualStudio csproj. It publishes no NuGet package, demo or GitHub Release.
+#
 # The `window` job is about what no check above can see: it opens a real window on the runner's desktop (--check-window),
 # on each of the three systems, from a JIT build of the demo. Linux has no display on a runner, so it gets a virtual one.
 name: Native AOT packages
@@ -43,6 +46,11 @@ on:
       - "[0-9]*"
       - "v*"
   workflow_dispatch:
+    inputs:
+      publish_extensions:
+        description: "Publish only the two IDE extensions to their marketplaces"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -585,14 +593,15 @@ jobs:
             echo "Published: https://www.nuget.org/packages/$id/$version" >> "$GITHUB_STEP_SUMMARY"
           done
 
-  # A version tag's VS Code extension goes to the Marketplace by trusted publishing: the job has an OIDC token
-  # (id-token), vsce exchanges it for a 15 minute credential, and the very .vsix that was packed and checked is
-  # uploaded. The publisher's Trusted Publishing policy has to name this repository and this workflow file. A
-  # re-run of the tag is harmless: --skip-duplicate leaves a version that is there as it is.
+  # A version tag's VS Code extension, or a manual run with publish_extensions on, goes to the Marketplace by
+  # trusted publishing: the job has an OIDC token (id-token), vsce exchanges it for a 15 minute credential, and
+  # the very .vsix that was packed and checked is uploaded. The publisher's Trusted Publishing policy has to name
+  # this repository and this workflow file. A re-run of the tag is harmless: --skip-duplicate leaves a version
+  # that is there as it is.
   publish-vscode:
     name: VS Code Marketplace publish
     needs: [vscode-extension, tests]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish_extensions == true)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -620,16 +629,17 @@ jobs:
         run: |
           echo "Published: https://marketplace.visualstudio.com/items?itemName=lesliebeijing.arazor" >> "$GITHUB_STEP_SUMMARY"
 
-  # The same for Visual Studio. VsixPublisher 18.13 fails every upload with VS30063, and 18.12.1606 cannot
-  # authenticate (VsixPub0031: its VsixPublisher.exe.config has no binding redirect for Microsoft.Identity.Client).
-  # 18.11.1098 uploads with the credential below, and its own -oidc exchange has no api-version (VsixPub0047), so
-  # the job exchanges the GitHub OIDC token the way vsce does and passes the 15 minute credential to VsixPublisher
-  # as a PAT. The trusted publishing policy on the publisher (lesliebeijing) has to name this repository and this
-  # workflow file. VsixPublisher overwrites a listing that has the same version, so re-running a tag is harmless.
+  # The same for Visual Studio, on a tag or a manual run with publish_extensions on. VsixPublisher 18.13 fails
+  # every upload with VS30063, and 18.12.1606 cannot authenticate (VsixPub0031: its VsixPublisher.exe.config has
+  # no binding redirect for Microsoft.Identity.Client). 18.11.1098 uploads with the credential below, and its own
+  # -oidc exchange has no api-version (VsixPub0047), so the job exchanges the GitHub OIDC token the way vsce does
+  # and passes the 15 minute credential to VsixPublisher as a PAT. The trusted publishing policy on the publisher
+  # (lesliebeijing) has to name this repository and this workflow file. VsixPublisher overwrites a listing that
+  # has the same version, so re-running a tag is harmless.
   publish-vs:
     name: Visual Studio Marketplace publish
     needs: [vs-extension, tests]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish_extensions == true)
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:

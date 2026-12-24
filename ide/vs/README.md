@@ -20,8 +20,13 @@ Windows 的 Visual Studio Community 2026 18.13 上做的（见[还没有的](#�
 - 悬停：标签名显示类型和 XML 文档。
 - 补全：还没闭合的 `<` 之后列出工程里的组件和 Avalonia 控件，带说明（选中时取说明）。接受带值的属性
   （例如 `<StackPanel ` 的 `Orientation`）后，光标在引号之间，属性值列表（`Horizontal` / `Vertical`）自己弹出。
+- 主题变量：`@theme` 块里的 `@theme` / `@dark` 关键字、变量名、冒号和值都有颜色；在 `var(Accent)` 上按 F12 会跳到
+  同一个文件 `@theme` 里 `Accent` 的亮色声明（在 VS 2026 上实际验证过）。
 - 跳转定义（F12）：`@code` 里的成员、表达式里的名字跳到本文件；Avalonia 的 `TextBlock` 在一个只读的反编译
   文档里打开，标题是 `TextBlock [Avalonia.Controls].cs`，光标在声明上。
+- 从 C# 跳回 Arazor 源：在 `App.cs` 的 `AppStyles` 上按 F12、Ctrl+点击，或按住 Ctrl 悬停（出现下划线），
+  打开 `AppStyles.arazor` 的第一行，不会落到 `AppStyles.*.g.cs` 的生成文档（那里可能只显示“该项目不再存在，
+  重新运行生成器”）；普通的 C# 名字（例如 Avalonia 的 `FluentTheme`）仍由 Roslyn 打开它自己的文档。
 - 查找所有引用（Shift+F12）。
 - 重命名（F2）：`@code` 里的成员连同表达式、`@onclick` 里的用法一起改；组件标签改名时连同 `.arazor` 文件一起改，
   引用它的文件也跟着改。
@@ -41,8 +46,8 @@ Windows 的 Visual Studio Community 2026 18.13 上做的（见[还没有的](#�
 
 没有单独验证的：在 Visual Studio 2022（17.x）上实际安装和运行（代码对着 17.0 的 SDK 编译，界面和命令用到的
 API 都是 17.0 有的）；ARM64 的 Windows；C# 补全的选中说明、文档高亮、语言配置的括号匹配/自动闭合/注释切换、
-在 `.arazor` 里打断点调试。VS Code 扩展的检查里有这些，服务端也是同一个；接在 Visual Studio 的客户端上还需要
-实际点一遍。
+在 `.arazor` 里打断点调试；主题变量名的悬停和 `var(` 后的补全弹窗（服务端测试 ThemeLanguageTests 覆盖）。
+VS Code 扩展的检查里有这些，服务端也是同一个；接在 Visual Studio 的客户端上还需要实际点一遍。
 
 ## 要什么
 
@@ -72,6 +77,7 @@ API 都是 17.0 有的）；ARM64 的 Windows；C# 补全的选中说明、文�
 | `MARKETPLACE.md` | Marketplace 页面上的 overview，给用户看的那一份；这个 README 是开发说明。 |
 | `ArazorLanguageClient.cs` | `ILanguageClient`：按设置启动语言服务，日志开关，记住当前的连接，提供重启。 |
 | `ArazorMiddleLayer.cs` | 编辑器不原样接受的两件事：反编译文档变成临时文件；补全项里的 `arazor.suggestValue` 命令和片段改成 Visual Studio 能用的纯文本与光标位置。 |
+| `ArazorNavigation.cs` | 从 C# 的 F12、Ctrl+点击 / Ctrl+悬停跳回声明它的 `.arazor`：问语言服务（`arazor/definitionInCSharp`），是 `.arazor` 就打开它，不是就交给 Roslyn，和原来一样。 |
 | `ArazorDotnet.cs` | 找 `dotnet`（设置、环境变量、PATH、常见位置，检查 .NET 10 运行时）。 |
 | `ArazorCompletion.cs` | 接受带值属性后，在引号中间打开属性值列表（`IAsyncCompletionBroker`）。 |
 | `ArazorSettings.cs` | `%LOCALAPPDATA%\Arazor\settings.json` 的读写；dotnet path、诊断、日志。 |
@@ -100,10 +106,10 @@ powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1
 # 只发布、构建、复制到 dist，不检查包：
 powershell -ExecutionPolicy Bypass -File ide\vs\scripts\build.ps1 -NoPack
 # 单独检查一个包：
-powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.4.0.vsix
+powershell -ExecutionPolicy Bypass -File ide\vs\scripts\check-vsix.ps1 -Vsix dist\arazor-vs-0.5.4.vsix
 ```
 
-产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.4.0）。`check-vsix.ps1` 检查的是打出来的包本身，
+产物是 `dist\arazor-vs-<扩展版本>.vsix`（现在的版本是 0.5.4）。`check-vsix.ps1` 检查的是打出来的包本身，
 不是仓库或 `bin/` 里的文件。
 
 ## 发布
@@ -133,11 +139,11 @@ VsixPub0024）。
 ```powershell
 # 双击也可以，或在 扩展 → 管理扩展 → 从 VSIX 安装。
 # VS 2026：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.4.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.5.4.vsix
 # VS 2022 的路径形如：
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.4.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\VSIXInstaller.exe' dist\arazor-vs-0.5.4.vsix
 # 要装进实验实例（不碰平时用的 Visual Studio；先运行 devenv /rootSuffix ArazorExp 让它建好）：
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.4.0.vsix
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\VSIXInstaller.exe' /quiet /rootSuffix:ArazorExp dist\arazor-vs-0.5.4.vsix
 ```
 
 已经装过旧版时，关掉 Visual Studio 后直接装新的；VSIXInstaller 会升级。如果“管理扩展”里还是旧版，先在
@@ -146,6 +152,10 @@ VsixPub0024）。
 装好以后打开一个带 `.arazor` 的工程（或者直接打开一个 `.arazor` 文件）。用模板生成的 Hello 工程验证时，打开
 `MainView.arazor` 看语法着色；把行 18 的 `@Greeting` 改成 `@MissingName` 看诊断（错误列表里是 CS0103）；把光标
 放在 `TextBlock` 上按 F12、Ctrl+K Ctrl+I，或在 `<` 后面按 Ctrl+J（或 Ctrl+Space）试补全。
+
+> **用项目和解决方案方式打开，不要用“打开文件夹”。** 在文件夹视图下，Visual Studio 不会把保存后的 `.arazor`
+> 当成需要重新生成的输入：点运行仍会启动旧程序。请用 **文件 → 打开 → 项目/解决方案** 选择 `.csproj`（或 `.sln`），
+> 此时 F5 会重新编译；想在窗口不关闭的情况下更新界面，用 `工具 → Arazor: Run with Hot Reload`。
 
 其它几样在实际操作里是这样：
 
@@ -219,6 +229,13 @@ Visual Studio 没有这个命令；而且片段模式下它的补全 broker 不�
 中间层向服务端的自定义请求 `arazor/metadata` 取文本，写到
 `%TEMP%\Arazor\metadata\<地址的散列>\<名字>.cs`（只读；名字保持 `TextBlock [Avalonia.Controls].cs` 的形状），
 再把这个定义的地址换成文件地址。临时目录可以删，下次跳转时会重建。
+
+**从 C# 跳回 `.arazor`。** `.cs` 文件里的 F12 和 Ctrl+点击由 Roslyn 回答，Arazor 的语言客户端只挂在 `arazor`
+内容类型上，所以一个由 `.arazor` 生成的类型（`Styles.Add(new AppStyles())` 里的 `AppStyles`）会被带到源生成
+文档。扩展在 C# 视图上先问服务端：自定义请求 `arazor/definitionInCSharp` 带着编辑器里的文本和位置，服务端用
+和 `.arazor` 里一样的映射回答；位置在 `.arazor` 文件里就打开它，否则把 F12 交给下一个命令目标、把导航符号
+交给 Roslyn 原来的 Provider（`ArazorGoToDefinitionCommandFilterProvider`、`ArazorNavigableSymbolSourceProvider`）。
+这个请求不把 C# 文件当成打开的文档留在会话里，也不为它发诊断。
 
 **语法文件为什么和 VS Code 的不完全一样。** 先是两处适配：Visual Studio 自带的 C# 语法（`source.cs`）比
 VS Code 的旧，没有 `class-or-struct-members`、`raw-string-literal`、`raw-interpolated-string` 这三条规则，

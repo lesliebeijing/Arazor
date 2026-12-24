@@ -34,7 +34,21 @@ namespace Arazor.VisualStudio
 
         private readonly object _gate = new object();
         private readonly Dictionary<string, string> _files = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, CompletionOrder> _completions = new Dictionary<string, CompletionOrder>(StringComparer.Ordinal);
+        private long _completionNumber;
         private JsonRpc _rpc;
+
+        /// <summary>
+        /// The completion request the editor last saw an answer for, for one document. Visual Studio sends a new
+        /// request for every key typed in the same word, and the answer to the first key can be much larger (and so
+        /// slower to send) than the answer to the next: without this the older list can arrive last and replace the
+        /// one narrowed by what was typed. As in "last write wins", a stale answer is answered with the newest answer.
+        /// </summary>
+        private sealed class CompletionOrder
+        {
+            public long Returned;
+            public JToken Response;
+        }
 
         public JsonRpc Rpc
         {
@@ -60,13 +74,46 @@ namespace Arazor.VisualStudio
                 _ = ArazorCompletion.TriggerAsync(line, character);
                 return JValue.CreateNull();
             }
+            CompletionOrder completion = null;
+            long completionNumber = 0;
+            var call = methodParam as JObject;
+            var completionKey = methodName == "textDocument/completion" ? call?.SelectToken("textDocument.uri")?.ToString() : null;
+            if (methodName == "textDocument/completion" && !string.IsNullOrEmpty(completionKey))
+            {
+                lock (_gate)
+                {
+                    if (!_completions.TryGetValue(completionKey, out completion)) _completions[completionKey] = completion = new CompletionOrder();
+                    completionNumber = ++_completionNumber;
+                }
+                if (ArazorLog.Protocol)
+                    ArazorLog.Write("lsp.log", "textDocument/completion request #" + completionNumber + " at " +
+                                                call["position"]?["line"] + ":" + call["position"]?["character"]);
+            }
             // The request must be started before this method yields: so it is started right here and awaited after.
             var clock = Stopwatch.StartNew();
             var request = sendRequest(methodParam);
             var response = await request.ConfigureAwait(false);
-            if (ArazorLog.Protocol) ArazorLog.Write("lsp.log", methodName + " (" + clock.ElapsedMilliseconds + " ms): " + Summary(response));
+            if (ArazorLog.Protocol) ArazorLog.Write("lsp.log", methodName + (completion == null ? string.Empty : " #" + completionNumber) + " (" + clock.ElapsedMilliseconds + " ms): " + Summary(response));
             if (methodName == "textDocument/definition") return await MetadataLocationsAsync(response).ConfigureAwait(false);
-            if (methodName == "textDocument/completion" || methodName == "completionItem/resolve") return PrepareValueSuggestions(response);
+            if (methodName == "textDocument/completion")
+            {
+                var prepared = PrepareValueSuggestions(response);
+                if (completion == null) return prepared;
+                lock (_gate)
+                {
+                    if (completionNumber <= completion.Returned)
+                    {
+                        if (ArazorLog.Protocol)
+                            ArazorLog.Write("lsp.log", "textDocument/completion: stale answer " + completionNumber +
+                                                        " replaced by the newer answer " + completion.Returned);
+                        return completion.Response?.DeepClone();
+                    }
+                    completion.Returned = completionNumber;
+                    completion.Response = prepared;
+                }
+                return prepared;
+            }
+            if (methodName == "completionItem/resolve") return PrepareValueSuggestions(response);
             return response;
         }
 

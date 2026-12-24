@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Arazor.VisualStudio.3f8f1d18-6a0e-4b1e-9a0d-2f5b3c8d1e77" Version="0.4.0" Language="en-US" Publisher="lesliebeijing" />
+    <Identity Id="Arazor.VisualStudio.3f8f1d18-6a0e-4b1e-9a0d-2f5b3c8d1e77" Version="0.5.4" Language="en-US" Publisher="lesliebeijing" />
     <DisplayName>Arazor</DisplayName>
     <!-- Visual Studio Marketplace refuses a Description over 280 characters (VsixPub0024). -->
     <Description xml:space="preserve">Arazor for Visual Studio: syntax highlighting, diagnostics, hover, completion, go to definition, find references, document highlights and rename for .arazor files, from the project's own build. Hot reload (dotnet watch), language server restart and settings.</Description>

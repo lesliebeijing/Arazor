@@ -259,6 +259,7 @@ internal static class Spotter
         private static string Brackets(string s, int from, int to)
         {
             var open = new StringBuilder();
+            string? inner = null;
             for (var i = from; i < to; i++)
             {
                 switch (s[i])
@@ -277,13 +278,84 @@ internal static class Spotter
                         i = s.IndexOf("*/", i + 2, StringComparison.Ordinal) is var comment && comment >= 0 ? comment + 1 : to;
                         break;
                     default:
+                        if (InterpolationHoleAt(s, i, to, out var hole))
+                        {
+                            // The cursor is in a hole of an interpolated string (the "$" of $"…{…}…"): the hole
+                            // and the string are still open, then whatever the C# around the string left open.
+                            inner = Brackets(s, hole, to) + "}\"";
+                            i = to;
+                            break;
+                        }
                         if (CsLex.SkipLiteral(s, i) is var after && after > i) i = after - 1;
                         break;
                 }
             }
             var closed = new StringBuilder(open.Length);
             for (var i = open.Length - 1; i >= 0; i--) closed.Append(open[i] == '(' ? ')' : open[i] == '{' ? '}' : ']');
-            return closed.ToString();
+            return (inner ?? string.Empty) + closed;
+        }
+
+        /// <summary>
+        /// Whether the cursor <paramref name="to"/> is in a hole of the interpolated string that starts at
+        /// <paramref name="start"/> (<c>$"…"</c>, <c>$@"…"</c> or <c>@$"…"</c>), and where the hole's C# begins.
+        /// False for the text of the string, for a brace written twice (<c>{{</c>), and for raw strings.
+        /// </summary>
+        private static bool InterpolationHoleAt(string s, int start, int to, out int hole)
+        {
+            hole = -1;
+            if (start >= s.Length || (s[start] != '$' && s[start] != '@')) return false;
+            var i = start;
+            var verbatim = false;
+            var interpolated = false;
+            while (i < s.Length && (s[i] == '$' || s[i] == '@'))
+            {
+                if (s[i] == '$') interpolated = true;
+                else verbatim = true;
+                i++;
+            }
+            if (!interpolated || i >= s.Length || s[i] != '"') return false;
+            var quotes = 0;
+            while (i + quotes < s.Length && s[i + quotes] == '"') quotes++;
+            if (quotes >= 3) return false;
+            i++;
+            for (; i < to; i++)
+            {
+                var c = s[i];
+                if (c == '\\' && !verbatim)
+                {
+                    i++;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    if (verbatim && i + 1 < s.Length && s[i + 1] == '"')
+                    {
+                        i++;
+                        continue;
+                    }
+                    return false;
+                }
+                if (c == '{')
+                {
+                    if (i + 1 < s.Length && s[i + 1] == '{')
+                    {
+                        i++;
+                        continue;
+                    }
+                    var end = CsLex.SkipBalanced(s, i, '{', '}');
+                    if (end < 0 || to < end)
+                    {
+                        hole = i + 1;
+                        return true;
+                    }
+                    i = end - 1;
+                }
+                else if (c == '}' && !verbatim && i + 1 < s.Length && s[i + 1] == '}')
+                {
+                    i++;
+                }
+            }
+            return false;
         }
 
         /// <summary>What closes the elements and the blocks that are open at the cursor, from the inside out.</summary>

@@ -1,0 +1,19 @@
+@theme {
+    Accent: #2563EB;
+    Surface: #FFFFFF;
+    Width: 320;
+    Weight: Bold;
+
+    @dark {
+        Accent: #60A5FA;
+        Surface: #0B1120;
+        Width: 200;
+        Weight: Light;
+    }
+}
+
+@style {
+    <Button Classes="accent" Background="var(Accent)" />
+    <Border Classes="card" Background="var(Surface)" Width="var(Width)" />
+    <TextBlock Classes="caption" FontWeight="var(Weight)" />
+}

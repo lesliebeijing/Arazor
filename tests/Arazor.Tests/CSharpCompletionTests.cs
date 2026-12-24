@@ -410,6 +410,15 @@ public sealed class CSharpCompletionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_inside_a_hole_of_an_interpolated_string_is_completed()
+    {
+        // The C# is an expression in a value; the cursor is in the hole of an interpolated string in it. What is
+        // open there is the hole and the string, then the expression's ")".
+        var items = await Offered(Page("<TextBlock Text=\"@($\"Count: {C|}\")\" />"));
+        Assert.Contains("count", Labels(items));
+    }
+
+    [Fact]
     public async Task A_literal_is_not_C_sharp()
     {
         // A value without an "@" is a literal: what it can be is picked for its type, or nothing.

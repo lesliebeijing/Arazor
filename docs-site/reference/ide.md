@@ -2,7 +2,7 @@
 
 `.arazor` 有了语言服务（LSP）。先是 VS Code 扩展；Visual Studio 2022 和 2026 的扩展也接同一个服务端，Rider 之后接。打开一个 `.arazor`：
 
-- **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色，`@style` 块里的规则按标记着色；其中的 C#（`@code` 块、
+- **语法着色**：标记、指令属性（`@onClick` `@bind` `@ref` …）、属性值各有颜色，`@style` 块里的规则按标记着色，`@theme` 块里的关键字、变量名和值也各有颜色；其中的 C#（`@code` 块、
   `@(...)`、`@表达式`、`@if` 的条件）交给编辑器自带的 C# 着色。
 - **诊断**：边写边出。标记这一层的（ARZ0001–0018）和 `dotnet build` 报的是同一段代码算出来的，编号、文字、行列都一样；波浪线画在
   整个名字上（属性名、标签名、`@if` 这类关键字）。写在文件里的 C# 也看——`@code`、`@(...)`、`@表达式`、`@if` / `@foreach` / `@switch`
@@ -14,6 +14,7 @@
 - **悬停**：标签名 → 解析到的类型（组件还说明来自哪个 `.arazor`）；属性名 → 属性或事件的签名和 XML 文档，附加属性给
   `Grid.SetRow` 这样的静态方法；`@onClick` → 事件；`@ref` `@key` `@bind` `@slot` `@content` `@template` `@autofocus` → 一句说明；
   `@style` 块里的标签和属性名同上，`Classes` / `Name` → 它选中的是什么，规则上的 `@child` / `@template`、`@style` 这个词本身 → 一句说明；
+  `@theme` 的变量名（声明或属性值里的 `var(名字)`）→ 亮色 / 暗色两个值和定义它的文件，`@theme` / `@dark` 本身 → 一句说明；
   `@using` / `@namespace` 里的命名空间 → 是哪个命名空间、来自哪些程序集；`@inherits` / `@implements` 里的名字 → 它是哪个类、哪个接口；泛型组件标签上的 `T="int"`、`@typeparam T` 里的 `T` → 它是哪个类型参数。
   文件里的 C#：`@code` 里的名字、表达式里的名字（`@count`、`@item.Title`、`@Math.Max(…)`）→ 编译器把它绑定到的东西（签名和 XML 文档），
   `[State]` `[Param]` `[Derived]` 说明是 Arazor 的哪一种；`.cs` 文件里同 C# 扩展。
@@ -25,7 +26,7 @@
 - **跳转定义**（F12、Ctrl+点击、Peek Definition）：跳到名字声明的地方，位置精确到那几个字符。组件标签（闭合标签也算）→ 它的
   `.arazor`；工程里自己写的控件 → 它的类；组件上的属性名、回调名 → 组件文件 `@code` 里的声明；`@count`、`@item.Title`、
   `@onClick="Enter"`、`@bind-Text="name"`、`@ref`、`@code` 里的任何名字、`@switch` 的条件和 `case` 后面的 → 本文件的 `@code`，
-  或者工程自己的 `.cs` 文件里的那一行那一列；`@foreach` 的循环变量、`@template` 的行变量 → 写着它的那一处。
+  或者工程自己的 `.cs` 文件里的那一行那一列；`@foreach` 的循环变量、`@template` 的行变量 → 写着它的那一处；`var(名字)` → 工程里 `@theme` 块中这个变量的亮色声明（没有亮色值就跳到暗色的那一处）。
   引用的程序集里的（Avalonia、.NET、别的工程编译出来的）→ 一个只读文档，里面是**反编译**出来的 C#，标题像 `Button [Avalonia.Controls].cs`，
   光标落在声明的那一行——是反编译出来的，不是原始源码；但引用的**工程**（`.csproj` 里 `ProjectReference` 的那些）里的名字 → 那个工程里
   声明它的源文件，第一次问到时那个工程被加载。`@using` / `@namespace` 里的命名空间 → 工程里声明的，去 `.cs` 里的声明；
@@ -72,8 +73,8 @@
     - 属性的值是一个固定的列表时——枚举成员、`True` / `False`、画刷的名字、`@content` `@bind:event` `@slot` 的取值——写完属性名列表就
       出来了；`="` 之后也出。
     - `Classes` 的值是文件里已经在用的类名：视图里的控件给的是 `@style` 规则选中的类，规则里给的是视图里控件带上的类。
-    - 能读设计变量的属性值里（画刷、`Thickness`、`CornerRadius`、文本这些有字面量形式的类型），`="` 之后是 `@theme` 里每个变量的
-      `var(名字)`，说明里是它亮 / 暗两个值；工程里没有 `@theme` 时不出现。
+    - 能读设计变量的属性值里（画刷、`Thickness`、`CornerRadius`、文本这些有字面量形式的类型），`="` 之后或 `var(` 里是 `@theme` 里每个变量的
+      `var(名字)`，说明里是它亮 / 暗两个值；接受时替换整个 `var(...)`；工程里没有 `@theme` 时不出现。
     - `@using` 这一行：`@using ` 之后是命名空间（工程自己的排前面），`.` 之后是下一级，`static` 和别名 `=` 后面是类型。
       `@using System.Li` 接受后连后面的字母一起补上；行尾的 `;` 跟着文件里其它行的写法。类型不在作用域里也给：写了 3 个字母以上
       才出现（`@Str` → `StringBuilder`），排在作用域里已有的后面，接受时在最后一个 `@using` 后面加一行（没有就加在文件开头）；
@@ -174,7 +175,13 @@ dotnet run --project src/Arazor.LanguageServer -- --check demo/Arazor.Demo/Arazo
 同一个语言服务；扩展对着 VS 2022 的 SDK 编译，Windows 上的验证是在 VS 2026 上做的。除了 VS Code 扩展的那些
 （着色、诊断、悬停、补全、跳转定义——包括反编译文档、查找所有引用、重命名），Visual Studio 里还有接受带值属性后
 弹出的属性值列表、`工具` 菜单里的热重载和重启语言服务命令、`工具 → 选项 → Arazor` 的设置（dotnet 路径、诊断、日志），
-在解决方案资源管理器里改 `.arazor` 文件名时同步标签和其他引用。还没有在 VS 2022 上实际装过；细节和限制见那份说明。
+在解决方案资源管理器里改 `.arazor` 文件名时同步标签和其他引用。从 C# 里按 F12、Ctrl+点击或 Ctrl+悬停也能跳回
+声明它的 `.arazor`（`new AppStyles()` 上的 `AppStyles` 打开 `AppStyles.arazor`，不是生成的 `.cs`）；普通的
+C# 名字仍由 Roslyn 跳。还没有在 VS 2022 上实际装过；细节和限制见那份说明。
+
+> **注意：** 用 Visual Studio 打开 Arazor 工程时，请用 **文件 → 打开 → 项目/解决方案** 选择 `.csproj`（或 `.sln`），
+> **不要用“打开文件夹”**。文件夹视图下，保存 `.arazor` 后点运行可能被当成项目已是最新而跳过编译，仍然启动旧程序；
+> 正常项目视图下的 F5 会重新编译。想在窗口不关闭的情况下刷新界面，用 `工具 → Arazor: Run with Hot Reload`。
 
 **嵌进自己的编辑器**：语言服务是 [`src/Arazor.LanguageServer`](https://github.com/lesliebeijing/Arazor/tree/main/src/Arazor.LanguageServer) 里的 `ArazorSession`——给它工程的快照和文件的内容，
 它答悬停、补全、定义、引用、签名帮助、大纲、重命名和诊断，不走 LSP、不起进程，`--check` 和测试用的就是它；外面那层 LSP

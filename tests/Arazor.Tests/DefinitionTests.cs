@@ -152,7 +152,7 @@ public sealed class DefinitionTests : IDisposable
 
     private static readonly TextRange FileStart = TextRange.Of(new TextPosition(0, 0));
 
-    private string Full(string path) => Path.Combine(_root, path);
+    private string Full(string path) => Path.GetFullPath(Path.Combine(_root, path));
 
     private void Write(string path, string text) => File.WriteAllText(Full(path), text);
 
@@ -394,6 +394,30 @@ public sealed class DefinitionTests : IDisposable
         using var editor = await Opened();
 
         Assert.Equal<DefinitionPlace>([new(Full("Views/Counter.arazor"), FileStart)], await editor.DefinitionAsync("Views/Page.arazor", On(Page, "new Counter()", 4)));
+    }
+
+    [Fact]
+    public async Task A_definition_in_C_sharp_is_answered_from_text_the_session_was_not_told_about()
+    {
+        // The Visual Studio extension asks for a .cs file it has not opened in the language server: Ctrl+Click and
+        // F12 in C# are Roslyn's, and the Arazor service is attached to .arazor documents only. What is generated
+        // from Counter.arazor is to be found in that file, with the text the editor has, without leaving the file
+        // open in the session or showing diagnostics for it.
+        const string consumer = "namespace App.Services;\n\npublic sealed class Consumer\n{\n    public object Make() => new global::App.Views.Counter();\n}\n";
+        Write("Services/Consumer.cs", consumer);
+        using var editor = Editor(sources: ["Services/Consumer.cs"]);
+
+        var places = await editor.DefinitionInCSharpAsync("Services/Consumer.cs", consumer, On(consumer, "Counter()"));
+        Assert.Equal<DefinitionPlace>([new(Full("Views/Counter.arazor"), FileStart)], places);
+        Assert.Equal(0, editor.Published("Services/Consumer.cs"));
+
+        // An edit the editor has not saved: the declaration is still found, and the file is still not the session's.
+        var edited = "// a line the file on disk does not have yet\n" + consumer;
+        places = await editor.DefinitionInCSharpAsync("Services/Consumer.cs", edited, On(edited, "Counter()"));
+        Assert.Equal<DefinitionPlace>([new(Full("Views/Counter.arazor"), FileStart)], places);
+        Assert.Equal(0, editor.Published("Services/Consumer.cs"));
+        await editor.SettleAsync();
+        Assert.Equal(0, editor.Published("Services/Consumer.cs"));
     }
 
     [Fact]

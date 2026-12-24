@@ -17,6 +17,7 @@
         { "include": "#escape" },
         { "include": "#file-directive" },
         { "include": "#style-block" },
+        { "include": "#theme-block" },
         { "include": "#code-block" },
         { "include": "#control-block" },
         { "include": "#explicit-expression" },
@@ -93,6 +94,60 @@
       "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
       "patterns": [
         { "include": "#content" }
+      ]
+    },
+
+    "theme-block": {
+      "comment": "@theme { ... }: the design variables of a style sheet, one Name: value per line, and the @dark block for their dark-theme values.",
+      "begin": "(@)(theme)\\b\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.other.theme.arazor" },
+        "3": { "name": "punctuation.section.block.begin.arazor" }
+      },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "patterns": [
+        { "include": "#razor-comment" },
+        { "include": "#html-comment" },
+        { "match": "//.*$", "name": "comment.line.double-slash.arazor" },
+        { "include": "#theme-dark-block" },
+        { "include": "#theme-variable" },
+        { "match": ";", "name": "punctuation.terminator.statement.arazor" }
+      ]
+    },
+
+    "theme-dark-block": {
+      "comment": "@dark { ... } inside @theme: the values the variables have while the dark theme is shown.",
+      "begin": "(@)(dark)\\b\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.transition.arazor" },
+        "2": { "name": "keyword.other.dark.arazor" },
+        "3": { "name": "punctuation.section.block.begin.arazor" }
+      },
+      "end": "(\\})",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.arazor" } },
+      "patterns": [
+        { "include": "#razor-comment" },
+        { "include": "#html-comment" },
+        { "match": "//.*$", "name": "comment.line.double-slash.arazor" },
+        { "include": "#theme-variable" },
+        { "match": ";", "name": "punctuation.terminator.statement.arazor" }
+      ]
+    },
+
+    "theme-variable": {
+      "comment": "One variable of @theme: Name: value. The name is the design variable; the value is read as the type of the property that uses var(Name).",
+      "begin": "([A-Za-z_][A-Za-z0-9_]*)\\s*(:)",
+      "beginCaptures": {
+        "1": { "name": "variable.other.constant.arazor" },
+        "2": { "name": "punctuation.separator.key-value.arazor" }
+      },
+      "contentName": "string.unquoted.theme-value.arazor",
+      "end": "(?=\\s*(?:;|//|@\\*|$))",
+      "patterns": [
+        { "match": "#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\\b", "name": "constant.other.color.rgb-value.hex.arazor" },
+        { "match": "-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)", "name": "constant.numeric.arazor" }
       ]
     },
 

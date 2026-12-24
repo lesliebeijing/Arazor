@@ -368,6 +368,16 @@ public sealed record MetadataTextRequest(string Uri);
 public sealed record MetadataText(string? Text);
 
 /// <summary>
+/// A definition in a C# document the server was not told is open, with the text the editor has for it. Asked by
+/// the Visual Studio extension: its language client is attached to .arazor documents, while Ctrl+Click and F12 in
+/// a .cs file have to land in the .arazor file the type or member was made from.
+/// </summary>
+public sealed record DefinitionInCSharpRequest(string Path, string Text, Document.Position Position);
+
+/// <summary>Where the name is declared, or none when it is declared nowhere the server can point at.</summary>
+public sealed record DefinitionInCSharpPlaces(IReadOnlyList<DefinitionPlace>? Places);
+
+/// <summary>
 /// What can be written where the cursor is. Nothing is worked out here: the item the session gives is said in the
 /// words of the protocol, with the place its text goes as an edit.
 /// </summary>

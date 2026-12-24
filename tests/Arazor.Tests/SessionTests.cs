@@ -107,7 +107,7 @@ public sealed class SessionTests : IDisposable
 
         private readonly string _root;
 
-        private string PathOf(string path) => Path.Combine(_root, path);
+        private string PathOf(string path) => Path.GetFullPath(Path.Combine(_root, path));
 
         public Editor(string root, ArazorSessionOptions? options = null, params ProjectSnapshot[] projects)
         {
@@ -147,6 +147,9 @@ public sealed class SessionTests : IDisposable
 
         public Task<IReadOnlyList<DefinitionPlace>?> DefinitionAsync(string path, TextPosition position)
             => Session.DefinitionAsync(PathOf(path), position, TestContext.Current.CancellationToken);
+
+        public Task<IReadOnlyList<DefinitionPlace>?> DefinitionInCSharpAsync(string path, string text, TextPosition position)
+            => Session.DefinitionInCSharpAsync(PathOf(path), text, position, TestContext.Current.CancellationToken);
 
         public Task<IReadOnlyList<ReferencePlace>?> ReferencesAsync(string path, TextPosition position, bool includeDeclaration = true)
             => Session.ReferencesAsync(PathOf(path), position, includeDeclaration, TestContext.Current.CancellationToken);

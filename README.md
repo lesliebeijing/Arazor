@@ -81,6 +81,10 @@ dotnet new arazor -n Hello
 cd Hello && dotnet run
 ```
 
+> **用 Visual Studio 时：** 请用 **文件 → 打开 → 项目/解决方案** 打开生成的 `Hello.csproj`（或 `.sln`），
+> 不要用 **打开文件夹**。文件夹视图下，保存 `.arazor` 后点运行可能被当成项目已是最新而跳过编译，仍然启动旧程序；
+> 正常项目视图下的 F5 会重新编译。想在窗口不关闭的情况下刷新界面，用 `工具 → Arazor: Run with Hot Reload`。
+
 想要更完整的起点，同一个模板包还有 `dotnet new arazor-app -n MyApp`（侧边栏外壳：store + `[Provide]`/`[Context]`、两个页面、主题切换、
 Dialog、Toast、`[Shortcut]`、自带 headless 测试）和 `dotnet new arazor-form -n MyApp`（可编辑联系人表单：`ValidationField`、`AsyncCommand`、
 `Toast`、`Dialog.Confirm`、`ReactiveList<Contact>`，也带测试）。

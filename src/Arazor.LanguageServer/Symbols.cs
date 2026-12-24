@@ -150,6 +150,8 @@ internal static class Directive
         ["@autofocus"] = "控件第一次进入窗口时获得焦点。不带值。",
         ["@ref"] = "把控件实例交给 `@code` 里的字段（`@ref=\"List\"`），相当于 XAML 的 `x:Name`。",
         ["@style"] = "样式规则，写在文件顶层：`@style { <Button Classes=\"primary\" Background=\"#2563EB\" /> }`。标签是选中的类型，`Classes` 是它要带的类名（`:pointerover` 这样的伪类写在里面），其它属性是要设置的值；嵌套的规则选的是外层规则里面的控件。没有标记、只有 `@style` 的文件是样式表，`Styles.Add(new 文件名())` 加到应用或窗口上。",
+        ["@theme"] = "设计变量，写在样式表文件顶层：`@theme { Accent: #2563EB; }`。一行一个 `名字: 值`，`@dark { … }` 里是暗色主题下的值；在视图或 `@style` 规则里用 `var(名字)` 读取。",
+        ["@dark"] = "`@theme` 里的暗色主题：`@dark { Accent: #60A5FA; }`，没有写的变量沿用外层亮色值。",
     };
 
     /// <summary><c>@template</c> on a child of a component: the content is what a template parameter of the component shows each thing with.</summary>
